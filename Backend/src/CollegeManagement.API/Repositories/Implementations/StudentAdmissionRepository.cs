@@ -356,12 +356,14 @@ namespace CollegeManagement.API.Repositories.Implementations
             var parameters = new DynamicParameters();
             parameters.Add("p_AdmissionId", request.AdmissionId, DbType.Int32);
 
-            var rows = await connection.ExecuteAsync(
+            // sp_VerifyStudentAdmission returns SELECT ROW_COUNT() AS AffectedRows;
+            // ExecuteAsync/ExecuteNonQuery returns -1 or 0 with MySqlConnector when a trailing SELECT is present.
+            var affectedRows = await connection.QueryFirstOrDefaultAsync<int>(
                 "sp_VerifyStudentAdmission",
                 parameters,
                 commandType: CommandType.StoredProcedure);
 
-            return rows > 0;
+            return affectedRows > 0;
         }
 
         // =========================================================
@@ -471,12 +473,12 @@ namespace CollegeManagement.API.Repositories.Implementations
             parameters.Add("p_RejectionReason", request.RejectionReason, DbType.String);
             parameters.Add("p_Remarks", request.Remarks, DbType.String);
 
-            var rows = await connection.ExecuteAsync(
+            var affectedRows = await connection.QueryFirstOrDefaultAsync<int>(
                 "sp_RejectStudentAdmission",
                 parameters,
                 commandType: CommandType.StoredProcedure);
 
-            return rows > 0;
+            return affectedRows > 0;
         }
 
         // =========================================================
@@ -488,12 +490,12 @@ namespace CollegeManagement.API.Repositories.Implementations
             var parameters = new DynamicParameters();
             parameters.Add("p_AdmissionId", admissionId, DbType.Int32);
 
-            var rows = await connection.ExecuteAsync(
+            var affectedRows = await connection.QueryFirstOrDefaultAsync<int>(
                 "sp_DeleteStudentAdmission",
                 parameters,
                 commandType: CommandType.StoredProcedure);
 
-            return rows > 0;
+            return affectedRows > 0;
         }
 
         // =========================================================

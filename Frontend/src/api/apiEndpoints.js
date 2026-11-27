@@ -541,6 +541,7 @@ export const apiEndpoints = {
   },
   certificates: {
     list: "/api/certificates",
+    activeTemplates: "/api/v1/certificates/active-templates",
     create: "/api/certificates",
     getById: (id) => `/api/certificates/${id}`,
     update: (id) => `/api/certificates/${id}`,

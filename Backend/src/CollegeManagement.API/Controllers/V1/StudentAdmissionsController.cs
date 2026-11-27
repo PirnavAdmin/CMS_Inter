@@ -376,31 +376,39 @@ namespace CollegeManagement.API.Controllers.V1
         [HttpPost("{id:int}/verify")]
         public async Task<IActionResult> Verify(
             int id,
-            [FromBody] VerifyStudentAdmissionRequest request)
+            [FromBody] VerifyStudentAdmissionRequest? request = null)
         {
             try
             {
+                request ??= new VerifyStudentAdmissionRequest();
                 request.AdmissionId = id;
 
-                var success =
-                    await _service.VerifyAsync(request);
+                var existingBefore = await _service.GetByIdAsync(id);
+                bool wasAlreadyVerified = existingBefore != null &&
+                    (existingBefore.IsVerified || string.Equals(existingBefore.Status, "Verified", StringComparison.OrdinalIgnoreCase)) &&
+                    !existingBefore.IsApproved &&
+                    !existingBefore.IsRejected;
+
+                var success = await _service.VerifyAsync(request);
 
                 if (!success)
                 {
                     return BadRequest(new
                     {
                         statusCode = 400,
-                        message =
-                            "Admission could not be verified."
+                        message = "Admission could not be verified."
                     });
                 }
 
-                if (_realtimeEventService != null)
+                var updated = await _service.GetByIdAsync(id);
+
+                if (!wasAlreadyVerified && _realtimeEventService != null)
                 {
                     _ = _realtimeEventService.PublishDomainEventAsync(new DomainEventPayload
                     {
                         Module = "Admissions",
                         Action = "Verified",
+                        CampusId = updated?.CampusId ?? existingBefore?.CampusId,
                         EntityId = id.ToString()
                     });
                 }
@@ -408,8 +416,37 @@ namespace CollegeManagement.API.Controllers.V1
                 return Ok(new
                 {
                     statusCode = 200,
-                    message =
-                        "Student admission verified successfully."
+                    message = wasAlreadyVerified
+                        ? "Student admission is already verified."
+                        : "Student admission verified successfully.",
+                    alreadyVerified = wasAlreadyVerified,
+                    admissionId = id,
+                    status = updated?.Status ?? "Verified",
+                    isVerified = updated?.IsVerified ?? true
+                });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new
+                {
+                    statusCode = 404,
+                    message = ex.Message
+                });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    statusCode = 403,
+                    message = ex.Message
+                });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new
+                {
+                    statusCode = 400,
+                    message = ex.Message
                 });
             }
             catch (ArgumentException ex)
@@ -425,8 +462,7 @@ namespace CollegeManagement.API.Controllers.V1
                 return StatusCode(500, new
                 {
                     statusCode = 500,
-                    message =
-                        "An unexpected server error occurred.",
+                    message = "An unexpected server error occurred.",
                     details = ex.Message
                 });
             }

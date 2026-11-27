@@ -159,19 +159,67 @@ namespace CollegeManagement.API.Repositories.Implementations
         public async Task<IReadOnlyList<Template>> GetActiveByCategoryAsync(string? category, int? campusId = null, CancellationToken ct = default, int? collegeId = null)
         {
             var conn = await GetOpenConnectionAsync(ct);
-            var parameters = new DynamicParameters();
-            parameters.Add("p_Category", string.IsNullOrWhiteSpace(category) ? null : category.Trim());
-            parameters.Add("p_CampusId", campusId);
-            parameters.Add("p_CollegeId", collegeId);
 
-            var rows = await conn.QueryAsync(
+            int? effectiveCollegeId = collegeId;
+            if ((!effectiveCollegeId.HasValue || effectiveCollegeId.Value <= 0) && campusId.HasValue && campusId.Value > 0)
+            {
+                effectiveCollegeId = await conn.ExecuteScalarAsync<int?>(
+                    new CommandDefinition(
+                        "SELECT `CollegeId` FROM `Campuses` WHERE `CampusId` = @campusId LIMIT 1;",
+                        new { campusId = campusId.Value },
+                        cancellationToken: ct));
+            }
+
+            if (!effectiveCollegeId.HasValue || effectiveCollegeId.Value <= 0)
+            {
+                return Array.Empty<Template>();
+            }
+
+            var normalizedCat = string.IsNullOrWhiteSpace(category) ? "Certificate" : category.Trim();
+            if (normalizedCat.Equals("Certificate", StringComparison.OrdinalIgnoreCase) ||
+                normalizedCat.Equals("Student Certificate", StringComparison.OrdinalIgnoreCase))
+            {
+                const string sql = @"
+                    SELECT 
+                        Id, TemplateCode, Title, Category, CertificateType, ContentBody, 
+                        PlaceholdersJson, LogoPath, DocumentFilePath, COALESCE(IsDefault, 0) AS IsDefault,
+                        IsActive, Version, CreatedAt, UpdatedAt, CampusId, CollegeId
+                    FROM templates
+                    WHERE IsActive = 1
+                      AND CollegeId = @collegeId
+                      AND (@campusId IS NULL OR CampusId = @campusId OR CampusId IS NULL)
+                      AND (
+                          LOWER(Category) = 'certificate'
+                          OR LOWER(Category) = 'student certificate'
+                          OR LOWER(Category) LIKE '%certificate%'
+                      )
+                      AND Category <> 'BulkUpload'
+                      AND TemplateCode NOT LIKE 'BULK_%'
+                      AND TemplateCode NOT LIKE '%ID_CARD%'
+                    ORDER BY COALESCE(IsDefault, 0) DESC, Title ASC;";
+
+                var rows = await conn.QueryAsync(
+                    new CommandDefinition(
+                        sql,
+                        new { collegeId = effectiveCollegeId.Value, campusId },
+                        cancellationToken: ct));
+
+                return rows.Select(MapRowToEntity).ToList();
+            }
+
+            var parameters = new DynamicParameters();
+            parameters.Add("p_Category", normalizedCat);
+            parameters.Add("p_CampusId", campusId);
+            parameters.Add("p_CollegeId", effectiveCollegeId.Value);
+
+            var spRows = await conn.QueryAsync(
                 new CommandDefinition(
                     "sp_GetActiveTemplatesByCategory",
                     parameters,
                     commandType: CommandType.StoredProcedure,
                     cancellationToken: ct));
 
-            return rows.Select(MapRowToEntity).ToList();
+            return spRows.Select(MapRowToEntity).ToList();
         }
 
         public async Task<Template?> GetByIdAsync(int id, int? campusId = null, CancellationToken ct = default, int? collegeId = null)

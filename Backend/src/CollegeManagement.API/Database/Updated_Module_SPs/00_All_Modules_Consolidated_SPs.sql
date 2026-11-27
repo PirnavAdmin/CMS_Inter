@@ -9158,7 +9158,10 @@ BEGIN
         `UpdatedAt` = CURRENT_TIMESTAMP(6)
     WHERE `AdmissionId` = p_AdmissionId
       AND `IsActive` = 1
-      AND `IsRejected` = 0;
+      AND `IsRejected` = 0
+      AND `IsApproved` = 0
+      AND `IsVerified` = 0
+      AND `Status` IN ('Pending', 'Submitted', 'Request Approved');
 
     SELECT ROW_COUNT() AS AffectedRows;
 END //

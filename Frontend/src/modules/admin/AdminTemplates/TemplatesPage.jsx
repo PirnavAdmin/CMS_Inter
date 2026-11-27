@@ -522,9 +522,7 @@ export function normalizeApiTemplate(apiItem, fallbackPresets = DEFAULT_ALL_TEMP
   const code = apiItem.templateCode || apiItem.code || String(id);
   const name = apiItem.title || apiItem.name || code;
   const category = apiItem.category || "Student Certificate";
-  const isActive = slot === "certificate-bonafide"
-    ? true
-    : apiItem.isActive ?? (apiItem.status === "Active" || apiItem.status === true);
+  const isActive = apiItem.isActive ?? (apiItem.status === "Active" || apiItem.status === true);
   const contentBody = apiItem.contentBody || apiItem.content || "";
   const placeholders = apiItem.placeholders || apiItem.dynamicFields || [];
   const version = String(apiItem.version ?? "1.0");
@@ -581,7 +579,10 @@ export function normalizeApiTemplate(apiItem, fallbackPresets = DEFAULT_ALL_TEMP
 }
 
 export function getStoredCertificateTemplates() {
-  return DEFAULT_ALL_TEMPLATES.map((t) => ({ ...t }));
+  if (typeof window !== "undefined" && Array.isArray(window.__activeCertificateTemplates)) {
+    return window.__activeCertificateTemplates.map((t) => ({ ...t }));
+  }
+  return [];
 }
 
 export function saveCertificateTemplates(templatesList) {
@@ -729,14 +730,13 @@ export default function TemplatesPage() {
   const location = useLocation();
   const { id } = useParams();
 
-  // Exactly 1 card per canonical certificate type (5 cards total)
-  const [templates, setTemplates] = useState(() => getStoredCertificateTemplates());
+  const [templates, setTemplates] = useState([]);
   const [categoriesList, setCategoriesList] = useState(["All Categories", "Student Certificate", "Academic", "HR", "Finance", "Admission"]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [toastMessage, setToastMessage] = useState("");
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
 
-  // Load templates and categories from live API
+  // Load templates and categories strictly from live DB API for the current college
   const loadTemplatesFromApi = useCallback(async () => {
     try {
       setLoading(true);
@@ -752,37 +752,26 @@ export default function TemplatesPage() {
         console.warn("GET /api/v1/settings/templates/categories offline/fallback:", catErr);
       }
 
-      // Fetch templates
+      // Fetch templates scoped to current tenant
       const res = await templateApi.getTemplates({ pageSize: 100 });
       const items = res?.data?.items || res?.items || res?.data || (Array.isArray(res) ? res : []);
       if (Array.isArray(items) && items.length > 0) {
-        const templateMap = new Map();
-        DEFAULT_ALL_TEMPLATES.forEach((def) => templateMap.set(def.id, { ...def }));
-
-        items.forEach((apiItem) => {
-          const slot = getCanonicalSlot(apiItem);
-          const key = slot || apiItem.id || apiItem.templateCode;
-          if (slot && templateMap.has(slot)) {
-            const base = templateMap.get(slot);
-            const normalized = normalizeApiTemplate(apiItem, DEFAULT_ALL_TEMPLATES);
-            templateMap.set(slot, { ...base, ...normalized, id: base.id, name: base.name, builtIn: true });
-          } else if (key && templateMap.has(key)) {
-            const base = templateMap.get(key);
-            const normalized = normalizeApiTemplate(apiItem, DEFAULT_ALL_TEMPLATES);
-            templateMap.set(key, { ...base, ...normalized });
-          } else {
-            const normalized = normalizeApiTemplate(apiItem, DEFAULT_ALL_TEMPLATES);
-            if (normalized) {
-              templateMap.set(normalized.id, normalized);
-            }
-          }
-        });
-
-        const deduplicated = Array.from(templateMap.values());
-        setTemplates(deduplicated);
+        const normalizedList = items
+          .map((apiItem) => normalizeApiTemplate(apiItem, DEFAULT_ALL_TEMPLATES))
+          .filter(Boolean);
+        setTemplates(normalizedList);
+        if (typeof window !== "undefined") {
+          window.__activeCertificateTemplates = normalizedList.filter((t) => t.isActive);
+        }
+      } else {
+        setTemplates([]);
+        if (typeof window !== "undefined") {
+          window.__activeCertificateTemplates = [];
+        }
       }
     } catch (err) {
-      console.warn("GET /api/v1/settings/templates offline/fallback:", err);
+      console.warn("GET /api/v1/settings/templates failed:", err);
+      setTemplates([]);
     } finally {
       setLoading(false);
     }
@@ -861,7 +850,7 @@ export default function TemplatesPage() {
         if (typeof template.id === "number" || (!isNaN(Number(template.id)) && !String(template.id).startsWith("certificate-") && !String(template.id).startsWith("custom-"))) {
           const duplicated = await templateApi.duplicateTemplate(Number(template.id));
           if (duplicated?.id) {
-            await fetchTemplates();
+            await loadTemplatesFromApi();
             notify(`Duplicated template "${template.name}" successfully.`);
             return;
           }
@@ -925,7 +914,7 @@ export default function TemplatesPage() {
       try {
         if (typeof templateId === "number" || !isNaN(Number(templateId))) {
           await templateApi.setDefaultTemplate(Number(templateId));
-          await fetchTemplates();
+          await loadTemplatesFromApi();
           notify("Template marked as default successfully.");
           return;
         }
@@ -937,18 +926,18 @@ export default function TemplatesPage() {
       );
       notify("Template marked as default.");
     },
-    [fetchTemplates, notify]
+    [loadTemplatesFromApi, notify]
   );
 
   // Handler: Save / Publish template to API
   const handleSaveTemplate = useCallback(
     async (updated) => {
       try {
-        if (typeof updated.id === "number" || (!String(updated.id).startsWith("certificate-") && !String(updated.id).startsWith("custom-"))) {
+        if (typeof updated.id === "number" || (!String(updated.id).startsWith("certificate-") && !String(updated.id).startsWith("custom-") && !String(updated.id).startsWith("upload-"))) {
           await templateApi.updateTemplate(updated.id, {
             title: updated.name,
             category: updated.category,
-            certificateType: updated.certificateType || updated.category,
+            certificateType: updated.certificateType || updated.name || updated.category,
             contentBody: updated.content,
             placeholders: updated.dynamicFields || updated.placeholders || [],
             logoPath: updated.logoPath || null,
@@ -957,11 +946,11 @@ export default function TemplatesPage() {
           });
         } else {
           const res = await templateApi.createTemplate({
-            templateCode: updated.templateCode || updated.id,
+            templateCode: updated.templateCode || `${String(updated.name || "TMPL").toUpperCase().replace(/[^A-Z0-9]+/g, "_").slice(0, 30)}_${Date.now()}`,
             title: updated.name,
             category: updated.category,
-            certificateType: updated.certificateType || updated.category,
-            contentBody: updated.content,
+            certificateType: updated.certificateType || updated.name || updated.category,
+            contentBody: updated.content || updated.description || updated.name,
             placeholders: updated.dynamicFields || updated.placeholders || [],
             logoPath: updated.logoPath || null,
             isDefault: Boolean(updated.isDefault),
@@ -969,14 +958,15 @@ export default function TemplatesPage() {
           });
           if (res?.id) updated.id = res.id;
         }
+        await loadTemplatesFromApi();
+        notify(`Template "${updated.name}" saved successfully.`);
       } catch (err) {
-        console.warn("Template save API sync fallback:", err);
+        const msg = err?.response?.data?.message || err?.message || "Failed to save template.";
+        notify(msg);
+        throw err;
       }
-
-      setTemplates((prev) => prev.map((t) => (t.id === updated.id || t.templateCode === updated.templateCode ? updated : t)));
-      notify(`Template "${updated.name}" saved successfully.`);
     },
-    [notify]
+    [loadTemplatesFromApi, notify]
   );
 
   // Handler: Toggle active status
@@ -1033,16 +1023,16 @@ export default function TemplatesPage() {
     return templates
       .filter((t) => {
         // Tab filter
-        if (activeTab === "certificates" && (t.type !== "Certificate" || !CANONICAL_TEMPLATES.includes(t.id))) return false;
+        if (activeTab === "certificates" && t.type !== "Certificate") return false;
         if (activeTab === "reports" && t.type !== "Report") return false;
         if (activeTab === "letters" && t.type !== "Letter") return false;
 
         // Search query
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase();
-          const matchesName = t.name.toLowerCase().includes(q);
-          const matchesCat = t.category.toLowerCase().includes(q);
-          const matchesType = t.type.toLowerCase().includes(q);
+          const matchesName = String(t.name || "").toLowerCase().includes(q);
+          const matchesCat = String(t.category || "").toLowerCase().includes(q);
+          const matchesType = String(t.type || "").toLowerCase().includes(q);
           if (!matchesName && !matchesCat && !matchesType) return false;
         }
 
@@ -1129,43 +1119,41 @@ export default function TemplatesPage() {
       breadcrumb={["Home", "Settings", "Templates"]}
     >
       <main className="templates-main-container">
-        {/* Back Navigation */}
-        <div className="cms-back-nav-bar" style={{ marginBottom: "14px" }}>
-          <Link
-            to="/admin-dashboard/settings"
-            className="cms-back-link"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "6px",
-              color: "var(--cms-primary, #355e3b)",
-              fontWeight: 650,
-              fontSize: "13px",
-              textDecoration: "none",
-              cursor: "pointer",
-            }}
-          >
-            <ArrowLeft size={16} /> Back to Settings
-          </Link>
-        </div>
+        {/* Top Bar: Back Navigation + Segmented Tabs + Primary Action */}
+        <div className="templates-top-controls">
+          <div className="templates-nav-and-tabs">
+            <Link to="/admin-dashboard/settings" className="templates-back-link">
+              <ArrowLeft size={15} /> Back to Settings
+            </Link>
 
-        {/* Main Tabs Navigation */}
-        <nav className="templates-tabs-bar" aria-label="Template Categories">
-          <button
-            type="button"
-            className={`templates-tab-btn ${activeTab === "certificates" ? "active" : ""}`}
-            onClick={() => setActiveTab("certificates")}
-          >
-            <Award size={15} /> Certificates
-          </button>
-          <button
-            type="button"
-            className={`templates-tab-btn ${activeTab === "upload" ? "active" : ""}`}
-            onClick={() => setActiveTab("upload")}
-          >
-            <UploadCloud size={15} /> Upload Templates
-          </button>
-        </nav>
+            <nav className="templates-tabs-bar" aria-label="Template Categories">
+              <button
+                type="button"
+                className={`templates-tab-btn ${activeTab === "certificates" ? "active" : ""}`}
+                onClick={() => setActiveTab("certificates")}
+              >
+                <Award size={14} /> Certificates
+              </button>
+              <button
+                type="button"
+                className={`templates-tab-btn ${activeTab === "upload" ? "active" : ""}`}
+                onClick={() => setActiveTab("upload")}
+              >
+                <UploadCloud size={14} /> Upload Templates
+              </button>
+            </nav>
+          </div>
+
+          {activeTab !== "upload" && (
+            <button
+              type="button"
+              className="cms-btn cms-btn-primary templates-add-btn"
+              onClick={() => navigate("/admin-dashboard/settings/templates/add")}
+            >
+              <Plus size={15} /> Add New Template
+            </button>
+          )}
+        </div>
 
         {/* Upload Templates Screen when activeTab is upload */}
         {activeTab === "upload" ? (
@@ -1177,7 +1165,7 @@ export default function TemplatesPage() {
             notify={notify}
           />
         ) : (
-          <>
+          <section className="templates-surface-card">
             {/* Common Top Toolbar */}
             <div className="templates-toolbar">
               <div className="templates-search-box">
@@ -1246,7 +1234,6 @@ export default function TemplatesPage() {
                   <option value="Category">Category</option>
                   <option value="Status">Status</option>
                 </select>
-
               </div>
             </div>
 
@@ -1269,17 +1256,27 @@ export default function TemplatesPage() {
                   onClick={() => navigate("/admin-dashboard/settings/templates/add")}
                 >
                   <div className="add-dashed-content">
-                    <span className="add-dashed-icon"><Plus size={24} /></span>
+                    <span className="add-dashed-icon"><Plus size={22} /></span>
                     <h3>Add New Template</h3>
                     <p>Create a custom certificate, report or document template.</p>
                   </div>
                 </article>
 
-                {filteredTemplates.length === 0 ? (
+                {loading ? (
                   <div className="templates-empty-state">
-                    <FileText size={40} className="empty-state-icon" />
+                    <div className="empty-state-icon-wrap">
+                      <RefreshCw size={24} className="empty-state-icon is-spinning" />
+                    </div>
+                    <h4>Loading templates...</h4>
+                    <p>Fetching configured templates for your institution.</p>
+                  </div>
+                ) : filteredTemplates.length === 0 ? (
+                  <div className="templates-empty-state">
+                    <div className="empty-state-icon-wrap">
+                      <FileText size={26} className="empty-state-icon" />
+                    </div>
                     <h4>No templates available</h4>
-                    <p>Try adjusting your search query or active filter options.</p>
+                    <p>No certificate templates have been configured yet. Click "Add New Template" or switch to Upload Templates to create one.</p>
                   </div>
                 ) : (
                   filteredTemplates.map((item) => (
@@ -1302,7 +1299,7 @@ export default function TemplatesPage() {
                 )}
               </div>
             )}
-          </>
+          </section>
         )}
 
         {/* Delete Confirmation Dialog */}
@@ -1334,14 +1331,17 @@ export default function TemplatesPage() {
 }
 
 // Sub-Component: Individual Template Card
-function TemplateCard({ template, onEdit, onPreview, onDownload, onDuplicate, onResetDefault, onDelete }) {
+function TemplateCard({ template, onEdit, onPreview, onDownload, onDuplicate, onResetDefault, onSetDefault, onDelete }) {
   const [showMenu, setShowMenu] = useState(false);
+  const safeType = String(template?.type || "Certificate").toLowerCase();
+  const safeStatus = String(template?.status || "Active").toLowerCase();
+  const safeName = String(template?.name || template?.title || "Untitled Template");
 
   return (
     <article className={`templates-card accent-${template.accent || 'default'}`}>
       <div className="templates-card-thumb">
         <div
-          className={`mock-thumb-bg ${template.type.toLowerCase()}`}
+          className={`mock-thumb-bg ${safeType}`}
           style={{
             borderColor: template.borderColor || '#1e3a8a',
             borderStyle: 'double',
@@ -1373,7 +1373,7 @@ function TemplateCard({ template, onEdit, onPreview, onDownload, onDuplicate, on
                 color: template.badgeTextColor || '#ffffff',
               }}
             >
-              {template.name.toUpperCase()}
+              {safeName.toUpperCase()}
             </span>
           </div>
 
@@ -1402,16 +1402,16 @@ function TemplateCard({ template, onEdit, onPreview, onDownload, onDuplicate, on
 
         <div className="thumb-badges-wrap">
           {template.builtIn && <span className="templates-builtin-badge">Default</span>}
-          <span className={`templates-status-badge status-${template.status.toLowerCase()}`}>
-            {template.status}
+          <span className={`templates-status-badge status-${safeStatus}`}>
+            {template.status || "Active"}
           </span>
         </div>
       </div>
 
       <div className="templates-card-body">
-        <h3 className="templates-card-title">{template.name}</h3>
+        <h3 className="templates-card-title">{safeName}</h3>
         <div className="templates-card-meta">
-          <span className="templates-cat-tag">{template.category}</span>
+          <span className="templates-cat-tag">{template.category || "Student Certificate"}</span>
           <span className="templates-date">Updated: {template.lastModified}</span>
         </div>
       </div>
@@ -2377,6 +2377,7 @@ function UploadTemplateTabSection({ onUploaded, notify }) {
   const [version, setVersion] = useState("1.0");
   const [applicableModule, setApplicableModule] = useState("Certificates");
   const [description, setDescription] = useState("");
+  const [uploading, setUploading] = useState(false);
 
   const [watermark, setWatermark] = useState(true);
   const [signatureBlock, setSignatureBlock] = useState(true);
@@ -2395,8 +2396,9 @@ function UploadTemplateTabSection({ onUploaded, notify }) {
     }
   };
 
-  const handleUploadSubmit = (e) => {
+  const handleUploadSubmit = async (e) => {
     e.preventDefault();
+    if (uploading) return;
     if (!selectedFile) {
       notify("Please select a file to upload.");
       return;
@@ -2418,7 +2420,12 @@ function UploadTemplateTabSection({ onUploaded, notify }) {
       description,
       orientation: "Landscape",
     };
-    onUploaded(newTemp);
+    setUploading(true);
+    try {
+      await onUploaded(newTemp);
+    } finally {
+      setUploading(false);
+    }
   };
 
   return (
@@ -2507,8 +2514,8 @@ function UploadTemplateTabSection({ onUploaded, notify }) {
           </div>
 
           <div className="upload-submit-row">
-            <button type="submit" className="cms-btn cms-btn-primary submit-upload-btn">
-              Upload Template
+            <button type="submit" className="cms-btn cms-btn-primary submit-upload-btn" disabled={uploading}>
+              {uploading ? "Uploading..." : "Upload Template"}
             </button>
           </div>
         </form>
@@ -2558,28 +2565,35 @@ function AddTemplateWizardScreen({ onAdd }) {
   const [category, setCategory] = useState("Student Certificate");
   const [description, setDescription] = useState("");
   const [duplicateFrom, setDuplicateFrom] = useState("none");
+  const [creating, setCreating] = useState(false);
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (creating) return;
     let baseTemplate = {};
     if (type === "Certificate" && duplicateFrom !== "none") {
       const found = DEFAULT_CERTIFICATE_TEMPLATES.find((t) => t.id === duplicateFrom);
       if (found) baseTemplate = { ...found };
     }
 
-    onAdd({
-      ...baseTemplate,
-      id: `custom-${Date.now()}`,
-      name: name || baseTemplate.name || "Custom Template",
-      type,
-      category,
-      status: "Active",
-      format: "PDF",
-      version: "1.0",
-      builtIn: false, // Custom templates are Admin-created
-      lastModified: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
-      description: description || baseTemplate.description || "",
-      orientation: baseTemplate.orientation || "Landscape",
-    });
+    setCreating(true);
+    try {
+      await onAdd({
+        ...baseTemplate,
+        id: `custom-${Date.now()}`,
+        name: name || baseTemplate.name || "Custom Template",
+        type,
+        category,
+        status: "Active",
+        format: "PDF",
+        version: "1.0",
+        builtIn: false, // Custom templates are Admin-created
+        lastModified: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
+        description: description || baseTemplate.description || "",
+        orientation: baseTemplate.orientation || "Landscape",
+      });
+    } finally {
+      setCreating(false);
+    }
   };
 
   return (
@@ -2657,8 +2671,10 @@ function AddTemplateWizardScreen({ onAdd }) {
               <h3>Confirm & Create</h3>
               <p>Ready to create <strong>{name || "New Template"}</strong> ({type})?</p>
               <div className="wizard-foot">
-                <button type="button" className="cms-btn cms-btn-ghost" onClick={() => setStep(2)}><ChevronLeft size={14} /> Back</button>
-                <button type="button" className="cms-btn cms-btn-primary" onClick={handleSubmit}>Create Template</button>
+                <button type="button" className="cms-btn cms-btn-ghost" disabled={creating} onClick={() => setStep(2)}><ChevronLeft size={14} /> Back</button>
+                <button type="button" className="cms-btn cms-btn-primary" disabled={creating} onClick={handleSubmit}>
+                  {creating ? "Creating..." : "Create Template"}
+                </button>
               </div>
             </div>
           )}

@@ -33,19 +33,25 @@ namespace CollegeManagement.API.Controllers.V1
         private readonly ILogger<CampusController> _logger;
 
         private readonly IRealtimeEventService? _realtimeEventService;
+        private readonly ITenantSecurityService? _tenantSecurityService;
+        private readonly CollegeManagement.API.Repositories.Interfaces.INumberSeriesRepository? _numberSeriesRepository;
 
         public CampusController(
             ICampusService campusService,
             IJwtTokenHelper jwtTokenHelper,
             AppDbContext db,
             ILogger<CampusController> logger,
-            IRealtimeEventService? realtimeEventService = null)
+            IRealtimeEventService? realtimeEventService = null,
+            ITenantSecurityService? tenantSecurityService = null,
+            CollegeManagement.API.Repositories.Interfaces.INumberSeriesRepository? numberSeriesRepository = null)
         {
             _campusService = campusService;
             _jwtTokenHelper = jwtTokenHelper;
             _db = db;
             _logger = logger;
             _realtimeEventService = realtimeEventService;
+            _tenantSecurityService = tenantSecurityService;
+            _numberSeriesRepository = numberSeriesRepository;
         }
 
         private int? GetScopedCollegeId()
@@ -213,6 +219,12 @@ namespace CollegeManagement.API.Controllers.V1
                 await conn.ExecuteAsync(
                     "UPDATE Campuses SET CollegeId = @CollegeId WHERE CampusId = @CampusId;",
                     new { CollegeId = scopedCollegeId.Value, CampusId = created.CampusId });
+                created.CollegeId = scopedCollegeId.Value;
+                _tenantSecurityService?.InvalidateCollegeCampusesCache(scopedCollegeId.Value);
+                if (_numberSeriesRepository is CollegeManagement.API.Repositories.Implementations.NumberSeriesRepository nsRepo)
+                {
+                    await nsRepo.EnsureCollegeSeriesSeededAsync(scopedCollegeId.Value, created.CampusId);
+                }
             }
             if (_realtimeEventService != null)
             {
@@ -241,6 +253,7 @@ namespace CollegeManagement.API.Controllers.V1
                 return BadRequest(ModelState);
 
             var updated = await _campusService.UpdateCampusAsync(dto, cancellationToken);
+            if (GetScopedCollegeId() is int uCid && uCid > 0) _tenantSecurityService?.InvalidateCollegeCampusesCache(uCid);
             if (_realtimeEventService != null)
             {
                 await _realtimeEventService.PublishDomainChangeAsync("Campus", "Updated", id);
@@ -261,6 +274,7 @@ namespace CollegeManagement.API.Controllers.V1
             var ownedIds = await GetOwnedCampusIdsAsync(GetScopedCollegeId(), cancellationToken);
             if (ownedIds != null && !ownedIds.Contains(id)) return Forbid();
             var success = await _campusService.DeleteCampusAsync(id, cancellationToken);
+            if (GetScopedCollegeId() is int dCid && dCid > 0) _tenantSecurityService?.InvalidateCollegeCampusesCache(dCid);
             if (_realtimeEventService != null)
             {
                 await _realtimeEventService.PublishDomainChangeAsync("Campus", "Deleted", id);
@@ -280,6 +294,7 @@ namespace CollegeManagement.API.Controllers.V1
             var ownedIds = await GetOwnedCampusIdsAsync(GetScopedCollegeId(), cancellationToken);
             if (ownedIds != null && !ownedIds.Contains(id)) return Forbid();
             var success = await _campusService.ToggleCampusStatusAsync(id, cancellationToken);
+            if (GetScopedCollegeId() is int tCid && tCid > 0) _tenantSecurityService?.InvalidateCollegeCampusesCache(tCid);
             if (_realtimeEventService != null)
             {
                 await _realtimeEventService.PublishDomainChangeAsync("Campus", "StatusToggled", id);

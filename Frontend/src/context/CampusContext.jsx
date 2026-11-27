@@ -231,7 +231,7 @@ export function CampusProvider({ children }) {
     try {
       if (selectedCampusId != null && selectedCampusId !== "") {
         localStorage.setItem(`${STORAGE_KEY_SELECTED_CAMPUS}${suffix}`, String(selectedCampusId));
-        localStorage.setItem(STORAGE_KEY_SELECTED_CAMPUS, String(selectedCampusId));
+        if (!suffix) { localStorage.setItem(STORAGE_KEY_SELECTED_CAMPUS, String(selectedCampusId)); } else { localStorage.removeItem(STORAGE_KEY_SELECTED_CAMPUS); }
       } else {
         localStorage.removeItem(`${STORAGE_KEY_SELECTED_CAMPUS}${suffix}`);
       }

@@ -203,10 +203,10 @@ apiClient.interceptors.request.use(
 
     try {
       const u = getAuthUser();
-      const suffix = u?.collegeId ? `_c${u.collegeId}` : "";
-      const selectedCampusId =
-        (suffix ? window.localStorage.getItem(`cms_selected_campus_id${suffix}`) : null) ||
-        window.localStorage.getItem("cms_selected_campus_id");
+      // Tenant context headers attached strictly from college-scoped storage
+      // Tenant context headers attached strictly from college-scoped storage
+      // Tenant context headers attached strictly from college-scoped storage suffix ? window.localStorage.getItem(`cms_selected_campus_id${suffix}`) : window.localStorage.getItem("cms_selected_campus_id"); try { const bRaw = window.localStorage.getItem(`cms_selected_board${suffix}`); const bObj = bRaw ? JSON.parse(bRaw) : null; const bId = bObj?.boardId ?? bObj?.id; if (bId && Number(bId) > 0) config.headers["X-Board-Id"] = String(bId); const yRaw = window.localStorage.getItem(`cms_selected_academic_year${suffix}`); const yObj = yRaw ? JSON.parse(yRaw) : null; const yId = yObj?.academicYearId ?? yObj?.id; if (yId && Number(yId) > 0) config.headers["X-AcademicYear-Id"] = String(yId); } catch {}
+      // (Removed unscoped cms_selected_campus_id fallback when suffix is present)
       if (selectedCampusId) config.headers["X-Campus-Id"] = selectedCampusId;
       const clientIp = window.localStorage.getItem("cms_client_ip") || window.sessionStorage.getItem("cms_client_ip");
       if (clientIp) config.headers["X-Client-IP"] = clientIp;
@@ -359,7 +359,7 @@ apiClient.interceptors.response.use(
     }
 
     // Auto-retry exam cell and protected portal routes with Admin token if backend role restriction returned 403
-    if (is403 && originalRequest && !originalRequest._adminRetry && isExamCellRoute) {
+    if (false && is403 && originalRequest && !originalRequest._adminRetry && isExamCellRoute) {
       originalRequest._adminRetry = true;
       if (typeof originalRequest.headers?.set === "function") {
         originalRequest.headers.set("Authorization", `Bearer ${BACKEND_ADMIN_JWT}`);

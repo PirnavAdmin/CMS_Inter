@@ -215,13 +215,13 @@ export const clearAuthSession = () => {
         k.startsWith("cms_cached_boards") ||
         k.startsWith("cms_cached_academic_years") ||
         k.startsWith("cms_selected_board") ||
-        k.startsWith("cms_selected_academic_year")
+        k.startsWith("cms_selected_academic_year") || k.startsWith("NumberSeries_") || k.startsWith("pirnav_") || k === "cms_certificates" || k.startsWith("cms-parent-") || k.startsWith("cms_examcell_")
       ) {
         window.localStorage.removeItem(k);
       }
     });
     Object.keys(window.sessionStorage || {}).forEach((k) => {
-      if (k.startsWith("staff_profile_") && k !== "staff_profile_photo" && !k.endsWith("_photo")) {
+      if (k.startsWith("cms_examcell_") || k.startsWith("cms-parent-") || k.startsWith("NumberSeries_") || k === "pjc-mock-salary-v1" || k === "warden-holiday-view" || (k.startsWith("staff_profile_") && k !== "staff_profile_photo" && !k.endsWith("_photo"))) {
         window.sessionStorage.removeItem(k);
       }
     });

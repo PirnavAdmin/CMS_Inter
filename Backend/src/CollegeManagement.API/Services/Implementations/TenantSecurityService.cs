@@ -53,6 +53,67 @@ namespace CollegeManagement.API.Services.Implementations
             return campuses;
         }
 
+        public void InvalidateCollegeCampusesCache(int collegeId)
+        {
+            if (collegeId > 0)
+            {
+                _cache.Remove($"tenant_campuses_{collegeId}");
+            }
+        }
+
+        public async Task ValidateScopedRecordOwnershipAsync(
+            string tableName,
+            string pkColumn,
+            int entityId,
+            int collegeId,
+            bool hasCollegeId,
+            bool hasCampusId)
+        {
+            if (entityId <= 0) return;
+            if (collegeId <= 0) throw new ForbiddenException("Tenant context required.");
+
+            var conn = _db.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync();
+
+            var selectCols = new List<string>();
+            if (hasCollegeId) selectCols.Add("`CollegeId`");
+            if (hasCampusId) selectCols.Add("`CampusId`");
+            if (selectCols.Count == 0) return;
+
+            var row = await conn.QueryFirstOrDefaultAsync<IDictionary<string, object>>(
+                $"SELECT {string.Join(", ", selectCols)} FROM `{tableName}` WHERE `{pkColumn}` = @Id LIMIT 1;",
+                new { Id = entityId });
+
+            if (row == null) return; // Allow controller/service to return 404 when not found
+
+            if (hasCollegeId && row.TryGetValue("CollegeId", out var colObj) && colObj != null && colObj != DBNull.Value)
+            {
+                int rowCollegeId = Convert.ToInt32(colObj);
+                if (rowCollegeId > 0 && rowCollegeId != collegeId)
+                {
+                    _logger.LogWarning("IDOR Block: CollegeId {CollegeId} attempted to access {Table} ID {EntityId} belonging to CollegeId {OwnerCollegeId}",
+                        collegeId, tableName, entityId, rowCollegeId);
+                    throw new ForbiddenException("Access denied: Resource belongs to another college.");
+                }
+                if (rowCollegeId == collegeId) return;
+            }
+
+            if (hasCampusId && row.TryGetValue("CampusId", out var campObj) && campObj != null && campObj != DBNull.Value)
+            {
+                int rowCampusId = Convert.ToInt32(campObj);
+                if (rowCampusId > 0)
+                {
+                    var campuses = await GetCampusesForCollegeAsync(collegeId);
+                    if (!campuses.Contains(rowCampusId))
+                    {
+                        _logger.LogWarning("IDOR Block: CollegeId {CollegeId} attempted to access {Table} ID {EntityId} belonging to CampusId {CampusId}",
+                            collegeId, tableName, entityId, rowCampusId);
+                        throw new ForbiddenException("Access denied: Resource belongs to another college.");
+                    }
+                }
+            }
+        }
+
         public async Task<bool> ValidateCampusOwnershipAsync(int campusId, int collegeId)
         {
             if (campusId <= 0 || collegeId <= 0) return false;

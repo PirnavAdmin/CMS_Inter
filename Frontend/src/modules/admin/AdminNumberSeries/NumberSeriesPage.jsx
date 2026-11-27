@@ -94,12 +94,12 @@ export default function NumberSeriesPage({ mode = "dashboard" }) {
   const [prefixOverrides, setPrefixOverrides] = useState({});
 
   const forceSyncLocal = useCallback(() => {
-    setSeriesList(readNumberSeriesSettings().filter((s) => !isSeriesRemoved(s)).map(normalizeNumberSeriesItem));
+    setSeriesList(readNumberSeriesSettings(activeCampusId).filter((s) => !isSeriesRemoved(s)).map(normalizeNumberSeriesItem));
   }, []);
 
   const fetchSeries = useCallback(async () => {
     setLoading(true);
-    let data = readNumberSeriesSettings().filter((s) => !isSeriesRemoved(s)).map(normalizeNumberSeriesItem);
+    let data = readNumberSeriesSettings(activeCampusId).filter((s) => !isSeriesRemoved(s)).map(normalizeNumberSeriesItem);
     
     // Instantly render local offline data so the screen isn't blank while the API is loading
     setSeriesList(data);
@@ -127,7 +127,7 @@ export default function NumberSeriesPage({ mode = "dashboard" }) {
       const items = Array.isArray(serverData) ? serverData : serverData?.items || serverData?.data || [];
       if (Array.isArray(items) && items.length > 0) {
         const normalized = items.filter((s) => !isSeriesRemoved(s)).map(normalizeNumberSeriesItem);
-        const localList = readNumberSeriesSettings().filter((s) => !isSeriesRemoved(s)).map(normalizeNumberSeriesItem);
+        const localList = readNumberSeriesSettings(activeCampusId).filter((s) => !isSeriesRemoved(s)).map(normalizeNumberSeriesItem);
         const map = new Map();
         localList.forEach((s) => {
           map.set(s.id, s);
@@ -178,7 +178,7 @@ export default function NumberSeriesPage({ mode = "dashboard" }) {
         }
         const merged = uniqueMerged;
         data = merged;
-        writeNumberSeriesSettings(merged);
+        writeNumberSeriesSettings(merged, activeCampusId);
       }
     } catch (err) {
       console.warn("GET /api/v1/settings/number-series fallback:", err?.message || err);

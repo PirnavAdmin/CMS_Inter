@@ -21,11 +21,12 @@ export function getCollegeAcronym() {
   return "PC";
 }
 
-export function getNumberSeriesStorageKey() {
+export function getNumberSeriesStorageKey(campusIdOverride = null) {
   try {
     const u = getAuthUser();
     const cid = u?.collegeId ? `_c${u.collegeId}` : "";
-    const cpid = u?.campusId ? `_cp${u.campusId}` : "";
+    const activeCampusId = campusIdOverride || (cid ? localStorage.getItem(`cms_selected_campus_id${cid}`) : null) || u?.campusId;
+    const cpid = activeCampusId ? `_cp${activeCampusId}` : "";
     return `cms_number_series_settings_v5${cid}${cpid}`;
   } catch {
     return "cms_number_series_settings_v5";
@@ -316,9 +317,9 @@ export const MOCK_GENERATED_HISTORY = {};
 export const MOCK_CONFIG_HISTORY = {};
 
 // --- HELPER STORAGE READ / WRITE ---
-export function readNumberSeriesSettings() {
+export function readNumberSeriesSettings(campusId = null) {
   try {
-    const storageKey = getNumberSeriesStorageKey();
+    const storageKey = getNumberSeriesStorageKey(campusId);
     const raw = localStorage.getItem(storageKey) || sessionStorage.getItem(storageKey);
     const defaults = getFixedNumberSeries();
     if (!raw) return defaults;
@@ -370,11 +371,11 @@ export function readNumberSeriesSettings() {
   }
 }
 
-export function writeNumberSeriesSettings(list) {
+export function writeNumberSeriesSettings(list, campusId = null) {
   try {
     const cleanList = (Array.isArray(list) ? list : []).filter((item) => !isSeriesRemoved(item));
     const json = JSON.stringify(cleanList);
-    const storageKey = getNumberSeriesStorageKey();
+    const storageKey = getNumberSeriesStorageKey(campusId);
     localStorage.setItem(storageKey, json);
     sessionStorage.setItem(storageKey, json);
   } catch (err) {
