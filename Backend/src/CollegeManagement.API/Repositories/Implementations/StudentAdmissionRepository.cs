@@ -348,7 +348,7 @@ namespace CollegeManagement.API.Repositories.Implementations
         // =========================================================
         // VERIFY ADMISSION
         // =========================================================
-        public async Task<bool> VerifyAsync(VerifyStudentAdmissionRequest request)
+                public async Task<bool> VerifyAsync(VerifyStudentAdmissionRequest request)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
 

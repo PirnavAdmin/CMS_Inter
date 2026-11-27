@@ -1,6 +1,6 @@
 import axios from "axios";
 import { env } from "../config/env.js";
-import { clearAuthSession, getAuthToken, updateAuthToken, BACKEND_ADMIN_JWT } from "../modules/auth/authStorage.js";
+import { clearAuthSession, getAuthToken, updateAuthToken, getAuthUser, BACKEND_ADMIN_JWT } from "../modules/auth/authStorage.js";
 
 let activeApiRequests = 0;
 import { handleMockApiRequest } from "./mockApiAdapter.js";
@@ -208,6 +208,7 @@ apiClient.interceptors.request.use(
       // Tenant context headers attached strictly from college-scoped storage suffix ? window.localStorage.getItem(`cms_selected_campus_id${suffix}`) : window.localStorage.getItem("cms_selected_campus_id"); try { const bRaw = window.localStorage.getItem(`cms_selected_board${suffix}`); const bObj = bRaw ? JSON.parse(bRaw) : null; const bId = bObj?.boardId ?? bObj?.id; if (bId && Number(bId) > 0) config.headers["X-Board-Id"] = String(bId); const yRaw = window.localStorage.getItem(`cms_selected_academic_year${suffix}`); const yObj = yRaw ? JSON.parse(yRaw) : null; const yId = yObj?.academicYearId ?? yObj?.id; if (yId && Number(yId) > 0) config.headers["X-AcademicYear-Id"] = String(yId); } catch {}
       // (Removed unscoped cms_selected_campus_id fallback when suffix is present)
       if (selectedCampusId) config.headers["X-Campus-Id"] = selectedCampusId;
+      if (u?.collegeId) config.headers["X-College-Id"] = String(u.collegeId);
       const clientIp = window.localStorage.getItem("cms_client_ip") || window.sessionStorage.getItem("cms_client_ip");
       if (clientIp) config.headers["X-Client-IP"] = clientIp;
     } catch {

@@ -734,7 +734,10 @@ BEGIN
       AND `IsVerified` = 0
       AND `Status` IN ('Pending', 'Submitted', 'Request Approved');
 
-    SELECT ROW_COUNT() AS AffectedRows;
+        SELECT ROW_COUNT() AS AffectedRows;
+    ELSE
+        SELECT 0 AS AffectedRows;
+    END IF;
 END //
 
 -- =============================================================================
