@@ -216,22 +216,34 @@ export default function StudentManagementPage() {
         const source = Array.isArray(payload)
           ? payload
           : payload.items ?? payload.Items ?? payload.results ?? payload.Results ?? [];
-        const mapped = source.map((x, index) => ({
-          ...x,
-          id: value(x, "studentId", "StudentId", "id", "Id") ?? index,
-          studentId: value(x, "studentId", "StudentId", "id", "Id") ?? "—",
-          name: value(x, "studentName", "StudentName", "fullName", "FullName", "name", "Name") ?? "Unnamed Student",
-          admissionNo: value(x, "admissionNo", "AdmissionNo", "admissionNumber", "AdmissionNumber") ?? "—",
-          board: value(x, "boardName", "BoardName", "board", "Board") ?? "",
-          academicYear: value(x, "academicYearName", "AcademicYearName", "academicYear", "AcademicYear") ?? "",
-          level: value(x, "academicLevelName", "AcademicLevelName", "academicLevel", "AcademicLevel", "levelName", "LevelName") ?? "",
-          group: value(x, "groupName", "GroupName", "group", "Group") ?? "",
-          programme: value(x, "programmeName", "ProgrammeName", "programName", "ProgramName", "programme", "program") ?? "",
-          section: value(x, "sectionName", "SectionName", "section", "Section", "allocatedSectionName", "AllocatedSectionName", "assignedSectionName", "AssignedSectionName") ?? `Section ${value(x, "sectionId", "SectionId")}`,
-          roll: String(value(x, "rollNumber", "RollNumber", "rollNo", "RollNo", "roll", "Roll") ?? "").trim(),
-          mobile: value(x, "mobileNumber", "MobileNumber", "mobile", "Mobile") ?? "",
-          status: value(x, "status", "Status", "studentStatus", "StudentStatus") ?? "Pending assignment",
-        }));
+        const mapped = source
+          .map((x, index) => {
+            const rawSectionId = value(x, "sectionId", "SectionId");
+            const rawSectionName = value(x, "sectionName", "SectionName", "section", "Section", "allocatedSectionName", "AllocatedSectionName", "assignedSectionName", "AssignedSectionName");
+            const rawRoll = String(value(x, "rollNumber", "RollNumber", "rollNo", "RollNo", "roll", "Roll") ?? "").trim();
+            const hasSection = Boolean(rawSectionName || (rawSectionId && rawSectionId !== "0" && rawSectionId !== 0));
+            const hasRoll = Boolean(rawRoll && rawRoll !== "—" && rawRoll !== "-" && rawRoll.toLowerCase() !== "null" && rawRoll.toLowerCase() !== "undefined");
+
+            return {
+              ...x,
+              id: value(x, "studentId", "StudentId", "id", "Id") ?? index,
+              studentId: value(x, "studentId", "StudentId", "id", "Id") ?? "—",
+              name: value(x, "studentName", "StudentName", "fullName", "FullName", "name", "Name") ?? "Unnamed Student",
+              admissionNo: value(x, "admissionNo", "AdmissionNo", "admissionNumber", "AdmissionNumber") ?? "—",
+              board: value(x, "boardName", "BoardName", "board", "Board") ?? "",
+              academicYear: value(x, "academicYearName", "AcademicYearName", "academicYear", "AcademicYear") ?? "",
+              level: value(x, "academicLevelName", "AcademicLevelName", "academicLevel", "AcademicLevel", "levelName", "LevelName") ?? "",
+              group: value(x, "groupName", "GroupName", "group", "Group") ?? "",
+              programme: value(x, "programmeName", "ProgrammeName", "programName", "ProgramName", "programme", "program") ?? "",
+              section: rawSectionName ?? (rawSectionId ? `Section ${rawSectionId}` : ""),
+              roll: rawRoll,
+              mobile: value(x, "mobileNumber", "MobileNumber", "mobile", "Mobile") ?? "",
+              status: value(x, "status", "Status", "studentStatus", "StudentStatus") ?? "Active",
+              hasSection,
+              hasRoll,
+            };
+          })
+          .filter((s) => s.hasSection && s.hasRoll);
         if (!active) return;
         setStudents(mapped);
       })
