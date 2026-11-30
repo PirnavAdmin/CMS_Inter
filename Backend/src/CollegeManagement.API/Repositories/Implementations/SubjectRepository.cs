@@ -263,7 +263,7 @@ p_CollegeId = collegeId
         // CREATE SUBJECT
         // =========================================================
 
-        public async Task<SubjectDto> CreateAsync(CreateSubjectDto dto, CancellationToken cancellationToken = default)
+        public async Task<SubjectDto> CreateAsync(CreateSubjectDto dto, int? collegeId = null, CancellationToken cancellationToken = default)
         {
             var connection = await GetOpenConnectionAsync(cancellationToken);
 
@@ -271,6 +271,7 @@ p_CollegeId = collegeId
                 "sp_CreateSubject",
                 new
                 {
+                    p_CollegeId = collegeId ?? dto.CollegeId,
                     p_BoardId = dto.BoardId,
                     p_GroupId = dto.GroupId,
                     p_AcademicLevelId = dto.AcademicLevelId,
@@ -300,7 +301,7 @@ p_CollegeId = collegeId
         // UPDATE SUBJECT
         // =========================================================
 
-        public async Task<SubjectDto?> UpdateAsync(int subjectId, UpdateSubjectDto dto, CancellationToken cancellationToken = default)
+        public async Task<SubjectDto?> UpdateAsync(int subjectId, UpdateSubjectDto dto, int? collegeId = null, CancellationToken cancellationToken = default)
         {
             var connection = await GetOpenConnectionAsync(cancellationToken);
 
@@ -309,6 +310,7 @@ p_CollegeId = collegeId
                 new
                 {
                     p_SubjectId = subjectId,
+                    p_CollegeId = collegeId ?? dto.CollegeId,
                     p_BoardId = dto.BoardId,
                     p_GroupId = dto.GroupId,
                     p_AcademicLevelId = dto.AcademicLevelId,
@@ -385,7 +387,7 @@ p_CollegeId = collegeId
         // BULK CREATE SUBJECTS (ATOMIC TRANSACTION)
         // =========================================================
 
-        public async Task<List<SubjectDto>> BulkCreateAsync(IEnumerable<CreateSubjectDto> dtos, CancellationToken cancellationToken = default)
+        public async Task<List<SubjectDto>> BulkCreateAsync(IEnumerable<CreateSubjectDto> dtos, int? collegeId = null, CancellationToken cancellationToken = default)
         {
             if (dtos == null || !dtos.Any())
                 return new List<SubjectDto>();
@@ -403,7 +405,8 @@ p_CollegeId = collegeId
                         "sp_CreateSubject",
                         new
                         {
-                            p_BoardId = dto.BoardId,
+                            p_CollegeId = collegeId ?? dto.CollegeId,
+                    p_BoardId = dto.BoardId,
                             p_GroupId = dto.GroupId,
                             p_AcademicLevelId = dto.AcademicLevelId,
                             p_SubjectName = dto.SubjectName.Trim(),

@@ -159,7 +159,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                     }
                     else
                     {
-                        academicYear.CollegeId = ResolveCollegeId() ?? 1;
+                        academicYear.CollegeId = ResolveCollegeId() ?? 0;
                     }
                 }
             }

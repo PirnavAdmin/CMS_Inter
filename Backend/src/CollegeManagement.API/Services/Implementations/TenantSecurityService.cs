@@ -53,6 +53,67 @@ namespace CollegeManagement.API.Services.Implementations
             return campuses;
         }
 
+        public void InvalidateCollegeCampusesCache(int collegeId)
+        {
+            if (collegeId > 0)
+            {
+                _cache.Remove($"tenant_campuses_{collegeId}");
+            }
+        }
+
+        public async Task ValidateScopedRecordOwnershipAsync(
+            string tableName,
+            string pkColumn,
+            int entityId,
+            int collegeId,
+            bool hasCollegeId,
+            bool hasCampusId)
+        {
+            if (entityId <= 0) return;
+            if (collegeId <= 0) throw new ForbiddenException("Tenant context required.");
+
+            var conn = _db.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync();
+
+            var selectCols = new List<string>();
+            if (hasCollegeId) selectCols.Add("`CollegeId`");
+            if (hasCampusId) selectCols.Add("`CampusId`");
+            if (selectCols.Count == 0) return;
+
+            var row = await conn.QueryFirstOrDefaultAsync<IDictionary<string, object>>(
+                $"SELECT {string.Join(", ", selectCols)} FROM `{tableName}` WHERE `{pkColumn}` = @Id LIMIT 1;",
+                new { Id = entityId });
+
+            if (row == null) return; // Allow controller/service to return 404 when not found
+
+            if (hasCollegeId && row.TryGetValue("CollegeId", out var colObj) && colObj != null && colObj != DBNull.Value)
+            {
+                int rowCollegeId = Convert.ToInt32(colObj);
+                if (rowCollegeId > 0 && rowCollegeId != collegeId)
+                {
+                    _logger.LogWarning("IDOR Block: CollegeId {CollegeId} attempted to access {Table} ID {EntityId} belonging to CollegeId {OwnerCollegeId}",
+                        collegeId, tableName, entityId, rowCollegeId);
+                    throw new ForbiddenException("Access denied: Resource belongs to another college.");
+                }
+                if (rowCollegeId == collegeId) return;
+            }
+
+            if (hasCampusId && row.TryGetValue("CampusId", out var campObj) && campObj != null && campObj != DBNull.Value)
+            {
+                int rowCampusId = Convert.ToInt32(campObj);
+                if (rowCampusId > 0)
+                {
+                    var campuses = await GetCampusesForCollegeAsync(collegeId);
+                    if (!campuses.Contains(rowCampusId))
+                    {
+                        _logger.LogWarning("IDOR Block: CollegeId {CollegeId} attempted to access {Table} ID {EntityId} belonging to CampusId {CampusId}",
+                            collegeId, tableName, entityId, rowCampusId);
+                        throw new ForbiddenException("Access denied: Resource belongs to another college.");
+                    }
+                }
+            }
+        }
+
         public async Task<bool> ValidateCampusOwnershipAsync(int campusId, int collegeId)
         {
             if (campusId <= 0 || collegeId <= 0) return false;
@@ -83,6 +144,38 @@ namespace CollegeManagement.API.Services.Implementations
                 _logger.LogWarning("IDOR Block: CollegeId {CollegeId} attempted to access StudentId {StudentId} belonging to CampusId {CampusId}",
                     collegeId, studentId, studentCampusId.Value);
                 throw new ForbiddenException("Access denied: You do not have permission to view or manage students of another college.");
+            }
+        }
+
+        public async Task ValidateAdmissionOwnershipAsync(int admissionId, int collegeId)
+        {
+            if (admissionId <= 0) throw new NotFoundException("Admission not found.");
+            if (collegeId <= 0) throw new ForbiddenException("Tenant context required.");
+
+            var conn = _db.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync();
+
+            var admission = await conn.QueryFirstOrDefaultAsync<dynamic>(
+                "SELECT CampusId, SourceCampusId, IsReferral FROM StudentAdmissions WHERE AdmissionId = @AdmissionId AND IsActive = 1;",
+                new { AdmissionId = admissionId });
+
+            if (admission == null)
+            {
+                throw new NotFoundException($"Student admission with ID {admissionId} not found.");
+            }
+
+            var campuses = await GetCampusesForCollegeAsync(collegeId);
+            int? campusId = (int?)admission.CampusId;
+            int? sourceCampusId = (int?)admission.SourceCampusId;
+
+            bool isOwned = (campusId.HasValue && campuses.Contains(campusId.Value)) ||
+                           (sourceCampusId.HasValue && campuses.Contains(sourceCampusId.Value));
+
+            if (!isOwned)
+            {
+                _logger.LogWarning("IDOR Block: CollegeId {CollegeId} attempted to access AdmissionId {AdmissionId} belonging to CampusId {CampusId}/SourceCampusId {SourceCampusId}",
+                    collegeId, admissionId, campusId, sourceCampusId);
+                throw new ForbiddenException("Access denied: You do not have permission to view or manage student admissions of another college.");
             }
         }
 
@@ -283,6 +376,57 @@ namespace CollegeManagement.API.Services.Implementations
                 _logger.LogWarning("IDOR Block: CollegeId {CollegeId} attempted to access Hostel {Resource} ID {EntityId} belonging to CollegeId {OwnerCollegeId}",
                     collegeId, resourceType, entityId, ownerCollegeId.Value);
                 throw new ForbiddenException("Access denied: You do not have permission to view or manage hostel resources of another college.");
+            }
+        }
+
+        public async Task ValidateTransportResourceOwnershipAsync(string resourceType, long entityId, int collegeId, bool throwIfMissing = true)
+        {
+            if (entityId <= 0)
+            {
+                if (throwIfMissing) throw new NotFoundException("Transport resource not found.");
+                return;
+            }
+            if (collegeId <= 0) throw new ForbiddenException("Tenant context required.");
+
+            string key = (resourceType ?? string.Empty).Trim().ToLowerInvariant();
+            string? sql = key switch
+            {
+                "routes" => "SELECT CollegeId FROM TransportRoutes WHERE RouteId = @Id AND IsDeleted = 0 LIMIT 1;",
+                "pickup-points" => "SELECT CollegeId FROM PickupPoints WHERE PickupPointId = @Id AND IsDeleted = 0 LIMIT 1;",
+                "vehicles" => "SELECT CollegeId FROM TransportVehicles WHERE VehicleId = @Id AND IsDeleted = 0 LIMIT 1;",
+                "drivers" => @"SELECT COALESCE(
+                                    (SELECT CollegeId FROM TransportDrivers WHERE DriverId = @Id AND IsDeleted = 0 LIMIT 1),
+                                    (SELECT c.CollegeId FROM Staff s INNER JOIN Campuses c ON c.CampusId = s.CampusId WHERE s.Id = @Id AND (s.IsDeleted = 0 OR s.IsDeleted IS NULL) LIMIT 1)
+                               ) LIMIT 1;",
+                "attendants" => @"SELECT COALESCE(
+                                    (SELECT CollegeId FROM TransportAttendants WHERE AttendantId = @Id AND IsDeleted = 0 LIMIT 1),
+                                    (SELECT c.CollegeId FROM Staff s INNER JOIN Campuses c ON c.CampusId = s.CampusId WHERE s.Id = @Id AND (s.IsDeleted = 0 OR s.IsDeleted IS NULL) LIMIT 1)
+                               ) LIMIT 1;",
+                "vehicle-assignments" => "SELECT CollegeId FROM TransportVehicleAssignments WHERE AssignmentId = @Id AND IsDeleted = 0 LIMIT 1;",
+                "student-assignments" => "SELECT CollegeId FROM StudentTransportAssignments WHERE StudentTransportAssignmentId = @Id AND IsDeleted = 0 LIMIT 1;",
+                "trips" => "SELECT CollegeId FROM TransportTrips WHERE TripId = @Id AND IsDeleted = 0 LIMIT 1;",
+                "maintenance" => "SELECT CollegeId FROM VehicleMaintenances WHERE MaintenanceId = @Id AND IsDeleted = 0 LIMIT 1;",
+                "documents" => "SELECT CollegeId FROM TransportDriverDocuments WHERE DocumentId = @Id AND IsDeleted = 0 LIMIT 1;",
+                _ => null
+            };
+
+            if (sql == null) return;
+
+            var conn = _db.Database.GetDbConnection();
+            if (conn.State != ConnectionState.Open) await conn.OpenAsync();
+
+            var ownerCollegeId = await conn.QueryFirstOrDefaultAsync<int?>(sql, new { Id = entityId });
+            if (!ownerCollegeId.HasValue)
+            {
+                if (throwIfMissing) throw new NotFoundException("Transport resource not found.");
+                return;
+            }
+
+            if (ownerCollegeId.Value != collegeId)
+            {
+                _logger.LogWarning("IDOR Block: CollegeId {CollegeId} attempted to access Transport {Resource} ID {EntityId} belonging to CollegeId {OwnerCollegeId}",
+                    collegeId, resourceType, entityId, ownerCollegeId.Value);
+                throw new ForbiddenException("Access denied: You do not have permission to view or manage transport resources of another college.");
             }
         }
 

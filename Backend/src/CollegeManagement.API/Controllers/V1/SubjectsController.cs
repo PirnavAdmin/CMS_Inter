@@ -218,7 +218,10 @@ namespace CollegeManagement.API.Controllers
 
             try
             {
-                var subject = await _service.CreateAsync(dto, cancellationToken);
+                var scopedCollegeId = ResolveCollegeId();
+                if (scopedCollegeId == TenantIsolationActionFilter.NoCampusSentinel) return BadRequest(new { status = false, message = "Valid college context is required." });
+                dto.CollegeId = scopedCollegeId;
+                var subject = await _service.CreateAsync(dto, scopedCollegeId, cancellationToken);
                 if (_realtimeEventService != null)
                 {
                     await _realtimeEventService.PublishDomainChangeAsync("Subjects", "Created", ResolveCollegeId(), subject.SubjectId.ToString());
@@ -256,7 +259,10 @@ namespace CollegeManagement.API.Controllers
 
             try
             {
-                var created = await _service.BulkCreateAsync(dtos, cancellationToken);
+                var scopedCollegeId = ResolveCollegeId();
+                if (scopedCollegeId == TenantIsolationActionFilter.NoCampusSentinel) return BadRequest(new { status = false, message = "Valid college context is required." });
+                foreach (var d in dtos) d.CollegeId = scopedCollegeId;
+                var created = await _service.BulkCreateAsync(dtos, scopedCollegeId, cancellationToken);
                 if (_realtimeEventService != null)
                 {
                     await _realtimeEventService.PublishDomainChangeAsync("Subjects", "BulkCreated", ResolveCollegeId());
@@ -288,7 +294,7 @@ namespace CollegeManagement.API.Controllers
 
             try
             {
-                var subject = await _service.UpdateAsync(id, dto, cancellationToken);
+                var subject = await _service.UpdateAsync(id, dto, ResolveCollegeId(), cancellationToken);
                 if (subject == null)
                     return NotFound(new { status = false, message = "Subject not found." });
 

@@ -168,7 +168,7 @@ namespace CollegeManagement.API.Controllers.V1
                 var existing = await _templateService.GetTemplateByIdAsync(id, campusId, ct, collegeId);
                 if (existing == null) return NotFound(new { message = $"Template with ID {id} not found." });
 
-                var result = await _templateService.UpdateTemplateAsync(id, dto, campusId, ct);
+                var result = await _templateService.UpdateTemplateAsync(id, dto, campusId, ct, collegeId);
                 if (result == null) return NotFound(new { message = $"Template with ID {id} not found." });
 
                 if (_realtimeEventService != null)
@@ -204,7 +204,7 @@ namespace CollegeManagement.API.Controllers.V1
             var existing = await _templateService.GetTemplateByIdAsync(id, campusId, ct, collegeId);
             if (existing == null) return NotFound(new { message = $"Template with ID {id} not found." });
 
-            var success = await _templateService.DeleteTemplateAsync(id, campusId, ct);
+            var success = await _templateService.DeleteTemplateAsync(id, campusId, ct, collegeId);
             if (!success) return NotFound(new { message = $"Template with ID {id} not found." });
 
             if (_realtimeEventService != null)
@@ -231,7 +231,7 @@ namespace CollegeManagement.API.Controllers.V1
             var existing = await _templateService.GetTemplateByIdAsync(id, campusId, ct, collegeId);
             if (existing == null) return NotFound(new { message = $"Template with ID {id} not found." });
 
-            var success = await _templateService.ToggleTemplateActiveAsync(id, campusId, ct);
+            var success = await _templateService.ToggleTemplateActiveAsync(id, campusId, ct, collegeId);
             if (!success) return NotFound(new { message = $"Template with ID {id} not found." });
 
             if (_realtimeEventService != null)
@@ -258,7 +258,7 @@ namespace CollegeManagement.API.Controllers.V1
             var existing = await _templateService.GetTemplateByIdAsync(id, campusId, ct, collegeId);
             if (existing == null) return NotFound(new { message = $"Template with ID {id} not found." });
 
-            var result = await _templateService.DuplicateTemplateAsync(id, campusId, ct);
+            var result = await _templateService.DuplicateTemplateAsync(id, campusId, ct, collegeId);
             if (result == null) return NotFound(new { message = $"Template with ID {id} not found." });
 
             if (_realtimeEventService != null)
@@ -286,7 +286,7 @@ namespace CollegeManagement.API.Controllers.V1
             var existing = await _templateService.GetTemplateByIdAsync(id, campusId, ct, collegeId);
             if (existing == null) return NotFound(new { message = $"Template with ID {id} not found." });
 
-            var success = await _templateService.SetDefaultTemplateAsync(id, campusId, ct);
+            var success = await _templateService.SetDefaultTemplateAsync(id, campusId, ct, collegeId);
             if (!success) return NotFound(new { message = $"Template with ID {id} not found." });
 
             if (_realtimeEventService != null)

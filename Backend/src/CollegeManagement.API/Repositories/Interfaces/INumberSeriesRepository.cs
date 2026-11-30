@@ -13,5 +13,6 @@ namespace CollegeManagement.API.Repositories.Interfaces
         Task<int> GetMaxSequenceForBaseSeriesAsync(string baseSeriesCode, int? campusId = null, string? board = null, string? academicYear = null);
         Task<bool> DeleteByCodeAsync(string seriesCode, int? campusId = null);
         Task EnsureTableAndSeedsAsync();
+        Task EnsureCollegeSeriesSeededAsync(int collegeId, int? campusId);
     }
 }

@@ -38,6 +38,7 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly ILogger<StudentAdmissionService> _logger;
         private readonly INumberSeriesService _numberSeriesService;
         private readonly IAuditLoggingService _auditLoggingService;
+        private readonly IHttpContextAccessor? _httpContextAccessor;
 
         public StudentAdmissionService(
             IStudentAdmissionRepository repository,
@@ -47,7 +48,9 @@ namespace CollegeManagement.API.Services.Implementations
             IConfiguration configuration,
             IWebHostEnvironment environment,
             ILogger<StudentAdmissionService> logger,
-            INumberSeriesService numberSeriesService, IAuditLoggingService auditLoggingService)
+            INumberSeriesService numberSeriesService,
+            IAuditLoggingService auditLoggingService,
+            IHttpContextAccessor? httpContextAccessor = null)
         {
             _repository = repository;
             _userProvisioningService = userProvisioningService;
@@ -58,6 +61,7 @@ namespace CollegeManagement.API.Services.Implementations
             _logger = logger;
             _numberSeriesService = numberSeriesService;
             _auditLoggingService = auditLoggingService;
+            _httpContextAccessor = httpContextAccessor;
         }
 
 
@@ -438,18 +442,130 @@ namespace CollegeManagement.API.Services.Implementations
         // VERIFY
         // =====================================================
 
-        public async Task<bool> VerifyAsync(
+                public async Task<bool> VerifyAsync(
             VerifyStudentAdmissionRequest request)
         {
             if (request == null)
                 throw new ArgumentNullException(nameof(request));
 
             if (request.AdmissionId <= 0)
-                throw new ArgumentException(
-                    "Invalid AdmissionId.");
+                throw new ArgumentException("Invalid AdmissionId.");
 
-            return await _repository.VerifyAsync(
-                request);
+            var admission = await (
+                from sa in _context.StudentAdmissions.AsNoTracking()
+                join c in _context.Campuses.AsNoTracking() on sa.CampusId equals c.CampusId into campusJoin
+                from campus in campusJoin.DefaultIfEmpty()
+                where sa.AdmissionId == request.AdmissionId
+                select new
+                {
+                    sa.AdmissionId,
+                    sa.AdmissionNo,
+                    sa.CampusId,
+                    sa.SourceCampusId,
+                    sa.IsActive,
+                    sa.IsVerified,
+                    sa.IsApproved,
+                    sa.IsRejected,
+                    sa.Status,
+                    CampusCollegeId = campus != null ? (int?)campus.CollegeId : null,
+                    CampusIsActive = campus != null ? (bool?)campus.IsActive : null
+                })
+                .FirstOrDefaultAsync();
+
+            if (admission == null || !admission.IsActive)
+            {
+                throw new KeyNotFoundException($"Student admission with ID {request.AdmissionId} was not found.");
+            }
+
+            // College and Campus ownership validation (Super Admin bypasses college scoping)
+            var httpContext = _httpContextAccessor?.HttpContext;
+            var user = httpContext?.User;
+            if (user?.Identity?.IsAuthenticated == true && !user.IsInRole("Super Admin"))
+            {
+                var roleClaim = user.FindFirst("role")?.Value
+                             ?? user.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+                if (!string.Equals(roleClaim, "Super Admin", StringComparison.OrdinalIgnoreCase))
+                {
+                    var collegeClaim = user.FindFirst("CollegeId")?.Value ?? user.FindFirst("collegeId")?.Value;
+                    if (!int.TryParse(collegeClaim, out int callerCollegeId) || callerCollegeId <= 0)
+                    {
+                        throw new UnauthorizedAccessException("Tenant college context is required.");
+                    }
+
+                    if (!admission.CampusId.HasValue || admission.CampusIsActive != true || admission.CampusCollegeId != callerCollegeId)
+                    {
+                        throw new UnauthorizedAccessException("Access denied: This admission does not belong to your college or an active campus.");
+                    }
+
+                    if (httpContext != null &&
+                        httpContext.Request.Headers.TryGetValue("X-Campus-Id", out var campusHeader) &&
+                        int.TryParse(campusHeader.FirstOrDefault(), out int requestedCampusId) &&
+                        requestedCampusId > 0 &&
+                        requestedCampusId != CollegeManagement.API.Filters.TenantIsolationActionFilter.NoCampusSentinel)
+                    {
+                        var requestedCampusOwned = await _context.Campuses
+                            .AsNoTracking()
+                            .AnyAsync(c => c.CampusId == requestedCampusId && c.CollegeId == callerCollegeId && c.IsActive);
+                        if (!requestedCampusOwned)
+                        {
+                            throw new UnauthorizedAccessException("Access denied: Unauthorized campus context.");
+                        }
+
+                        if (admission.CampusId != requestedCampusId && admission.SourceCampusId != requestedCampusId)
+                        {
+                            throw new UnauthorizedAccessException("Access denied: This admission belongs to a different campus.");
+                        }
+                    }
+                }
+            }
+
+            var currentStatus = admission.Status?.Trim() ?? string.Empty;
+
+            if (admission.IsRejected ||
+                string.Equals(currentStatus, "Rejected", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(currentStatus, "Cancelled", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"Rejected or cancelled admission (current status: '{currentStatus}') cannot be verified.");
+            }
+
+            if (admission.IsApproved ||
+                string.Equals(currentStatus, "Approved", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(currentStatus, "Enrolled", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(currentStatus, "Admitted", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"Admission is already '{currentStatus}' and cannot be verified again.");
+            }
+
+            if (admission.IsVerified ||
+                string.Equals(currentStatus, "Verified", StringComparison.OrdinalIgnoreCase))
+            {
+                _logger.LogInformation("Student admission {AdmissionId} is already verified.", request.AdmissionId);
+                return true;
+            }
+
+            bool isValidSourceStatus =
+                string.Equals(currentStatus, "Pending", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(currentStatus, "Submitted", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(currentStatus, "Request Approved", StringComparison.OrdinalIgnoreCase);
+
+            if (!isValidSourceStatus)
+            {
+                throw new InvalidOperationException($"Admission cannot be verified from current status '{currentStatus}'.");
+            }
+
+            var verified = await _repository.VerifyAsync(request);
+            if (verified)
+            {
+                await _auditLoggingService.LogAsync(
+                    "Verified",
+                    "Admissions",
+                    admission.AdmissionNo ?? request.AdmissionId.ToString(),
+                    "Info",
+                    "Success",
+                    request.Remarks);
+            }
+
+            return verified;
         }
 
         //generate//

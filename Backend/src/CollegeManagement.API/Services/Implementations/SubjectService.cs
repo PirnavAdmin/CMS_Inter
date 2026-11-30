@@ -167,7 +167,7 @@ namespace CollegeManagement.API.Services.Implementations
             return await _repository.GetByContextAsync(boardId, groupId, academicLevelId, collegeId, cancellationToken);
         }
 
-        public async Task<SubjectDto> CreateAsync(CreateSubjectDto dto, CancellationToken cancellationToken = default)
+        public async Task<SubjectDto> CreateAsync(CreateSubjectDto dto, int? collegeId = null, CancellationToken cancellationToken = default)
         {
             ValidateDto(dto.BoardId, dto.GroupId, dto.AcademicLevelId, dto.SubjectName, dto.SubjectCode, dto.TotalMarks, dto.PassingMarks);
 
@@ -175,10 +175,10 @@ namespace CollegeManagement.API.Services.Implementations
             if (exists)
                 throw new ValidationException($"Subject code '{dto.SubjectCode}' already exists in the selected context.");
 
-            return await _repository.CreateAsync(dto, cancellationToken);
+            return await _repository.CreateAsync(dto, collegeId, cancellationToken);
         }
 
-        public async Task<List<SubjectDto>> BulkCreateAsync(List<CreateSubjectDto> dtos, CancellationToken cancellationToken = default)
+        public async Task<List<SubjectDto>> BulkCreateAsync(List<CreateSubjectDto> dtos, int? collegeId = null, CancellationToken cancellationToken = default)
         {
             if (dtos == null || !dtos.Any())
                 throw new ValidationException("At least one subject must be provided for bulk creation.");
@@ -188,10 +188,10 @@ namespace CollegeManagement.API.Services.Implementations
                 ValidateDto(dto.BoardId, dto.GroupId, dto.AcademicLevelId, dto.SubjectName, dto.SubjectCode, dto.TotalMarks, dto.PassingMarks);
             }
 
-            return await _repository.BulkCreateAsync(dtos, cancellationToken);
+            return await _repository.BulkCreateAsync(dtos, collegeId, cancellationToken);
         }
 
-        public async Task<SubjectDto?> UpdateAsync(int subjectId, UpdateSubjectDto dto, CancellationToken cancellationToken = default)
+        public async Task<SubjectDto?> UpdateAsync(int subjectId, UpdateSubjectDto dto, int? collegeId = null, CancellationToken cancellationToken = default)
         {
             ValidateDto(dto.BoardId, dto.GroupId, dto.AcademicLevelId, dto.SubjectName, dto.SubjectCode, dto.TotalMarks, dto.PassingMarks);
 
@@ -199,7 +199,7 @@ namespace CollegeManagement.API.Services.Implementations
             if (codeExists)
                 throw new ValidationException($"Subject code '{dto.SubjectCode}' already exists in the selected context.");
 
-            return await _repository.UpdateAsync(subjectId, dto, cancellationToken);
+            return await _repository.UpdateAsync(subjectId, dto, collegeId, cancellationToken);
         }
 
         public Task<(bool Success, string Message)> DeleteAsync(int subjectId, CancellationToken cancellationToken = default)

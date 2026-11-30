@@ -16,12 +16,14 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly ISectionRepository _sectionRepository;
         private readonly IMapper _mapper;
         private readonly ILookupCacheService? _cacheService;
+        private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor? _httpContextAccessor;
 
-        public SectionService(ISectionRepository sectionRepository, IMapper mapper, ILookupCacheService? cacheService = null)
+        public SectionService(ISectionRepository sectionRepository, IMapper mapper, ILookupCacheService? cacheService = null, Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null)
         {
             _sectionRepository = sectionRepository;
             _mapper = mapper;
             _cacheService = cacheService;
+            _httpContextAccessor = httpContextAccessor;
         }
 
         public async Task<IEnumerable<SectionResponse>> GetAllSectionsAsync(SectionFilterDto? filter = null)
@@ -32,8 +34,8 @@ namespace CollegeManagement.API.Services.Implementations
             }
 
             string cacheKey = filter == null
-                ? "sections:all"
-                : $"sections:{filter.CampusId}_{filter.BoardId}_{filter.AcademicYearId}_{filter.AcademicLevelId}_{filter.GroupId}_{filter.ProgramId}_{filter.GroupProgramId}_{filter.InchargeId}_{filter.IsActive}_{filter.SearchTerm}_{filter.Page}_{filter.PageSize}";
+                ? $"sections:all:c{_httpContextAccessor?.HttpContext?.User?.FindFirst("CollegeId")?.Value ?? "0"}:p{_httpContextAccessor?.HttpContext?.Request?.Headers["X-Campus-Id"].FirstOrDefault() ?? "0"}"
+                : $"sections:c{_httpContextAccessor?.HttpContext?.User?.FindFirst("CollegeId")?.Value ?? "0"}:{filter.CampusId}_{filter.BoardId}_{filter.AcademicYearId}_{filter.AcademicLevelId}_{filter.GroupId}_{filter.ProgramId}_{filter.GroupProgramId}_{filter.InchargeId}_{filter.IsActive}_{filter.SearchTerm}_{filter.Page}_{filter.PageSize}";
 
             return await _cacheService.GetOrCreateAsync(
                 cacheKey,
@@ -326,7 +328,7 @@ namespace CollegeManagement.API.Services.Implementations
             }
 
             return await _cacheService.GetOrCreateAsync(
-                $"sections:group:{groupId}",
+                $"sections:group:c{_httpContextAccessor?.HttpContext?.User?.FindFirst("CollegeId")?.Value ?? "0"}:p{_httpContextAccessor?.HttpContext?.Request?.Headers["X-Campus-Id"].FirstOrDefault() ?? "0"}:{groupId}",
                 async () => await _sectionRepository.GetSectionsByGroupAsync(groupId),
                 TimeSpan.FromMinutes(10));
         }

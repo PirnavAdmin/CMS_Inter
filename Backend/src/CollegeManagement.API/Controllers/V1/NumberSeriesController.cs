@@ -176,11 +176,11 @@ namespace CollegeManagement.API.Controllers.V1
 
         private int? GetCampusIdFromRequest(int? queryCampusId)
         {
-            if (queryCampusId.HasValue && queryCampusId > 0)
+            if (queryCampusId.HasValue && queryCampusId.Value > 0 && queryCampusId.Value != 999999999)
                 return queryCampusId;
 
             if (Request.Headers.TryGetValue("X-Campus-Id", out var headerVal) && 
-                int.TryParse(headerVal.FirstOrDefault(), out int cId) && cId > 0)
+                int.TryParse(headerVal.FirstOrDefault(), out int cId) && cId > 0 && cId != 999999999)
             {
                 return cId;
             }

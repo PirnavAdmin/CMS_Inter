@@ -156,12 +156,12 @@ public class DashboardRepository : IDashboardRepository
         var dateVal = targetDate?.Date ?? DateTime.UtcNow.Date;
         var conn = await GetOpenConnectionAsync();
 
-        int resolvedCollegeId = 1;
+        int resolvedCollegeId = 0;
         if (campusId.HasValue && campusId.Value > 0 && campusId.Value != 999999999)
         {
-            resolvedCollegeId = await conn.ExecuteScalarAsync<int>("SELECT COALESCE((SELECT CollegeId FROM Campuses WHERE CampusId = @CampusId), 1);", new { CampusId = campusId.Value });
+            resolvedCollegeId = await conn.ExecuteScalarAsync<int>("SELECT COALESCE((SELECT CollegeId FROM Campuses WHERE CampusId = @CampusId), 0);", new { CampusId = campusId.Value });
         }
-        else if (_httpContextAccessor?.HttpContext?.User != null)
+        if (resolvedCollegeId <= 0 && _httpContextAccessor?.HttpContext?.User != null)
         {
             var claim = _httpContextAccessor.HttpContext.User.FindFirst("CollegeId")?.Value 
                      ?? _httpContextAccessor.HttpContext.User.FindFirst("collegeId")?.Value;
@@ -979,7 +979,7 @@ public class DashboardRepository : IDashboardRepository
         var conn = await GetOpenConnectionAsync();
         return await conn.QuerySingleAsync<int>("sp_Notice_Create", new
         {
-            p_CampusId = request.CampusId ?? 1,
+            p_CampusId = request.CampusId ?? 0,
             p_Title = request.Title,
             p_Content = request.Content,
             p_Category = request.Category,

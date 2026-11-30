@@ -27,6 +27,32 @@ class Program
             return;
         }
 
+        if (args.Length > 0 && args[0] == "AUDIT_DUMP")
+        {
+            string outDir = args.Length > 1 ? args[1] : Directory.GetCurrentDirectory();
+            DBTest.AuditDump.Run(connStr, outDir);
+            return;
+        }
+
+        if (args.Length > 0 && args[0] == "DEPLOY_TEMPLATES")
+        {
+            string sqlFile = args.Length > 1 ? args[1] : "scratch/update_templates_sps.sql";
+            DBTest.DeployTemplates.Run(connStr, sqlFile);
+            return;
+        }
+
+        if (args.Length > 0 && args[0] == "DROP_DEFAULTS")
+        {
+            DBTest.DropDefaults.Run(connStr);
+            return;
+        }
+
+        if (args.Length > 0 && args[0] == "VERIFY_ISOLATION")
+        {
+            DBTest.VerifyMultiTenantIsolation.Run(connStr);
+            return;
+        }
+
         string sql = args.Length > 0 ? string.Join(" ", args) : Console.In.ReadToEnd();
         if (string.IsNullOrWhiteSpace(sql))
         {

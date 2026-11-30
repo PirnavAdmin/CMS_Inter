@@ -88,7 +88,7 @@ namespace CollegeManagement.API.Services.Implementations
                 EndDate = effectiveEndDate.ToDateTime(TimeOnly.MinValue),
                 Status = string.IsNullOrWhiteSpace(request.Status) ? "Active" : request.Status.Trim(),
                 Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
-                CampusId = request.CampusId ?? 1,
+                CampusId = request.CampusId ?? 0,
                 AcademicYearId = request.AcademicYearId,
                 BoardId = request.BoardId
             };
@@ -291,7 +291,7 @@ namespace CollegeManagement.API.Services.Implementations
                         AppliesTo = row.ContainsKey("AppliesTo") ? row["AppliesTo"]?.ToString() ?? "All Students & Staff" : "All Students & Staff",
                         Description = row.ContainsKey("Description") ? row["Description"]?.ToString() : "",
                         Status = row.ContainsKey("Status") ? row["Status"]?.ToString() ?? "Active" : "Active",
-                        CampusId = campusId ?? 1,
+                        CampusId = campusId ?? 0,
                         AcademicYearId = academicYearId,
                         BoardId = boardId,
                         CreatedAt = DateTime.UtcNow,

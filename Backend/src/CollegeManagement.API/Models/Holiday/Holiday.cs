@@ -15,7 +15,7 @@ namespace CollegeManagement.API.Models.Holiday
         [MaxLength(20)]
         public string HolidayCode { get; set; } = string.Empty;
 
-        public int? CampusId { get; set; } = 1;
+        public int? CampusId { get; set; }
 
         public int? AcademicYearId { get; set; }
 

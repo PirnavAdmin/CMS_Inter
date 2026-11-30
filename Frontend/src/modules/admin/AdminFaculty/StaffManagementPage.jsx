@@ -5570,6 +5570,7 @@ function TeachingForm({ records, setRecords, existing }) {
 
   const submit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     const formErrors = validateStepFields(teachingFields, values, activeBoardName);
     if (Object.keys(formErrors).length > 0) {
       setErrors(formErrors);
@@ -5880,7 +5881,7 @@ function TeachingForm({ records, setRecords, existing }) {
             })}
           </div>
           <footer>
-            <button type="button" className="cms-btn cms-btn-ghost" onClick={() => n("/admin-dashboard/staff")}>
+            <button type="button" className="cms-btn cms-btn-ghost" disabled={submitting} onClick={() => n("/admin-dashboard/staff")}>
               Cancel
             </button>
             <button className="cms-btn cms-btn-primary" disabled={submitting}>
@@ -6033,6 +6034,7 @@ function NonTeachingForm({ records, setRecords, existing }) {
   };
 
   const save = async () => {
+    if (submitting) return;
     for (let i = 0; i < labels.length - 1; i++) {
       const stepFields = getNonTeachingStepFields(i, values);
       const stepErrors = validateStepFields(stepFields, values, activeBoardName);
@@ -6169,7 +6171,6 @@ function NonTeachingForm({ records, setRecords, existing }) {
       }
 
       const record = { ...payload, id: targetId, photoPath: finalPhotoPath, profilePhoto: finalPhotoPath, photoUrl: finalPhotoPath, profileStatus: "Completed", profileCompletion: 100, addedOn: existing?.addedOn || new Date().toISOString().split("T")[0] };
-      if (!existing) incrementSeriesSequence("employee-id");
       setRecords(existing ? records.map((r) => (String(r.id) === String(existing.id) ? record : r)) : [record, ...records]);
       window.dispatchEvent(new Event("staff-records-updated"));
 
@@ -6281,13 +6282,24 @@ function NonTeachingForm({ records, setRecords, existing }) {
           )}
           <footer>
             {step ? (
-              <button className="cms-btn cms-btn-ghost" onClick={() => setStep((s) => s - 1)}>
+              <button type="button" className="cms-btn cms-btn-ghost" disabled={submitting} onClick={() => setStep((s) => s - 1)}>
                 <ChevronLeft /> Previous
               </button>
             ) : null}
-            <button className="cms-btn cms-btn-primary" onClick={step === labels.length - 1 ? save : next}>
-              {step === labels.length - 1 ? "Save Non-Teaching Staff" : editingFromReview ? "Save & Return to Preview" : "Next"}
-              <ChevronRight />
+            <button
+              type="button"
+              className="cms-btn cms-btn-primary"
+              disabled={submitting}
+              onClick={step === labels.length - 1 ? save : next}
+            >
+              {submitting
+                ? "Saving..."
+                : step === labels.length - 1
+                  ? (existing ? "Update Non-Teaching Staff" : "Save Non-Teaching Staff")
+                  : editingFromReview
+                    ? "Save & Return to Preview"
+                    : "Next"}
+              {!submitting ? <ChevronRight /> : null}
             </button>
           </footer>
         </section>

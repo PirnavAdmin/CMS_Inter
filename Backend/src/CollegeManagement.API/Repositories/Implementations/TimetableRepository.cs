@@ -95,7 +95,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 parameters,
                 commandType: CommandType.StoredProcedure)).ToList();
 
-            if (!items.Any() && (academicYearId.HasValue || campusId.HasValue))
+            // Strictly preserve requested campusId and academicYearId scope (no cross-campus fallback).
             {
                 parameters.Add("p_AcademicYearId", null, DbType.Int32);
                 parameters.Add("p_CampusId", null, DbType.Int32);

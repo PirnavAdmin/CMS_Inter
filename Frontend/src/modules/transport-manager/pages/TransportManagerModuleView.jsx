@@ -1149,7 +1149,7 @@ export default function TransportManagerModuleView({ defaultSection = "setup", d
               params: {
                 startLocation: String(start).trim(),
                 endLocation: String(end).trim(),
-                campusId: effectiveCampusId || 1,
+                campusId: effectiveCampusId || undefined,
               },
             });
             const data = res?.data?.data || res?.data;
@@ -1215,7 +1215,7 @@ export default function TransportManagerModuleView({ defaultSection = "setup", d
     try {
       const params = {
         academicYearId: effectiveAcademicYearId || 9,
-        boardId: effectiveBoardId || 1,
+        boardId: effectiveBoardId || undefined,
         page: 1,
         pageSize: 10,
         status: "Active",

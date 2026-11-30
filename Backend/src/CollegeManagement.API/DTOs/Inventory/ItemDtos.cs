@@ -38,6 +38,7 @@ namespace CollegeManagement.API.DTOs.Inventory
         public string Status { get; set; } = "Active";
         public string StockStatus { get; set; } = "In Stock";
         public string? Remarks { get; set; }
+        public int? CollegeId { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
     }
@@ -71,6 +72,7 @@ namespace CollegeManagement.API.DTOs.Inventory
         public int? CorrectionOfId { get; set; }
         public int? ReturnOfId { get; set; }
         public string? Remarks { get; set; }
+        public int? CollegeId { get; set; }
     }
 
     public class CreateItemRequest
@@ -128,6 +130,7 @@ namespace CollegeManagement.API.DTOs.Inventory
         public string Status { get; set; } = "Active";
 
         public string? Remarks { get; set; }
+        public int? CollegeId { get; set; }
     }
 
     public class UpdateItemRequest
@@ -179,6 +182,7 @@ namespace CollegeManagement.API.DTOs.Inventory
         public string Status { get; set; } = "Active";
 
         public string? Remarks { get; set; }
+        public int? CollegeId { get; set; }
     }
 
     public class ItemFilterRequest

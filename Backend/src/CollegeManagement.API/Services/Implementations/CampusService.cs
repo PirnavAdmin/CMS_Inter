@@ -16,19 +16,22 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly ICampusRepository _repository;
         private readonly ILogger<CampusService> _logger;
         private readonly ILookupCacheService _cache;
+        private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor? _httpContextAccessor;
 
-        public CampusService(ICampusRepository repository, ILogger<CampusService> logger, ILookupCacheService cache)
+        public CampusService(ICampusRepository repository, ILogger<CampusService> logger, ILookupCacheService cache, Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null)
         {
             _repository = repository;
             _logger = logger;
             _cache = cache;
+            _httpContextAccessor = httpContextAccessor;
         }
 
         public async Task<IEnumerable<CampusDto>> GetAllCampusesAsync(string? search = null, bool? isActive = null, int? boardId = null, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(search))
             {
-                string cacheKey = $"lookup:campuses:all:{isActive}:{boardId}";
+                var col = _httpContextAccessor?.HttpContext?.User?.FindFirst("CollegeId")?.Value ?? _httpContextAccessor?.HttpContext?.User?.FindFirst("collegeId")?.Value ?? "0";
+            string cacheKey = $"lookup:campuses:all:c{col}:{search}:{isActive}:{boardId}";
                 return await _cache.GetOrCreateAsync(cacheKey, () => _repository.GetAllCampusesAsync(search, isActive, boardId, cancellationToken));
             }
             return await _repository.GetAllCampusesAsync(search, isActive, boardId, cancellationToken);
@@ -174,7 +177,8 @@ namespace CollegeManagement.API.Services.Implementations
 
         public async Task<IEnumerable<CampusHeaderDropdownDto>> GetActiveHeaderCampusesAsync(CancellationToken cancellationToken = default)
         {
-            return await _cache.GetOrCreateAsync("lookup:campuses:header", () => _repository.GetActiveHeaderCampusesAsync(cancellationToken));
+            var col = _httpContextAccessor?.HttpContext?.User?.FindFirst("CollegeId")?.Value ?? _httpContextAccessor?.HttpContext?.User?.FindFirst("collegeId")?.Value ?? "0";
+            return await _cache.GetOrCreateAsync($"lookup:campuses:header:c{col}", () => _repository.GetActiveHeaderCampusesAsync(cancellationToken));
         }
 
         public async Task<CampusStatsDto> GetCampusStatsAsync(int? selectedCampusId = null, CancellationToken cancellationToken = default)

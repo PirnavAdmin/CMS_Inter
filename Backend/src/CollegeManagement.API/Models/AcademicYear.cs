@@ -13,9 +13,9 @@ namespace CollegeManagement.API.Models
         [StringLength(50)]
         public string AcademicYearName { get; set; } = string.Empty;
 
-        public int? CampusId { get; set; } = 1;
+        public int? CampusId { get; set; }
 
-        public int? CollegeId { get; set; } = 1;
+        public int? CollegeId { get; set; }
 
         public int? BoardId { get; set; }
 
