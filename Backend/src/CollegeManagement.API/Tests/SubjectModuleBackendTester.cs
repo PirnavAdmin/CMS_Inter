@@ -128,6 +128,7 @@ namespace CollegeManagement.API.Tests
                 var sw = Stopwatch.StartNew();
                 var createDto = new CreateSubjectDto
                 {
+                    CollegeId = 1,
                     BoardId = testBoardId,
                     GroupId = testGroupId,
                     AcademicLevelId = testLevelId,
@@ -146,7 +147,7 @@ namespace CollegeManagement.API.Tests
                     IsActive = true
                 };
 
-                var created = await subjectRepo.CreateAsync(createDto);
+                var created = await subjectRepo.CreateAsync(createDto, 1);
                 sw.Stop();
                 testSubjectId = created.SubjectId;
                 Console.WriteLine($"  [PASS] Subject created: ID #{created.SubjectId}, Code='{created.SubjectCode}', Board='{created.BoardName}', Group='{created.GroupName}', Level='{created.AcademicLevelName}' in {sw.ElapsedMilliseconds}ms.");
@@ -261,6 +262,7 @@ namespace CollegeManagement.API.Tests
                 {
                     new CreateSubjectDto
                     {
+                        CollegeId = 1,
                         BoardId = testBoardId,
                         GroupId = testGroupId,
                         AcademicLevelId = testLevelId,
@@ -274,6 +276,7 @@ namespace CollegeManagement.API.Tests
                     },
                     new CreateSubjectDto
                     {
+                        CollegeId = 1,
                         BoardId = testBoardId,
                         GroupId = testGroupId,
                         AcademicLevelId = testLevelId,
@@ -287,7 +290,7 @@ namespace CollegeManagement.API.Tests
                     }
                 };
 
-                var bulkResults = await subjectRepo.BulkCreateAsync(bulkDtos);
+                var bulkResults = await subjectRepo.BulkCreateAsync(bulkDtos, 1);
                 if (bulkResults.Count != 2)
                     throw new Exception($"BulkCreateAsync expected 2 subjects, received {bulkResults.Count}.");
 

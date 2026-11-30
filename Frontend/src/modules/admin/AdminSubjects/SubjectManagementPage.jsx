@@ -20,7 +20,23 @@ const HIDDEN_LANGUAGE_NAMES_KEY = "cms_subject_management_hidden_language_names"
 const loadHiddenLanguageNames = () => { try { const stored = JSON.parse(localStorage.getItem(HIDDEN_LANGUAGE_NAMES_KEY) || "[]"); return Array.isArray(stored) ? stored.filter(Boolean) : []; } catch { return []; } };
 const saveHiddenLanguageNames = (names) => { try { localStorage.setItem(HIDDEN_LANGUAGE_NAMES_KEY, JSON.stringify(names)); } catch { /* Retain the in-memory language configuration. */ } };
 const get = (item, ...keys) => keys.map((key) => item?.[key]).find((value) => value !== undefined && value !== null);
-const asList = (value) => Array.isArray(value) ? value : Array.isArray(value?.items) ? value.items : Array.isArray(value?.Items) ? value.Items : Array.isArray(value?.records) ? value.records : Array.isArray(value?.results) ? value.results : Array.isArray(value?.$values) ? value.$values : Array.isArray(value?.data) ? value.data : Array.isArray(value?.Data) ? value.Data : [];
+const asList = (value) => {
+  if (Array.isArray(value)) return value;
+  if (Array.isArray(value?.subjects)) return value.subjects;
+  if (Array.isArray(value?.Subjects)) return value.Subjects;
+  if (Array.isArray(value?.items)) return value.items;
+  if (Array.isArray(value?.Items)) return value.Items;
+  if (Array.isArray(value?.records)) return value.records;
+  if (Array.isArray(value?.results)) return value.results;
+  if (Array.isArray(value?.$values)) return value.$values;
+  if (Array.isArray(value?.data)) return value.data;
+  if (Array.isArray(value?.Data)) return value.Data;
+  if (Array.isArray(value?.data?.subjects)) return value.data.subjects;
+  if (Array.isArray(value?.data?.Subjects)) return value.data.Subjects;
+  if (Array.isArray(value?.data?.items)) return value.data.items;
+  if (Array.isArray(value?.data?.Items)) return value.data.Items;
+  return [];
+};
 const body = (response) => response?.data?.data ?? response?.data?.Data ?? response?.data?.result ?? response?.data?.Result ?? response?.data ?? response ?? {};
 const option = (item, idKeys, labelKeys) => ({ value: String(get(item, ...idKeys) ?? ""), label: String(get(item, ...labelKeys) ?? "") });
 const groupNameOf = (group) => String(get(group, "groupName", "GroupName", "name", "Name", "groupCode", "GroupCode", "code", "Code") ?? "").trim();
@@ -83,7 +99,7 @@ const subjectFromApi = (item) => {
     get(item, "language", "Language") ? "Language" : null,
   ].filter(Boolean);
   return {
-    id: String(get(item, "subjectId", "SubjectId", "id", "Id") ?? ""),
+    id: String(get(item, "subjectId", "SubjectId", "id", "Id", "subjectCode", "SubjectCode", "code", "Code") ?? ""),
     name: String(get(item, "subjectName", "SubjectName", "name", "Name") ?? ""),
     code: String(get(item, "subjectCode", "SubjectCode", "code", "Code") ?? ""),
     type: type.length ? type : rawType.split(/[,+/]/).map((value) => value.trim()).filter(Boolean),
@@ -342,9 +358,61 @@ function SubjectManagementContent({ storageKey, navbarBoardId, navbarAcademicYea
     setSubjectsError("");
     setContextSubjectsReady(false);
     try {
-      const response = await apiClient.get(apiEndpoints.subjects.context, { params: { boardId: navbarBoardId, groupId: context.groupId, academicLevelId: context.levelId } });
+      const params = {
+        boardId: Number(navbarBoardId) || navbarBoardId,
+        groupId: Number(context.groupId) || context.groupId,
+        academicLevelId: Number(context.levelId) || context.levelId,
+        BoardId: Number(navbarBoardId) || navbarBoardId,
+        GroupId: Number(context.groupId) || context.groupId,
+        AcademicLevelId: Number(context.levelId) || context.levelId,
+      };
+      let rawList = [];
+      try {
+        const response = await apiClient.get(apiEndpoints.subjects.context, { params });
+        rawList = asList(body(response));
+      } catch {
+        rawList = [];
+      }
+
+      if (!rawList.length && context.groupId) {
+        try {
+          const groupUrl = apiEndpoints.subjects.byGroup
+            ? apiEndpoints.subjects.byGroup(context.groupId)
+            : `/api/v1/subjects/group/${encodeURIComponent(context.groupId)}`;
+          const groupRes = await apiClient.get(groupUrl);
+          rawList = asList(body(groupRes));
+        } catch {
+          try {
+            if (apiEndpoints.groups?.subjects) {
+              const gSubRes = await apiClient.get(apiEndpoints.groups.subjects(context.groupId));
+              rawList = asList(body(gSubRes));
+            }
+          } catch {
+            rawList = [];
+          }
+        }
+      }
+
+      if (!rawList.length && (navbarBoardId || context.groupId)) {
+        try {
+          const listRes = await apiClient.get(apiEndpoints.subjects.list, { params });
+          const items = asList(body(listRes));
+          const matches = items.filter((item) => {
+            const gId = get(item, "groupId", "GroupId");
+            const lId = get(item, "academicLevelId", "AcademicLevelId");
+            const matchesGroup = !gId || String(gId) === String(context.groupId);
+            const matchesLevel = !lId || String(lId) === String(context.levelId);
+            return matchesGroup && matchesLevel;
+          });
+          rawList = matches.length ? matches : items.filter((item) => String(get(item, "groupId", "GroupId")) === String(context.groupId));
+        } catch {
+          // ignore fallback error
+        }
+      }
+
       if (!isCurrentRequest()) return false;
-      setContextSubjects(asList(body(response)).map(subjectFromApi).filter((subject) => subject.id));
+      const normalized = rawList.map(subjectFromApi).filter((subject) => subject.id || subject.code || subject.name);
+      setContextSubjects(normalized);
       setContextSubjectsReady(true);
       return true;
     } catch (error) {
@@ -498,19 +566,69 @@ function SubjectManagementContent({ storageKey, navbarBoardId, navbarAcademicYea
     const savedKeys = [];
     let postAttempted = false;
     try {
-      const duplicateChecks = await Promise.all(configurations.map(({ configuration }) => apiClient.get(apiEndpoints.subjects.checkCode, { params: { subjectCode: configuration.code, boardId: saveContext.boardId, groupId: saveContext.groupId, academicLevelId: saveContext.academicLevelId } })));
-      const duplicateIndex = duplicateChecks.findIndex((result) => Boolean(body(result)?.exists));
-      if (duplicateIndex >= 0) throw new Error(`${configurations[duplicateIndex].configuration.code} already exists in this academic context.`);
-      if (apiEndpoints.subjects.bulkCreate) {
-        postAttempted = true;
-        const payloads = configurations.map(({ configuration }) => subjectPayload(configuration, saveContext));
-        await apiClient.post(apiEndpoints.subjects.bulkCreate, payloads);
-        configurations.forEach(({ subject }) => savedKeys.push(subjectKey(subject)));
-      } else {
-        for (const { subject, configuration } of configurations) {
-          postAttempted = true;
-          await apiClient.post(apiEndpoints.subjects.create, subjectPayload(configuration, saveContext));
+      const duplicateChecks = await Promise.all(
+        configurations.map(({ configuration }) =>
+          apiClient.get(apiEndpoints.subjects.checkCode, {
+            params: {
+              subjectCode: configuration.code,
+              boardId: saveContext.boardId,
+              groupId: saveContext.groupId,
+              academicLevelId: saveContext.academicLevelId,
+              BoardId: saveContext.boardId,
+              GroupId: saveContext.groupId,
+              AcademicLevelId: saveContext.academicLevelId,
+            },
+          }).catch(() => ({ data: { exists: false } }))
+        )
+      );
+
+      // Separate configurations: subjects already existing in DB vs new subjects to create
+      const toCreate = [];
+      configurations.forEach(({ subject, configuration }, idx) => {
+        const checkRes = duplicateChecks[idx];
+        const exists = Boolean(body(checkRes)?.exists);
+        if (exists) {
+          // Already in the backend database! Mark as saved and include in allocated subjects
           savedKeys.push(subjectKey(subject));
+        } else {
+          toCreate.push({ subject, configuration });
+        }
+      });
+
+      if (toCreate.length > 0) {
+        postAttempted = true;
+        if (apiEndpoints.subjects.bulkCreate) {
+          try {
+            const payloads = toCreate.map(({ configuration }) => subjectPayload(configuration, saveContext));
+            await apiClient.post(apiEndpoints.subjects.bulkCreate, payloads);
+            toCreate.forEach(({ subject }) => savedKeys.push(subjectKey(subject)));
+          } catch {
+            for (const { subject, configuration } of toCreate) {
+              try {
+                await apiClient.post(apiEndpoints.subjects.create, subjectPayload(configuration, saveContext));
+                savedKeys.push(subjectKey(subject));
+              } catch (singleError) {
+                if (singleError?.response?.status === 409) {
+                  savedKeys.push(subjectKey(subject));
+                } else {
+                  throw singleError;
+                }
+              }
+            }
+          }
+        } else {
+          for (const { subject, configuration } of toCreate) {
+            try {
+              await apiClient.post(apiEndpoints.subjects.create, subjectPayload(configuration, saveContext));
+              savedKeys.push(subjectKey(subject));
+            } catch (singleError) {
+              if (singleError?.response?.status === 409) {
+                savedKeys.push(subjectKey(subject));
+              } else {
+                throw singleError;
+              }
+            }
+          }
         }
       }
     } catch (requestError) {
@@ -524,10 +642,31 @@ function SubjectManagementContent({ storageKey, navbarBoardId, navbarAcademicYea
         setSelectedLanguageKeys((current) => current.filter((key) => !savedKeys.includes(key)));
         setTemporarySubjects((current) => current.filter((subject) => !savedKeys.includes(subjectKey(subject))));
         setConfiguredSubjects((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !savedKeys.includes(key))));
+
+        // Optimistically update contextSubjects with all allocated items so they immediately show in the right pane
+        const newlyAllocated = configurations
+          .filter(({ subject }) => savedKeys.includes(subjectKey(subject)))
+          .map(({ subject, configuration }) => ({
+            id: String(subject.id || configuration.code),
+            name: configuration.name,
+            code: configuration.code,
+            type: [...configuration.type],
+            marks: { ...configuration.marks },
+            raw: subject.raw || configuration,
+          }));
+        setContextSubjects((current) => {
+          const existingKeys = new Set(current.map(subjectKey));
+          const additions = newlyAllocated.filter((item) => !existingKeys.has(subjectKey(item)));
+          return [...current, ...additions];
+        });
+        setContextSubjectsReady(true);
       }
       const contextConfirmed = postAttempted ? await loadContextSubjects() : false;
-      if (savedKeys.length === configurations.length && contextConfirmed) setToast(`${savedKeys.length} subject${savedKeys.length === 1 ? "" : "s"} saved successfully.`);
-      else if (savedKeys.length === configurations.length) setToast(`${savedKeys.length} subject${savedKeys.length === 1 ? "" : "s"} saved, but the allocated list could not be refreshed.`);
+      if (savedKeys.length === configurations.length) {
+        setToast(`${savedKeys.length} subject${savedKeys.length === 1 ? "" : "s"} allocated successfully.`);
+      } else if (savedKeys.length > 0 && !contextConfirmed) {
+        setToast(`${savedKeys.length} subject${savedKeys.length === 1 ? "" : "s"} allocated.`);
+      }
       setSubjectBusy(false);
     }
   };

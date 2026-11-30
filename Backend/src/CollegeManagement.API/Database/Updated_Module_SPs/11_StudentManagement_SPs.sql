@@ -17,23 +17,24 @@ DELIMITER //
 DROP PROCEDURE IF EXISTS `sp_GetStudentsPaged`//
 CREATE PROCEDURE `sp_GetStudentsPaged`
 (
-    IN p_Search VARCHAR(100),
+    IN p_Search VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
     IN p_BoardId INT,
     IN p_AcademicYearId INT,
     IN p_AcademicLevelId INT,
     IN p_GroupId INT,
     IN p_ProgramId INT,
     IN p_SectionId INT,
-    IN p_Status VARCHAR(50),
+    IN p_Status VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
     IN p_IsActive TINYINT(1),
     IN p_CampusId INT,
     IN p_PageNumber INT,
-    IN p_PageSize INT
+    IN p_PageSize INT,
+    IN p_IsAllocated TINYINT(1)
 )
 BEGIN
     DECLARE v_Offset INT;
     DECLARE v_PageSize INT;
-    DECLARE v_Search VARCHAR(110);
+    DECLARE v_Search VARCHAR(110) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
     SET v_PageSize = IFNULL(p_PageSize, 10);
     IF v_PageSize < 1 THEN SET v_PageSize = 10; END IF;
@@ -60,8 +61,17 @@ BEGIN
       AND (p_GroupId IS NULL OR p_GroupId <= 0 OR s.GroupId = p_GroupId)
       AND (p_ProgramId IS NULL OR p_ProgramId <= 0 OR s.ProgramId = p_ProgramId)
       AND (p_SectionId IS NULL OR p_SectionId <= 0 OR s.SectionId = p_SectionId)
-      AND (p_Status IS NULL OR TRIM(p_Status) = '' OR s.Status = TRIM(p_Status))
+      AND (p_Status IS NULL OR TRIM(p_Status) = '' OR s.Status = TRIM(p_Status) COLLATE utf8mb4_unicode_ci)
       AND (p_IsActive IS NULL OR s.IsActive = p_IsActive)
+      AND (
+          p_IsAllocated IS NULL
+          OR (p_IsAllocated = 1 
+              AND s.SectionId IS NOT NULL AND s.SectionId > 0 
+              AND s.RollNo IS NOT NULL AND LENGTH(TRIM(s.RollNo)) > 0 AND TRIM(s.RollNo) != '-' COLLATE utf8mb4_unicode_ci)
+          OR (p_IsAllocated = 0 
+              AND (s.SectionId IS NULL OR s.SectionId <= 0 
+                   OR s.RollNo IS NULL OR LENGTH(TRIM(s.RollNo)) = 0 OR TRIM(s.RollNo) = '-' COLLATE utf8mb4_unicode_ci))
+      )
       AND (v_Search IS NULL OR (
           s.StudentName LIKE v_Search OR
           s.AdmissionNo LIKE v_Search OR
@@ -116,8 +126,17 @@ BEGIN
       AND (p_GroupId IS NULL OR p_GroupId <= 0 OR s.GroupId = p_GroupId)
       AND (p_ProgramId IS NULL OR p_ProgramId <= 0 OR s.ProgramId = p_ProgramId)
       AND (p_SectionId IS NULL OR p_SectionId <= 0 OR s.SectionId = p_SectionId)
-      AND (p_Status IS NULL OR TRIM(p_Status) = '' OR s.Status = TRIM(p_Status))
+      AND (p_Status IS NULL OR TRIM(p_Status) = '' OR s.Status = TRIM(p_Status) COLLATE utf8mb4_unicode_ci)
       AND (p_IsActive IS NULL OR s.IsActive = p_IsActive)
+      AND (
+          p_IsAllocated IS NULL
+          OR (p_IsAllocated = 1 
+              AND s.SectionId IS NOT NULL AND s.SectionId > 0 
+              AND s.RollNo IS NOT NULL AND LENGTH(TRIM(s.RollNo)) > 0 AND TRIM(s.RollNo) != '-' COLLATE utf8mb4_unicode_ci)
+          OR (p_IsAllocated = 0 
+              AND (s.SectionId IS NULL OR s.SectionId <= 0 
+                   OR s.RollNo IS NULL OR LENGTH(TRIM(s.RollNo)) = 0 OR TRIM(s.RollNo) = '-' COLLATE utf8mb4_unicode_ci))
+      )
       AND (v_Search IS NULL OR (
           s.StudentName LIKE v_Search OR
           s.AdmissionNo LIKE v_Search OR
