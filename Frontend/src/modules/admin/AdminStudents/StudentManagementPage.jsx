@@ -200,9 +200,9 @@ export default function StudentManagementPage() {
     }
     loadStudentsForNumberOrder(apiEndpoints.students.list, {
         params: {
-
           boardId: selectedBoardId,
           academicYearId: selectedAcademicYearId,
+          isAllocated: true,
           ...(filters.level ? { academicLevelId: filters.level } : {}),
           ...(filters.group ? { groupId: filters.group } : {}),
           ...(filters.programme ? { programId: filters.programme } : {}),
