@@ -30,7 +30,7 @@ namespace CollegeManagement.API.Models
         }
 
         [NotMapped]
-        public int CampusId { get; set; } = 1;
+        public int CampusId { get; set; }
 
         [Required]
         public int SubjectId { get; set; }

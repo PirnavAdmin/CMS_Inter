@@ -79,7 +79,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             {
                 var conn = await GetOpenConnectionAsync(ct);
                 var parameters = new DynamicParameters();
-                parameters.Add("p_CollegeId", request.CollegeId ?? 1, DbType.Int32);
+                parameters.Add("p_CollegeId", request.CollegeId ?? 0, DbType.Int32);
                 parameters.Add("p_CampusId", request.CampusId, DbType.Int32);
                 parameters.Add("p_CollegeName", request.CollegeName, DbType.String);
                 parameters.Add("p_DashboardTitle", request.DashboardTitle ?? "COLLEGE", DbType.String);

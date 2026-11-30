@@ -2078,7 +2078,7 @@ namespace CollegeManagement.API.Services.Implementations
 
                     if (string.IsNullOrWhiteSpace(lastGen))
                     {
-                        lastGen = await GetNextEmployeeIdAsync(sType, campusId ?? 1);
+                        lastGen = await GetNextEmployeeIdAsync(sType, campusId ?? 0);
                     }
                     else
                     {
@@ -2090,7 +2090,7 @@ namespace CollegeManagement.API.Services.Implementations
                         }
                         else
                         {
-                            lastGen = await GetNextEmployeeIdAsync(sType, campusId ?? 1);
+                            lastGen = await GetNextEmployeeIdAsync(sType, campusId ?? 0);
                         }
                     }
 
@@ -2230,7 +2230,7 @@ namespace CollegeManagement.API.Services.Implementations
 
                 var staff = new Staff
                 {
-                    CampusId = campusId ?? 1,
+                    CampusId = campusId ?? 0,
                     EmployeeId = empId,
                     FirstName = fName,
                     MiddleName = mName,

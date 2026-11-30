@@ -259,6 +259,18 @@ export const saveAuthSession = ({ token, user, role }, persistent) => {
   } catch { /* Event dispatch unavailable */ }
 };
 
+export const getTenantKey = (baseKey) => {
+  try {
+    const user = getAuthUser();
+    const cid = user?.collegeId ?? user?.CollegeId;
+    if (cid !== null && cid !== undefined && Number(cid) > 0) {
+      const campus = window.localStorage.getItem(`cms_selected_campus_id_c${cid}`) || user?.campusId || user?.CampusId || "";
+      return campus ? `${baseKey}_c${cid}_p${campus}` : `${baseKey}_c${cid}`;
+    }
+  } catch { /* ignore */ }
+  return baseKey;
+};
+
 export const updateAuthToken = (token) => {
   if (!token || typeof window === "undefined") return;
   const rawToken = String(token).replace(/^Bearer\s+/i, "").trim();

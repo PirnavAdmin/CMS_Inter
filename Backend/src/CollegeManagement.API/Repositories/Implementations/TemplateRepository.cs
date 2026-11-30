@@ -110,9 +110,18 @@ namespace CollegeManagement.API.Repositories.Implementations
             };
         }
 
-        public async Task EnsureSeedsAsync(CancellationToken ct = default)
+        public async Task EnsureSeedsAsync(int? collegeId = null, CancellationToken ct = default)
         {
-            await Task.CompletedTask;
+            if (collegeId.HasValue && collegeId.Value > 0)
+            {
+                var conn = await GetOpenConnectionAsync(ct);
+                var parameters = new DynamicParameters();
+                parameters.Add("p_CollegeId", collegeId.Value);
+                await conn.ExecuteAsync(
+                    "sp_SeedDefaultTemplatesForCollege",
+                    parameters,
+                    commandType: CommandType.StoredProcedure);
+            }
         }
 
         public async Task<TemplatePagedResponseDto> GetAllAsync(
@@ -308,7 +317,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             return row == null ? template : MapRowToEntity(row);
         }
 
-        public async Task<Template?> UpdateAsync(int id, Template template, int? campusId = null, CancellationToken ct = default)
+        public async Task<Template?> UpdateAsync(int id, Template template, int? campusId = null, CancellationToken ct = default, int? collegeId = null)
         {
             var conn = await GetOpenConnectionAsync(ct);
             var parameters = new DynamicParameters();
@@ -323,6 +332,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             parameters.Add("p_IsDefault", template.IsDefault == true ? 1 : 0);
             parameters.Add("p_IsActive", template.IsActive ? 1 : 0);
             parameters.Add("p_CampusId", campusId);
+            parameters.Add("p_CollegeId", collegeId ?? (template.CollegeId > 0 ? template.CollegeId : (int?)null));
 
             var row = await conn.QueryFirstOrDefaultAsync(
                 new CommandDefinition(
@@ -334,12 +344,13 @@ namespace CollegeManagement.API.Repositories.Implementations
             return row == null ? null : MapRowToEntity(row);
         }
 
-        public async Task<Template?> DuplicateAsync(int id, int? campusId = null, CancellationToken ct = default)
+        public async Task<Template?> DuplicateAsync(int id, int? campusId = null, CancellationToken ct = default, int? collegeId = null)
         {
             var conn = await GetOpenConnectionAsync(ct);
             var parameters = new DynamicParameters();
             parameters.Add("p_Id", id);
             parameters.Add("p_CampusId", campusId);
+            parameters.Add("p_CollegeId", collegeId);
 
             var row = await conn.QueryFirstOrDefaultAsync(
                 new CommandDefinition(
@@ -351,12 +362,13 @@ namespace CollegeManagement.API.Repositories.Implementations
             return row == null ? null : MapRowToEntity(row);
         }
 
-        public async Task<Template?> SetDefaultAsync(int id, int? campusId = null, CancellationToken ct = default)
+        public async Task<Template?> SetDefaultAsync(int id, int? campusId = null, CancellationToken ct = default, int? collegeId = null)
         {
             var conn = await GetOpenConnectionAsync(ct);
             var parameters = new DynamicParameters();
             parameters.Add("p_Id", id);
             parameters.Add("p_CampusId", campusId);
+            parameters.Add("p_CollegeId", collegeId);
 
             var row = await conn.QueryFirstOrDefaultAsync(
                 new CommandDefinition(
@@ -368,12 +380,13 @@ namespace CollegeManagement.API.Repositories.Implementations
             return row == null ? null : MapRowToEntity(row);
         }
 
-        public async Task<bool> DeleteAsync(int id, int? campusId = null, CancellationToken ct = default)
+        public async Task<bool> DeleteAsync(int id, int? campusId = null, CancellationToken ct = default, int? collegeId = null)
         {
             var conn = await GetOpenConnectionAsync(ct);
             var parameters = new DynamicParameters();
             parameters.Add("p_Id", id);
             parameters.Add("p_CampusId", campusId);
+            parameters.Add("p_CollegeId", collegeId);
 
             var rows = await conn.ExecuteScalarAsync<int>(
                 new CommandDefinition(
@@ -385,12 +398,13 @@ namespace CollegeManagement.API.Repositories.Implementations
             return rows > 0;
         }
 
-        public async Task<bool> ToggleActiveAsync(int id, int? campusId = null, CancellationToken ct = default)
+        public async Task<bool> ToggleActiveAsync(int id, int? campusId = null, CancellationToken ct = default, int? collegeId = null)
         {
             var conn = await GetOpenConnectionAsync(ct);
             var parameters = new DynamicParameters();
             parameters.Add("p_Id", id);
             parameters.Add("p_CampusId", campusId);
+            parameters.Add("p_CollegeId", collegeId);
 
             var rows = await conn.ExecuteScalarAsync<int>(
                 new CommandDefinition(

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace CollegeManagement.API.Models.Hostel
 {
@@ -6,7 +6,7 @@ namespace CollegeManagement.API.Models.Hostel
     {
         public int RoomTypeId { get; set; }
 
-        public int CollegeId { get; set; } = 1;
+        public int CollegeId { get; set; }
 
         public int? CampusId { get; set; }
 

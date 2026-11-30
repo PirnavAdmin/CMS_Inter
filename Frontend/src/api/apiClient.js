@@ -203,14 +203,56 @@ apiClient.interceptors.request.use(
 
     try {
       const u = getAuthUser();
-      // Tenant context headers attached strictly from college-scoped storage
-      // Tenant context headers attached strictly from college-scoped storage
-      // Tenant context headers attached strictly from college-scoped storage suffix ? window.localStorage.getItem(`cms_selected_campus_id${suffix}`) : window.localStorage.getItem("cms_selected_campus_id"); try { const bRaw = window.localStorage.getItem(`cms_selected_board${suffix}`); const bObj = bRaw ? JSON.parse(bRaw) : null; const bId = bObj?.boardId ?? bObj?.id; if (bId && Number(bId) > 0) config.headers["X-Board-Id"] = String(bId); const yRaw = window.localStorage.getItem(`cms_selected_academic_year${suffix}`); const yObj = yRaw ? JSON.parse(yRaw) : null; const yId = yObj?.academicYearId ?? yObj?.id; if (yId && Number(yId) > 0) config.headers["X-AcademicYear-Id"] = String(yId); } catch {}
-      // (Removed unscoped cms_selected_campus_id fallback when suffix is present)
-      if (selectedCampusId) config.headers["X-Campus-Id"] = selectedCampusId;
-      if (u?.collegeId) config.headers["X-College-Id"] = String(u.collegeId);
+      const suffix = u?.collegeId ? `_c${u.collegeId}` : "";
+
+      const selectedCampusId =
+        (suffix ? window.localStorage.getItem(`cms_selected_campus_id${suffix}`) : null) ||
+        window.localStorage.getItem("cms_selected_campus_id") ||
+        (u?.campusId ? String(u.campusId) : "");
+
+      const collegeId = u?.collegeId ?? u?.CollegeId;
+
+      const setHeader = (key, val) => {
+        if (!val) return;
+        if (typeof config.headers?.set === "function") {
+          config.headers.set(key, String(val));
+        } else {
+          config.headers = config.headers || {};
+          config.headers[key] = String(val);
+        }
+      };
+
+      if (selectedCampusId && Number(selectedCampusId) > 0) {
+        setHeader("X-Campus-Id", selectedCampusId);
+      }
+      if (collegeId && Number(collegeId) > 0) {
+        setHeader("X-College-Id", collegeId);
+      }
+
+      try {
+        const bRaw =
+          (suffix ? window.localStorage.getItem(`cms_selected_board${suffix}`) : null) ||
+          window.localStorage.getItem("cms_selected_board");
+        const bObj = bRaw ? JSON.parse(bRaw) : null;
+        const bId = bObj?.boardId ?? bObj?.id ?? bObj?.BoardId;
+        if (bId && Number(bId) > 0) {
+          setHeader("X-Board-Id", bId);
+        }
+
+        const yRaw =
+          (suffix ? window.localStorage.getItem(`cms_selected_academic_year${suffix}`) : null) ||
+          window.localStorage.getItem("cms_selected_academic_year");
+        const yObj = yRaw ? JSON.parse(yRaw) : null;
+        const yId = yObj?.academicYearId ?? yObj?.id ?? yObj?.AcademicYearId;
+        if (yId && Number(yId) > 0) {
+          setHeader("X-AcademicYear-Id", yId);
+        }
+      } catch {
+        // Storage JSON parsing error ignored
+      }
+
       const clientIp = window.localStorage.getItem("cms_client_ip") || window.sessionStorage.getItem("cms_client_ip");
-      if (clientIp) config.headers["X-Client-IP"] = clientIp;
+      if (clientIp) setHeader("X-Client-IP", clientIp);
     } catch {
       // Storage may be unavailable in restricted browser contexts.
     }

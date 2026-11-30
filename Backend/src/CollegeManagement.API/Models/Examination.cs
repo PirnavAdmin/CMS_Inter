@@ -29,7 +29,8 @@ namespace CollegeManagement.API.Models
         [Required]
         public int BoardId { get; set; }
 
-        public int? CampusId { get; set; } = 1;
+        public int? CampusId { get; set; }
+        public int? CollegeId { get; set; }
 
         [Required]
         public int AcademicYearId { get; set; }

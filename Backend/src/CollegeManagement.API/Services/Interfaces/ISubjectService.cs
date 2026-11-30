@@ -9,9 +9,9 @@ namespace CollegeManagement.API.Services
     {
         Task<List<SubjectDto>> GetAllAsync(string? search = null, int? boardId = null, int? groupId = null, int? academicLevelId = null, bool? isActive = null, int? collegeId = null, CancellationToken cancellationToken = default);
         Task<SubjectDto?> GetByIdAsync(int subjectId, CancellationToken cancellationToken = default);
-        Task<SubjectDto> CreateAsync(CreateSubjectDto dto, CancellationToken cancellationToken = default);
-        Task<List<SubjectDto>> BulkCreateAsync(List<CreateSubjectDto> dtos, CancellationToken cancellationToken = default);
-        Task<SubjectDto?> UpdateAsync(int subjectId, UpdateSubjectDto dto, CancellationToken cancellationToken = default);
+        Task<SubjectDto> CreateAsync(CreateSubjectDto dto, int? collegeId = null, CancellationToken cancellationToken = default);
+        Task<List<SubjectDto>> BulkCreateAsync(List<CreateSubjectDto> dtos, int? collegeId = null, CancellationToken cancellationToken = default);
+        Task<SubjectDto?> UpdateAsync(int subjectId, UpdateSubjectDto dto, int? collegeId = null, CancellationToken cancellationToken = default);
         Task<(bool Success, string Message)> DeleteAsync(int subjectId, CancellationToken cancellationToken = default);
         Task<SubjectDto?> ChangeStatusAsync(int subjectId, bool isActive, CancellationToken cancellationToken = default);
         Task<List<SubjectDto>> GetByGroupIdAsync(int groupId, CancellationToken cancellationToken = default);

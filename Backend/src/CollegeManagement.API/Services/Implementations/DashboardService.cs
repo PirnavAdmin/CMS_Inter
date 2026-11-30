@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CollegeManagement.API.DTOs.Dashboard;
@@ -12,11 +13,13 @@ public class DashboardService : IDashboardService
 {
     private readonly IDashboardRepository _repository;
     private readonly ILookupCacheService? _cache;
+    private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor? _httpContextAccessor;
 
-    public DashboardService(IDashboardRepository repository, ILookupCacheService? cache = null)
+    public DashboardService(IDashboardRepository repository, ILookupCacheService? cache = null, Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null)
     {
         _repository = repository;
         _cache = cache;
+        _httpContextAccessor = httpContextAccessor;
     }
     public async Task<DashboardFilterOptionsResponseDto> GetFilterOptionsAsync(CancellationToken ct = default)
     {
@@ -90,7 +93,9 @@ public class DashboardService : IDashboardService
     public async Task<IReadOnlyList<RecentActivityItemDto>> GetRecentActivityAsync(int limit = 15, CancellationToken ct = default)
     {
         if (_cache == null) return await _repository.GetRecentActivityAsync(limit, ct);
-        string key = $"dashboard:recent_activity:{limit}";
+        var col = _httpContextAccessor?.HttpContext?.User?.FindFirst("CollegeId")?.Value ?? _httpContextAccessor?.HttpContext?.User?.FindFirst("collegeId")?.Value ?? "0";
+        var camp = _httpContextAccessor?.HttpContext?.Request?.Headers["X-Campus-Id"].FirstOrDefault() ?? "0";
+        string key = $"dashboard:recent_activity:c{col}:p{camp}:{limit}";
         return await _cache.GetOrCreateAsync(key, () => _repository.GetRecentActivityAsync(limit, ct), TimeSpan.FromSeconds(30));
     }
 

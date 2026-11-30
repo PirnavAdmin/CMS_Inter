@@ -111,20 +111,16 @@ export const DEFAULT_TRANSPORT_MANAGER_PROFILE = {
   facultyType: "Non-Teaching",
   departmentId: 79,
   department: "Transport",
-  campusId: 1,
-  campusName: "Main Campus (HQ)",
-  assignedCampusIds: [1],
-  assignedCampuses: [
-    { id: 1, name: "Main Campus (HQ)", code: "MAIN" }
-  ],
-  boardId: 1,
-  boardCode: "BIEAP",
-  boardName: "Board of Intermediate Education, Andhra Pradesh",
-  board: "BIEAP",
-  assignedBoardIds: [1],
-  assignedBoards: [
-    { id: 1, name: "Board of Intermediate Education, Andhra Pradesh", code: "BIEAP" }
-  ],
+  campusId: null,
+  campusName: "",
+  assignedCampusIds: [],
+  assignedCampuses: [],
+  boardId: null,
+  boardCode: "",
+  boardName: "",
+  board: "",
+  assignedBoardIds: [],
+  assignedBoards: [],
   dateOfJoining: "2026-08-01T00:00:00",
   joiningDate: "2026-08-01T00:00:00",
   experience: 0,
@@ -287,9 +283,9 @@ export function TransportManagerProvider({ children }) {
               department: data.department || prev.department,
               phone: data.mobile || prev.phone,
               mobile: data.mobile || prev.mobile,
-              campusId: data.campusId || prev.campusId || 1,
-              boardId: data.boardId || prev.boardId || 1,
-              boardCode: data.boardCode || prev.boardCode || "BIEAP",
+              campusId: data.campusId || prev.campusId || null,
+              boardId: data.boardId || prev.boardId || null,
+              boardCode: data.boardCode || prev.boardCode || "",
               photoUrl: resolvedPhoto || prev.photoUrl || "",
               photoPath: data.photoPath || rawPhoto || prev.photoPath || "",
               profilePhoto: data.profilePhoto || rawPhoto || prev.profilePhoto || "",
@@ -392,9 +388,9 @@ export function TransportManagerProvider({ children }) {
       departmentId: staffProfile.departmentId || authUser.departmentId || 79,
       phone: staffProfile.mobile || staffProfile.phone || authUser.mobile || "7799352436",
       mobile: staffProfile.mobile || staffProfile.phone || authUser.mobile || "7799352436",
-      campusId: staffProfile.campusId || authUser.campusId || 1,
-      boardId: staffProfile.boardId || authUser.boardId || 1,
-      boardCode: staffProfile.boardCode || authUser.boardCode || "BIEAP",
+      campusId: staffProfile.campusId || authUser.campusId || null,
+      boardId: staffProfile.boardId || authUser.boardId || null,
+      boardCode: staffProfile.boardCode || authUser.boardCode || "",
       photoUrl: staffProfile.photoUrl || "",
       photoPath: staffProfile.photoPath || "",
       profilePhoto: staffProfile.profilePhoto || "",
@@ -406,43 +402,43 @@ export function TransportManagerProvider({ children }) {
     if (Array.isArray(profile.assignedCampuses) && profile.assignedCampuses.length > 0) {
       return profile.assignedCampuses;
     }
-    return [{ id: 1, campusId: 1, name: "Main Campus (HQ)", code: "MAIN" }];
+    return [];
   }, [profile.assignedCampuses]);
 
   const authorizedBoards = useMemo(() => {
     if (Array.isArray(profile.assignedBoards) && profile.assignedBoards.length > 0) {
       return profile.assignedBoards;
     }
-    return [{ id: 1, boardId: 1, code: "BIEAP", name: "Board of Intermediate Education, Andhra Pradesh" }];
+    return [];
   }, [profile.assignedBoards]);
 
   // Selected board
   const [selectedBoardId, setSelectedBoardId] = useState(() => {
     if (authorizedBoards.length === 1) {
-      return String(authorizedBoards[0].id || authorizedBoards[0].boardId || "1");
+      return String(authorizedBoards[0].id || authorizedBoards[0].boardId || "");
     }
-    return String(profile.boardId || academicContext.selectedBoardId || "1");
+    return String(profile.boardId || academicContext.selectedBoardId || "");
   });
 
   useEffect(() => {
     if (authorizedBoards.length === 1) {
-      setSelectedBoardId(String(authorizedBoards[0].id || authorizedBoards[0].boardId || "1"));
+      setSelectedBoardId(String(authorizedBoards[0].id || authorizedBoards[0].boardId || ""));
     } else if (authorizedBoards.length > 1 && (!selectedBoardId || !authorizedBoards.some((b) => String(b.id || b.boardId) === String(selectedBoardId)))) {
-      setSelectedBoardId(String(authorizedBoards[0].id || authorizedBoards[0].boardId || "1"));
+      setSelectedBoardId(String(authorizedBoards[0].id || authorizedBoards[0].boardId || ""));
     }
   }, [authorizedBoards, selectedBoardId]);
 
   // Effective filter parameters strictly for campus, board and academic year
   const effectiveCampusId = useMemo(() => {
-    return Number(selectedCampus?.id || selectedCampus?.campusId || profile.campusId || 1);
+    return Number(selectedCampus?.id || selectedCampus?.campusId || profile.campusId || 0) || null;
   }, [selectedCampus, profile.campusId]);
 
   const effectiveBoardId = useMemo(() => {
-    return Number(selectedBoardId || profile.boardId || 1);
+    return Number(selectedBoardId || profile.boardId || 0) || null;
   }, [selectedBoardId, profile.boardId]);
 
   const effectiveAcademicYearId = useMemo(() => {
-    return academicContext.selectedAcademicYearId || (academicContext.selectedAcademicYear?.id || academicContext.selectedAcademicYear?.name) || 1;
+    return academicContext.selectedAcademicYearId || (academicContext.selectedAcademicYear?.id || academicContext.selectedAcademicYear?.name) || null;
   }, [academicContext.selectedAcademicYearId, academicContext.selectedAcademicYear]);
 
   // Scope filter helper

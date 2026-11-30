@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
@@ -68,7 +68,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             if (studyMaterial.CampusId <= 0)
             {
                 int campusId = ResolveCampusId();
-                studyMaterial.CampusId = campusId > 0 ? campusId : 1;
+                studyMaterial.CampusId = campusId > 0 ? campusId : 0;
             }
 
             await _context.StudyMaterials.AddAsync(studyMaterial);

@@ -43,7 +43,7 @@ namespace CollegeManagement.API.Repositories
                 if (int.TryParse(claim, out int cid) && cid > 0) return cid;
             }
 
-            return 1;
+            return 0;
         }
 
         // =========================================================
@@ -260,7 +260,7 @@ namespace CollegeManagement.API.Repositories
                     p_BedId = request.BedId,
                     p_HostelBed = request.HostelBed,
                     p_HallTicketNumber = request.HallTicketNumber ?? request.PreviousHallTicketNumber,
-                    p_CampusId = request.CampusId ?? 1
+                    p_CampusId = request.CampusId ?? 0
                 },
                 commandType: CommandType.StoredProcedure);
 
@@ -338,7 +338,7 @@ namespace CollegeManagement.API.Repositories
                     p_BedId = request.BedId,
                     p_HostelBed = request.HostelBed,
                     p_HallTicketNumber = request.HallTicketNumber ?? request.PreviousHallTicketNumber,
-                    p_CampusId = request.CampusId ?? 1
+                    p_CampusId = request.CampusId ?? 0
                 },
                 commandType: CommandType.StoredProcedure);
 

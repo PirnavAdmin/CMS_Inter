@@ -199,7 +199,7 @@ namespace CollegeManagement.API.Filters
                         else
                         {
                             object valToSet = (campusProp.PropertyType == typeof(long) || campusProp.PropertyType == typeof(long?))
-                                ? (long)effectiveCampusId
+                                ? (object)(long)effectiveCampusId
                                 : effectiveCampusId;
                             campusProp.SetValue(arg, valToSet);
                         }

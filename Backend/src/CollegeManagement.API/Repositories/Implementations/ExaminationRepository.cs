@@ -71,7 +71,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             p.Add("p_TotalMarks", examination.TotalMarks);
             p.Add("p_PassPercentage", examination.PassPercentage);
             p.Add("p_Status", examination.Status ?? "DRAFT");
-            p.Add("p_CampusId", examination.CampusId > 0 ? examination.CampusId : 1);
+            p.Add("p_CampusId", examination.CampusId > 0 ? examination.CampusId : 0);
 
             var newId = await Connection.ExecuteScalarAsync<int>(
                 "sp_CreateExamination",
@@ -98,7 +98,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             var exam = new Examination
             {
                 ExaminationId = (int)row.ExamId,
-                CampusId = (int?)row.CampusId ?? 1,
+                CampusId = (int?)row.CampusId ?? 0,
                 ExamCode = (string?)row.ExamCode,
                 ExamName = (string)row.ExamName,
                 BoardId = (int)row.BoardId,
@@ -181,7 +181,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 list.Add(new Examination
                 {
                     ExaminationId = (int)r.ExamId,
-                    CampusId = (int?)r.CampusId ?? 1,
+                    CampusId = (int?)r.CampusId ?? 0,
                     ExamCode = (string?)r.ExamCode,
                     ExamName = (string)r.ExamName,
                     BoardId = (int)r.BoardId,
@@ -253,7 +253,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 list.Add(new ExaminationResponse
                 {
                     ExaminationId = (int)r.ExamId,
-                    CampusId = (int?)r.CampusId ?? 1,
+                    CampusId = (int?)r.CampusId ?? 0,
                     ExamCode = (string?)r.ExamCode ?? string.Empty,
                     ExamName = (string)r.ExamName,
                     BoardId = (int)r.BoardId,
@@ -307,7 +307,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             p.Add("p_TotalMarks", examination.TotalMarks);
             p.Add("p_PassPercentage", examination.PassPercentage);
             p.Add("p_Status", examination.Status);
-            p.Add("p_CampusId", examination.CampusId > 0 ? examination.CampusId : 1);
+            p.Add("p_CampusId", examination.CampusId > 0 ? examination.CampusId : 0);
 
             await Connection.ExecuteAsync(
                 "sp_UpdateExamination",

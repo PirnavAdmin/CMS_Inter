@@ -11,7 +11,7 @@ namespace CollegeManagement.API.Models.Settings
         [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
         public int Id { get; set; }
 
-        public int CollegeId { get; set; } = 1;
+        public int CollegeId { get; set; }
 
         [Required]
         [MaxLength(50)]

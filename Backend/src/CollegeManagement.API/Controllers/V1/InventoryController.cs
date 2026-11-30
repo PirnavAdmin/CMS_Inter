@@ -66,7 +66,18 @@ namespace CollegeManagement.API.Controllers.V1
                 return null;
 
             var collegeId = _jwtTokenHelper.GetCollegeId(User);
-            return collegeId.HasValue && collegeId.Value > 1 ? collegeId.Value : null;
+            return collegeId.HasValue && collegeId.Value > 0 ? collegeId.Value : null;
+        }
+
+        private int? GetScopedCampusId()
+        {
+            var claimVal = User?.FindFirst("CampusId")?.Value ?? User?.FindFirst("campusId")?.Value;
+            if (int.TryParse(claimVal, out int claimCid) && claimCid > 0 && claimCid != 999999999)
+                return claimCid;
+            if (Request?.Headers.TryGetValue("X-Campus-Id", out var hVal) == true &&
+                int.TryParse(hVal.FirstOrDefault(), out int hdrCid) && hdrCid > 0 && hdrCid != 999999999)
+                return hdrCid;
+            return null;
         }
 
         private async Task<HashSet<int>> GetOwnedIdsAsync(string table, string pkCol, int collegeId)
@@ -75,8 +86,9 @@ namespace CollegeManagement.API.Controllers.V1
             var conn = _db.Database.GetDbConnection();
             if (conn.State != ConnectionState.Open) await conn.OpenAsync();
             var ids = await conn.QueryAsync<int>(
-                $"SELECT `{pkCol}` FROM `{table}` WHERE CollegeId = @CollegeId;",
-                new { CollegeId = collegeId });
+                $"SELECT `{pkCol}` FROM `{table}` WHERE CollegeId = @CollegeId AND (@CampusId IS NULL OR CampusId = @CampusId);",
+                new { CollegeId = collegeId, CampusId = GetScopedCampusId() });
+                // Campus-scoped query
             return new HashSet<int>(ids);
         }
 
@@ -86,8 +98,9 @@ namespace CollegeManagement.API.Controllers.V1
             var conn = _db.Database.GetDbConnection();
             if (conn.State != ConnectionState.Open) await conn.OpenAsync();
             int count = await conn.ExecuteScalarAsync<int>(
-                $"SELECT COUNT(*) FROM `{table}` WHERE `{pkCol}` = @Id AND CollegeId = @CollegeId;",
-                new { Id = id, CollegeId = collegeId });
+                $"SELECT COUNT(*) FROM `{table}` WHERE `{pkCol}` = @Id AND CollegeId = @CollegeId AND (@CampusId IS NULL OR CampusId = @CampusId);",
+                new { Id = id, CollegeId = collegeId, CampusId = GetScopedCampusId() });
+                // Campus-scoped ownership check
             return count > 0;
         }
 
@@ -97,8 +110,9 @@ namespace CollegeManagement.API.Controllers.V1
             var conn = _db.Database.GetDbConnection();
             if (conn.State != ConnectionState.Open) await conn.OpenAsync();
             await conn.ExecuteAsync(
-                $"UPDATE `{table}` SET CollegeId = @CollegeId WHERE `{pkCol}` = @Id;",
-                new { CollegeId = collegeId, Id = id });
+                $"UPDATE `{table}` SET CollegeId = @CollegeId, CampusId = COALESCE(@CampusId, CampusId) WHERE `{pkCol}` = @Id;",
+                new { CollegeId = collegeId, CampusId = GetScopedCampusId(), Id = id });
+                // Campus-scoped stamp
         }
 
         private int ResolveUserId()
@@ -241,6 +255,7 @@ namespace CollegeManagement.API.Controllers.V1
                     return BadRequest(new { success = false, message = "Invalid data submitted.", errors = ModelState });
 
                 var tenantCollegeId = GetTenantCollegeId();
+                if (tenantCollegeId.HasValue && (!request.CollegeId.HasValue || request.CollegeId.Value <= 0)) { request.CollegeId = tenantCollegeId.Value; }
                 int userId = ResolveUserId();
                 string userName = ResolveUserName();
 

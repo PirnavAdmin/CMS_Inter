@@ -17,7 +17,7 @@ namespace CollegeManagement.API.Models
         [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
         public int AttendanceSessionId { get; set; }
 
-        public int? CampusId { get; set; } = 1;
+        public int? CampusId { get; set; }
 
         public int? TimetableId { get; set; }
 
