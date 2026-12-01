@@ -80,11 +80,11 @@ namespace CollegeManagement.API.Services.Implementations
             if (hasCampusId) selectCols.Add("`CampusId`");
             if (selectCols.Count == 0) return;
 
-            var row = await conn.QueryFirstOrDefaultAsync<IDictionary<string, object>>(
+            var rawRow = await conn.QueryFirstOrDefaultAsync(
                 $"SELECT {string.Join(", ", selectCols)} FROM `{tableName}` WHERE `{pkColumn}` = @Id LIMIT 1;",
                 new { Id = entityId });
 
-            if (row == null) return; // Allow controller/service to return 404 when not found
+            if (rawRow is not IDictionary<string, object> row) return; // Allow controller/service to return 404 when not found
 
             if (hasCollegeId && row.TryGetValue("CollegeId", out var colObj) && colObj != null && colObj != DBNull.Value)
             {
