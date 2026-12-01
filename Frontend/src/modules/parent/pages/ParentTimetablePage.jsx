@@ -12,7 +12,7 @@ import {
   CheckCircle2,
   Filter,
 } from "lucide-react";
-import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
+import ParentLayout from "../components/ParentLayout.jsx";
 import { useParentPortal } from "../context/ParentPortalContext.jsx";
 import { getShortSubjectName, renderStackedPeriodTime } from "@/utils/timetableDisplayUtils.js";
 import "@/modules/admin/AdminTimetable/TimetablePage.css";
@@ -177,11 +177,11 @@ export default function ParentTimetablePage() {
     };
   }, [selectedSlot]);
 
-  if (loading && availableChildren.length === 0) return <DashboardLayout title="Timetable" subtitle="Weekly Class Schedule" breadcrumb={["Parent Portal", "Timetable"]}><SkeletonPage variant="table" columns={7} rows={6} /></DashboardLayout>;
+  if (loading && availableChildren.length === 0) return <ParentLayout title="Timetable" subtitle="Weekly Class Schedule" breadcrumb={["Parent Portal", "Timetable"]}><SkeletonPage variant="table" columns={7} rows={6} /></ParentLayout>;
 
   if ((loading && availableChildren.length === 0) || !child) {
     return (
-      <DashboardLayout
+      <ParentLayout
         title="Timetable"
         subtitle="Weekly Class Schedule"
         breadcrumb={["Parent Portal", "Timetable"]}
@@ -195,12 +195,12 @@ export default function ParentTimetablePage() {
             </p>
           </div>
         </div>
-      </DashboardLayout>
+      </ParentLayout>
     );
   }
 
   return (
-    <DashboardLayout
+    <ParentLayout
       title="Timetable"
       subtitle={`Weekly Class Schedule • ${child.name} • ${child.programme || child.group} (${child.section}) • Academic Year ${currentAcademicYear}`}
       breadcrumb={["Parent Portal", "Timetable"]}
@@ -228,18 +228,6 @@ export default function ParentTimetablePage() {
                 Section {child.section} Schedule • Classroom: {child.group === "BiPC" ? "Room 104" : "Room 203"} • Class Teacher: {child.mentor}
               </p>
             </div>
-          </div>
-          <div className="parent-child-switch-buttons">
-            {availableChildren.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className={`parent-child-switch-btn ${String(activeChildId || child?.id) === String(c.id) ? "is-active" : ""}`}
-                onClick={() => handleSelectChild(c.id)}
-              >
-                <GraduationCap size={15} /> {c.name} ({c.group || c.className || "Class"})
-              </button>
-            ))}
           </div>
         </div>
 
@@ -526,6 +514,6 @@ export default function ParentTimetablePage() {
           </div>
         </div>
       </div>
-    </DashboardLayout>
+    </ParentLayout>
   );
 }

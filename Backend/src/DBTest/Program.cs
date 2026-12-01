@@ -53,7 +53,14 @@ class Program
             return;
         }
 
-
+        if (args.Length > 0 && args[0] == "DEPLOY_CANTEEN")
+        {
+            string sqlFile = args.Length > 1
+                ? args[1]
+                : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../CollegeManagement.API/Database/Canteen/01_Canteen_Schema_And_SPs.sql"));
+            DBTest.DeployCanteenModule.Run(connStr, sqlFile);
+            return;
+        }
 
         string sql = args.Length > 0 ? string.Join(" ", args) : Console.In.ReadToEnd();
         if (string.IsNullOrWhiteSpace(sql))

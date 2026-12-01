@@ -138,6 +138,7 @@ export const pathToModule = {
   holidays: "holidays",
   settings: "settings",
   reimbursements: "reimbursements",
+  canteen: "canteen",
 };
 
 export const moduleToPath = {
@@ -154,6 +155,7 @@ export const moduleToPath = {
   holidays: "holidays",
   settings: "settings",
   reimbursements: "reimbursements",
+  canteen: "canteen",
 };
 
 export function FacultyProvider({ children }) {

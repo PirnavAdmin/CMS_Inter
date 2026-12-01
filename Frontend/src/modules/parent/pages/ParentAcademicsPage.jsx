@@ -6,7 +6,7 @@ import {
   BookOpen, Users, Award, FileText, CheckCircle2, TrendingUp, Calendar,
   ChevronRight, Eye, Download, Printer, Clock
 } from "lucide-react";
-import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
+import ParentLayout from "../components/ParentLayout.jsx";
 import { useParentPortal, transformMemoSubjects } from "../context/ParentPortalContext.jsx";
 
 
@@ -114,7 +114,7 @@ export default function ParentAcademicsPage() {
 
   if (loading && !child) {
     return (
-      <DashboardLayout
+      <ParentLayout
         title="Academics & Results"
         subtitle="Loading academic records..."
         breadcrumb={["Parent Portal", "Academics & Results"]}
@@ -122,13 +122,13 @@ export default function ParentAcademicsPage() {
         <div className="parent-dashboard-wrapper">
           <SkeletonPage variant="dashboard" columns={4} />
         </div>
-      </DashboardLayout>
+      </ParentLayout>
     );
   }
 
   if (availableChildren.length === 0 || !child) {
     return (
-      <DashboardLayout
+      <ParentLayout
         title="Academics & Results"
         subtitle="Academic Records"
         breadcrumb={["Parent Portal", "Academics & Results"]}
@@ -142,12 +142,12 @@ export default function ParentAcademicsPage() {
             </p>
           </div>
         </div>
-      </DashboardLayout>
+      </ParentLayout>
     );
   }
 
   return (
-    <DashboardLayout
+    <ParentLayout
       title="Academics & Results"
       subtitle={`Curriculum, Exam Results & Marks Memos • SGPA: ${child?.academics?.sgpa || "—"} (${child?.academics?.grade || "—"}) • ${child.name}`}
       breadcrumb={["Parent Portal", "Academics & Results"]}
@@ -161,18 +161,6 @@ export default function ParentAcademicsPage() {
               <h2>{child.name} ({child.programme})</h2>
               <p>{child.level} • {child.semester} • Academic Year {child.academicYear}</p>
             </div>
-          </div>
-          <div className="parent-child-switch-buttons">
-            {availableChildren.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className={`parent-child-switch-btn ${String(activeChildId || child?.id) === String(c.id) ? "is-active" : ""}`}
-                onClick={() => handleSelectChild(c.id)}
-              >
-                <Users size={14} /> {c.name}
-              </button>
-            ))}
           </div>
         </div>
 
@@ -652,6 +640,6 @@ export default function ParentAcademicsPage() {
           </Modal>
         )}
       </div>
-    </DashboardLayout>
+    </ParentLayout>
   );
 }
