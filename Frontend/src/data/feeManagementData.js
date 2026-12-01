@@ -7,7 +7,10 @@
 
 import { useSyncExternalStore } from "react";
 
+import { getTenantKey } from "@/modules/auth/authStorage.js";
+
 export const STORAGE_KEY = "cms_fee_management_v1";
+const getScopedStorageKey = () => getTenantKey(STORAGE_KEY);
 export const COLLEGE_NAME = "Pirnav College";
 
 /** Fixed one-time mandatory admission fee. */
@@ -322,7 +325,7 @@ const persist = (state) => {
   cache = state;
   if (hasStorage()) {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      window.localStorage.setItem(getScopedStorageKey(), JSON.stringify(state));
     } catch {
       /* storage full or unavailable - keep in-memory copy */
     }
@@ -334,7 +337,7 @@ export const readFeeState = () => {
   if (cache) return cache;
   if (hasStorage()) {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const raw = window.localStorage.getItem(getScopedStorageKey());
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.feeAccounts) && Array.isArray(parsed.feeStructures)) {
@@ -354,7 +357,7 @@ export const readFeeState = () => {
   cache = seeded;
   if (hasStorage()) {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seeded));
+      window.localStorage.setItem(getScopedStorageKey(), JSON.stringify(seeded));
     } catch {
       /* ignore */
     }

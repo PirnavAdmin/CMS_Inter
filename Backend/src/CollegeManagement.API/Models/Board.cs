@@ -18,7 +18,7 @@ namespace CollegeManagement.API.Models
         [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
         public int BoardId { get; set; }
 
-        public int? CollegeId { get; set; } = 1;
+        public int? CollegeId { get; set; }
 
         /// <summary>
         /// Gets or sets the unique board code.

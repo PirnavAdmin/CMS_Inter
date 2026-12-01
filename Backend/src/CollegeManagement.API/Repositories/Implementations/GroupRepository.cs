@@ -68,7 +68,7 @@ namespace CollegeManagement.API.Repositories
                 }
                 else
                 {
-                    collegeId = 1;
+                    collegeId = 0;
                 }
             }
 

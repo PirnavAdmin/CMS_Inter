@@ -133,7 +133,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                     p_InchargeId = section.InchargeId,
                     p_MaximumStrength = section.MaximumStrength,
                     p_IsActive = section.IsActive,
-                    p_CampusId = section.CampusId > 0 ? section.CampusId : 1
+                    p_CampusId = section.CampusId > 0 ? section.CampusId : 0
                 },
                 commandType: CommandType.StoredProcedure);
         }
@@ -157,7 +157,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                     p_InchargeId = section.InchargeId,
                     p_MaximumStrength = section.MaximumStrength,
                     p_IsActive = section.IsActive,
-                    p_CampusId = section.CampusId > 0 ? section.CampusId : 1
+                    p_CampusId = section.CampusId > 0 ? section.CampusId : 0
                 },
                 commandType: CommandType.StoredProcedure);
 

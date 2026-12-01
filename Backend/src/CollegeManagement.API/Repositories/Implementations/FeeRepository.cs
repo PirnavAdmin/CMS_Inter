@@ -184,6 +184,7 @@ public class FeeRepository : IFeeRepository
                 "sp_FeeStructure_Create",
                 new
                 {
+                    p_CollegeId = ResolveCollegeId() ?? request.CollegeId,
                     p_CampusId = request.CampusId,
                     p_BoardId = request.BoardId,
                     p_AcademicYearId = request.AcademicYearId,
@@ -337,6 +338,7 @@ public class FeeRepository : IFeeRepository
                 new
                 {
                     p_FeeStructureId = id,
+                    p_CollegeId = ResolveCollegeId(),
                     p_CampusId = request.CampusId,
                     p_StructureName = request.StructureName,
                     p_Description = request.Description,

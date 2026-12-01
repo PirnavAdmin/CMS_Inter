@@ -32,11 +32,15 @@ export const secondLanguageOptions = [
 // Subject Management is currently frontend/mock driven. Keep the language
 // options for the SL1 common-subject slot in this same data module so they
 // survive a page refresh without creating another state architecture.
+import { getTenantKey } from "@/modules/auth/authStorage.js";
+
 const SECOND_LANGUAGE_STORAGE_KEY = "cms_subject_management_second_languages";
+
+const getScopedSecondLanguageKey = () => getTenantKey(SECOND_LANGUAGE_STORAGE_KEY);
 
 export const loadSecondLanguages = () => {
   try {
-    const stored = JSON.parse(localStorage.getItem(SECOND_LANGUAGE_STORAGE_KEY) || "[]");
+    const stored = JSON.parse(localStorage.getItem(getScopedSecondLanguageKey()) || "[]");
     return Array.isArray(stored)
       ? stored.filter((language) => language?.name && language?.code)
       : [];
@@ -47,7 +51,7 @@ export const loadSecondLanguages = () => {
 
 export const saveSecondLanguages = (languages) => {
   try {
-    localStorage.setItem(SECOND_LANGUAGE_STORAGE_KEY, JSON.stringify(languages));
+    localStorage.setItem(getScopedSecondLanguageKey(), JSON.stringify(languages));
   } catch {
     // Storage may be unavailable; retain the current in-memory selection.
   }

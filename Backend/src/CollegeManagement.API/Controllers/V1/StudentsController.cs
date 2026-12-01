@@ -299,7 +299,8 @@ namespace CollegeManagement.API.Controllers.V1
             [FromQuery] int? campusId = null,
             [FromQuery] int pageNumber = 1,
             [FromQuery] int pageSize = 10,
-            [FromQuery] int? page = null)
+            [FromQuery] int? page = null,
+            [FromQuery] bool? isAllocated = null)
         {
             if (campusId == CollegeManagement.API.Filters.TenantIsolationActionFilter.NoCampusSentinel)
             {
@@ -337,7 +338,8 @@ namespace CollegeManagement.API.Controllers.V1
                 isActive,
                 effectiveCampusId,
                 effectivePageNumber,
-                pageSize);
+                pageSize,
+                isAllocated);
 
             return Ok(students);
         }
@@ -741,7 +743,8 @@ namespace CollegeManagement.API.Controllers.V1
             [FromQuery] int? campusId = null,
             [FromQuery] int pageNumber = 1,
             [FromQuery] int pageSize = 10,
-            [FromQuery] int? page = null)
+            [FromQuery] int? page = null,
+            [FromQuery] bool? isAllocated = null)
         {
             var effectivePageNumber = page.HasValue && page.Value > 0 ? page.Value : pageNumber;
             var students = await _service.GetPagedAsync(
@@ -756,7 +759,8 @@ namespace CollegeManagement.API.Controllers.V1
                 isActive,
                 campusId,
                 effectivePageNumber,
-                pageSize);
+                pageSize,
+                isAllocated);
 
             return Ok(students);
         }

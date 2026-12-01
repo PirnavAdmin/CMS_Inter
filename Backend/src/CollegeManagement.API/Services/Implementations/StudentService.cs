@@ -37,7 +37,8 @@ namespace CollegeManagement.API.Services
             bool? isActive = null,
             int? campusId = null,
             int pageNumber = 1,
-            int pageSize = 10)
+            int pageSize = 10,
+            bool? isAllocated = null)
         {
             return await _repository.GetPagedAsync(
                 search,
@@ -51,7 +52,8 @@ namespace CollegeManagement.API.Services
                 isActive,
                 campusId,
                 pageNumber,
-                pageSize);
+                pageSize,
+                isAllocated);
         }
 
         public async Task<List<StudentListItemDto>> GetAllAsync(
@@ -63,9 +65,10 @@ namespace CollegeManagement.API.Services
             int? sectionId = null,
             string? status = null,
             int? campusId = null,
-            string? search = null)
+            string? search = null,
+            bool? isAllocated = null)
         {
-            return await _repository.GetAllAsync(boardId, academicYearId, academicLevelId, groupId, programId, sectionId, status, campusId, search);
+            return await _repository.GetAllAsync(boardId, academicYearId, academicLevelId, groupId, programId, sectionId, status, campusId, search, isAllocated);
         }
 
         public async Task<StudentResponse?> GetByIdAsync(int studentId)

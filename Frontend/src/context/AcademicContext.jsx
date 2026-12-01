@@ -274,7 +274,7 @@ export function AcademicProvider({ children }) {
     let active = true;
     const u = getAuthUser();
     const isTenantCollege = Boolean(u?.collegeId && Number(u.collegeId) > 1);
-    const effectiveBoardId = selectedBoardId || boardIdOf(selectedBoard) || (isTenantCollege ? undefined : "1");
+    const effectiveBoardId = selectedBoardId || boardIdOf(selectedBoard); const yearCacheKey = `${getTenantKey("cms_cached_academic_years")}_c${selectedCampus?.campusId || selectedCampus?.id || "0"}_b${effectiveBoardId || "0"}`;
     setAcademicYearsLoading(true);
     setAcademicYearsError("");
     const effectiveCampusId = selectedCampus?.campusId || selectedCampus?.id;
@@ -304,7 +304,7 @@ export function AcademicProvider({ children }) {
         return matchesCampus && matchesBoard && isActive(year) && !name.includes("2028") && !name.includes("2029");
       }).map(mapYear));
       setAcademicYears(fetched);
-      persist(getTenantKey("cms_cached_academic_years"), fetched);
+      persist(yearCacheKey, fetched);
       setSelectedAcademicYearState((current) => {
         const next = fetched.find((year) => sameYear(year, current)) ?? fetched[0] ?? null;
         persist(getTenantKey(YEAR_STORAGE_KEY), next);
@@ -312,7 +312,7 @@ export function AcademicProvider({ children }) {
       });
     }).catch(() => {
       if (!active) return;
-      const fallbackYears = uniqueById(readStored(getTenantKey("cms_cached_academic_years")) || []);
+      const fallbackYears = uniqueById(readStored(yearCacheKey) || []);
       setAcademicYears(fallbackYears);
       setAcademicYearsError("");
       setSelectedAcademicYearState((current) => {

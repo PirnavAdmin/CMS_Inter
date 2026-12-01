@@ -232,7 +232,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                     StartNumber = 1,
                     CurrentSequence = 0,
                     Description = "Configure ID series for Professors, Lecturers and Teaching staff.",
-                    CampusId = (int?)null,
+                    CampusId = campusId,
                     IsActive = 1
                 },
                 new {
@@ -245,7 +245,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                     StartNumber = 1,
                     CurrentSequence = 0,
                     Description = "Configure ID series for Administrative, Technical and Support staff.",
-                    CampusId = (int?)null,
+                    CampusId = campusId,
                     IsActive = 1
                 },
                 new {
@@ -337,7 +337,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                     FROM DUAL
                     WHERE NOT EXISTS (
                         SELECT 1 FROM `NumberSeriesConfigurations` 
-                        WHERE `CollegeId` = @CollegeId AND `SeriesCode` = @SeriesCode
+                        WHERE `CollegeId` = @CollegeId AND `SeriesCode` = @SeriesCode AND ((@CampusId IS NULL AND `CampusId` IS NULL) OR `CampusId` = @CampusId)
                     );", s);
             }
         }

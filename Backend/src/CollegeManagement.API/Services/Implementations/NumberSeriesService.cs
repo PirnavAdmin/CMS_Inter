@@ -116,7 +116,7 @@ namespace CollegeManagement.API.Services.Implementations
             // ── ROLL_NO BRANCH: Campus + Group scoped ──────────────────────────────
             if (code == "ROLL_NO")
             {
-                if (!campusId.HasValue || campusId <= 0)
+                if (!campusId.HasValue || campusId <= 0 || campusId == 999999999)
                     throw new System.ArgumentException("campusId is required for Roll Number generation.");
 
                 var boardId = context?.BoardId ?? 0;

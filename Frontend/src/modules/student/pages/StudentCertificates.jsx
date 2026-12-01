@@ -32,13 +32,6 @@ function CertificateStatusBadge({ value }) {
   return <span className={`sp-certificate-status ${className}`} data-status={normalized}><Icon size={14} aria-hidden="true"/>{label}</span>;
 }
 
-const DEFAULT_FALLBACK_TYPES = [
-  "Bonafide Certificate",
-  "Study Certificate",
-  "Conduct Certificate",
-  "Transfer Certificate"
-];
-
 export default function StudentCertificates() {
   const navigation = useStudentNavigation();
   const [page, setPage] = studentRouteValue(navigation, "page", 1, validStudentPage);
@@ -84,13 +77,9 @@ export default function StudentCertificates() {
         return ![false, 0, "false", "0"].includes(active) && status !== "cancelled" && status !== "inactive"
           && (student.campusId == null || campus == null || String(campus) === String(student.campusId));
       });
-      if (filtered.length > 0) {
-        setTemplates(filtered);
-      } else {
-        setTemplates(DEFAULT_FALLBACK_TYPES);
-      }
+      setTemplates(filtered);
     } else {
-      setTemplates(DEFAULT_FALLBACK_TYPES);
+      setTemplates([]);
     }
     if (certResult.status === "rejected") setError(getApiErrorMessage(certResult.reason));
     setLoading(false);

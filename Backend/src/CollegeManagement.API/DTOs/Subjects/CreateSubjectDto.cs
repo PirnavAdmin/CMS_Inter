@@ -44,5 +44,7 @@ namespace CollegeManagement.API.DTOs.Subject
         public int PassingMarks { get; set; }
 
         public bool IsActive { get; set; } = true;
+
+        public int? CollegeId { get; set; }
     }
 }

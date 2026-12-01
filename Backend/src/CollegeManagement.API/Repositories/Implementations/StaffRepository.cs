@@ -617,10 +617,10 @@ namespace CollegeManagement.API.Repositories.Implementations
             if (conn.State != ConnectionState.Open) await _context.Database.OpenConnectionAsync();
 
             // 1. Resolve collegeId from campus or context
-            var claimCid = _context.Campuses
-                .Where(c => c.CampusId == campusId)
-                .Select(c => (int?)c.CollegeId)
-                .FirstOrDefault() ?? 1;
+            // Resolved CollegeId from campusId
+
+
+            var claimCid = _context.Campuses.Where(c => c.CampusId == campusId).Select(c => (int?)c.CollegeId).FirstOrDefault() ?? 0;
 
             // 2. Query NumberSeriesConfigurations for this college & seriesCode
             var config = await conn.QueryFirstOrDefaultAsync<NumberSeriesConfiguration>(@"
@@ -628,9 +628,9 @@ namespace CollegeManagement.API.Repositories.Implementations
                        `NumberLength`, `StartNumber`, `CurrentSequence`, `Description`, `IsActive`, `CampusId`
                 FROM `NumberSeriesConfigurations`
                 WHERE `SeriesCode` = @seriesCode
-                  AND (`CollegeId` = @collegeId OR `CollegeId` = 1)
-                  AND (@campusId = 0 OR `CampusId` = @campusId OR `CampusId` IS NULL)
-                ORDER BY (`CollegeId` = @collegeId) DESC, (`CampusId` = @campusId) DESC, (`CampusId` IS NOT NULL) DESC
+                  AND (@collegeId = 0 OR `CollegeId` = @collegeId)
+                  AND (@campusId = 0 OR `CampusId` = @campusId)
+                ORDER BY (`CampusId` = @campusId) DESC, `Id` ASC
                 LIMIT 1;",
                 new { seriesCode = seriesCode, collegeId = claimCid, campusId = campusId },
                 transaction: CurrentTransaction);

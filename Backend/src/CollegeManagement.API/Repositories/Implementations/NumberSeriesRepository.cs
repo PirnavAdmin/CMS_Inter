@@ -33,10 +33,13 @@ namespace CollegeManagement.API.Repositories.Implementations
             return null;
         }
 
+        private static int? NormalizeCampusId(int? campusId) => (campusId.HasValue && campusId.Value > 0 && campusId.Value != 999999999) ? campusId.Value : null;
+
         private async Task<int> ResolveEffectiveCollegeIdAsync(int? campusId)
         {
             var claimCid = ResolveCollegeId();
             if (claimCid.HasValue && claimCid.Value > 0) return claimCid.Value;
+            campusId = NormalizeCampusId(campusId);
 
             if (campusId.HasValue && campusId.Value > 0)
             {
@@ -47,7 +50,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 if (cid.HasValue && cid.Value > 0) return cid.Value;
             }
 
-            return 1;
+            return claimCid ?? 0;
         }
 
         private async Task<DbConnection> GetOpenConnectionAsync()
@@ -76,8 +79,8 @@ namespace CollegeManagement.API.Repositories.Implementations
 
             var seriesList = new[]
             {
-                new { CollegeId = collegeId, SeriesCode = "TEACHING_STAFF_ID", SeriesName = "Teaching Staff ID", Prefix = $"{acronym}TCH", FormatPattern = "{PREFIX}{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Configure ID series for Professors, Lecturers and Teaching staff.", CampusId = (int?)null, IsActive = 1 },
-                new { CollegeId = collegeId, SeriesCode = "NON_TEACHING_STAFF_ID", SeriesName = "Non-Teaching Staff ID", Prefix = $"{acronym}NT", FormatPattern = "{PREFIX}{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Configure ID series for Administrative, Technical and Support staff.", CampusId = (int?)null, IsActive = 1 },
+                new { CollegeId = collegeId, SeriesCode = "TEACHING_STAFF_ID", SeriesName = "Teaching Staff ID", Prefix = $"{acronym}TCH", FormatPattern = "{PREFIX}{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Configure ID series for Professors, Lecturers and Teaching staff.", CampusId = campusId, IsActive = 1 },
+                new { CollegeId = collegeId, SeriesCode = "NON_TEACHING_STAFF_ID", SeriesName = "Non-Teaching Staff ID", Prefix = $"{acronym}NT", FormatPattern = "{PREFIX}{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Configure ID series for Administrative, Technical and Support staff.", CampusId = campusId, IsActive = 1 },
                 new { CollegeId = collegeId, SeriesCode = "ROLL_NO", SeriesName = "Roll Number", Prefix = "", FormatPattern = "{YY}{CAMPUS:2}{BOARD:1}{PROGRAM:1}{GROUP:1}{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Sequence resets uniquely per Campus + Board + Academic Year + Group + Program.", CampusId = campusId, IsActive = 1 },
                 new { CollegeId = collegeId, SeriesCode = "ADMISSION_NO", SeriesName = "Admission No.", Prefix = "ADM", FormatPattern = "{CAMPUS}-{PREFIX}-{YY}-{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Configure admission number format for students.", CampusId = campusId, IsActive = 1 },
                 new { CollegeId = collegeId, SeriesCode = "RECEIPT_NO", SeriesName = "Receipt No.", Prefix = "FEE", FormatPattern = "{CAMPUS}-{PREFIX}-{YYYYMMDD}-{SEQ}", NumberLength = 6, StartNumber = 1, CurrentSequence = 0, Description = "Configure receipt number format for fee collections.", CampusId = campusId, IsActive = 1 },
@@ -95,13 +98,14 @@ namespace CollegeManagement.API.Repositories.Implementations
                     FROM DUAL
                     WHERE NOT EXISTS (
                         SELECT 1 FROM `NumberSeriesConfigurations` 
-                        WHERE `CollegeId` = @CollegeId AND `SeriesCode` = @SeriesCode
+                        WHERE `CollegeId` = @CollegeId AND `SeriesCode` = @SeriesCode AND ((@CampusId IS NULL AND `CampusId` IS NULL) OR `CampusId` = @CampusId)
                     );", s, transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
             }
         }
 
         public async Task<IEnumerable<NumberSeriesConfiguration>> GetAllAsync(int? campusId = null, bool includeSubCounters = false)
         {
+            campusId = NormalizeCampusId(campusId);
             var effectiveCollegeId = await ResolveEffectiveCollegeIdAsync(campusId);
             var conn = await GetOpenConnectionAsync();
 
@@ -112,7 +116,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                     `IsActive`, `CampusId`, `CreatedAt`, `UpdatedAt`
                 FROM `NumberSeriesConfigurations`
                 WHERE `CollegeId` = @collegeId
-                  AND (@campusId IS NULL OR `CampusId` = @campusId OR `CampusId` IS NULL)
+                  AND ((@campusId IS NULL AND `CampusId` IS NULL) OR `CampusId` = @campusId)
                   AND (@includeSubCounters = 1 OR `SeriesCode` NOT LIKE '%|%')
                 ORDER BY `Id` ASC;";
 
@@ -144,6 +148,7 @@ namespace CollegeManagement.API.Repositories.Implementations
         {
             if (string.IsNullOrWhiteSpace(seriesCode)) return null;
 
+            campusId = NormalizeCampusId(campusId);
             var effectiveCollegeId = await ResolveEffectiveCollegeIdAsync(campusId);
             var conn = await GetOpenConnectionAsync();
 
@@ -155,7 +160,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 FROM `NumberSeriesConfigurations`
                 WHERE `SeriesCode` = @seriesCode
                   AND `CollegeId` = @collegeId
-                  AND (@campusId IS NULL OR `CampusId` = @campusId OR `CampusId` IS NULL)
+                  AND ((@campusId IS NULL AND `CampusId` IS NULL) OR `CampusId` = @campusId)
                 ORDER BY (`CampusId` = @campusId) DESC, (`CampusId` IS NOT NULL) DESC
                 LIMIT 1;";
 
@@ -173,13 +178,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                     transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
             }
 
-            if (config == null && effectiveCollegeId != 1)
-            {
-                config = await conn.QueryFirstOrDefaultAsync<NumberSeriesConfiguration>(
-                    sql,
-                    new { seriesCode = seriesCode.Trim(), collegeId = 1, campusId = campusId },
-                    transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
-            }
+            // Never fall back to CollegeId = 1 when series is missing for another college
 
             return config;
         }
@@ -196,6 +195,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             string? seriesName = null,
             int? currentSequence = null)
         {
+            campusId = NormalizeCampusId(campusId);
             var effectiveCollegeId = await ResolveEffectiveCollegeIdAsync(campusId);
             var conn = await GetOpenConnectionAsync();
 
@@ -213,7 +213,11 @@ namespace CollegeManagement.API.Repositories.Implementations
                 {
                     newSequence = currentSequence.Value;
                 }
-                else if (startNumber > 0 && (existing.CurrentSequence < startNumber || existing.StartNumber != startNumber))
+                else if (startNumber > 0 && existing.StartNumber != startNumber && startNumber - 1 > existing.CurrentSequence)
+                {
+                    newSequence = startNumber - 1;
+                }
+                else if (startNumber > 0 && existing.CurrentSequence < startNumber - 1)
                 {
                     newSequence = startNumber - 1;
                 }
@@ -254,65 +258,110 @@ namespace CollegeManagement.API.Repositories.Implementations
 
         public async Task<NumberSeriesConfiguration?> GenerateNextSequenceAsync(string seriesCode, int? campusId = null, string? baseSeriesCode = null)
         {
+            campusId = NormalizeCampusId(campusId);
             var effectiveCollegeId = await ResolveEffectiveCollegeIdAsync(campusId);
             var conn = await GetOpenConnectionAsync();
+            var ownsTransaction = _context.Database.CurrentTransaction == null;
+            IDbContextTransaction? localTransaction = ownsTransaction ? await _context.Database.BeginTransactionAsync() : null;
+            var dbTx = (_context.Database.CurrentTransaction ?? localTransaction)?.GetDbTransaction();
 
-            var targetCode = seriesCode.Trim();
-            var baseCode = string.IsNullOrWhiteSpace(baseSeriesCode) ? targetCode : baseSeriesCode.Trim();
-
-            var existing = await GetByCodeAsync(targetCode, campusId);
-            if (existing == null && targetCode != baseCode)
+            try
             {
-                existing = await GetByCodeAsync(baseCode, campusId);
-            }
+                var targetCode = seriesCode.Trim();
+                var baseCode = string.IsNullOrWhiteSpace(baseSeriesCode) ? targetCode : baseSeriesCode.Trim();
 
-            if (existing == null)
-            {
-                await EnsureCollegeSeriesSeededAsync(effectiveCollegeId, campusId);
-                existing = await GetByCodeAsync(targetCode, campusId) ?? await GetByCodeAsync(baseCode, campusId);
-            }
+                var existing = await GetByCodeAsync(targetCode, campusId);
+                if (existing == null && targetCode != baseCode)
+                {
+                    existing = await GetByCodeAsync(baseCode, campusId);
+                }
 
-            if (existing == null) return null;
+                if (existing == null)
+                {
+                    await EnsureCollegeSeriesSeededAsync(effectiveCollegeId, campusId);
+                    existing = await GetByCodeAsync(targetCode, campusId) ?? await GetByCodeAsync(baseCode, campusId);
+                }
 
-            if (existing.SeriesCode != targetCode)
-            {
+                if (existing == null)
+                {
+                    if (localTransaction != null) await localTransaction.CommitAsync();
+                    return null;
+                }
+
+                // Acquire an exclusive row lock so concurrent callers serialize cleanly without gaps or duplicates.
+                var lockedExisting = await conn.QueryFirstOrDefaultAsync<NumberSeriesConfiguration>(
+                    "SELECT * FROM `NumberSeriesConfigurations` WHERE `Id` = @id FOR UPDATE;",
+                    new { id = existing.Id },
+                    transaction: dbTx);
+
+                if (lockedExisting != null)
+                {
+                    existing = lockedExisting;
+                }
+
+                if (existing.SeriesCode != targetCode)
+                {
+                    await conn.ExecuteAsync(@"
+                        INSERT INTO `NumberSeriesConfigurations`
+                        (`CollegeId`, `SeriesCode`, `SeriesName`, `Prefix`, `FormatPattern`, `NumberLength`, `StartNumber`, `CurrentSequence`, `Description`, `CampusId`, `IsActive`, `CreatedAt`, `UpdatedAt`)
+                        VALUES
+                        (@collegeId, @seriesCode, @seriesName, @prefix, @formatPattern, @numberLength, @startNumber, @startNumber, @description, @campusId, 1, UTC_TIMESTAMP(), UTC_TIMESTAMP())
+                        ON DUPLICATE KEY UPDATE
+                            `CurrentSequence` = CASE WHEN `CurrentSequence` < `StartNumber` THEN `StartNumber` ELSE `CurrentSequence` + 1 END,
+                            `UpdatedAt` = UTC_TIMESTAMP();",
+                        new {
+                            collegeId = effectiveCollegeId,
+                            seriesCode = targetCode,
+                            seriesName = $"{existing.SeriesName} - Scoped",
+                            prefix = existing.Prefix,
+                            formatPattern = existing.FormatPattern,
+                            numberLength = existing.NumberLength,
+                            startNumber = existing.StartNumber,
+                            description = existing.Description,
+                            campusId = campusId
+                        },
+                        transaction: dbTx);
+
+                    var scopedResult = await conn.QueryFirstOrDefaultAsync<NumberSeriesConfiguration>(
+                        "SELECT * FROM `NumberSeriesConfigurations` WHERE `CollegeId` = @collegeId AND `SeriesCode` = @seriesCode AND ((@campusId IS NULL AND `CampusId` IS NULL) OR `CampusId` = @campusId) LIMIT 1;",
+                        new { collegeId = effectiveCollegeId, seriesCode = targetCode, campusId = campusId },
+                        transaction: dbTx);
+
+                    if (localTransaction != null) await localTransaction.CommitAsync();
+                    return scopedResult;
+                }
+
                 await conn.ExecuteAsync(@"
-                    INSERT INTO `NumberSeriesConfigurations`
-                    (`CollegeId`, `SeriesCode`, `SeriesName`, `Prefix`, `FormatPattern`, `NumberLength`, `StartNumber`, `CurrentSequence`, `Description`, `CampusId`, `IsActive`, `CreatedAt`, `UpdatedAt`)
-                    VALUES
-                    (@collegeId, @seriesCode, @seriesName, @prefix, @formatPattern, @numberLength, @startNumber, @startNumber, @description, @campusId, 1, UTC_TIMESTAMP(), UTC_TIMESTAMP())
-                    ON DUPLICATE KEY UPDATE `CurrentSequence` = `CurrentSequence`;",
-                    new {
-                        collegeId = effectiveCollegeId,
-                        seriesCode = targetCode,
-                        seriesName = $"{existing.SeriesName} - Scoped",
-                        prefix = existing.Prefix,
-                        formatPattern = existing.FormatPattern,
-                        numberLength = existing.NumberLength,
-                        startNumber = existing.StartNumber,
-                        description = existing.Description,
-                        campusId = campusId
-                    },
-                    transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
+                    UPDATE `NumberSeriesConfigurations`
+                    SET `CurrentSequence` = CASE WHEN `CurrentSequence` < `StartNumber` THEN `StartNumber` ELSE `CurrentSequence` + 1 END,
+                        `UpdatedAt` = UTC_TIMESTAMP()
+                    WHERE `Id` = @id;",
+                    new { id = existing.Id },
+                    transaction: dbTx);
 
-                return await conn.QueryFirstOrDefaultAsync<NumberSeriesConfiguration>(
-                    "SELECT * FROM `NumberSeriesConfigurations` WHERE `CollegeId` = @collegeId AND `SeriesCode` = @seriesCode LIMIT 1;",
-                    new { collegeId = effectiveCollegeId, seriesCode = targetCode },
-                    transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
+                var updated = await conn.QueryFirstOrDefaultAsync<NumberSeriesConfiguration>(
+                    "SELECT * FROM `NumberSeriesConfigurations` WHERE `Id` = @id;",
+                    new { id = existing.Id },
+                    transaction: dbTx);
+
+                if (localTransaction != null) await localTransaction.CommitAsync();
+                return updated;
             }
-
-            await conn.ExecuteAsync(@"
-                UPDATE `NumberSeriesConfigurations`
-                SET `CurrentSequence` = CASE WHEN `CurrentSequence` < `StartNumber` THEN `StartNumber` ELSE `CurrentSequence` + 1 END,
-                    `UpdatedAt` = UTC_TIMESTAMP()
-                WHERE `Id` = @id;",
-                new { id = existing.Id },
-                transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
-
-            return await conn.QueryFirstOrDefaultAsync<NumberSeriesConfiguration>(
-                "SELECT * FROM `NumberSeriesConfigurations` WHERE `Id` = @id;",
-                new { id = existing.Id },
-                transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
+            catch
+            {
+                if (localTransaction != null)
+                {
+                    await localTransaction.RollbackAsync();
+                }
+                throw;
+            }
+            finally
+            {
+                if (localTransaction != null)
+                {
+                    await localTransaction.DisposeAsync();
+                }
+            }
         }
 
         private static (string Name, string Prefix, string Pattern, int Length, int Start) GetDefaultSeriesDefinition(string code)
@@ -337,6 +386,7 @@ namespace CollegeManagement.API.Repositories.Implementations
 
         public async Task<int> GetMaxSequenceForBaseSeriesAsync(string baseSeriesCode, int? campusId = null, string? board = null, string? academicYear = null)
         {
+            campusId = NormalizeCampusId(campusId);
             var effectiveCollegeId = await ResolveEffectiveCollegeIdAsync(campusId);
             var conn = await GetOpenConnectionAsync();
 
@@ -345,7 +395,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 FROM `NumberSeriesConfigurations`
                 WHERE `CollegeId` = @collegeId
                   AND (`SeriesCode` = @baseCode OR `SeriesCode` LIKE CONCAT(@baseCode, '|%'))
-                  AND (@campusId IS NULL OR `CampusId` = @campusId OR `CampusId` IS NULL);";
+                  AND ((@campusId IS NULL AND `CampusId` IS NULL) OR `CampusId` = @campusId);";
 
             var maxSeq = await conn.ExecuteScalarAsync<int?>(
                 sql,
@@ -357,6 +407,7 @@ namespace CollegeManagement.API.Repositories.Implementations
 
         public async Task<bool> DeleteByCodeAsync(string seriesCode, int? campusId = null)
         {
+            campusId = NormalizeCampusId(campusId);
             var effectiveCollegeId = await ResolveEffectiveCollegeIdAsync(campusId);
             var conn = await GetOpenConnectionAsync();
 

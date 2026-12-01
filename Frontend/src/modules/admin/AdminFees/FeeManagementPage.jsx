@@ -4451,7 +4451,7 @@ function FeeSetupTab({ authorize, setupTab, onSetupTabChange, feeTypes, onFeeTyp
   );
 }
 
-function StudentFeeLedgerSection({ ledgerTab, onLedgerTabChange, ledgerAccounts, collectionAccounts, paymentHistoryRows, fineRules, onView, onPrint, onCollect, onReceipt, masters, loading, errors, gatewayScope, gatewayAccess, onSettled, onToast, onExport, exporting, onReverse, reversalBlocked, collectionAuthorized = true, viewAuthorized = true }) {
+function StudentFeeLedgerSection({ ledgerTab, onLedgerTabChange, ledgerAccounts, collectionAccounts, paymentHistoryRows, fineRules, onView, onPrint, onCollect, onReceipt, masters, loading, errors, gatewayScope, gatewayAccess, onSettled, onToast, onExport, exporting, onReverse, reversalBlocked, collectionAuthorized = true, viewAuthorized = true, embedded = false }) {
   return (
     <div className="cms-fee-stack">
       <div className="cms-fee-gateway-toolbar">
@@ -4469,12 +4469,12 @@ function StudentFeeLedgerSection({ ledgerTab, onLedgerTabChange, ledgerAccounts,
           </button>
         ))}
       </div>
-      <button type="button" className="cms-btn cms-btn-ghost cms-fee-mini-btn" disabled={exporting || !gatewayAccess.export} onClick={onExport}>{exporting ? "Exporting…" : "Export Payments Ledger (CSV)"}</button>
+      {embedded ? <button type="button" className="cms-btn cms-btn-ghost cms-fee-mini-btn" disabled={exporting || !gatewayAccess.export} onClick={onExport}>{exporting ? "Exporting…" : "Export Payments Ledger (CSV)"}</button> : null}
       </div>
       {!viewAuthorized ? <div className="cms-alert cms-alert-error" role="alert">This section is unavailable with your current finance permissions.</div> : <>
       {ledgerTab === "Student Fee Ledger" ? <LedgerTab accounts={ledgerAccounts} fineRules={fineRules} onView={onView} onPrint={onPrint} masters={masters} loading={loading.ledger} error={errors.ledger} /> : null}
       {ledgerTab === "Fee Collection" ? <FeeCollectionTab collectionAuthorized={collectionAuthorized} accounts={collectionAccounts} fineRules={fineRules} onCollect={onCollect} loading={loading.collection} error={errors.collection} /> : null}
-      {ledgerTab === "Payment History" ? <HistoryTab transactions={paymentHistoryRows} onReceipt={onReceipt} loading={loading.ledger} error={errors.ledger} reversalAuthorized={gatewayAccess.reverse} onReverse={onReverse} reversalBlocked={reversalBlocked} /> : null}
+      {ledgerTab === "Payment History" ? <HistoryTab transactions={paymentHistoryRows} onReceipt={onReceipt} loading={loading.ledger} error={errors.ledger} reversalAuthorized={gatewayAccess.reverse} onReverse={onReverse} reversalBlocked={reversalBlocked} embedded={embedded} exportAuthorized={gatewayAccess.export} onToast={onToast} /> : null}
       {ledgerTab === "Pending UTRs" ? <OfflineUtrQueueTab scope={gatewayScope} canView={gatewayAccess.view} canReview={gatewayAccess.review} onSettled={onSettled} onToast={onToast} Pagination={TablePagination} /> : null}
       </>}
     </div>
@@ -4482,8 +4482,20 @@ function StudentFeeLedgerSection({ ledgerTab, onLedgerTabChange, ledgerAccounts,
 }
 
 /* ---------------------------- Payment history ---------------------------- */
-function HistoryTab({ transactions = [], onReceipt, loading = false, error = "", reversalAuthorized = false, onReverse, reversalBlocked = new Set() }) {
+function HistoryTab({ transactions = [], onReceipt, loading = false, error = "", reversalAuthorized = false, onReverse, reversalBlocked = new Set(), embedded = false, exportAuthorized = false, onToast }) {
   const [search, setSearch] = useState("");
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportRef = useRef(null);
+  useEffect(() => {
+    if (!exportOpen) return undefined;
+    const close = (event) => { if (!exportRef.current?.contains(event.target)) setExportOpen(false); };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [exportOpen]);
+  const unavailableExport = () => {
+    setExportOpen(false);
+    onToast("Export unavailable: payment history completeness and the selected campus, board and academic year cannot be verified. Please contact support.");
+  };
   const [loadingReceiptId, setLoadingReceiptId] = useState("");
   const [page, setPage] = useState(1);
   const setSearchTerm = (value) => {
@@ -4550,9 +4562,15 @@ function HistoryTab({ transactions = [], onReceipt, loading = false, error = "",
         <h2>Payment History</h2>
         <div className="cms-fee-head-actions">
           <span className="cms-badge cms-badge-info">{rows.length} transactions</span>
-          <button className="cms-btn cms-btn-ghost cms-fee-mini-btn" type="button" onClick={() => printFeeList("Payment History", historyColumns, rows)}>
+          {embedded ? <button className="cms-btn cms-btn-ghost cms-fee-mini-btn" type="button" onClick={() => printFeeList("Payment History", historyColumns, rows)}>
             <Printer size={14} /> Export
-          </button>
+          </button> : <div className="cms-fee-history-export" ref={exportRef}>
+            <button className="cms-btn cms-btn-ghost cms-fee-mini-btn" type="button" disabled={!exportAuthorized} aria-haspopup="menu" aria-expanded={exportOpen} onClick={() => setExportOpen((open) => !open)}><Printer size={14} /> Export <ChevronDown size={14} /></button>
+            {exportOpen ? <div className="cms-fee-history-export-menu" role="menu">
+              <button type="button" role="menuitem" onClick={unavailableExport}>Export as PDF</button>
+              <button type="button" role="menuitem" onClick={unavailableExport}>Export as Excel</button>
+            </div> : null}
+          </div>}
         </div>
       </div>
       <div className="cms-card-body cms-fee-toolbar cms-fee-controls cms-fee-search-only">
@@ -5378,6 +5396,7 @@ export default function FeeManagementPage({ initialTab = TABS[0], initialSetupTa
       ) : null}
       {tab === "Student Fee Ledger" && (!sectionAuthorized || (!selected && !selectedBase) || collecting) ? (
         <StudentFeeLedgerSection
+          embedded={embedded}
           ledgerTab={ledgerTab}
           onLedgerTabChange={setLedgerTab}
           ledgerAccounts={ledgerAccounts}

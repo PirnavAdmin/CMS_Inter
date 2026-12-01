@@ -15,17 +15,21 @@ namespace CollegeManagement.API.Services.Implementations
     public class AcademicYearService : IAcademicYearService
     {
         private readonly IAcademicYearRepository _repository;
+        private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor? _httpContextAccessor;
         private readonly ILookupCacheService _cache;
 
-        public AcademicYearService(IAcademicYearRepository repository, ILookupCacheService cache)
+        public AcademicYearService(IAcademicYearRepository repository, ILookupCacheService cache, Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null)
         {
             _repository = repository;
             _cache = cache;
+            _httpContextAccessor = httpContextAccessor;
         }
 
         public async Task<IEnumerable<AcademicYearResponseDto>> GetAllAsync()
         {
-            return await _cache.GetOrCreateAsync("lookup:academicyears:all", async () =>
+            var col = _httpContextAccessor?.HttpContext?.User?.FindFirst("CollegeId")?.Value ?? _httpContextAccessor?.HttpContext?.User?.FindFirst("collegeId")?.Value ?? "0";
+            var camp = _httpContextAccessor?.HttpContext?.Request?.Headers["X-Campus-Id"].FirstOrDefault() ?? "0";
+            return await _cache.GetOrCreateAsync($"lookup:academicyears:all:c{col}:p{camp}", async () =>
             {
                 var years = await _repository.GetAllAsync();
                 return years.Select(MapToResponseDto).ToList();
@@ -56,7 +60,9 @@ namespace CollegeManagement.API.Services.Implementations
 
         public async Task<IEnumerable<AcademicYearResponseDto>> GetActiveAsync()
         {
-            return await _cache.GetOrCreateAsync("lookup:academicyears:active", async () =>
+            var col = _httpContextAccessor?.HttpContext?.User?.FindFirst("CollegeId")?.Value ?? _httpContextAccessor?.HttpContext?.User?.FindFirst("collegeId")?.Value ?? "0";
+            var camp = _httpContextAccessor?.HttpContext?.Request?.Headers["X-Campus-Id"].FirstOrDefault() ?? "0";
+            return await _cache.GetOrCreateAsync($"lookup:academicyears:active:c{col}:p{camp}", async () =>
             {
                 var years = await _repository.GetAllAsync();
                 return years.Where(y => y.IsActive).Select(MapToResponseDto).ToList();
@@ -76,8 +82,8 @@ namespace CollegeManagement.API.Services.Implementations
             var academicYear = new AcademicYear
             {
                 AcademicYearName = dto.AcademicYearName.Trim(),
-                CollegeId = dto.CollegeId ?? 1,
-                CampusId = dto.CampusId ?? 1,
+                CollegeId = dto.CollegeId ?? 0,
+                CampusId = dto.CampusId ?? 0,
                 BoardId = dto.BoardId,
                 StartDate = dto.StartDate,
                 EndDate = dto.EndDate,

@@ -13,11 +13,11 @@ namespace CollegeManagement.API.Services.Interfaces
         Task<TemplateResponseDto?> GetTemplateByIdAsync(int id, int? campusId = null, CancellationToken ct = default, int? collegeId = null);
         Task<TemplateResponseDto?> GetTemplateByCodeAsync(string templateCode, int? campusId = null, CancellationToken ct = default, int? collegeId = null);
         Task<TemplateResponseDto> CreateTemplateAsync(CreateTemplateDto dto, int? campusId = null, CancellationToken ct = default, int? collegeId = null);
-        Task<TemplateResponseDto?> UpdateTemplateAsync(int id, UpdateTemplateDto dto, int? campusId = null, CancellationToken ct = default);
-        Task<TemplateResponseDto?> DuplicateTemplateAsync(int id, int? campusId = null, CancellationToken ct = default);
-        Task<bool> SetDefaultTemplateAsync(int id, int? campusId = null, CancellationToken ct = default);
-        Task<bool> DeleteTemplateAsync(int id, int? campusId = null, CancellationToken ct = default);
-        Task<bool> ToggleTemplateActiveAsync(int id, int? campusId = null, CancellationToken ct = default);
+        Task<TemplateResponseDto?> UpdateTemplateAsync(int id, UpdateTemplateDto dto, int? campusId = null, CancellationToken ct = default, int? collegeId = null);
+        Task<TemplateResponseDto?> DuplicateTemplateAsync(int id, int? campusId = null, CancellationToken ct = default, int? collegeId = null);
+        Task<bool> SetDefaultTemplateAsync(int id, int? campusId = null, CancellationToken ct = default, int? collegeId = null);
+        Task<bool> DeleteTemplateAsync(int id, int? campusId = null, CancellationToken ct = default, int? collegeId = null);
+        Task<bool> ToggleTemplateActiveAsync(int id, int? campusId = null, CancellationToken ct = default, int? collegeId = null);
         Task<RenderedTemplateResponseDto> RenderTemplateAsync(RenderCertificateTemplateRequestDto request, int? campusId = null, CancellationToken ct = default, int? collegeId = null);
         Task<(string Url, string RelativePath)> SaveTemplateLogoAsync(IFormFile file, CancellationToken ct = default);
     }

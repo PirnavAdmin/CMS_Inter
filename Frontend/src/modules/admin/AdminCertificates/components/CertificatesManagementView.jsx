@@ -742,13 +742,15 @@ function resolveCertificatePresentation(type, explicitOrientation = "") {
 
   let storedOrientation = "";
   try {
-    const stored = getStoredCertificateTemplates();
-    const found = Array.isArray(stored) ? stored.find((t) => {
+    const activeList = (typeof window !== "undefined" && Array.isArray(window.__activeCertificateTemplates))
+      ? window.__activeCertificateTemplates
+      : [];
+    const found = activeList.find((t) => {
       const tName = String(t.title || t.name || "").trim().toLowerCase();
       const tCode = String(t.templateCode || t.id || "").trim().toLowerCase();
       const target = effectiveType.toLowerCase();
       return tName === target || tCode === target || (tName && target.includes(tName)) || (tName && tName.includes(target));
-    }) : null;
+    });
     if (found?.orientation) storedOrientation = found.orientation.toLowerCase();
   } catch {
     /* ignore */
@@ -1154,26 +1156,10 @@ function getCertificateTemplate(type, record) {
   const presentation = resolveCertificatePresentation(type, record?.orientation);
   const rawType = presentation?.type || type || "";
 
-  // Load active customized templates from storage and window cache (Settings Templates)
-  let templatesList = DEFAULT_CERTIFICATE_TEMPLATES;
-  try {
-    const raw = getStoredCertificateTemplates();
-    if (Array.isArray(raw) && raw.length > 0) templatesList = raw;
-  } catch {
-    // Ignore storage read error
-  }
-
-  if (typeof window !== "undefined" && Array.isArray(window.__activeCertificateTemplates) && window.__activeCertificateTemplates.length) {
-    const combined = [...window.__activeCertificateTemplates];
-    templatesList.forEach((st) => {
-      const stCode = st.templateCode || st.id;
-      const stTitle = st.title || st.name;
-      if (!combined.some((c) => (stCode && (c.templateCode === stCode || c.id === stCode)) || (stTitle && (c.title === stTitle || c.name === stTitle)))) {
-        combined.push(st);
-      }
-    });
-    templatesList = combined;
-  }
+  // Load active customized templates strictly from live Templates API cache
+  const templatesList = (typeof window !== "undefined" && Array.isArray(window.__activeCertificateTemplates))
+    ? [...window.__activeCertificateTemplates]
+    : [];
 
   // Find matching template by name, title, code, or type
   const target = String(rawType).trim().toLowerCase();
@@ -1786,18 +1772,18 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
 
   useEffect(() => {
     let active = true;
-    const loadActiveTemplates = async () => {
+    const loadConfiguredTemplates = async () => {
       try {
-        const res = await apiClient.get(apiEndpoints.certificates.activeTemplates);
-        const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res?.data?.data) ? res.data.data : []);
+        const res = await apiClient.get(CERTIFICATE_API.activeTemplates, { skipGlobalLoader: true, silent: true, skipErrorLog: true });
+        const list = unwrapListPayload(res?.data);
         if (active) {
-          setActiveTemplatesList(list);
+          setActiveTemplatesList(Array.isArray(list) ? list : []);
         }
       } catch {
         if (active) setActiveTemplatesList([]);
       }
     };
-    loadActiveTemplates();
+    loadConfiguredTemplates();
     return () => { active = false; };
   }, []);
 
@@ -1808,6 +1794,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
     // Load strictly from the current college's configured active certificate templates (empty when unconfigured)
     const dynamicTypes = Array.isArray(activeTemplatesList)
       ? activeTemplatesList
+          .filter((t) => t?.isActive !== false && String(t?.status || "").toLowerCase() !== "inactive")
           .map((t) => t.title || t.name || t.certificateType || t.templateName)
           .filter((title) => Boolean(title) && !String(title).toLowerCase().includes("upload") && !String(title).toLowerCase().includes("card"))
       : [];
@@ -1919,47 +1906,16 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
       const response = await apiClient.get(CERTIFICATE_API.activeTemplates, { skipGlobalLoader: true, silent: true, skipErrorLog: true });
       const list = unwrapListPayload(response?.data);
       const serverList = Array.isArray(list) ? list.map((item) => normalizeApiTemplate(item)).filter(Boolean) : [];
-
-      let storedList = [];
-      try {
-        const stored = getStoredCertificateTemplates();
-        if (Array.isArray(stored)) storedList = stored;
-      } catch {
-        // Ignore stored template read failure
-      }
-
-      const merged = [...serverList];
-      storedList.forEach((st) => {
-        const stCode = st.templateCode || st.id;
-        const stTitle = st.title || st.name;
-        const exists = merged.some((m) => {
-          const mCode = m.templateCode || m.id;
-          const mTitle = m.title || m.name;
-          return (stCode && mCode && String(stCode).toLowerCase() === String(mCode).toLowerCase()) ||
-                 (stTitle && mTitle && String(stTitle).toLowerCase() === String(mTitle).toLowerCase());
-        });
-        if (!exists) {
-          merged.push(st);
-        }
-      });
-
-      if (merged.length) {
-        setActiveTemplates(merged);
-        if (typeof window !== "undefined") {
-          window.__activeCertificateTemplates = merged;
-        }
+      setActiveTemplates(serverList);
+      setActiveTemplatesList(Array.isArray(list) ? list : []);
+      if (typeof window !== "undefined") {
+        window.__activeCertificateTemplates = serverList;
       }
     } catch {
-      try {
-        const stored = getStoredCertificateTemplates();
-        if (Array.isArray(stored) && stored.length) {
-          setActiveTemplates(stored);
-          if (typeof window !== "undefined") {
-            window.__activeCertificateTemplates = stored;
-          }
-        }
-      } catch {
-        // Ignore stored template fallback failure
+      setActiveTemplates([]);
+      setActiveTemplatesList([]);
+      if (typeof window !== "undefined") {
+        window.__activeCertificateTemplates = [];
       }
     }
   };

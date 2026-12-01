@@ -55,19 +55,32 @@ export function scopeTransportRecords(records, context) {
     const owners = new Set(linkedCampuses.get(id(transportValue(row, 'vehicleId', 'id'))) || []);
     const routeCampus = routeCampuses.get(id(transportValue(row, 'routeId', 'assignedRouteId')));
     if (routeCampus) owners.add(routeCampus);
-    if (explicit == null && owners.size === 0) return true;
+    if (explicit == null && (owners.size === 0 || owners.has(campus))) return true;
     return owners.has(campus);
   });
 
   const vehicleIds = ids(vehicles, 'vehicleId', 'id');
 
   const staff = records.staff.filter((row) => {
+    if (row?.isGlobal || row?.employmentScope === 'global' || row?.scope === 'Global') return true;
     const assignments = transportValue(row, 'assignedCampuses', 'staffCampusAssignments');
     if (Array.isArray(assignments) && assignments.length) return assignments.some((assignment) =>
       assignment.isActive !== false && !['Inactive', 'Transferred'].includes(assignment.status)
       && id(transportValue(assignment, 'campusId', 'id')) === campus);
     const campusIds = transportValue(row, 'assignedCampusIds');
     if (Array.isArray(campusIds) && campusIds.length) return campusIds.some((value) => id(value) === campus);
+    if (row?.campusBoardAssignmentsJson) {
+      try {
+        const parsed = typeof row.campusBoardAssignmentsJson === 'string' ? JSON.parse(row.campusBoardAssignmentsJson) : row.campusBoardAssignmentsJson;
+        if (Array.isArray(parsed) && parsed.some((a) => id(a?.campusId ?? a?.id) === campus)) return true;
+      } catch {
+        // Ignore malformed optional assignment metadata and use campus fields below.
+      }
+    }
+    const campusesArr = transportValue(row, 'campuses');
+    if (Array.isArray(campusesArr) && campusesArr.length) {
+      return campusesArr.some((c) => id(typeof c === 'object' ? transportValue(c, 'campusId', 'id') : c) === campus);
+    }
     return exactCampus(row) || compatible(row, ['campusId']);
   });
 

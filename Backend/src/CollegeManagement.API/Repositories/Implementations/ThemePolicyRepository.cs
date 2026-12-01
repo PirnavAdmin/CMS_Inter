@@ -81,6 +81,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 {
                     var result = await conn.QueryFirstOrDefaultAsync<ThemePolicyDto>(
                         "sp_GetThemePolicy",
+                        new { p_CollegeId = ResolveCollegeId() ?? 1 },
                         commandType: CommandType.StoredProcedure);
 
                     if (result != null) return result;
@@ -93,9 +94,9 @@ namespace CollegeManagement.API.Repositories.Implementations
                 const string fallbackSql = @"
                     SELECT `ThemeMode`, `AdminPalette`, `AdminCustomColor`, `AdminDarkMode`
                     FROM `ThemePolicy`
-                    WHERE `Id` = 1;";
+                    WHERE `CollegeId` = @p_CollegeId;";
 
-                var directResult = await conn.QueryFirstOrDefaultAsync<ThemePolicyDto>(fallbackSql);
+                var directResult = await conn.QueryFirstOrDefaultAsync<ThemePolicyDto>(fallbackSql, new { p_CollegeId = ResolveCollegeId() ?? 1 });
                 return directResult ?? new ThemePolicyDto();
             }
             catch (Exception ex)
@@ -147,11 +148,11 @@ namespace CollegeManagement.API.Repositories.Implementations
                         `AdminDarkMode` = COALESCE(@p_AdminDarkMode, `AdminDarkMode`),
                         `UpdatedBy` = @p_UpdatedBy,
                         `UpdatedAt` = UTC_TIMESTAMP()
-                    WHERE `Id` = 1;
+                    WHERE `CollegeId` = @p_CollegeId;
 
                     SELECT `ThemeMode`, `AdminPalette`, `AdminCustomColor`, `AdminDarkMode`
                     FROM `ThemePolicy`
-                    WHERE `Id` = 1;";
+                    WHERE `CollegeId` = @p_CollegeId;";
 
                 var directResult = await conn.QueryFirstOrDefaultAsync<ThemePolicyDto>(fallbackUpdateSql, parameters);
                 return directResult ?? new ThemePolicyDto

@@ -1370,11 +1370,13 @@ const staffRoleValues = (staff) => {
     ? staff.customFields
     : (() => { try { return JSON.parse(staff?.customFieldsJson || "{}"); } catch { return {}; } })();
   return [
-    staff?.role, staff?.roleName, staff?.roleCode, staff?.designation, staff?.designationName,
-    staff?.designationCode, staff?.transportRole, personal.role, personal.roleName,
-    personal.designation, personal.designationName, department.role, department.roleName,
-    department.designation, department.designationName, custom.role, custom.roleName,
-    custom.designation, custom.designationName,
+    staff?.role, staff?.Role, staff?.roleName, staff?.RoleName, staff?.roleCode, staff?.RoleCode,
+    staff?.designation, staff?.Designation, staff?.designationName, staff?.DesignationName,
+    staff?.designationCode, staff?.DesignationCode, staff?.transportRole, staff?.jobTitle, staff?.JobTitle,
+    staff?.staffType, staff?.StaffType,
+    personal.role, personal.Role, personal.roleName, personal.designation, personal.Designation, personal.designationName,
+    department.role, department.Role, department.roleName, department.designation, department.Designation, department.designationName,
+    custom.role, custom.Role, custom.roleName, custom.designation, custom.Designation, custom.designationName,
   ].map((value) => String(value || "").trim().toLowerCase()).filter(Boolean);
 };
 
@@ -1383,9 +1385,9 @@ const isTransportStaffActive = (staff) => {
   return value == null || value === true || value === 1 || ["active", "true", "1"].includes(String(value).toLowerCase());
 };
 const isTransportAttendantStaff = (staff) => isTransportStaffActive(staff)
-  && staffRoleValues(staff).some((value) => /\battendant\b/i.test(value));
+  && staffRoleValues(staff).some((value) => /\b(attendant|attender)\b/i.test(value));
 const isDriverStaffRecord = (staff) => {
-  const explicitFlag = [staff?.isDriver, staff?.driver]
+  const explicitFlag = [staff?.isDriver, staff?.IsDriver, staff?.driver, staff?.Driver]
     .some((value) => value === true || value === 1 || String(value).toLowerCase() === "true");
   return isTransportStaffActive(staff) && (explicitFlag || staffRoleValues(staff).some((value) => /\bdriver\b/i.test(value)));
 };
@@ -1623,7 +1625,7 @@ export default function TransportPage() {
 
 function TransportContextPage({ navigation, onNavigate }) {
   const { selectedBoardId, selectedAcademicYearId, selectedAcademicYear } = useAcademicContext();
-  const { selectedCampusId } = useCampusContext();
+  const { selectedCampusId, selectedCampus } = useCampusContext();
   const [actionParams] = useSearchParams();
   const actionQuery = actionParams.toString();
   const latestActionQuery = useRef(actionQuery);
@@ -1782,11 +1784,9 @@ function TransportContextPage({ navigation, onNavigate }) {
     const campusParams = { CampusId: Number(selectedCampusId) };
     const scoped = (items) => Array.isArray(items) ? items : [];
     try {
-      const driverStaffParams = {
+      const transportStaffParams = {
         CampusId: Number(selectedCampusId),
         Department: "Transport",
-        Designation: "Driver",
-        isDriver: true,
         PageSize: 100,
       };
       const driverParams = {
@@ -1796,7 +1796,7 @@ function TransportContextPage({ navigation, onNavigate }) {
         PageSize: 100,
       };
       if (import.meta.env.DEV) {
-        console.log("Transport Driver Staff API Request:", { url: apiEndpoints.faculty.list, params: driverStaffParams });
+        console.log("Transport Staff API Request:", { url: apiEndpoints.faculty.list, params: transportStaffParams });
       }
       const [
         routesRes,
@@ -1818,7 +1818,7 @@ function TransportContextPage({ navigation, onNavigate }) {
         getAllTransportPages(apiClient, apiEndpoints.transport.pickupPoints, campusParams, signal),
         Promise.resolve({ data: [] }), // Global lookup is not campus scoped; use scoped pickup records instead.
         getAllTransportPages(apiClient, apiEndpoints.transport.vehicles, campusParams, signal),
-        getAllTransportPages(apiClient, apiEndpoints.faculty.list, driverStaffParams, signal),
+        getAllTransportPages(apiClient, apiEndpoints.faculty.list, transportStaffParams, signal),
         getAllTransportPages(apiClient, apiEndpoints.transport.drivers, driverParams, signal),
         getAllTransportPages(apiClient, apiEndpoints.transport.attendants, {}, signal),
         getAllTransportPages(apiClient, apiEndpoints.transport.vehicleAssignments, campusParams, signal),
@@ -1959,12 +1959,14 @@ function TransportContextPage({ navigation, onNavigate }) {
           .filter((staff) => !linkedStaffIds.has(String(transportValue(staff, "staffId", "id", "facultyId")))
             && !linkedEmployeeIds.has(String(transportValue(staff, "employeeId", "empId") || "").trim().toLowerCase()))
           .map((staff) => {
-            const staffId = transportValue(staff, "staffId", "id", "facultyId");
+            const rawStaffId = transportValue(staff, "staffId", "id", "facultyId");
+            const staffId = Number(rawStaffId) || rawStaffId;
             return {
               id: staffId,
               staffId,
+              driverId: staffId,
+              transportDriverId: staffId,
               source: "staff",
-              transportDriverId: null,
               driverName: transportValue(staff, "fullName", "staffName", "name")
                 || [transportValue(staff, "firstName"), transportValue(staff, "middleName"), transportValue(staff, "lastName")].filter(Boolean).join(" "),
               employeeId: transportValue(staff, "employeeId", "empId") || "",
@@ -2107,7 +2109,7 @@ function TransportContextPage({ navigation, onNavigate }) {
             employeeId: a.employeeId || a.attendantCode || linked?.employeeId || "",
             mobileNumber: a.mobileNumber || a.phone || linked?.mobile || linked?.mobileNumber || "",
             gender: a.gender || linked?.gender || "Female",
-            branch: a.branchName || a.branch || linked?.branch || "Main Campus",
+            branch: a.branchName || a.branch || linked?.branch || selectedCampus?.name || selectedCampus?.campusName || "Main Campus",
             status: a.status === true || a.status === 1 || a.status === "Active" ? "Active" : "Inactive",
           });
         });
@@ -2126,8 +2128,8 @@ function TransportContextPage({ navigation, onNavigate }) {
               employeeId: transportValue(staff, "employeeId", "empId") || "",
               mobileNumber: transportValue(staff, "mobile", "mobileNumber", "phone") || "",
               gender: transportValue(staff, "gender") || "Female",
-              branch: transportValue(staff, "branchName", "branch", "campusName") || "Main Campus",
-              status: [staff.status, staff.isActive].includes("Inactive") ? "Inactive" : "Active",
+              branch: transportValue(staff, "branchName", "branch", "campusName") || selectedCampus?.name || selectedCampus?.campusName || "Main Campus",
+              status: [staff.status, staff.Status, staff.isActive, staff.IsActive].map((v) => String(v).toLowerCase()).includes("inactive") ? "Inactive" : "Active",
             });
           }
         });
@@ -2136,12 +2138,19 @@ function TransportContextPage({ navigation, onNavigate }) {
       }
 
       if (assignmentsRes.status === "fulfilled" && assignmentsRes.value?.data) {
+        const routeItems = routesRes.status === "fulfilled" ? scoped(extractList(routesRes.value.data)) : routes;
         const items = scoped(extractList(assignmentsRes.value.data));
-        setVehicleAssignments(
-          items.map((va) => ({
+        const rawAssignments = items.map((va) => {
+          const directRouteId = va.routeId ?? va.RouteId ?? va.route?.routeId;
+          const rName = va.routeName || va.RouteName || va.route?.routeName || (typeof va.route === "string" ? va.route : "");
+          const matchedRoute = (directRouteId != null && routeItems.find((r) => String(r.routeId || r.id) === String(directRouteId)))
+            || (rName && routeItems.find((r) => String(r.routeName || "").trim().toLowerCase() === String(rName).trim().toLowerCase()));
+          const finalRouteId = directRouteId ?? matchedRoute?.routeId ?? matchedRoute?.id;
+          const finalRouteName = rName || matchedRoute?.routeName || "";
+          return {
             id: va.assignmentId || va.id,
-            routeId: va.routeId ?? va.RouteId ?? va.route?.routeId,
-            routeName: va.routeName || va.RouteName || va.route?.routeName || (typeof va.route === "string" ? va.route : ""),
+            routeId: finalRouteId != null ? (Number(finalRouteId) || finalRouteId) : "",
+            routeName: finalRouteName,
             vehicleId: va.vehicleId ?? va.VehicleId ?? va.vehicle?.vehicleId,
             vehicleNumber: va.vehicleNumber || va.VehicleNumber || va.busNumber || va.vehicle?.vehicleNumber || "",
             driverId: transportValue(va, "driverId", "driverStaffId", "staffId")
@@ -2154,9 +2163,30 @@ function TransportContextPage({ navigation, onNavigate }) {
             morningTripTime: va.morningTripTime || "07:00 AM",
             eveningTripTime: va.eveningTripTime || "03:45 PM",
             effectiveFrom: va.effectiveFrom ? String(va.effectiveFrom).split("T")[0] : "",
+            createdAt: va.createdAt || va.createdDate || "",
             status: va.status === true || va.status === 1 || va.status === "Active" ? "Active" : "Inactive",
-          }))
-        );
+          };
+        });
+
+        // Deduplicate: If backend returns multiple active assignments for the same vehicle, keep the latest active one
+        const uniqueAssignmentsMap = new Map();
+        rawAssignments.forEach((item) => {
+          const key = item.vehicleId ? String(item.vehicleId) : String(item.id);
+          const existing = uniqueAssignmentsMap.get(key);
+          if (!existing) {
+            uniqueAssignmentsMap.set(key, item);
+          } else {
+            const currentNumericId = Number(String(item.id).replace(/\D/g, "")) || 0;
+            const existingNumericId = Number(String(existing.id).replace(/\D/g, "")) || 0;
+            const isItemNewer = (item.effectiveFrom && existing.effectiveFrom)
+              ? item.effectiveFrom >= existing.effectiveFrom
+              : currentNumericId >= existingNumericId;
+            if (isItemNewer) {
+              uniqueAssignmentsMap.set(key, item);
+            }
+          }
+        });
+        setVehicleAssignments(Array.from(uniqueAssignmentsMap.values()));
       }
 
       if (tripsRes.status === "fulfilled" && tripsRes.value?.data) {
@@ -2318,12 +2348,27 @@ function TransportContextPage({ navigation, onNavigate }) {
     showErrorToast,
   ]);
 
-  const routeOptions = routes.map((route) => ({ value: route.id, label: route.routeName }));
-  const vehicleOptions = vehicles.map((vehicle) => ({ value: vehicle.id, label: vehicle.vehicleNumber }));
+  const routeOptions = routes.map((route) => ({
+    value: route.id != null ? (Number(route.id) || route.id) : "",
+    label: route.routeName || "Route",
+  }));
+  const vehicleOptions = vehicles.map((vehicle) => ({
+    value: vehicle.id != null ? (Number(vehicle.id) || vehicle.id) : "",
+    label: vehicle.vehicleNumber || "Vehicle",
+  }));
   const driverOptions = drivers
-    .filter((driver) => Number(driver.transportDriverId ?? driver.driverId) > 0)
-    .map((driver) => ({ value: driver.transportDriverId ?? driver.driverId, label: driver.driverName }));
-  const attendantOptions = attendants.map((attendant) => ({ value: attendant.id, label: attendant.attendantName }));
+    .map((driver) => {
+      const val = driver.staffId ?? driver.driverId ?? driver.transportDriverId ?? driver.id;
+      return {
+        value: val != null ? Number(val) || val : "",
+        label: driver.driverName || "Driver",
+      };
+    })
+    .filter((opt) => Boolean(opt.value));
+  const attendantOptions = attendants.map((attendant) => ({
+    value: attendant.id != null ? (Number(attendant.id) || attendant.id) : "",
+    label: attendant.attendantName || "Attendant",
+  }));
 
   const dataMap = {
     routes: { rows: routes, setRows: setRoutes },
@@ -2337,8 +2382,16 @@ function TransportContextPage({ navigation, onNavigate }) {
     maintenance: { rows: maintenance, setRows: setMaintenance },
   };
 
-  const findRoute = (id) => routes.find((route) => route.id === id);
-  const findVehicle = (id) => vehicles.find((vehicle) => vehicle.id === id);
+  const findRoute = (id) => routes.find((route) => (
+    [route.id, route.routeId, route.routeCode]
+      .some((rId) => rId != null && id != null && String(rId).trim() === String(id).trim())
+    || (id != null && route.routeName && String(route.routeName).trim().toLowerCase() === String(id).trim().toLowerCase())
+  ));
+  const findVehicle = (id) => vehicles.find((vehicle) => (
+    [vehicle.id, vehicle.vehicleId]
+      .some((vId) => vId != null && id != null && String(vId).trim() === String(id).trim())
+    || (id != null && vehicle.vehicleNumber && String(vehicle.vehicleNumber).trim().toLowerCase() === String(id).trim().toLowerCase())
+  ));
   const driverIdentifiers = (record) => {
     const nested = record?.driver && typeof record.driver === "object" ? record.driver : {};
     return [record, nested].flatMap((source) =>
@@ -2371,8 +2424,13 @@ function TransportContextPage({ navigation, onNavigate }) {
   const findDriver = (id) => drivers.find((driver) => (
     [driver.id, driver.staffId, driver.driverApiId, driver.transportDriverId, driver.driverId]
       .some((driverId) => driverId != null && id != null && String(driverId).trim() === String(id).trim())
+    || (id != null && driver.driverName && String(driver.driverName).trim().toLowerCase() === String(id).trim().toLowerCase())
   ));
-  const findAttendant = (id) => attendants.find((attendant) => attendant.id === id);
+  const findAttendant = (id) => attendants.find((attendant) => (
+    [attendant.id, attendant.staffId, attendant.attendantId]
+      .some((attId) => attId != null && id != null && String(attId).trim() === String(id).trim())
+    || (id != null && attendant.attendantName && String(attendant.attendantName).trim().toLowerCase() === String(id).trim().toLowerCase())
+  ));
   const findAssignment = (id) => vehicleAssignments.find((assignment) => assignment.id === id);
   const summary = (() => {
     const activeVehicles = vehicles.filter((vehicle) => vehicle.status === "Active");
@@ -2456,13 +2514,65 @@ function TransportContextPage({ navigation, onNavigate }) {
           ...record,
           vehicleId: record.vehicleId ?? vehicles.find((vehicle) => vehicle.vehicleNumber === record.vehicleNumber)?.id ?? "",
           routeId: record.routeId ?? routes.find((route) => route.routeName === record.routeName)?.id ?? "",
-          driverId: record.driverId ?? drivers.find((driver) => driver.driverName === record.driverName)?.id ?? "",
-          attendantId: record.attendantId ?? attendants.find((attendant) => attendant.attendantName === record.attendantName)?.id ?? "",
+          driverId: (() => {
+            if (record.driverId != null && driverOptions.some((opt) => String(opt.value) === String(record.driverId))) {
+              return Number(record.driverId) || record.driverId;
+            }
+            const matched = findDriver(record.driverId) || drivers.find((d) => d.driverName === record.driverName);
+            const matchedVal = matched?.staffId ?? matched?.driverId ?? matched?.transportDriverId ?? matched?.id;
+            return matchedVal != null ? (Number(matchedVal) || matchedVal) : (record.driverId ?? "");
+          })(),
+          attendantId: (() => {
+            if (record.attendantId != null && attendantOptions.some((opt) => String(opt.value) === String(record.attendantId))) {
+              return Number(record.attendantId) || record.attendantId;
+            }
+            const matched = findAttendant(record.attendantId) || attendants.find((a) => a.attendantName === record.attendantName);
+            const matchedVal = matched?.id ?? matched?.staffId ?? matched?.attendantId;
+            return matchedVal != null ? (Number(matchedVal) || matchedVal) : (record.attendantId ?? "");
+          })(),
           startTime: toTimeInputValue(record.startTime),
           endTime: toTimeInputValue(record.endTime),
           studentsPresent: record.studentsPresent ?? "",
           status: record.status || "",
         }
+      : key === "vehicleAssignments" && record
+        ? {
+            ...record,
+            routeId: (() => {
+              if (record.routeId != null && routeOptions.some((opt) => String(opt.value) === String(record.routeId))) {
+                return Number(record.routeId) || record.routeId;
+              }
+              const matched = findRoute(record.routeId)
+                || routes.find((r) => r.routeName && (record.routeName || record.selectRoute) && String(r.routeName).trim().toLowerCase() === String(record.routeName || record.selectRoute).trim().toLowerCase())
+                || routes.find((r) => r.routeCode && record.routeCode && String(r.routeCode).trim().toLowerCase() === String(record.routeCode).trim().toLowerCase());
+              const matchedVal = matched?.id ?? matched?.routeId;
+              return matchedVal != null ? (Number(matchedVal) || matchedVal) : (record.routeId ?? "");
+            })(),
+            vehicleId: (() => {
+              if (record.vehicleId != null && vehicleOptions.some((opt) => String(opt.value) === String(record.vehicleId))) {
+                return Number(record.vehicleId) || record.vehicleId;
+              }
+              const matched = findVehicle(record.vehicleId)
+                || vehicles.find((v) => v.vehicleNumber && (record.vehicleNumber || record.selectActiveVehicle) && String(v.vehicleNumber).trim().toLowerCase() === String(record.vehicleNumber || record.selectActiveVehicle).trim().toLowerCase());
+              return matched?.id != null ? (Number(matched.id) || matched.id) : (record.vehicleId ?? "");
+            })(),
+            driverId: (() => {
+              if (record.driverId != null && driverOptions.some((opt) => String(opt.value) === String(record.driverId))) {
+                return Number(record.driverId) || record.driverId;
+              }
+              const matched = findDriver(record.driverId) || drivers.find((d) => d.driverName === record.driverName);
+              const matchedVal = matched?.staffId ?? matched?.driverId ?? matched?.transportDriverId ?? matched?.id;
+              return matchedVal != null ? (Number(matchedVal) || matchedVal) : (record.driverId ?? "");
+            })(),
+            attendantId: (() => {
+              if (record.attendantId != null && attendantOptions.some((opt) => String(opt.value) === String(record.attendantId))) {
+                return Number(record.attendantId) || record.attendantId;
+              }
+              const matched = findAttendant(record.attendantId) || attendants.find((a) => a.attendantName === record.attendantName);
+              const matchedVal = matched?.id ?? matched?.staffId ?? matched?.attendantId;
+              return matchedVal != null ? (Number(matchedVal) || matchedVal) : (record.attendantId ?? "");
+            })(),
+          }
       : key === "studentAssignments" && record
         ? {
             ...record,
@@ -2513,6 +2623,45 @@ function TransportContextPage({ navigation, onNavigate }) {
           dropTime: toTimeInputValue(record.dropTime),
         }, true);
         showErrorToast(`Latest pickup-point details unavailable: ${getApiErrorMessage(error)}`);
+      }
+      return;
+    }
+
+    if (key === "vehicleAssignments") {
+      const assignmentId = Number(String(record.id).replace(/[^\d]/g, "")) || record.id;
+      try {
+        const response = await apiClient.get(apiEndpoints.transport.vehicleAssignmentById(assignmentId));
+        const payload = response.data?.data ?? response.data ?? {};
+        const detail = payload.vehicleAssignment ?? payload.assignment ?? payload;
+        const routeName = detail.routeName ?? detail.RouteName ?? record.routeName;
+        const matchedRoute = (detail.routeId != null && findRoute(detail.routeId))
+          || (routeName && findRoute(routeName));
+        const resolvedRouteId = detail.routeId ?? detail.RouteId ?? matchedRoute?.id ?? record.routeId;
+
+        const vehicleNumber = detail.vehicleNumber ?? detail.VehicleNumber ?? record.vehicleNumber;
+        const matchedVehicle = (detail.vehicleId != null && findVehicle(detail.vehicleId))
+          || (vehicleNumber && findVehicle(vehicleNumber));
+        const resolvedVehicleId = detail.vehicleId ?? detail.VehicleId ?? matchedVehicle?.id ?? record.vehicleId;
+
+        openForm(key, title, fields, {
+          ...record,
+          ...detail,
+          id: record.id,
+          routeId: resolvedRouteId != null ? (Number(resolvedRouteId) || resolvedRouteId) : record.routeId,
+          routeName: routeName || matchedRoute?.routeName,
+          vehicleId: resolvedVehicleId != null ? (Number(resolvedVehicleId) || resolvedVehicleId) : record.vehicleId,
+          vehicleNumber: vehicleNumber || matchedVehicle?.vehicleNumber,
+          driverId: detail.driverId ?? detail.DriverId ?? record.driverId,
+          driverName: detail.driverName ?? detail.DriverName ?? record.driverName,
+          attendantId: detail.attendantId ?? detail.AttendantId ?? record.attendantId,
+          attendantName: detail.attendantName ?? detail.AttendantName ?? record.attendantName,
+          morningTripTime: detail.morningTripTime ?? detail.MorningTripTime ?? record.morningTripTime,
+          eveningTripTime: detail.eveningTripTime ?? detail.EveningTripTime ?? record.eveningTripTime,
+          effectiveFrom: detail.effectiveFrom ? String(detail.effectiveFrom).split("T")[0] : record.effectiveFrom,
+          status: [true, 1, "Active"].includes(detail.status ?? detail.Status ?? detail.isActive ?? detail.IsActive) ? "Active" : "Inactive",
+        }, true);
+      } catch {
+        openForm(key, title, fields, record, true);
       }
       return;
     }
@@ -2587,15 +2736,22 @@ function TransportContextPage({ navigation, onNavigate }) {
     try {
       if (!alive.current || !selectedCampusId) throw new Error('Select a campus before saving transport records.');
       const requireOption = (items, value, label) => {
-        if (!items.some((item) => String(item.id) === String(value))) throw new Error(`Select a valid ${label} from the current campus.`);
+        const matches = items.some((item) => (
+          String(item.id) === String(value)
+          || (item.staffId != null && String(item.staffId) === String(value))
+          || (item.driverId != null && String(item.driverId) === String(value))
+          || (item.transportDriverId != null && String(item.transportDriverId) === String(value))
+          || (item.attendantId != null && String(item.attendantId) === String(value))
+        ));
+        if (!matches) throw new Error(`Select a valid ${label} from the current campus.`);
       };
       if (isEdit) requireOption(dataMap[key]?.rows || [], record.id, 'record');
       if (key === 'pickupPoints') for (const point of values.pickupRows || [values]) requireOption(routes, point.routeId, 'route');
       if (['vehicleAssignments', 'studentAssignments', 'trips'].includes(key)) requireOption(routes, values.routeId, 'route');
       if (['vehicleAssignments', 'studentAssignments', 'trips', 'maintenance'].includes(key)) requireOption(vehicles, values.vehicleId, 'vehicle');
       if (['vehicleAssignments', 'trips'].includes(key)) {
-        requireOption(drivers, values.driverId, 'driver');
-        if (values.attendantId) requireOption(attendants, values.attendantId, 'attendant');
+        if (!findDriver(values.driverId)) throw new Error('Select a valid driver from the current campus.');
+        if (values.attendantId && !findAttendant(values.attendantId)) throw new Error('Select a valid attendant from the current campus.');
       }
       if (key === 'studentAssignments') {
         const candidates = scopedRecords.current?.students || [];
@@ -2668,26 +2824,71 @@ function TransportContextPage({ navigation, onNavigate }) {
           if (!isEdit) values.onPickupSaved?.(pickupValues.key);
         }
       } else if (key === "vehicles") {
+        const toIsoDate = (d) => {
+          if (!d) return null;
+          const str = String(d).trim();
+          if (!str) return null;
+          if (str.includes("T")) return str;
+          return `${str}T00:00:00.000Z`;
+        };
         const payload = {
-          campusId: Number(selectedCampusId),
-          vehicleNumber: values.vehicleNumber,
-          registrationNumber: values.registrationNumber,
-          vehicleName: values.vehicleNumber,
+          campusId: Number(selectedCampusId) || null,
+          vehicleNumber: String(values.vehicleNumber || "").trim(),
+          registrationNumber: String(values.registrationNumber || "").trim(),
+          regNumber: String(values.registrationNumber || "").trim(),
+          vehicleName: String(values.vehicleNumber || "").trim(),
           vehicleType: values.vehicleType || "Bus",
           capacity: Number(values.capacity) || 40,
+          seatingCapacity: Number(values.capacity) || 40,
           isAC: Boolean(values.isAC),
-          gpsDeviceId: values.gpsDeviceId || "",
-          chassisNumber: values.chassisNumber || "",
-          engineNumber: values.engineNumber || "",
-          insuranceExpiry: values.insuranceExpiry || null,
-          pollutionExpiry: values.pollutionExpiry || null,
-          fitnessExpiry: values.fitnessExpiry || null,
+          acSpecification: values.isAC ? "AC" : "Non-AC",
+          gpsDeviceId: String(values.gpsDeviceId || "").trim(),
+          chassisNumber: String(values.chassisNumber || "").trim(),
+          engineNumber: String(values.engineNumber || "").trim(),
+          insuranceExpiry: toIsoDate(values.insuranceExpiry),
+          pollutionExpiry: toIsoDate(values.pollutionExpiry),
+          fitnessExpiry: toIsoDate(values.fitnessExpiry),
           status: values.status === "Active",
         };
+        let saveResponse;
         if (isEdit) {
-          await apiClient.put(apiEndpoints.transport.vehicleById(numericId), payload);
+          saveResponse = await apiClient.put(apiEndpoints.transport.vehicleById(numericId), payload);
         } else {
-          await apiClient.post(apiEndpoints.transport.vehicles, payload);
+          saveResponse = await apiClient.post(apiEndpoints.transport.vehicles, payload);
+        }
+
+        const resData = saveResponse?.data;
+        if (
+          resData === null ||
+          resData?.success === false ||
+          (resData?.data === null && !resData?.id && !resData?.vehicleId)
+        ) {
+          const errMsg = resData?.message || resData?.Message || resData?.error || resData?.title || "Backend failed to save vehicle record (returned null).";
+          throw new Error(errMsg);
+        }
+
+        // Optimistically update vehicle table so it immediately appears in UI
+        if (!isEdit) {
+          const createdItem = resData?.data || resData || payload;
+          const newId = createdItem?.vehicleId || createdItem?.id || Date.now();
+          const optimisticRow = {
+            id: newId,
+            vehicleId: newId,
+            vehicleNumber: payload.vehicleNumber,
+            registrationNumber: payload.registrationNumber,
+            vehicleType: payload.vehicleType,
+            capacity: payload.capacity,
+            isAC: payload.isAC,
+            gpsDeviceId: payload.gpsDeviceId,
+            chassisNumber: payload.chassisNumber,
+            engineNumber: payload.engineNumber,
+            insuranceExpiry: values.insuranceExpiry ? String(values.insuranceExpiry).split("T")[0] : "",
+            pollutionExpiry: values.pollutionExpiry ? String(values.pollutionExpiry).split("T")[0] : "",
+            fitnessExpiry: values.fitnessExpiry ? String(values.fitnessExpiry).split("T")[0] : "",
+            status: values.status || "Active",
+            campusId: Number(selectedCampusId),
+          };
+          setVehicles((prev) => [optimisticRow, ...prev.filter((v) => String(v.vehicleNumber).toLowerCase() !== payload.vehicleNumber.toLowerCase())]);
         }
       } else if (key === "drivers") {
         if (isEdit) {
@@ -2732,6 +2933,7 @@ function TransportContextPage({ navigation, onNavigate }) {
         }
       } else if (key === "attendants") {
         const payload = {
+          campusId: Number(selectedCampusId),
           staffId: record?.staffId ?? scopedRecords.current?.staff.find((staff) => String(staff.employeeId) === String(values.employeeId))?.staffId,
           attendantName: values.attendantName,
           employeeId: values.employeeId,
@@ -2745,25 +2947,60 @@ function TransportContextPage({ navigation, onNavigate }) {
           await apiClient.post(apiEndpoints.transport.attendants, payload);
         }
       } else if (key === "vehicleAssignments") {
+        const selectedDriver = findDriver(values.driverId);
+        const selectedAttendant = findAttendant(values.attendantId);
+        const selectedVehicle = findVehicle(values.vehicleId);
+        const selectedRoute = findRoute(values.routeId);
+
+        const targetDriverId = Number(selectedDriver?.staffId ?? selectedDriver?.driverId ?? selectedDriver?.id ?? values.driverId);
+        const targetAttendantId = values.attendantId ? Number(selectedAttendant?.id ?? selectedAttendant?.attendantId ?? values.attendantId) : null;
+
+        const effectiveFromDate = values.effectiveFrom
+          ? (String(values.effectiveFrom).includes("T") ? values.effectiveFrom : `${values.effectiveFrom}T00:00:00`)
+          : new Date().toISOString();
+
         const payload = {
+          campusId: Number(selectedCampusId),
           routeId: Number(values.routeId),
+          selectRoute: selectedRoute?.routeName || undefined,
           vehicleId: Number(values.vehicleId),
-          driverId: Number(values.driverId),
-          attendantId: values.attendantId ? Number(values.attendantId) : null,
+          selectActiveVehicle: selectedVehicle?.vehicleNumber || undefined,
+          driverId: targetDriverId,
+          selectLicensedDriver: selectedDriver?.driverName || undefined,
+          attendantId: targetAttendantId,
+          selectBusAttendant: selectedAttendant?.attendantName || undefined,
           morningTripTime: values.morningTripTime || "07:00 AM",
           eveningTripTime: values.eveningTripTime || "03:45 PM",
-          effectiveFrom: values.effectiveFrom ? `${values.effectiveFrom}T00:00:00` : new Date().toISOString(),
+          effectiveFrom: effectiveFromDate,
           shift: "Morning",
           academicYear: selectedAcademicYear?.name || selectedAcademicYear?.academicYearName || null,
-          status: values.status === "Active",
+          status: values.status === "Active" ? "Active" : "Inactive",
+          isActive: values.status === "Active",
+          ...(isEdit ? { assignmentId: numericId, id: String(numericId) } : {}),
         };
+        const existingActiveAssignment = !isEdit && vehicleAssignments.find(
+          (va) => String(va.vehicleId) === String(values.vehicleId) && va.status === "Active"
+        );
         if (isEdit) {
-          await apiClient.put(apiEndpoints.transport.reassignVehicleAssignment(numericId), payload);
+          try {
+            await apiClient.put(apiEndpoints.transport.vehicleAssignmentById(numericId), payload);
+          } catch (putErr) {
+            console.warn("PUT vehicleAssignmentById failed, trying reassign:", putErr);
+            await apiClient.put(apiEndpoints.transport.reassignVehicleAssignment(numericId), payload);
+          }
+        } else if (existingActiveAssignment) {
+          const targetId = Number(String(existingActiveAssignment.id).replace(/[^\d]/g, "")) || existingActiveAssignment.id;
+          try {
+            await apiClient.put(apiEndpoints.transport.vehicleAssignmentById(targetId), payload);
+          } catch {
+            await apiClient.put(apiEndpoints.transport.reassignVehicleAssignment(targetId), payload);
+          }
         } else {
           await apiClient.post(apiEndpoints.transport.vehicleAssignments, payload);
         }
       } else if (key === "studentAssignments") {
         const payload = {
+          campusId: Number(selectedCampusId),
           studentId: Number(values.studentId),
           studentName: values.studentName,
           admissionNo: values.admissionNo,
@@ -2782,6 +3019,7 @@ function TransportContextPage({ navigation, onNavigate }) {
         }
       } else if (key === "trips") {
         const payload = {
+          campusId: Number(selectedCampusId),
           vehicleId: Number(values.vehicleId),
           routeId: Number(values.routeId),
           driverId: Number(values.driverId),
@@ -2798,6 +3036,7 @@ function TransportContextPage({ navigation, onNavigate }) {
         }
       } else if (key === "maintenance") {
         const payload = {
+          campusId: Number(selectedCampusId),
           vehicleId: Number(values.vehicleId),
           serviceType: values.category || "General Maintenance",
           serviceDate: values.serviceDate ? `${values.serviceDate}T00:00:00` : new Date().toISOString(),
@@ -2816,6 +3055,34 @@ function TransportContextPage({ navigation, onNavigate }) {
 
       if (!alive.current) return;
       await fetchTransportData();
+      if (key === "vehicleAssignments") {
+        const assignedDriver = findDriver(values.driverId);
+        const assignedAttendant = findAttendant(values.attendantId);
+        const assignedVehicle = findVehicle(values.vehicleId);
+        const assignedRoute = findRoute(values.routeId);
+        const targetDriverId = Number(assignedDriver?.staffId ?? assignedDriver?.driverId ?? assignedDriver?.id ?? values.driverId);
+        const targetAttendantId = values.attendantId ? Number(assignedAttendant?.id ?? assignedAttendant?.attendantId ?? values.attendantId) : null;
+        setVehicleAssignments((current) => current.map((item) => {
+          if (String(item.id) === String(numericId || record?.id)) {
+            return {
+              ...item,
+              driverId: targetDriverId,
+              driverName: assignedDriver?.driverName || item.driverName,
+              attendantId: targetAttendantId,
+              attendantName: assignedAttendant?.attendantName || item.attendantName,
+              vehicleId: Number(values.vehicleId),
+              vehicleNumber: assignedVehicle?.vehicleNumber || item.vehicleNumber,
+              routeId: Number(values.routeId),
+              routeName: assignedRoute?.routeName || item.routeName,
+              morningTripTime: values.morningTripTime || item.morningTripTime,
+              eveningTripTime: values.eveningTripTime || item.eveningTripTime,
+              effectiveFrom: values.effectiveFrom || item.effectiveFrom,
+              status: values.status || item.status,
+            };
+          }
+          return item;
+        }));
+      }
       if (key === "maintenance" && isEdit) {
         setMaintenance((current) => current.map((item) => (
           String(item.id) === String(record.id)

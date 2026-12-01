@@ -38,14 +38,16 @@ export async function getNumberSeriesList(campusId, boardId, academicYearId, inc
  * Returns configuration object + dynamically parsed livePreview string for a specific series.
  * Supports code (e.g., EMPLOYEE_ID) or slug (e.g., employee-id, admission-no, certificate-number, receipt-no).
  */
-export async function getNumberSeriesByCode(seriesCode) {
+export async function getNumberSeriesByCode(seriesCode, campusId = null) {
   if (!seriesCode) throw new Error("seriesCode is required");
   try {
-    const response = await apiClient.get(apiEndpoints.numberSeries.getByCode(seriesCode));
+    const headers = campusId !== undefined && campusId !== null && campusId !== "" ? { "X-Campus-Id": String(campusId) } : {};
+    const response = await apiClient.get(apiEndpoints.numberSeries.getByCode(seriesCode), { headers });
     return response.data;
   } catch (err) {
     try {
-      const fallbackRes = await apiClient.get(`/api/v1/number-series/${encodeURIComponent(seriesCode)}`);
+      const headers = campusId !== undefined && campusId !== null && campusId !== "" ? { "X-Campus-Id": String(campusId) } : {};
+      const fallbackRes = await apiClient.get(`/api/v1/number-series/${encodeURIComponent(seriesCode)}`, { headers });
       return fallbackRes.data;
     } catch {
       throw err;

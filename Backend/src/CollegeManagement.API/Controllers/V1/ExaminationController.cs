@@ -77,7 +77,7 @@ namespace CollegeManagement.API.Controllers.V1
                 return cId;
             }
 
-            return 1;
+            return 0;
         }
 
         #region Lookups & Metadata APIs

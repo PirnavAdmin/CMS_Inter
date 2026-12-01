@@ -118,6 +118,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Inventory
             parameters.Add("p_Remarks", request.Remarks?.Trim());
             parameters.Add("p_UserId", userId);
             parameters.Add("p_UserName", string.IsNullOrWhiteSpace(userName) ? "Store Administrator" : userName.Trim());
+            parameters.Add("p_CollegeId", request.CollegeId.HasValue && request.CollegeId.Value > 0 ? request.CollegeId.Value : 1);
 
             int newItemId = await Connection.QuerySingleAsync<int>(
                 "sp_Inventory_CreateItem",

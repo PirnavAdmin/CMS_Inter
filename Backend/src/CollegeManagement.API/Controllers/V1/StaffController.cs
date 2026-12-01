@@ -231,7 +231,11 @@ namespace CollegeManagement.API.Controllers.V1
                 }
             }
 
-            var finalCampusId = campusId ?? 1;
+            var finalCampusId = campusId ?? 0;
+            if (finalCampusId <= 0)
+            {
+                return BadRequest(new { message = "CampusId is required to determine the next employee ID." });
+            }
 
             var type = !string.IsNullOrWhiteSpace(facultyType) ? facultyType : (staffType ?? "Teaching");
             var nextId = await _staffService.GetNextEmployeeIdPreviewAsync(type, finalCampusId);
