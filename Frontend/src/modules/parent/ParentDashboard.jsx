@@ -19,7 +19,7 @@ import {
   Printer,
   ArrowUpRight,
 } from "lucide-react";
-import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
+import ParentLayout from "./components/ParentLayout.jsx";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import { useParentPortal } from "./context/ParentPortalContext.jsx";
 import {
@@ -149,7 +149,7 @@ export default function ParentDashboard() {
 
   if (loading && !child) {
     return (
-      <DashboardLayout
+      <ParentLayout
         title="Parent Dashboard"
         subtitle="Loading enrolled children overview..."
         breadcrumb={["Parent Portal", "Dashboard"]}
@@ -157,13 +157,13 @@ export default function ParentDashboard() {
         <div className="parent-dashboard-wrapper" style={{ padding: "40px 20px", textAlign: "center" }}>
           <SkeletonPage variant="dashboard" columns={4} />
         </div>
-      </DashboardLayout>
+      </ParentLayout>
     );
   }
 
   if (!child || availableChildren.length === 0) {
     return (
-      <DashboardLayout
+      <ParentLayout
         title="Parent Dashboard"
         subtitle="Enrolled children overview"
         breadcrumb={["Parent Portal", "Dashboard"]}
@@ -178,12 +178,12 @@ export default function ParentDashboard() {
             </p>
           </div>
         </div>
-      </DashboardLayout>
+      </ParentLayout>
     );
   }
 
   return (
-    <DashboardLayout
+    <ParentLayout
       title="Parent Dashboard"
       subtitle={`Welcome to the Pirnav Parent Portal • Viewing ${child.name} (${child.group} - ${child.section})`}
       breadcrumb={["Parent Portal", "Dashboard"]}
@@ -204,22 +204,6 @@ export default function ParentDashboard() {
                 {child.programme} • Roll: {child.roll} • Adm: {child.admissionNo} • Class Teacher: {child.mentor}
               </p>
             </div>
-          </div>
-          <div className="parent-child-switch-buttons">
-            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--cms-muted)", marginRight: 4 }}>Switch Child:</span>
-            {(availableChildren || []).filter(Boolean).map((c) => {
-              const cid = c.id || c.studentId;
-              return (
-                <button
-                  key={cid}
-                  type="button"
-                  className={`parent-child-switch-btn ${String(activeChildId || child?.id) === String(cid) ? "is-active" : ""}`}
-                  onClick={() => handleSelectChild(cid)}
-                >
-                  <Users size={14} /> {c.name || "Student"} ({c.group || "MPC"})
-                </button>
-              );
-            })}
           </div>
         </div>
 
@@ -864,6 +848,6 @@ export default function ParentDashboard() {
           </Modal>
         )}
       </div>
-    </DashboardLayout>
+    </ParentLayout>
   );
 }

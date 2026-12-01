@@ -1,7 +1,7 @@
 import ThemeSettingsCard from "@/shared/components/ThemeSettingsCard.jsx";
 import { useState, useEffect } from "react";
 import { Settings, Bell, Lock, Shield, CheckCircle2, Save } from "lucide-react";
-import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
+import ParentLayout from "../components/ParentLayout.jsx";
 import { Modal, Toast } from "@/shared/components/Ui.jsx";
 import { changeParentPassword } from "@/api/parentApi.js";
 import { useParentPortal } from "../context/ParentPortalContext.jsx";
@@ -95,7 +95,7 @@ export default function ParentSettingsPage() {
   };
 
   return (
-    <DashboardLayout
+    <ParentLayout
       title="Settings"
       subtitle="Notification channels, security credentials, and account preferences"
       breadcrumb={["Parent Portal", "Settings"]}
@@ -238,6 +238,6 @@ export default function ParentSettingsPage() {
           </Modal>
         )}
       </div>
-    </DashboardLayout>
+    </ParentLayout>
   );
 }

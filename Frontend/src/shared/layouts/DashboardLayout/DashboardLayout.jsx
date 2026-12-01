@@ -657,6 +657,7 @@ export default function DashboardLayout({
   showAcademicYearSelector = true,
   hidePageHeader = false,
   contentClassName = "",
+  topSelectorsSlot = null,
 }) {
   const { ready, navOpen, setNavOpen, facultyOpen, setFacultyOpen } = useSidebar();
   const {
@@ -764,7 +765,7 @@ export default function DashboardLayout({
   const isWarden = isWardenRole(user?.role, user) || pathname.startsWith("/warden");
   const isParent = !isWarden && (String(user?.role || "").toLowerCase() === "parent" || pathname.startsWith("/parent-dashboard"));
   const parentStudentId = isParent
-    ? (new URLSearchParams(location.search).get("studentId") || (typeof window !== "undefined" ? window.sessionStorage?.getItem("cms-parent-active-child") : null))
+    ? new URLSearchParams(location.search).get("studentId")
     : null;
   const isPrincipal = !isWarden && (isPrincipalRole(user?.role) || pathname.startsWith("/principal-dashboard"));
   const isExamCell = !isWarden && (isExamCellRole(user?.role) || pathname.startsWith("/exam-cell-dashboard"));
@@ -1186,6 +1187,9 @@ export default function DashboardLayout({
           </div>
 
           <div className="cms-top-actions" ref={actionsRef}>
+            {topSelectorsSlot !== null ? (
+              topSelectorsSlot
+            ) : (
             <div className="cms-academic-selectors">
               {/* Campus Selector */}
               <div className="cms-academic-dropdown-wrap" ref={campusRef}>
@@ -1422,6 +1426,7 @@ export default function DashboardLayout({
                 )}
               </div>
             </div>
+            )}
             <ThemeToggle variant="dashboard" />
             <NotificationBell />
             <button className="cms-profile-btn" onClick={() => { setProfileOpen((v) => !v); setNotifOpen(false); }}>
