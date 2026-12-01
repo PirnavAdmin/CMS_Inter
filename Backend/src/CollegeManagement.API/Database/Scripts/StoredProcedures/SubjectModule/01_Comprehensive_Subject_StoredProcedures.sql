@@ -14,7 +14,8 @@ CREATE PROCEDURE `sp_GetAllSubjects`(
     IN p_BoardId INT,
     IN p_GroupId INT,
     IN p_AcademicLevelId INT,
-    IN p_IsActive BOOLEAN
+    IN p_IsActive BOOLEAN,
+    IN p_CollegeId INT
 )
 BEGIN
     SELECT
@@ -53,6 +54,7 @@ BEGIN
       AND (p_GroupId IS NULL OR p_GroupId <= 0 OR s.`GroupId` = p_GroupId)
       AND (p_AcademicLevelId IS NULL OR p_AcademicLevelId <= 0 OR s.`AcademicLevelId` = p_AcademicLevelId)
       AND (p_IsActive IS NULL OR s.`IsActive` = p_IsActive)
+      AND (p_CollegeId IS NULL OR p_CollegeId <= 0 OR s.`CollegeId` = p_CollegeId)
     ORDER BY s.`SubjectId` DESC;
 END;
 
@@ -102,7 +104,8 @@ DROP PROCEDURE IF EXISTS `sp_GetSubjectsByContext`;
 CREATE PROCEDURE `sp_GetSubjectsByContext`(
     IN p_BoardId INT,
     IN p_GroupId INT,
-    IN p_AcademicLevelId INT
+    IN p_AcademicLevelId INT,
+    IN p_CollegeId INT
 )
 BEGIN
     SELECT
@@ -135,6 +138,7 @@ BEGIN
     WHERE (p_BoardId <= 0 OR s.`BoardId` = 0 OR s.`BoardId` = p_BoardId)
       AND (p_GroupId <= 0 OR s.`GroupId` = 0 OR s.`GroupId` = p_GroupId)
       AND (p_AcademicLevelId <= 0 OR s.`AcademicLevelId` = 0 OR s.`AcademicLevelId` = p_AcademicLevelId)
+      AND (p_CollegeId IS NULL OR p_CollegeId <= 0 OR s.`CollegeId` = p_CollegeId)
     ORDER BY s.`SubjectId` ASC;
 END;
 
@@ -220,7 +224,9 @@ END;
 -- 6. sp_GetActiveSubjects
 -- -------------------------------------------------------------------------------------
 DROP PROCEDURE IF EXISTS `sp_GetActiveSubjects`;
-CREATE PROCEDURE `sp_GetActiveSubjects`()
+CREATE PROCEDURE `sp_GetActiveSubjects`(
+    IN p_CollegeId INT
+)
 BEGIN
     SELECT
         s.`SubjectId`,
@@ -250,6 +256,7 @@ BEGIN
     LEFT JOIN `Groups` g ON g.`GroupId` = s.`GroupId`
     LEFT JOIN `AcademicLevels` al ON al.`AcademicLevelId` = s.`AcademicLevelId`
     WHERE s.`IsActive` = 1
+      AND (p_CollegeId IS NULL OR p_CollegeId <= 0 OR s.`CollegeId` = p_CollegeId)
     ORDER BY s.`SubjectId` ASC;
 END;
 
@@ -262,7 +269,8 @@ CREATE PROCEDURE `sp_SearchSubjects`(
     IN p_BoardId INT,
     IN p_GroupId INT,
     IN p_AcademicLevelId INT,
-    IN p_IsActive BOOLEAN
+    IN p_IsActive BOOLEAN,
+    IN p_CollegeId INT
 )
 BEGIN
     SELECT
@@ -299,6 +307,7 @@ BEGIN
       AND (p_GroupId IS NULL OR p_GroupId <= 0 OR s.`GroupId` = p_GroupId)
       AND (p_AcademicLevelId IS NULL OR p_AcademicLevelId <= 0 OR s.`AcademicLevelId` = p_AcademicLevelId)
       AND (p_IsActive IS NULL OR s.`IsActive` = p_IsActive)
+      AND (p_CollegeId IS NULL OR p_CollegeId <= 0 OR s.`CollegeId` = p_CollegeId)
     ORDER BY s.`SubjectId` ASC;
 END;
 
@@ -311,7 +320,8 @@ CREATE PROCEDURE `sp_CheckSubjectCodeExists`(
     IN p_BoardId INT,
     IN p_GroupId INT,
     IN p_AcademicLevelId INT,
-    IN p_ExcludeSubjectId INT
+    IN p_ExcludeSubjectId INT,
+    IN p_CollegeId INT
 )
 BEGIN
     SELECT COUNT(1) > 0 AS `Exists`
@@ -320,6 +330,8 @@ BEGIN
       AND s.`BoardId` = p_BoardId
       AND s.`GroupId` = p_GroupId
       AND s.`AcademicLevelId` = p_AcademicLevelId
+      AND s.`IsActive` = 1
+      AND (p_CollegeId IS NULL OR p_CollegeId <= 0 OR s.`CollegeId` = p_CollegeId)
       AND (p_ExcludeSubjectId IS NULL OR p_ExcludeSubjectId <= 0 OR s.`SubjectId` <> p_ExcludeSubjectId);
 END;
 
@@ -381,6 +393,7 @@ END;
 -- -------------------------------------------------------------------------------------
 DROP PROCEDURE IF EXISTS `sp_CreateSubject`;
 CREATE PROCEDURE `sp_CreateSubject`(
+    IN p_CollegeId INT,
     IN p_BoardId INT,
     IN p_GroupId INT,
     IN p_AcademicLevelId INT,
@@ -399,64 +412,103 @@ CREATE PROCEDURE `sp_CreateSubject`(
     IN p_IsActive BOOLEAN
 )
 BEGIN
-    DECLARE v_SubjectId INT;
+    DECLARE v_SubjectId INT DEFAULT NULL;
     DECLARE v_Exists INT DEFAULT 0;
+
+    IF p_CollegeId IS NULL OR p_CollegeId <= 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'CollegeId is required and must be greater than zero.';
+    END IF;
 
     -- Validate uniqueness in context
     SELECT COUNT(*) INTO v_Exists
     FROM `Subjects` s
     WHERE LOWER(TRIM(s.`SubjectCode`)) = LOWER(TRIM(p_SubjectCode)) COLLATE utf8mb4_unicode_ci
+      AND s.`CollegeId` = p_CollegeId
       AND s.`BoardId` = p_BoardId
       AND s.`GroupId` = p_GroupId
-      AND s.`AcademicLevelId` = p_AcademicLevelId;
+      AND s.`AcademicLevelId` = p_AcademicLevelId
+      AND s.`IsActive` = 1;
 
     IF v_Exists > 0 THEN
         SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'Duplicate subject code in the selected academic context.';
+        SET MESSAGE_TEXT = 'Duplicate subject code in the selected academic context for this college.';
     END IF;
 
-    INSERT INTO `Subjects`
-    (
-        `BoardId`,
-        `GroupId`,
-        `AcademicLevelId`,
-        `SubjectName`,
-        `SubjectCode`,
-        `SubjectType`,
-        `Theory`,
-        `Practical`,
-        `Language`,
-        `Elective`,
-        `InternalMarks`,
-        `PracticalMarks`,
-        `ExternalMarks`,
-        `TotalMarks`,
-        `PassingMarks`,
-        `IsActive`,
-        `CreatedAt`
-    )
-    VALUES
-    (
-        p_BoardId,
-        p_GroupId,
-        p_AcademicLevelId,
-        TRIM(p_SubjectName),
-        TRIM(p_SubjectCode),
-        TRIM(p_SubjectType),
-        COALESCE(p_Theory, 1),
-        COALESCE(p_Practical, 0),
-        COALESCE(p_Language, 0),
-        COALESCE(p_Elective, 0),
-        COALESCE(p_InternalMarks, 0),
-        COALESCE(p_PracticalMarks, 0),
-        COALESCE(p_ExternalMarks, 0),
-        COALESCE(p_TotalMarks, 100),
-        COALESCE(p_PassingMarks, 35),
-        COALESCE(p_IsActive, 1),
-        UTC_TIMESTAMP()
-    );
+    SELECT s.`SubjectId` INTO v_SubjectId
+    FROM `Subjects` s
+    WHERE LOWER(TRIM(s.`SubjectCode`)) = LOWER(TRIM(p_SubjectCode)) COLLATE utf8mb4_unicode_ci
+      AND s.`CollegeId` = p_CollegeId
+      AND s.`BoardId` = p_BoardId
+      AND s.`GroupId` = p_GroupId
+      AND s.`AcademicLevelId` = p_AcademicLevelId
+      AND s.`IsActive` = 0
+    LIMIT 1;
 
-    SET v_SubjectId = LAST_INSERT_ID();
+    IF v_SubjectId IS NOT NULL THEN
+        UPDATE `Subjects`
+        SET
+            `SubjectName` = TRIM(p_SubjectName),
+            `SubjectCode` = TRIM(p_SubjectCode),
+            `SubjectType` = TRIM(p_SubjectType),
+            `Theory` = COALESCE(p_Theory, 1),
+            `Practical` = COALESCE(p_Practical, 0),
+            `Language` = COALESCE(p_Language, 0),
+            `Elective` = COALESCE(p_Elective, 0),
+            `InternalMarks` = COALESCE(p_InternalMarks, 0),
+            `PracticalMarks` = COALESCE(p_PracticalMarks, 0),
+            `ExternalMarks` = COALESCE(p_ExternalMarks, 0),
+            `TotalMarks` = COALESCE(p_TotalMarks, 100),
+            `PassingMarks` = COALESCE(p_PassingMarks, 35),
+            `IsActive` = COALESCE(p_IsActive, 1),
+            `UpdatedAt` = UTC_TIMESTAMP()
+        WHERE `SubjectId` = v_SubjectId;
+    ELSE
+        INSERT INTO `Subjects`
+        (
+            `CollegeId`,
+            `BoardId`,
+            `GroupId`,
+            `AcademicLevelId`,
+            `SubjectName`,
+            `SubjectCode`,
+            `SubjectType`,
+            `Theory`,
+            `Practical`,
+            `Language`,
+            `Elective`,
+            `InternalMarks`,
+            `PracticalMarks`,
+            `ExternalMarks`,
+            `TotalMarks`,
+            `PassingMarks`,
+            `IsActive`,
+            `CreatedAt`
+        )
+        VALUES
+        (
+            p_CollegeId,
+            p_BoardId,
+            p_GroupId,
+            p_AcademicLevelId,
+            TRIM(p_SubjectName),
+            TRIM(p_SubjectCode),
+            TRIM(p_SubjectType),
+            COALESCE(p_Theory, 1),
+            COALESCE(p_Practical, 0),
+            COALESCE(p_Language, 0),
+            COALESCE(p_Elective, 0),
+            COALESCE(p_InternalMarks, 0),
+            COALESCE(p_PracticalMarks, 0),
+            COALESCE(p_ExternalMarks, 0),
+            COALESCE(p_TotalMarks, 100),
+            COALESCE(p_PassingMarks, 35),
+            COALESCE(p_IsActive, 1),
+            UTC_TIMESTAMP()
+        );
+
+        SET v_SubjectId = LAST_INSERT_ID();
+    END IF;
 
     CALL `sp_GetSubjectById`(v_SubjectId);
 END;
@@ -482,29 +534,39 @@ CREATE PROCEDURE `sp_UpdateSubject`(
     IN p_ExternalMarks INT,
     IN p_TotalMarks INT,
     IN p_PassingMarks INT,
-    IN p_IsActive BOOLEAN
+    IN p_IsActive BOOLEAN,
+    IN p_CollegeId INT
 )
 BEGIN
     DECLARE v_Exists INT DEFAULT 0;
+    DECLARE v_TargetCollegeId INT;
 
     -- Validate existence
-    IF NOT EXISTS (SELECT 1 FROM `Subjects` WHERE `SubjectId` = p_SubjectId) THEN
+    SELECT `CollegeId` INTO v_TargetCollegeId FROM `Subjects` WHERE `SubjectId` = p_SubjectId;
+    IF v_TargetCollegeId IS NULL THEN
         SIGNAL SQLSTATE '45000'
         SET MESSAGE_TEXT = 'Subject not found.';
+    END IF;
+
+    IF p_CollegeId IS NOT NULL AND p_CollegeId > 0 AND v_TargetCollegeId <> p_CollegeId THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Access denied: Subject does not belong to your college.';
     END IF;
 
     -- Validate uniqueness in context
     SELECT COUNT(*) INTO v_Exists
     FROM `Subjects` s
     WHERE LOWER(TRIM(s.`SubjectCode`)) = LOWER(TRIM(p_SubjectCode)) COLLATE utf8mb4_unicode_ci
+      AND s.`CollegeId` = v_TargetCollegeId
       AND s.`BoardId` = p_BoardId
       AND s.`GroupId` = p_GroupId
       AND s.`AcademicLevelId` = p_AcademicLevelId
+      AND s.`IsActive` = 1
       AND s.`SubjectId` <> p_SubjectId;
 
     IF v_Exists > 0 THEN
         SIGNAL SQLSTATE '45000'
-        SET MESSAGE_TEXT = 'Duplicate subject code in the selected academic context.';
+        SET MESSAGE_TEXT = 'Duplicate subject code in the selected academic context for this college.';
     END IF;
 
     UPDATE `Subjects`

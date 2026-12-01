@@ -27,7 +27,8 @@ namespace CollegeManagement.API.Services
             bool? isActive = null,
             int? campusId = null,
             int pageNumber = 1,
-            int pageSize = 10);
+            int pageSize = 10,
+            bool? isAllocated = null);
 
         Task<List<StudentListItemDto>> GetAllAsync(
             int? boardId = null,
@@ -38,7 +39,8 @@ namespace CollegeManagement.API.Services
             int? sectionId = null,
             string? status = null,
             int? campusId = null,
-            string? search = null);
+            string? search = null,
+            bool? isAllocated = null);
 
         Task<StudentResponse?> GetByIdAsync(
             int studentId);

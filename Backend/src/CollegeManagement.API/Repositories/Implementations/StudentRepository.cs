@@ -62,7 +62,8 @@ namespace CollegeManagement.API.Repositories
             bool? isActive = null,
             int? campusId = null,
             int pageNumber = 1,
-            int pageSize = 10)
+            int pageSize = 10,
+            bool? isAllocated = null)
         {
             if (pageNumber < 1) pageNumber = 1;
             if (pageSize < 1) pageSize = 10;
@@ -84,7 +85,8 @@ namespace CollegeManagement.API.Repositories
                     p_IsActive = isActive,
                     p_CampusId = campusId,
                     p_PageNumber = pageNumber,
-                    p_PageSize = pageSize
+                    p_PageSize = pageSize,
+                    p_IsAllocated = isAllocated.HasValue ? (isAllocated.Value ? (byte)1 : (byte)0) : (byte?)null
                 },
                 commandType: CommandType.StoredProcedure);
 
@@ -109,7 +111,8 @@ namespace CollegeManagement.API.Repositories
             int? sectionId = null,
             string? status = null,
             int? campusId = null,
-            string? search = null)
+            string? search = null,
+            bool? isAllocated = null)
         {
             var connection = Connection;
             int resolvedCollegeId = await ResolveCollegeIdAsync(campusId);
@@ -130,7 +133,8 @@ namespace CollegeManagement.API.Repositories
                         p_SectionId = sectionId,
                         p_SearchTerm = (string?)null,
                         p_Page = 1,
-                        p_PageSize = 100000
+                        p_PageSize = 100000,
+                        p_IsAllocated = isAllocated.HasValue ? (isAllocated.Value ? (byte)1 : (byte)0) : (byte?)null
                     },
                     commandType: CommandType.StoredProcedure);
                 return all.ToList();
@@ -151,7 +155,8 @@ namespace CollegeManagement.API.Repositories
                     p_IsActive = (bool?)null,
                     p_CampusId = campusId,
                     p_PageNumber = 1,
-                    p_PageSize = 100000
+                    p_PageSize = 100000,
+                    p_IsAllocated = isAllocated.HasValue ? (isAllocated.Value ? (byte)1 : (byte)0) : (byte?)null
                 },
                 commandType: CommandType.StoredProcedure);
 

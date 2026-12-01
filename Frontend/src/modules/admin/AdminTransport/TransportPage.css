@@ -695,64 +695,93 @@
 }
 
 .cms-transport-report-toolbar {
-  flex-wrap: nowrap;
-  justify-content: flex-start;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  flex-wrap: wrap;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .cms-transport-report-toolbar .cms-transport-search {
-  flex: 0 0 220px;
-  min-width: 220px;
+  flex: 1 1 180px;
+  min-width: 150px;
+  max-width: 260px;
 }
 
 .cms-transport-report-toolbar .cms-transport-filters {
-  flex: 0 1 auto;
-  flex-wrap: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
 }
 
 .cms-transport-report-toolbar .cms-transport-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   white-space: nowrap;
 }
 
 .cms-transport-report-toolbar .cms-transport-filter select,
 .cms-transport-report-toolbar .cms-transport-filter input {
-  min-width: 118px;
+  min-width: 110px;
   max-width: 150px;
 }
 
 .cms-transport-report-toolbar .cms-transport-toolbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   margin-left: auto;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.cms-transport-report-toolbar .cms-transport-toolbar-actions .cms-btn {
+  white-space: nowrap;
 }
 
 .cms-transport-report-toolbar-compact {
-  gap: 8px;
+  gap: 8px 10px;
+  flex-wrap: wrap;
 }
 
 .cms-transport-report-toolbar-compact .cms-transport-search {
-  flex-basis: 180px;
-  min-width: 180px;
+  flex: 1 1 160px;
+  min-width: 140px;
+  max-width: 220px;
   padding-inline: 9px;
 }
 
 .cms-transport-report-toolbar-compact .cms-transport-filters {
   gap: 6px;
   min-width: 0;
+  flex-wrap: wrap;
 }
 
 .cms-transport-report-toolbar-compact .cms-transport-filter {
   gap: 5px;
+  white-space: nowrap;
 }
 
 .cms-transport-report-toolbar-compact .cms-transport-filter select,
 .cms-transport-report-toolbar-compact .cms-transport-filter input {
-  min-width: 104px;
-  max-width: 124px;
+  min-width: 95px;
+  max-width: 130px;
   padding-inline: 7px;
 }
 
 .cms-transport-report-toolbar-compact .cms-transport-toolbar-actions {
   flex: 0 0 auto;
-  margin-left: 4px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.cms-transport-report-toolbar-compact .cms-transport-toolbar-actions .cms-btn {
+  white-space: nowrap;
 }
 
 .cms-transport-actions .cms-action-btn.danger {
@@ -1277,6 +1306,25 @@
   .cms-transport-status-metrics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+
+  .cms-transport-report-toolbar {
+    gap: 10px;
+  }
+
+  .cms-transport-report-toolbar .cms-transport-search {
+    flex: 1 1 170px;
+    max-width: 240px;
+  }
+
+  .cms-transport-report-toolbar .cms-transport-filters {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .cms-transport-report-toolbar .cms-transport-toolbar-actions {
+    margin-left: auto;
+    gap: 6px;
+  }
 }
 
 /* Transport-only dark theme: higher contrast without changing shared CMS surfaces. */
@@ -1489,6 +1537,28 @@
 @media (max-width: 900px) {
   .cms-transport-vehicle-modal .cms-form-grid.cols-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cms-transport-report-toolbar {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .cms-transport-report-toolbar .cms-transport-search {
+    flex: 1 1 200px;
+    max-width: none;
+  }
+
+  .cms-transport-report-toolbar .cms-transport-filters {
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+  }
+
+  .cms-transport-report-toolbar .cms-transport-toolbar-actions {
+    width: 100%;
+    justify-content: flex-end;
+    margin-left: 0;
+    gap: 8px;
   }
 }
 

@@ -190,9 +190,10 @@ CREATE PROCEDURE `sp_GetAllStudents_V2`(
     IN p_AcademicYearId INT,
     IN p_GroupId INT,
     IN p_SectionId INT,
-    IN p_SearchTerm VARCHAR(100),
+    IN p_SearchTerm VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
     IN p_Page INT,
-    IN p_PageSize INT
+    IN p_PageSize INT,
+    IN p_IsAllocated TINYINT(1)
 )
 BEGIN
     DECLARE v_Offset INT DEFAULT 0;
@@ -236,6 +237,15 @@ BEGIN
       AND (p_AcademicYearId IS NULL OR p_AcademicYearId = 0 OR s.AcademicYearId = p_AcademicYearId)
       AND (p_GroupId IS NULL OR p_GroupId = 0 OR s.GroupId = p_GroupId)
       AND (p_SectionId IS NULL OR p_SectionId = 0 OR s.SectionId = p_SectionId)
+      AND (
+          p_IsAllocated IS NULL
+          OR (p_IsAllocated = 1 
+              AND s.SectionId IS NOT NULL AND s.SectionId > 0 
+              AND s.RollNo IS NOT NULL AND LENGTH(TRIM(s.RollNo)) > 0 AND TRIM(s.RollNo) != '-' COLLATE utf8mb4_unicode_ci)
+          OR (p_IsAllocated = 0 
+              AND (s.SectionId IS NULL OR s.SectionId <= 0 
+                   OR s.RollNo IS NULL OR LENGTH(TRIM(s.RollNo)) = 0 OR TRIM(s.RollNo) = '-' COLLATE utf8mb4_unicode_ci))
+      )
       AND (p_SearchTerm IS NULL OR p_SearchTerm = '' 
            OR s.StudentName LIKE CONCAT('%', p_SearchTerm, '%')
            OR s.AdmissionNo LIKE CONCAT('%', p_SearchTerm, '%')

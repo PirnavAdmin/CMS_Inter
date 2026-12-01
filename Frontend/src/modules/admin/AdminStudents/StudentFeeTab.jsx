@@ -3,8 +3,9 @@ import apiClient, { getApiErrorMessage } from "@/api/axios.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
 import { getHostelBlocks, getRoomTypes } from "@/api/hostelApi.js";
 import { SkeletonTable } from "@/shared/components/Ui.jsx";
-import { formatCurrency, formatDate } from "@/data/feeManagementData.js";
-
+import { feeStatusTone, formatCurrency, formatDate } from "@/data/feeManagementData.js";
+import "@/modules/admin/AdminFees/FeeManagementPage.css";
+import "@/cms.css";
 import "../AdminAdmissions/StudentAdmissionPage.css";
 
 const COURSE_PAYMENT_PLANS = ["Full Payment", "Installment Payment"];
@@ -283,6 +284,53 @@ const amountColumns = [
   ],
 ];
 const status = (row) => readText(row, "paymentStatus", "PaymentStatus", "status", "Status") || "—";
+
+const getScheduleLabel = (row, index) => {
+  const direct = readText(
+    row,
+    "feeSchedule",
+    "FeeSchedule",
+    "label",
+    "Label",
+    "installmentName",
+    "InstallmentName",
+    "scheduleName",
+    "ScheduleName",
+    "name",
+    "Name",
+  );
+  if (direct && !/^\d+$/.test(direct.trim())) return direct;
+  const no =
+    direct?.trim() ||
+    readText(
+      row,
+      "installmentNumber",
+      "InstallmentNumber",
+      "installmentNo",
+      "InstallmentNo",
+      "scheduleNo",
+      "ScheduleNo",
+      "no",
+      "No",
+    ) ||
+    String(index + 1);
+  return `Installment ${no}`;
+};
+
+const resolveStatusTone = (statusValue) => {
+  const norm = String(statusValue || "").trim().toLowerCase();
+  if (["paid", "success", "completed", "active"].includes(norm)) return "cms-badge-active";
+  if (["partiallypaid", "partial", "partially paid"].includes(norm)) return "cms-badge-info";
+  if (["pending", "due", "unpaid"].includes(norm)) return "cms-badge-warn";
+  if (["overdue", "failed", "cancelled"].includes(norm)) return "cms-badge-danger";
+  return feeStatusTone(statusValue) || "cms-badge-inactive";
+};
+
+function StatusBadge({ status: statusValue }) {
+  const val = String(statusValue || "").trim();
+  if (!val || val === "—" || val === "-") return <span>—</span>;
+  return <span className={`cms-badge ${resolveStatusTone(val)}`}>{val}</span>;
+}
 function ComponentsTable({ title, rows }) {
   if (!rows.length) return null;
   return (
@@ -656,6 +704,111 @@ export default function StudentFeeTab({ student, compactContext = false, hideCou
       "totalFee",
       "TotalFee",
     ) !== null;
+
+  const nonFacilityComponents = components.filter((item) => !isFacilityFeeItem(item));
+  const breakdownRows =
+    nonFacilityComponents.length > 0
+      ? nonFacilityComponents.map((item, index) => {
+          const type =
+            getFeeTypeName(item) ||
+            readText(item, "feeType", "FeeType", "type", "Type", "name", "Name") ||
+            `Fee Item ${index + 1}`;
+          const amount =
+            readNumber(
+              item,
+              "originalAmount",
+              "OriginalAmount",
+              "amount",
+              "Amount",
+              "feeAmount",
+              "FeeAmount",
+              "totalAmount",
+              "TotalAmount",
+              "baseAmount",
+              "BaseAmount",
+            ) ?? 0;
+          const isCourse = type.toLowerCase().includes("course");
+          const concessionText =
+            readText(
+              item,
+              "concessionName",
+              "ConcessionName",
+              "scholarshipName",
+              "ScholarshipName",
+              "schemeName",
+              "SchemeName",
+            ) ||
+            (isCourse && scholarshipName ? scholarshipName : "") ||
+            "-";
+          const discount =
+            readNumber(
+              item,
+              "concessionAmount",
+              "ConcessionAmount",
+              "discountAmount",
+              "DiscountAmount",
+              "concession",
+              "Concession",
+              "discount",
+              "Discount",
+              "scholarshipAmount",
+              "ScholarshipAmount",
+            ) ?? (isCourse ? (concessionAmount ?? 0) : 0);
+          const payable =
+            readNumber(
+              item,
+              "payableAmount",
+              "PayableAmount",
+              "netPayable",
+              "NetPayable",
+              "netAmount",
+              "NetAmount",
+              "payable",
+              "Payable",
+              "finalAmount",
+              "FinalAmount",
+            ) ?? Math.max(amount - discount, 0);
+          return {
+            id: item.id || item.feeItemId || item.feeTypeId || index,
+            type,
+            amount,
+            concessionName: concessionText,
+            discount,
+            payable,
+          };
+        })
+      : [
+          admissionFee > 0
+            ? {
+                id: "admission",
+                type: "Admission",
+                amount: admissionFee,
+                concessionName: "-",
+                discount: 0,
+                payable: admissionFee,
+              }
+            : null,
+          courseFeeBeforeScholarship > 0
+            ? {
+                id: "course",
+                type: "Course Fee",
+                amount: courseFeeBeforeScholarship,
+                concessionName: scholarshipName || "-",
+                discount: feeConcession,
+                payable: courseFeePayable,
+              }
+            : null,
+        ].filter(Boolean);
+
+  const breakdownTotals = breakdownRows.reduce(
+    (acc, row) => ({
+      amount: acc.amount + (Number(row.amount) || 0),
+      discount: acc.discount + (Number(row.discount) || 0),
+      payable: acc.payable + (Number(row.payable) || 0),
+    }),
+    { amount: 0, discount: 0, payable: 0 },
+  );
+
   const context = [
     ["Student", student.name],
     ["Admission No", student.admissionNo],
@@ -748,10 +901,56 @@ export default function StudentFeeTab({ student, compactContext = false, hideCou
         </section>
       ) : (
         <>
-          <ComponentsTable
-            title="Applicable Fee Structure"
-            rows={components.filter((item) => !isFacilityFeeItem(item))}
-          />
+          <section className="cms-fee-block">
+            <h3>Applicable Fee Breakdown</h3>
+            <div className="cms-table-wrap cms-fee-scroll">
+              <table className="cms-table cms-fee-table cms-fee-breakdown-table">
+                <colgroup>
+                  <col className="cms-fee-breakdown-type-col" />
+                  <col className="cms-fee-breakdown-money-col" />
+                  <col className="cms-fee-breakdown-concession-col" />
+                  <col className="cms-fee-breakdown-money-col" />
+                  <col className="cms-fee-breakdown-money-col" />
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>Fee Type</th>
+                    <th className="num">Amount</th>
+                    <th>Concession / Scheme</th>
+                    <th className="num">Discount</th>
+                    <th className="num">Payable</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {breakdownRows.map((item) => (
+                    <tr key={item.id}>
+                      <td><strong>{item.type}</strong></td>
+                      <td className="num">{formatCurrency(item.amount)}</td>
+                      <td>{item.concessionName || "-"}</td>
+                      <td className="num">{formatCurrency(item.discount)}</td>
+                      <td className="num"><strong>{formatCurrency(item.payable)}</strong></td>
+                    </tr>
+                  ))}
+                  {!breakdownRows.length ? (
+                    <tr>
+                      <td colSpan={5} className="cms-fee-empty-row">
+                        No saved fee breakdown was returned for this account.
+                      </td>
+                    </tr>
+                  ) : null}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td><strong>Total Fee</strong></td>
+                    <td className="num"><strong>{formatCurrency(breakdownTotals.amount)}</strong></td>
+                    <td />
+                    <td className="num"><strong>{formatCurrency(breakdownTotals.discount)}</strong></td>
+                    <td className="num"><strong>{formatCurrency(breakdownTotals.payable)}</strong></td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
           <ComponentsTable
             title="Applicable Facility Fees"
             rows={components.filter(isFacilityFeeItem)}
@@ -812,61 +1011,103 @@ export default function StudentFeeTab({ student, compactContext = false, hideCou
           {!hideCourseFeeSchedule && plan === "Installment Payment" && schedules.length > 0 ? (
             <section className="cms-fee-block">
               <h3>Course Fee Schedule</h3>
-              <div className="cms-fee-scroll">
-                <table className="cms-fee-table student-profile-fee-schedule">
+              <div className="cms-table-wrap cms-fee-scroll">
+                <table className="cms-table cms-fee-table student-profile-fee-schedule">
                   <colgroup>
-                    <col style={{ width: "12%" }} />
                     <col style={{ width: "20%" }} />
-                    <col style={{ width: "17%" }} />
-                    <col style={{ width: "17%" }} />
-                    <col style={{ width: "17%" }} />
-                    <col style={{ width: "17%" }} />
+                    <col style={{ width: "20%" }} />
+                    <col style={{ width: "15%" }} />
+                    <col style={{ width: "15%" }} />
+                    <col style={{ width: "15%" }} />
+                    <col style={{ width: "15%" }} />
                   </colgroup>
                   <thead>
                     <tr>
-                      <th>Schedule</th>
+                      <th>Fee Schedule</th>
                       <th>Due Date</th>
                       <th className="num">Amount</th>
-                      <th className="num">Paid Amount</th>
+                      <th className="num">Paid</th>
                       <th className="num">Balance</th>
                       <th>Status</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {schedules.map((row, index) => (
-                      <tr key={index}>
-                        <td>
-                          {readText(
-                            row,
-                            "no",
-                            "No",
-                            "installmentNo",
-                            "InstallmentNo",
-                            "scheduleNo",
-                            "ScheduleNo",
-                          ) || index + 1}
-                        </td>
-                        <td>
-                          {formatDate(readText(row, "dueDate", "DueDate", "date", "Date")) || "—"}
-                        </td>
-                        <td className="num">
-                          {money(
-                            row,
-                            "amount",
-                            "Amount",
-                            "installmentAmount",
-                            "InstallmentAmount",
-                            "scheduledAmount",
-                            "ScheduledAmount",
-                            "dueAmount",
-                            "DueAmount",
-                          )}
-                        </td>
-                        <td className="num">{money(row, ...amountColumns[3][1])}</td>
-                        <td className="num">{money(row, ...amountColumns[4][1])}</td>
-                        <td>{status(row)}</td>
-                      </tr>
-                    ))}
+                    {schedules.map((row, index) => {
+                      const scheduleAmount =
+                        readNumber(
+                          row,
+                          "amount",
+                          "Amount",
+                          "installmentAmount",
+                          "InstallmentAmount",
+                          "scheduledAmount",
+                          "ScheduledAmount",
+                          "dueAmount",
+                          "DueAmount",
+                        ) ?? 0;
+                      const schedulePaid =
+                        readNumber(
+                          row,
+                          "paidAmount",
+                          "PaidAmount",
+                          "amountPaid",
+                          "AmountPaid",
+                          "totalPaid",
+                          "TotalPaid",
+                          "paid",
+                          "Paid",
+                        ) ?? 0;
+                      const rawBalance = readNumber(
+                        row,
+                        "balanceAmount",
+                        "BalanceAmount",
+                        "remainingBalance",
+                        "RemainingBalance",
+                        "balance",
+                        "Balance",
+                        "outstandingBalance",
+                        "OutstandingBalance",
+                        "dueAmount",
+                        "DueAmount",
+                        "pendingAmount",
+                        "PendingAmount",
+                      );
+                      const scheduleBalance =
+                        rawBalance !== null
+                          ? rawBalance
+                          : Math.max(scheduleAmount - schedulePaid, 0);
+                      const rawStatus = readText(
+                        row,
+                        "paymentStatus",
+                        "PaymentStatus",
+                        "status",
+                        "Status",
+                      );
+                      const scheduleStatus =
+                        rawStatus ||
+                        (scheduleBalance <= 0 && scheduleAmount > 0
+                          ? "Paid"
+                          : schedulePaid > 0
+                          ? "PartiallyPaid"
+                          : "Pending");
+
+                      return (
+                        <tr key={index}>
+                          <td>
+                            <strong>{getScheduleLabel(row, index)}</strong>
+                          </td>
+                          <td>
+                            {formatDate(readText(row, "dueDate", "DueDate", "date", "Date")) || "—"}
+                          </td>
+                          <td className="num">{formatCurrency(scheduleAmount)}</td>
+                          <td className="num">{formatCurrency(schedulePaid)}</td>
+                          <td className="num">{formatCurrency(scheduleBalance)}</td>
+                          <td>
+                            <StatusBadge status={scheduleStatus} />
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

@@ -1034,7 +1034,14 @@ function StructureForm({ item, close, saved }) {
   useEffect(() => {
     apiClient
       .get(apiEndpoints.breakTypes.list)
-      .then((response) => setBreakTypes(optionize(response.data, ["id", "breakTypeId", "Id"], ["name", "breakTypeName", "Name"])))
+      .then((response) => {
+        const types = optionize(response.data, ["id", "breakTypeId", "Id"], ["name", "breakTypeName", "Name"])
+          .filter((type) => String(type.name).trim().toLowerCase() !== "zero period")
+          .map((type) => String(type.name).trim().toLowerCase() === "tea break"
+            ? { ...type, name: "Short Break" }
+            : type);
+        setBreakTypes(types);
+      })
       .catch((requestError) => setError(getApiErrorMessage(requestError)));
     if (!structureId(item)) return;
     apiClient

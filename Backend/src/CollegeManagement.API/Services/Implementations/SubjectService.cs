@@ -171,7 +171,7 @@ namespace CollegeManagement.API.Services.Implementations
         {
             ValidateDto(dto.BoardId, dto.GroupId, dto.AcademicLevelId, dto.SubjectName, dto.SubjectCode, dto.TotalMarks, dto.PassingMarks);
 
-            var exists = await _repository.SubjectCodeExistsAsync(dto.SubjectCode, dto.BoardId, dto.GroupId, dto.AcademicLevelId, null, cancellationToken);
+            var exists = await _repository.SubjectCodeExistsAsync(dto.SubjectCode, dto.BoardId, dto.GroupId, dto.AcademicLevelId, null, collegeId ?? dto.CollegeId, cancellationToken);
             if (exists)
                 throw new ValidationException($"Subject code '{dto.SubjectCode}' already exists in the selected context.");
 
@@ -195,7 +195,7 @@ namespace CollegeManagement.API.Services.Implementations
         {
             ValidateDto(dto.BoardId, dto.GroupId, dto.AcademicLevelId, dto.SubjectName, dto.SubjectCode, dto.TotalMarks, dto.PassingMarks);
 
-            var codeExists = await _repository.SubjectCodeExistsAsync(dto.SubjectCode, dto.BoardId, dto.GroupId, dto.AcademicLevelId, subjectId, cancellationToken);
+            var codeExists = await _repository.SubjectCodeExistsAsync(dto.SubjectCode, dto.BoardId, dto.GroupId, dto.AcademicLevelId, subjectId, collegeId ?? dto.CollegeId, cancellationToken);
             if (codeExists)
                 throw new ValidationException($"Subject code '{dto.SubjectCode}' already exists in the selected context.");
 
@@ -227,9 +227,9 @@ namespace CollegeManagement.API.Services.Implementations
             return _repository.GetByBoardIdAsync(boardId, cancellationToken);
         }
 
-        public Task<bool> SubjectCodeExistsAsync(string subjectCode, int boardId, int groupId, int academicLevelId, int? excludeSubjectId = null, CancellationToken cancellationToken = default)
+        public Task<bool> SubjectCodeExistsAsync(string subjectCode, int boardId, int groupId, int academicLevelId, int? excludeSubjectId = null, int? collegeId = null, CancellationToken cancellationToken = default)
         {
-            return _repository.SubjectCodeExistsAsync(subjectCode, boardId, groupId, academicLevelId, excludeSubjectId, cancellationToken);
+            return _repository.SubjectCodeExistsAsync(subjectCode, boardId, groupId, academicLevelId, excludeSubjectId, collegeId, cancellationToken);
         }
 
         private static void ValidateDto(int boardId, int groupId, int academicLevelId, string subjectName, string subjectCode, int totalMarks, int passingMarks)
