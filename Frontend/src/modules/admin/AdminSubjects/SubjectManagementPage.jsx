@@ -9,11 +9,22 @@ import apiClient, { getApiErrorMessage } from "@/api/apiClient.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import { useCampusContext } from "@/context/CampusContext.jsx";
-import { academicLevelGroupSubjectMap, commonSubjectIds, groupSubjectMap, loadSecondLanguages, saveSecondLanguages, secondLanguageOptions, subjectMaster } from "@/data/subjectMasterData.js";
+import {
+  academicLevelYear,
+  commonSubjectIds,
+  getCurriculumSubjectCodes,
+  getCurriculumSubjects,
+  groupNameOf,
+  loadSecondLanguages,
+  matchesSubjectContext,
+  normalizeGroupOptions,
+  saveSecondLanguages,
+  secondLanguageOptions,
+  subjectMaster,
+} from "@/data/subjectMasterData.js";
 import "./SubjectManagementPage.css";
 
 const types = ["Theory", "Practical", "Language"];
-const cloneMap = () => Object.fromEntries(Object.entries(groupSubjectMap).map(([group, ids]) => [group, ids.map((subjectId) => ({ subjectId, overrides: {} }))]));
 const empty = () => ({ id: "", name: "", code: "", type: [], marks: { theory: "", practical: "", internal: "", passing: "" } });
 const emptyLanguageDraft = () => ({ name: "", code: "", category: "Second Language", marks: { theory: "100", practical: "0", internal: "0", passing: "35" } });
 const HIDDEN_LANGUAGE_NAMES_KEY = "cms_subject_management_hidden_language_names";
@@ -39,21 +50,6 @@ const asList = (value) => {
 };
 const body = (response) => response?.data?.data ?? response?.data?.Data ?? response?.data?.result ?? response?.data?.Result ?? response?.data ?? response ?? {};
 const option = (item, idKeys, labelKeys) => ({ value: String(get(item, ...idKeys) ?? ""), label: String(get(item, ...labelKeys) ?? "") });
-const groupNameOf = (group) => String(get(group, "groupName", "GroupName", "name", "Name", "groupCode", "GroupCode", "code", "Code") ?? "").trim();
-const normalizeGroupName = (value = "") => String(value).trim().toUpperCase().replace(/\s+/g, "");
-const academicLevelYear = (level) => {
-  const code = String(get(level?.raw, "academicLevelCode", "AcademicLevelCode", "levelCode", "LevelCode", "code", "Code") ?? "");
-  const label = String(level?.label ?? "");
-  const classify = (value) => {
-    const normalized = value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-    if (/^(?:2|ii)$/.test(normalized)) return "secondYear";
-    if (/^(?:1|i)$/.test(normalized)) return "firstYear";
-    if (/(\bsecond\b|\b2nd\b|\bclass\s*12\b|\byear\s*2\b|\binter(?:mediate)?\s*2\b)/.test(normalized)) return "secondYear";
-    if (/(\bfirst\b|\b1st\b|\bclass\s*11\b|\byear\s*1\b|\binter(?:mediate)?\s*1\b)/.test(normalized)) return "firstYear";
-    return "";
-  };
-  return classify(code) || classify(label);
-};
 const displaySubjectName = (name = "") => {
   const value = String(name).trim();
   if (/^physics\s*(?:-\s*)?(?:i|ii)$/i.test(value)) return "Physics";
@@ -165,7 +161,6 @@ function SubjectManagementContent({ storageKey, navbarBoardId, navbarAcademicYea
   const [academicContextValid, setAcademicContextValid] = useState(false);
   const [groups, setGroups] = useState([]);
   const [master, setMaster] = useState(() => subjectMaster.map((item) => ({ ...item, marks: { ...item.marks } })));
-  const [mapping, setMapping] = useState(cloneMap);
   const [contextSubjects, setContextSubjects] = useState([]);
   const [contextSubjectsReady, setContextSubjectsReady] = useState(false);
   const [subjectsLoading, setSubjectsLoading] = useState(false);
@@ -204,11 +199,12 @@ function SubjectManagementContent({ storageKey, navbarBoardId, navbarAcademicYea
   const [allocationSearch, setAllocationSearch] = useState("");
   const [allocatedSearch, setAllocatedSearch] = useState("");
   const contextRequestSequence = useRef(0);
-  // Retain the full backend group object for future API operations. The
-  // frontend-only subject map deliberately uses a normalized group name.
+  const groupsRequestSequence = useRef(0);
+  // Retain the full backend group object for API operations. Frontend curriculum
+  // templates match strictly by trimmed, case-insensitive Group Name (no Group Code fallback).
   const selectedGroup = useMemo(() => groups.find((group) => group.value === String(context.groupId))?.raw ?? null, [context.groupId, groups]);
+  const selectedGroupLabel = useMemo(() => groups.find((group) => group.value === String(context.groupId))?.label || groupNameOf(selectedGroup), [context.groupId, groups, selectedGroup]);
   const selectedLevel = useMemo(() => levels.find((level) => level.value === String(context.levelId)) ?? null, [context.levelId, levels]);
-  const groupKey = normalizeGroupName(groupNameOf(selectedGroup));
   const levelYear = academicLevelYear(selectedLevel);
   const commonSubjects = useMemo(() => master.filter((subject) => commonSubjectIds.includes(subject.id)), [master]);
   const secondLanguageSubjects = useMemo(() => secondLanguages.map((language) => ({
@@ -223,10 +219,14 @@ function SubjectManagementContent({ storageKey, navbarBoardId, navbarAcademicYea
     ...secondLanguageSubjects.map(subjectKey),
   ].map((key) => String(key).trim().toUpperCase())), [commonSubjects, secondLanguageSubjects]);
   const isGroupSubject = useCallback((subject) => !hasLanguageType(subject) && !commonOrLanguageKeys.has(subjectKey(subject)), [commonOrLanguageKeys]);
-  const predefinedSubjectCodes = useMemo(() => levelYear ? academicLevelGroupSubjectMap[levelYear]?.[groupKey] || [] : [], [groupKey, levelYear]);
-  const predefinedGroupSubjects = useMemo(() => predefinedSubjectCodes
-    .map((code) => master.find((subject) => String(subject.code ?? subject.subjectCode ?? subject.id).trim().toUpperCase() === String(code).trim().toUpperCase()))
-    .filter(Boolean), [master, predefinedSubjectCodes]);
+  const hasCurriculumMapping = useMemo(
+    () => getCurriculumSubjectCodes(levelYear, selectedGroupLabel).length > 0,
+    [levelYear, selectedGroupLabel],
+  );
+  const predefinedGroupSubjects = useMemo(
+    () => getCurriculumSubjects(levelYear, selectedGroupLabel, master),
+    [levelYear, master, selectedGroupLabel],
+  );
   const isAlreadyAllocated = useCallback((candidate) => contextSubjects.some((persisted) => {
     const candidateCode = normalizeSubjectCode(candidate.code);
     const persistedCode = normalizeSubjectCode(persisted.code);
@@ -298,51 +298,82 @@ function SubjectManagementContent({ storageKey, navbarBoardId, navbarAcademicYea
     }).catch(() => { if (active) { setLevels([]); setAcademicContextValid(false); setLevelsLoading(false); setFilterError("Unable to load academic levels. Refresh to retry."); } });
     return () => { active = false; };
   }, [navbarBoardId, navbarAcademicYearId, updateContext]);
-  useEffect(() => {
-    let active = true;
-    setGroupsLevelId(null);
-    setGroups([]);
-    if (!academicContextValid || !navbarBoardId || !context.levelId) return undefined;
+  const loadGroups = useCallback(async ({ clearBeforeLoad = false } = {}) => {
+    const requestSequence = ++groupsRequestSequence.current;
+    const targetLevelId = contextRef.current.levelId;
+    if (!academicContextValid || !navbarBoardId || !targetLevelId) {
+      setGroupsLevelId(null);
+      setGroups([]);
+      return;
+    }
+    if (clearBeforeLoad) {
+      setGroupsLevelId(null);
+      setGroups([]);
+    }
     setFilterError("");
     // Changing Group must not refetch its options; validate the retained ID
     // only when this academic level's options finish loading successfully.
     const candidateGroupId = contextRef.current.groupId;
-    // Group availability is shared across levels. Keep the real GroupId and
-    // board/year scope; the subject APIs apply the selected academic level.
-    const requestParams = { academicYearId: navbarAcademicYearId, isActive: true };
+    const requestParams = {
+      academicYearId: navbarAcademicYearId ? Number(navbarAcademicYearId) || navbarAcademicYearId : undefined,
+      academicLevelId: Number(targetLevelId) || targetLevelId,
+      isActive: true,
+    };
     const rowsFrom = (response) => {
       const payload = body(response), wrappers = asList(payload);
       return Array.isArray(payload?.groups) ? payload.groups : Array.isArray(payload?.Groups) ? payload.Groups : wrappers.flatMap((item) => Array.isArray(item?.groups) ? item.groups : Array.isArray(item?.Groups) ? item.Groups : Array.isArray(item?.groupList) ? item.groupList : get(item, "groupId", "GroupId", "id", "Id") != null ? [item] : []);
     };
-    const normalizeGroups = (rows) => [...new Map(rows
-      .filter((item) => String(get(item, "boardId", "BoardId") ?? navbarBoardId) === String(navbarBoardId)
-        && get(item, "isActive", "IsActive") !== false
-        && String(get(item, "status", "Status") ?? "").toLowerCase() !== "inactive")
-      .map((item) => ({ ...option(item, ["groupId", "GroupId", "id", "Id"], ["groupName", "GroupName", "name", "Name", "groupCode", "GroupCode", "code", "Code"]), raw: item }))
-      .filter((item) => item.value && item.label)
-      .map((item) => [item.value, item])).values()];
-    const loadGroups = async () => {
-      try {
-        const direct = await apiClient.get(apiEndpoints.groups.getByBoard(navbarBoardId), { params: requestParams });
-        let next = normalizeGroups(rowsFrom(direct));
-        // Some backend versions expose the same filtered data through the
-        // general list endpoint instead of the board-specific endpoint.
-        if (!next.length) {
-          const listed = await apiClient.get(apiEndpoints.groups.list, { params: { boardId: navbarBoardId, ...requestParams } });
-          next = normalizeGroups(rowsFrom(listed));
+    try {
+      let next = [];
+      let anySucceeded = false;
+      const tryFetch = async (request) => {
+        try {
+          const response = await request();
+          anySucceeded = true;
+          return normalizeGroupOptions(rowsFrom(response), navbarBoardId, targetLevelId);
+        } catch {
+          return [];
         }
-        if (active && contextRef.current.levelId === context.levelId) {
-          setGroups(next);
-          if (!next.some((group) => group.value === candidateGroupId)) updateContext({ levelId: context.levelId, groupId: "" });
-          setGroupsLevelId(context.levelId);
-        }
-      } catch {
-        if (active && contextRef.current.levelId === context.levelId) setFilterError("Unable to load groups. Refresh to retry.");
+      };
+
+      next = await tryFetch(() => apiClient.get(apiEndpoints.groups.getByBoard(navbarBoardId), { params: requestParams }));
+      // Some backend versions expose the same filtered data through the
+      // general list or dropdown endpoints instead of the board-specific endpoint.
+      if (!next.length) {
+        next = await tryFetch(() => apiClient.get(apiEndpoints.groups.list, { params: { boardId: navbarBoardId, ...requestParams } }));
       }
-    };
+      if (!next.length && apiEndpoints.groups.dropdown) {
+        next = await tryFetch(() => apiClient.get(apiEndpoints.groups.dropdown, {
+          params: {
+            boardId: navbarBoardId,
+            academicYearId: requestParams.academicYearId,
+            academicLevelId: requestParams.academicLevelId,
+          },
+        }));
+      }
+      if (!anySucceeded) {
+        throw new Error("All group endpoints failed");
+      }
+      if (requestSequence === groupsRequestSequence.current && contextRef.current.levelId === targetLevelId) {
+        setGroups(next);
+        if (candidateGroupId && !next.some((group) => group.value === candidateGroupId)) {
+          updateContext({ levelId: targetLevelId, groupId: "" });
+        }
+        setGroupsLevelId(targetLevelId);
+      }
+    } catch {
+      if (requestSequence === groupsRequestSequence.current && contextRef.current.levelId === targetLevelId) {
+        setFilterError("Unable to load groups. Refresh to retry.");
+      }
+    }
+  }, [academicContextValid, navbarBoardId, navbarAcademicYearId, updateContext]);
+  useEffect(() => {
+    loadGroups({ clearBeforeLoad: true });
+    return () => { groupsRequestSequence.current += 1; };
+  }, [context.levelId, loadGroups]);
+  useLiveModuleSync(["Courses", "Groups"], () => {
     loadGroups();
-    return () => { active = false; };
-  }, [academicContextValid, context.levelId, navbarBoardId, navbarAcademicYearId, updateContext]);
+  });
   const loadContextSubjects = useCallback(async () => {
     const requestSequence = ++contextRequestSequence.current;
     const isCurrentRequest = () => requestSequence === contextRequestSequence.current
@@ -358,6 +389,11 @@ function SubjectManagementContent({ storageKey, navbarBoardId, navbarAcademicYea
     setSubjectsError("");
     setContextSubjectsReady(false);
     try {
+      const targetContext = {
+        boardId: navbarBoardId,
+        groupId: context.groupId,
+        academicLevelId: context.levelId,
+      };
       const params = {
         boardId: Number(navbarBoardId) || navbarBoardId,
         groupId: Number(context.groupId) || context.groupId,
@@ -367,25 +403,29 @@ function SubjectManagementContent({ storageKey, navbarBoardId, navbarAcademicYea
         AcademicLevelId: Number(context.levelId) || context.levelId,
       };
       let rawList = [];
+      let contextEndpointFailed = false;
       try {
         const response = await apiClient.get(apiEndpoints.subjects.context, { params });
-        rawList = asList(body(response));
+        rawList = asList(body(response)).filter((item) => matchesSubjectContext(item, targetContext));
       } catch {
+        contextEndpointFailed = true;
         rawList = [];
       }
 
-      if (!rawList.length && context.groupId) {
+      // Only query broader fallback endpoints if the strict context endpoint failed,
+      // and strictly filter results so subjects from other levels/groups never leak.
+      if (contextEndpointFailed && context.groupId) {
         try {
           const groupUrl = apiEndpoints.subjects.byGroup
             ? apiEndpoints.subjects.byGroup(context.groupId)
             : `/api/v1/subjects/group/${encodeURIComponent(context.groupId)}`;
           const groupRes = await apiClient.get(groupUrl);
-          rawList = asList(body(groupRes));
+          rawList = asList(body(groupRes)).filter((item) => matchesSubjectContext(item, targetContext));
         } catch {
           try {
             if (apiEndpoints.groups?.subjects) {
               const gSubRes = await apiClient.get(apiEndpoints.groups.subjects(context.groupId));
-              rawList = asList(body(gSubRes));
+              rawList = asList(body(gSubRes)).filter((item) => matchesSubjectContext(item, targetContext));
             }
           } catch {
             rawList = [];
@@ -393,18 +433,10 @@ function SubjectManagementContent({ storageKey, navbarBoardId, navbarAcademicYea
         }
       }
 
-      if (!rawList.length && (navbarBoardId || context.groupId)) {
+      if (contextEndpointFailed && !rawList.length && (navbarBoardId || context.groupId)) {
         try {
           const listRes = await apiClient.get(apiEndpoints.subjects.list, { params });
-          const items = asList(body(listRes));
-          const matches = items.filter((item) => {
-            const gId = get(item, "groupId", "GroupId");
-            const lId = get(item, "academicLevelId", "AcademicLevelId");
-            const matchesGroup = !gId || String(gId) === String(context.groupId);
-            const matchesLevel = !lId || String(lId) === String(context.levelId);
-            return matchesGroup && matchesLevel;
-          });
-          rawList = matches.length ? matches : items.filter((item) => String(get(item, "groupId", "GroupId")) === String(context.groupId));
+          rawList = asList(body(listRes)).filter((item) => matchesSubjectContext(item, targetContext));
         } catch {
           // ignore fallback error
         }
@@ -561,111 +593,99 @@ function SubjectManagementContent({ storageKey, navbarBoardId, navbarAcademicYea
       selectedCodes.add(code);
       selectedNames.add(name);
       if (contextSubjects.some((subject) => normalizeDuplicateName(subject.name) === name)) return setToast(`${configuration.name} already exists in this academic context.`);
+      if (contextSubjects.some((subject) => normalizeSubjectCode(subject.code) === code)) return setToast(`Subject code ${configuration.code} already exists in this academic context.`);
     }
+    const reactivateInactiveSubject = async (configuration) => {
+      try {
+        const searchRes = await apiClient.get(apiEndpoints.subjects.search, {
+          params: {
+            search: configuration.code,
+            boardId: Number(saveContext.boardId),
+            groupId: Number(saveContext.groupId),
+            academicLevelId: Number(saveContext.academicLevelId),
+          },
+        });
+        const match = asList(body(searchRes)).find((item) => {
+          const sameCode = normalizeSubjectCode(get(item, "subjectCode", "SubjectCode", "code", "Code")) === normalizeSubjectCode(configuration.code);
+          const sameBoard = String(get(item, "boardId", "BoardId") ?? "") === String(saveContext.boardId);
+          const sameGroup = String(get(item, "groupId", "GroupId") ?? "") === String(saveContext.groupId);
+          const sameLevel = String(get(item, "academicLevelId", "AcademicLevelId") ?? "") === String(saveContext.academicLevelId);
+          const activeFlag = get(item, "isActive", "IsActive");
+          return sameCode && sameBoard && sameGroup && sameLevel && (activeFlag === false || activeFlag === 0);
+        });
+        const existingId = get(match, "subjectId", "SubjectId", "id", "Id");
+        if (!existingId) return false;
+        await apiClient.patch(apiEndpoints.subjects.changeStatus(existingId, true));
+        await apiClient.put(apiEndpoints.subjects.update(existingId), subjectPayload(configuration, saveContext)).catch(() => {});
+        return true;
+      } catch {
+        return false;
+      }
+    };
     setSubjectBusy(true);
     const savedKeys = [];
-    let postAttempted = false;
+    let saveError = null;
     try {
-      const duplicateChecks = await Promise.all(
-        configurations.map(({ configuration }) =>
-          apiClient.get(apiEndpoints.subjects.checkCode, {
-            params: {
-              subjectCode: configuration.code,
-              boardId: saveContext.boardId,
-              groupId: saveContext.groupId,
-              academicLevelId: saveContext.academicLevelId,
-              BoardId: saveContext.boardId,
-              GroupId: saveContext.groupId,
-              AcademicLevelId: saveContext.academicLevelId,
-            },
-          }).catch(() => ({ data: { exists: false } }))
-        )
-      );
-
-      // Separate configurations: subjects already existing in DB vs new subjects to create
-      const toCreate = [];
-      configurations.forEach(({ subject, configuration }, idx) => {
-        const checkRes = duplicateChecks[idx];
-        const exists = Boolean(body(checkRes)?.exists);
-        if (exists) {
-          // Already in the backend database! Mark as saved and include in allocated subjects
-          savedKeys.push(subjectKey(subject));
-        } else {
-          toCreate.push({ subject, configuration });
-        }
-      });
-
-      if (toCreate.length > 0) {
-        postAttempted = true;
-        if (apiEndpoints.subjects.bulkCreate) {
-          try {
-            const payloads = toCreate.map(({ configuration }) => subjectPayload(configuration, saveContext));
-            await apiClient.post(apiEndpoints.subjects.bulkCreate, payloads);
-            toCreate.forEach(({ subject }) => savedKeys.push(subjectKey(subject)));
-          } catch {
-            for (const { subject, configuration } of toCreate) {
-              try {
-                await apiClient.post(apiEndpoints.subjects.create, subjectPayload(configuration, saveContext));
+      // Skip pre-check via check-code because it does not scope by CollegeId/IsActive
+      // and previously suppressed POST creation while leaving unpersisted UI state.
+      const payloads = configurations.map(({ configuration }) => subjectPayload(configuration, saveContext));
+      if (apiEndpoints.subjects.bulkCreate) {
+        try {
+          await apiClient.post(apiEndpoints.subjects.bulkCreate, payloads);
+          configurations.forEach(({ subject }) => savedKeys.push(subjectKey(subject)));
+        } catch {
+          for (const { subject, configuration } of configurations) {
+            const payload = subjectPayload(configuration, saveContext);
+            try {
+              await apiClient.post(apiEndpoints.subjects.bulkCreate, [payload]);
+              savedKeys.push(subjectKey(subject));
+            } catch (singleBulkError) {
+              if (await reactivateInactiveSubject(configuration)) {
                 savedKeys.push(subjectKey(subject));
-              } catch (singleError) {
-                if (singleError?.response?.status === 409) {
+              } else {
+                try {
+                  await apiClient.post(apiEndpoints.subjects.create, payload);
                   savedKeys.push(subjectKey(subject));
-                } else {
-                  throw singleError;
+                } catch (singleError) {
+                  saveError = singleError || singleBulkError;
                 }
               }
             }
           }
-        } else {
-          for (const { subject, configuration } of toCreate) {
-            try {
-              await apiClient.post(apiEndpoints.subjects.create, subjectPayload(configuration, saveContext));
+        }
+      } else {
+        for (const { subject, configuration } of configurations) {
+          try {
+            await apiClient.post(apiEndpoints.subjects.create, subjectPayload(configuration, saveContext));
+            savedKeys.push(subjectKey(subject));
+          } catch (singleError) {
+            if (await reactivateInactiveSubject(configuration)) {
               savedKeys.push(subjectKey(subject));
-            } catch (singleError) {
-              if (singleError?.response?.status === 409) {
-                savedKeys.push(subjectKey(subject));
-              } else {
-                throw singleError;
-              }
+            } else {
+              saveError = singleError;
             }
           }
         }
       }
     } catch (requestError) {
-      const remaining = configurations.length - savedKeys.length;
-      setToast(savedKeys.length
-        ? `${savedKeys.length} of ${configurations.length} subjects saved. ${remaining} remaining subject${remaining === 1 ? " was" : "s were"} not saved. ${mutationErrorMessage(requestError, "")}`.trim()
-        : mutationErrorMessage(requestError, "Unable to save allocated subjects."));
+      saveError = requestError;
     } finally {
       if (savedKeys.length) {
         setSelectedSubjectKeys((current) => current.filter((key) => !savedKeys.includes(key)));
         setSelectedLanguageKeys((current) => current.filter((key) => !savedKeys.includes(key)));
         setTemporarySubjects((current) => current.filter((subject) => !savedKeys.includes(subjectKey(subject))));
         setConfiguredSubjects((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !savedKeys.includes(key))));
-
-        // Optimistically update contextSubjects with all allocated items so they immediately show in the right pane
-        const newlyAllocated = configurations
-          .filter(({ subject }) => savedKeys.includes(subjectKey(subject)))
-          .map(({ subject, configuration }) => ({
-            id: String(subject.id || configuration.code),
-            name: configuration.name,
-            code: configuration.code,
-            type: [...configuration.type],
-            marks: { ...configuration.marks },
-            raw: subject.raw || configuration,
-          }));
-        setContextSubjects((current) => {
-          const existingKeys = new Set(current.map(subjectKey));
-          const additions = newlyAllocated.filter((item) => !existingKeys.has(subjectKey(item)));
-          return [...current, ...additions];
-        });
-        setContextSubjectsReady(true);
       }
-      const contextConfirmed = postAttempted ? await loadContextSubjects() : false;
-      if (savedKeys.length === configurations.length) {
+      const contextConfirmed = await loadContextSubjects();
+      if (saveError && savedKeys.length < configurations.length) {
+        const remaining = configurations.length - savedKeys.length;
+        setToast(savedKeys.length
+          ? `${savedKeys.length} of ${configurations.length} subjects saved. ${remaining} remaining subject${remaining === 1 ? " was" : "s were"} not saved. ${mutationErrorMessage(saveError, "")}`.trim()
+          : mutationErrorMessage(saveError, "Unable to save allocated subjects."));
+      } else if (savedKeys.length === configurations.length && contextConfirmed) {
         setToast(`${savedKeys.length} subject${savedKeys.length === 1 ? "" : "s"} allocated successfully.`);
-      } else if (savedKeys.length > 0 && !contextConfirmed) {
-        setToast(`${savedKeys.length} subject${savedKeys.length === 1 ? "" : "s"} allocated.`);
+      } else if (savedKeys.length === configurations.length) {
+        setToast(`${savedKeys.length} subject${savedKeys.length === 1 ? "" : "s"} saved, but the allocated list could not be refreshed.`);
       }
       setSubjectBusy(false);
     }
@@ -798,7 +818,7 @@ function SubjectManagementContent({ storageKey, navbarBoardId, navbarAcademicYea
   const toggleSelectedSubject = (subject) => setSelectedSubjectKeys((current) => current.includes(subjectKey(subject))
     ? current.filter((key) => key !== subjectKey(subject))
     : [...current, subjectKey(subject)]);
-  const selectedGroupName = groups.find((group) => group.value === String(context.groupId))?.label || groupKey || "Select Group";
+  const selectedGroupName = selectedGroupLabel || "Select Group";
   const navigationLocalSubject = subjectModal === "configure"
     ? allocateSubjects.find((subject) => subjectKey(subject) === navigationSubjectId)
     : navigationScope !== "group" ? languageSubjects.find((subject) => subjectKey(subject) === navigationSubjectId) : null;
@@ -843,10 +863,10 @@ function SubjectManagementContent({ storageKey, navbarBoardId, navbarAcademicYea
           <header className="subject-table-head"><div><h2>Allocate Subjects — {selectedGroupName}</h2><p>Available curriculum subjects not yet saved for this group.</p></div></header>
           <div className="subject-panel-search"><Search3DIcon size={17} aria-hidden="true" /><input value={allocationSearch} onChange={(event) => setAllocationSearch(event.target.value)} placeholder={`Search ${selectedGroupName} subjects...`} disabled={!context.groupId} /></div>
           <div className="subject-card-list">
-            {!context.groupId ? <p className="subject-panel-empty">Select an Academic Level and Group to allocate subjects.</p> : subjectsLoading ? Array.from({ length: 4 }, (_, index) => <SkeletonCard key={index} lines={2} />) : filteredAllocateSubjects.length ? filteredAllocateSubjects.map((subject) => {
+            {!context.groupId ? <p className="subject-panel-empty">Select an Academic Level and Group to allocate subjects.</p> : levelsLoading || (context.levelId && groupsLevelId !== context.levelId) || subjectsLoading || (context.groupId && !contextSubjectsReady && !subjectsError) ? Array.from({ length: 4 }, (_, index) => <SkeletonCard key={index} lines={2} />) : filteredAllocateSubjects.length ? filteredAllocateSubjects.map((subject) => {
               const configuration = configurationFor(subject);
               return <article className="subject-allocation-row" key={subjectKey(subject)}><label className="subject-select-card"><input type="checkbox" checked={selectedSubjectKeys.includes(subjectKey(subject))} onChange={() => toggleSelectedSubject(subject)} /><span><b>{configuration.name}</b><small>{configuration.code} · {configuration.type.join(" + ")}</small><em>Total: {total(configuration.marks)} · Passing: {markValue(configuration.marks.passing)}</em></span></label><button className="cms-btn cms-btn-ghost" type="button" onClick={() => openConfigure(subject)}>Configure</button></article>;
-            }) : <div className="subject-panel-empty"><BookOpen size={42} aria-hidden="true" /><span>{context.groupId && !levelYear ? "Curriculum mapping not configured for this academic level." : "No additional predefined subjects are available for this group."}</span></div>}
+            }) : <div className="subject-panel-empty"><BookOpen size={42} aria-hidden="true" /><span>{!levelYear ? "Curriculum mapping not configured for this academic level. Use Add Other Subject to add subjects manually." : !hasCurriculumMapping ? `No predefined curriculum mapping found for ${selectedGroupName}. Use Add Other Subject to add subjects manually.` : allocationSearch.trim() ? `No subjects matching "${allocationSearch.trim()}" are available for ${selectedGroupName}.` : "No additional predefined subjects are available for this group."}</span></div>}
           </div>
           <div className="subject-language-picker"><div className="subject-language-controls"><label className="subject-master-field"><span>Language</span><select value="" disabled={!context.groupId || !languageCandidates.length} onChange={(event) => { const language = languageCandidates.find((item) => subjectKey(item) === event.target.value); if (language) setSelectedLanguageKeys((current) => [...current, subjectKey(language)]); }}><option value="">{!context.groupId ? "Select a group first" : languageCandidates.length ? "Select Language" : "No languages available"}</option>{languageCandidates.map((language) => <option key={subjectKey(language)} value={subjectKey(language)}>{displayLanguageName(language.name)}</option>)}</select></label><button className="cms-btn cms-btn-ghost" type="button" onClick={() => setSubjectView("languages")}>Manage Language</button></div>{selectedLanguages.length ? <div className="subject-selected-languages"><span>Selected Languages:</span><div>{selectedLanguages.map((language) => <button key={subjectKey(language)} className="language-chip" type="button" title={`Remove ${displayLanguageName(language.name)}`} onClick={() => setSelectedLanguageKeys((current) => current.filter((key) => key !== subjectKey(language)))}>{displayLanguageName(language.name)} <b aria-hidden="true">×</b></button>)}</div></div> : null}</div>
           <footer className="subject-allocation-footer"><button className="cms-btn cms-btn-ghost" type="button" disabled={!context.groupId} onClick={() => { setChoice("new"); setDraft(empty()); setAddOpen(true); }}><Plus size={16} /> Add Other Subject</button><span>{selectedSubjectKeys.length} Subject{selectedSubjectKeys.length === 1 ? "" : "s"}{selectedLanguageKeys.length ? ` + ${selectedLanguageKeys.length} Language${selectedLanguageKeys.length === 1 ? "" : "s"}` : ""} Selected</span><button className="cms-btn cms-btn-primary" type="button" disabled={(!selectedSubjectKeys.length && !selectedLanguageKeys.length) || subjectBusy} onClick={saveAllocatedSubjects}>{subjectBusy ? "Saving…" : "Save Allocated Subjects"}</button></footer>

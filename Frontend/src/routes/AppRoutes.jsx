@@ -1,6 +1,7 @@
 import React, { lazy, Suspense } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useParams, useSearchParams } from "react-router-dom";
 import LandingPage from "@/modules/landing/LandingPage.jsx";
+import { SkeletonPage } from "@/shared/components/Skeleton.jsx";
 import { PublicRouteFallback, PublicWebsitePage } from "@/modules/landing/PublicWebsitePages.jsx";
 import ExamCellPortalRoutes from "@/modules/exam-cell/ExamCellPortalRoutes.jsx";
 import DashboardPage from "@/modules/admin/AdminDashboard/DashboardPage.jsx";
@@ -55,11 +56,8 @@ const AuditLogsPage = lazy(() => import("@/modules/admin/AdminAuditLogs/AuditLog
 const EnquiryManagementPage = lazy(() => import("@/modules/admin/AdminEnquiry/EnquiryManagementPage.jsx"));
 
 const SettingsFallback = () => (
-  <div className="p-8 text-sm text-slate-500 flex items-center justify-center min-h-[300px]">
-    <div className="flex flex-col items-center gap-2">
-      <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-      <span>Loading settings module...</span>
-    </div>
+  <div className="cms-page-content" aria-label="Loading settings">
+    <SkeletonPage variant="dashboard" columns={4} />
   </div>
 );
 import Login from "@/modules/auth/pages/Login.jsx";
