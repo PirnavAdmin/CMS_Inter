@@ -101,9 +101,9 @@ public static class CampusContextResolver
                 return requestedCampusId.Value;
             }
 
-            return userCampusId > 0 ? userCampusId : 1;
+            return userCampusId > 0 ? userCampusId : 0;
         }
 
-        return (requestedCampusId.HasValue && requestedCampusId.Value > 0) ? requestedCampusId.Value : (userCampusId > 0 ? userCampusId : 1);
+        return (requestedCampusId.HasValue && requestedCampusId.Value > 0) ? requestedCampusId.Value : (userCampusId > 0 ? userCampusId : 0);
     }
 }

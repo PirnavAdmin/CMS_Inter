@@ -169,7 +169,7 @@ namespace CollegeManagement.API.Controllers.V1
                 return claimCampusId;
             }
 
-            return 1;
+            return 0;
         }
     }
 }

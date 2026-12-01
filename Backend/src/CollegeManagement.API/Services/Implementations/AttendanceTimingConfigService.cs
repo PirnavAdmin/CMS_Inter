@@ -16,16 +16,19 @@ namespace CollegeManagement.API.Services.Implementations
     {
         private readonly IAttendanceTimingConfigRepository _repository;
         private readonly ILookupCacheService _cache;
+        private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor? _httpContextAccessor;
 
-        public AttendanceTimingConfigService(IAttendanceTimingConfigRepository repository, ILookupCacheService cache)
+        public AttendanceTimingConfigService(IAttendanceTimingConfigRepository repository, ILookupCacheService cache, Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null)
         {
             _repository = repository;
             _cache = cache;
+            _httpContextAccessor = httpContextAccessor;
         }
 
         public async Task<IEnumerable<TimingConfigResponse>> GetAllConfigsAsync(CancellationToken ct = default)
         {
-            return await _cache.GetOrCreateAsync("lookup:timingconfigs:all", async () =>
+            var col = _httpContextAccessor?.HttpContext?.User?.FindFirst("CollegeId")?.Value ?? _httpContextAccessor?.HttpContext?.User?.FindFirst("collegeId")?.Value ?? "0";
+            return await _cache.GetOrCreateAsync($"lookup:timingconfigs:all:c{col}", async () =>
             {
                 var entities = await _repository.GetAllAsync(ct);
                 return entities.Select(MapToResponse).ToList();
@@ -40,7 +43,8 @@ namespace CollegeManagement.API.Services.Implementations
 
         public async Task<TimingConfigResponse?> GetEffectiveConfigAsync(StaffType? staffType, int? departmentId, CancellationToken ct = default)
         {
-            string cacheKey = $"lookup:timingconfigs:effective:{staffType}:{departmentId}";
+            var col = _httpContextAccessor?.HttpContext?.User?.FindFirst("CollegeId")?.Value ?? _httpContextAccessor?.HttpContext?.User?.FindFirst("collegeId")?.Value ?? "0";
+            string cacheKey = $"lookup:timingconfigs:effective:c{col}:{staffType}:{departmentId}";
             return await _cache.GetOrCreateAsync(cacheKey, async () =>
             {
                 var entity = await _repository.GetEffectiveConfigAsync(staffType, departmentId, ct);

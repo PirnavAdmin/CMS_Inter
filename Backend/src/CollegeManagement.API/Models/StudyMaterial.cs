@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
@@ -11,8 +11,8 @@ namespace CollegeManagement.API.Models
         [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
         public int StudyMaterialId { get; set; }
 
-        public int CollegeId { get; set; } = 1;
-        public int CampusId { get; set; } = 1;
+        public int CollegeId { get; set; }
+        public int CampusId { get; set; }
 
         [Required]
         [MaxLength(200)]

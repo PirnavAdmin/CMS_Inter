@@ -8,7 +8,7 @@ public class TransportRoute
     [Key]
     public long RouteId { get; set; }
 
-    public int? CampusId { get; set; } = 1;
+    public int? CampusId { get; set; }
 
     public string? RouteCode { get; set; }
 

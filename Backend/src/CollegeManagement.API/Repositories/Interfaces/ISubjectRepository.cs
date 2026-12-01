@@ -18,9 +18,9 @@ namespace CollegeManagement.API.Repositories
 
         Task<SubjectDto?> GetByIdAsync(int subjectId, CancellationToken cancellationToken = default);
 
-        Task<SubjectDto> CreateAsync(CreateSubjectDto dto, CancellationToken cancellationToken = default);
+        Task<SubjectDto> CreateAsync(CreateSubjectDto dto, int? collegeId = null, CancellationToken cancellationToken = default);
 
-        Task<SubjectDto?> UpdateAsync(int subjectId, UpdateSubjectDto dto, CancellationToken cancellationToken = default);
+        Task<SubjectDto?> UpdateAsync(int subjectId, UpdateSubjectDto dto, int? collegeId = null, CancellationToken cancellationToken = default);
 
         Task<(bool Success, string Message)> DeleteAsync(int subjectId, CancellationToken cancellationToken = default);
 
@@ -36,10 +36,10 @@ namespace CollegeManagement.API.Repositories
 
         Task<List<SubjectDto>> GetByBoardIdAsync(int boardId, CancellationToken cancellationToken = default);
 
-        Task<bool> SubjectCodeExistsAsync(string subjectCode, int boardId, int groupId, int academicLevelId, int? excludeSubjectId = null, CancellationToken cancellationToken = default);
+        Task<bool> SubjectCodeExistsAsync(string subjectCode, int boardId, int groupId, int academicLevelId, int? excludeSubjectId = null, int? collegeId = null, CancellationToken cancellationToken = default);
 
         Task<dynamic?> CheckDependenciesAsync(int subjectId, CancellationToken cancellationToken = default);
 
-        Task<List<SubjectDto>> BulkCreateAsync(IEnumerable<CreateSubjectDto> dtos, CancellationToken cancellationToken = default);
+        Task<List<SubjectDto>> BulkCreateAsync(IEnumerable<CreateSubjectDto> dtos, int? collegeId = null, CancellationToken cancellationToken = default);
     }
 }

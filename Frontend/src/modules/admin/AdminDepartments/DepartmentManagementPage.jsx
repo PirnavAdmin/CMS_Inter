@@ -1789,15 +1789,15 @@ export function DepartmentDetailsPage() {
               <dl>
                 <div>
                   <dt>Department Name</dt>
-                  <dd>{department.name}</dd>
+                  <dd><strong>{department.name}</strong></dd>
                 </div>
                 <div>
                   <dt>Department Code</dt>
-                  <dd><code>{department.code}</code></dd>
+                  <dd><code className="master-code-pill">{department.code}</code></dd>
                 </div>
                 <div>
                   <dt>Staff Type</dt>
-                  <dd>{department.staffType}</dd>
+                  <dd><span className="master-staff-badge">{department.staffType}</span></dd>
                 </div>
                 <div>
                   <dt>Status</dt>
@@ -1814,18 +1814,17 @@ export function DepartmentDetailsPage() {
               </dl>
 
               {/* ASSIGNED DESIGNATIONS SECTION */}
-              <div className="master-assigned-section" style={{ marginTop: 24, paddingTop: 20, borderTop: "1px solid var(--cms-border, #e5e7eb)" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-                  <h3 style={{ margin: 0, fontSize: "16px", fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}>
+              <div className="master-assigned-section">
+                <div className="master-assigned-header">
+                  <h3 className="master-assigned-title">
                     <Users size={18} /> Assigned Designations
-                    <span style={{ fontSize: "12px", background: "var(--cms-primary-soft, #eff6ff)", color: "var(--cms-primary, #2563eb)", padding: "2px 8px", borderRadius: 12, fontWeight: 600 }}>
+                    <span className="master-assigned-count">
                       {assignedDesignations.length}
                     </span>
                   </h3>
                   <button
                     type="button"
-                    className="cms-btn secondary"
-                    style={{ height: 32, fontSize: "12px", padding: "0 10px" }}
+                    className="cms-btn secondary master-assigned-add-btn"
                     onClick={() => navigate(withDepartmentContext("/admin-dashboard/designations/add", routeParams))}
                   >
                     + Add Designation
@@ -1833,34 +1832,26 @@ export function DepartmentDetailsPage() {
                 </div>
 
                 {desigLoading ? (
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: "10px" }}>
+                  <div className="master-assigned-grid">
                     {Array.from({ length: 3 }, (_, index) => <SkeletonCard key={index} lines={2} />)}
                   </div>
                 ) : assignedDesignations.length > 0 ? (
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: "10px" }}>
+                  <div className="master-assigned-grid">
                     {assignedDesignations.map((desig) => (
                       <div
                         key={desig.id || desig.name}
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          padding: "10px 14px",
-                          borderRadius: 8,
-                          border: "1px solid var(--cms-border, #e5e7eb)",
-                          background: "var(--cms-subtle, #f9fafb)",
-                        }}
+                        className="master-assigned-card"
                       >
-                        <div>
-                          <strong style={{ display: "block", fontSize: "13px" }}>{desig.name}</strong>
-                          <small style={{ color: "var(--cms-muted, #6b7280)", fontSize: "11px" }}>{desig.staffType}</small>
+                        <div className="master-assigned-card-info">
+                          <strong>{desig.name}</strong>
+                          <small>{desig.staffType}</small>
                         </div>
                         <StatusBadge value={desig.status} />
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <p style={{ color: "var(--cms-muted, #6b7280)", fontSize: "13px", margin: "6px 0 0" }}>
+                  <p className="master-assigned-empty">
                     No designations are currently mapped to this department. You can assign designations when creating or editing them.
                   </p>
                 )}
@@ -1946,25 +1937,25 @@ export function DesignationDetailsPage() {
             <dl>
               <div>
                 <dt>Designation Name</dt>
-                <dd>{designation.name}</dd>
+                <dd><strong>{designation.name}</strong></dd>
               </div>
               <div>
                 <dt>Assigned Department</dt>
                 <dd>
                   {designation.departmentName ? (
-                    <strong style={{ color: "var(--cms-primary, #2563eb)" }}>{designation.departmentName}</strong>
+                    <strong className="master-detail-highlight">{designation.departmentName}</strong>
                   ) : (
-                    <span style={{ color: "var(--cms-muted, #6b7280)" }}>Unassigned / General</span>
+                    <span className="master-detail-muted">Unassigned / General</span>
                   )}
                 </dd>
               </div>
               <div>
                 <dt>Designation Code</dt>
-                <dd><code>{designation.code}</code></dd>
+                <dd><code className="master-code-pill">{designation.code}</code></dd>
               </div>
               <div>
                 <dt>Staff Type</dt>
-                <dd>{designation.staffType}</dd>
+                <dd><span className="master-staff-badge">{designation.staffType}</span></dd>
               </div>
               <div>
                 <dt>Status</dt>

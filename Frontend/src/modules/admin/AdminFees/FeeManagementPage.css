@@ -1,4 +1,8 @@
 /* Fee Management page-specific styles can be added here during module API integration. */
+.cms-fee-history-export { position: relative; }
+.cms-fee-history-export-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 160px; padding: 4px; border: 1px solid var(--cms-border); border-radius: 8px; background: var(--cms-surface); box-shadow: 0 4px 12px rgba(0, 0, 0, .12); }
+.cms-fee-history-export-menu button { display: block; width: 100%; padding: 8px; border: 0; border-radius: 4px; background: transparent; color: var(--cms-text); text-align: left; cursor: pointer; }
+.cms-fee-history-export-menu button:hover, .cms-fee-history-export-menu button:focus-visible { background: var(--cms-hover); }
 /* Gateway styles use their own scope because Accountant also imports this file. */
 .cms-fee-status-overdue { background: var(--cms-red-soft, #fee2e2); color: var(--cms-red, #b91c1c); border: 1px solid var(--cms-red, #b91c1c); }
 .cms-fee-status-reversed { background: var(--cms-red-soft, #fee2e2); color: var(--cms-red, #b91c1c); }

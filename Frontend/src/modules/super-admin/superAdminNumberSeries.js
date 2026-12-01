@@ -4,7 +4,10 @@
  * References Admin Number Series pattern without altering Admin files.
  */
 
+import { getTenantKey } from "@/modules/auth/authStorage.js";
+
 const STORAGE_KEY = "pirnav_college_code_series";
+const getScopedKey = () => getTenantKey(STORAGE_KEY);
 
 export const DEFAULT_COLLEGE_SERIES = {
   prefix: "COL",
@@ -28,7 +31,7 @@ export const SAMPLE_PRESETS = [
 export function getCollegeCodeSeriesSettings() {
   if (typeof window === "undefined") return { ...DEFAULT_COLLEGE_SERIES };
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(getScopedKey());
     if (raw) {
       const parsed = JSON.parse(raw);
       return { ...DEFAULT_COLLEGE_SERIES, ...parsed };
@@ -43,7 +46,7 @@ export function saveCollegeCodeSeriesSettings(settings) {
   if (typeof window === "undefined") return settings;
   try {
     const merged = { ...DEFAULT_COLLEGE_SERIES, ...settings };
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+    window.localStorage.setItem(getScopedKey(), JSON.stringify(merged));
     return merged;
   } catch (err) {
     console.error("Could not save college code series settings:", err);

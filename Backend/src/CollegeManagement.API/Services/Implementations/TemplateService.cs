@@ -140,7 +140,7 @@ namespace CollegeManagement.API.Services.Implementations
             if (pageSize < 1) pageSize = 10;
             if (pageSize > 100) pageSize = 100;
 
-            await _repository.EnsureSeedsAsync(ct);
+            await _repository.EnsureSeedsAsync(collegeId, ct);
 
             return await _repository.GetAllAsync(pageNumber, pageSize, search, category, isActive, campusId, ct, collegeId);
         }
@@ -225,7 +225,7 @@ namespace CollegeManagement.API.Services.Implementations
             return MapToDto(created);
         }
 
-        public async Task<TemplateResponseDto?> UpdateTemplateAsync(int id, UpdateTemplateDto dto, int? campusId = null, CancellationToken ct = default)
+        public async Task<TemplateResponseDto?> UpdateTemplateAsync(int id, UpdateTemplateDto dto, int? campusId = null, CancellationToken ct = default, int? collegeId = null)
         {
             if (id <= 0)
                 throw new ValidationException("Invalid template ID.");
@@ -233,7 +233,7 @@ namespace CollegeManagement.API.Services.Implementations
             if (dto == null)
                 throw new ValidationException("Request body cannot be null.");
 
-            var existing = await _repository.GetByIdAsync(id, campusId, ct);
+            var existing = await _repository.GetByIdAsync(id, campusId, ct, collegeId);
             if (existing == null)
                 return null;
 
@@ -272,34 +272,34 @@ namespace CollegeManagement.API.Services.Implementations
             existing.Version = $"v{currentVer + 1}";
             existing.UpdatedAt = DateTime.UtcNow;
 
-            var updated = await _repository.UpdateAsync(id, existing, campusId, ct);
+            var updated = await _repository.UpdateAsync(id, existing, campusId, ct, collegeId);
             return updated == null ? null : MapToDto(updated);
         }
 
-        public async Task<TemplateResponseDto?> DuplicateTemplateAsync(int id, int? campusId = null, CancellationToken ct = default)
+        public async Task<TemplateResponseDto?> DuplicateTemplateAsync(int id, int? campusId = null, CancellationToken ct = default, int? collegeId = null)
         {
             if (id <= 0) return null;
-            var cloned = await _repository.DuplicateAsync(id, campusId, ct);
+            var cloned = await _repository.DuplicateAsync(id, campusId, ct, collegeId);
             return cloned == null ? null : MapToDto(cloned);
         }
 
-        public async Task<bool> SetDefaultTemplateAsync(int id, int? campusId = null, CancellationToken ct = default)
+        public async Task<bool> SetDefaultTemplateAsync(int id, int? campusId = null, CancellationToken ct = default, int? collegeId = null)
         {
             if (id <= 0) return false;
-            var result = await _repository.SetDefaultAsync(id, campusId, ct);
+            var result = await _repository.SetDefaultAsync(id, campusId, ct, collegeId);
             return result != null;
         }
 
-        public async Task<bool> DeleteTemplateAsync(int id, int? campusId = null, CancellationToken ct = default)
+        public async Task<bool> DeleteTemplateAsync(int id, int? campusId = null, CancellationToken ct = default, int? collegeId = null)
         {
             if (id <= 0) return false;
-            return await _repository.DeleteAsync(id, campusId, ct);
+            return await _repository.DeleteAsync(id, campusId, ct, collegeId);
         }
 
-        public async Task<bool> ToggleTemplateActiveAsync(int id, int? campusId = null, CancellationToken ct = default)
+        public async Task<bool> ToggleTemplateActiveAsync(int id, int? campusId = null, CancellationToken ct = default, int? collegeId = null)
         {
             if (id <= 0) return false;
-            return await _repository.ToggleActiveAsync(id, campusId, ct);
+            return await _repository.ToggleActiveAsync(id, campusId, ct, collegeId);
         }
 
         public async Task<(string Url, string RelativePath)> SaveTemplateLogoAsync(IFormFile file, CancellationToken ct = default)

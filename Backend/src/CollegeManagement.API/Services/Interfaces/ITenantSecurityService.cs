@@ -17,5 +17,7 @@ namespace CollegeManagement.API.Services.Interfaces
         Task ValidateHostelResourceOwnershipAsync(string resourceType, int entityId, int collegeId, bool throwIfMissing = true);
         Task ValidateTransportResourceOwnershipAsync(string resourceType, long entityId, int collegeId, bool throwIfMissing = true);
         Task ValidateEntityOwnershipAsync<T>(int entityId, int collegeId) where T : class;
+        Task ValidateScopedRecordOwnershipAsync(string tableName, string pkColumn, int entityId, int collegeId, bool hasCollegeId, bool hasCampusId);
+        void InvalidateCollegeCampusesCache(int collegeId);
     }
 }

@@ -10,7 +10,7 @@ namespace CollegeManagement.API.Models.Timetable
         [Key]
         public int RoomId { get; set; }
 
-        public int CampusId { get; set; } = 1;
+        public int CampusId { get; set; }
 
         [Required]
         [Column("RoomNumber")]

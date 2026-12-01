@@ -1,5 +1,6 @@
 import api from "./axios.js";
 import { env } from "@/config/env.js";
+import { getTenantKey } from "@/modules/auth/authStorage.js";
 
 /**
  * PIRNAV COLLEGE MANAGEMENT SYSTEM — PARENT DASHBOARD APIs
@@ -288,12 +289,12 @@ export const getStudentDailyAttendanceLogs = async (studentId, { month, year } =
  * 12. GET /api/v1/examinations
  * Retrieves examinations scheduled for the student's campus and group.
  */
-export const getStudentExaminations = async (campusId = 1, groupId = 37) => {
+export const getStudentExaminations = async (campusId = null, groupId = null) => {
   try {
     const res = await api.get("/api/v1/examinations", {
       params: {
-        CampusId: campusId || 1,
-        GroupId: groupId || 37,
+        CampusId: campusId || undefined,
+        GroupId: groupId || undefined,
       },
     });
     const data = res?.data?.data ?? res?.data ?? [];
@@ -346,7 +347,7 @@ export const getStudentCertificates = async (studentId, admissionNo) => {
   // Merge with local storage in case Examination Cell / Admin updated status offline or in mock store
   try {
     if (typeof window !== "undefined") {
-      const stored = localStorage.getItem("cms_certificates");
+      const stored = localStorage.getItem(getTenantKey("cms_certificates"));
       if (stored) {
         const localList = JSON.parse(stored);
         if (Array.isArray(localList) && localList.length > 0) {
@@ -407,7 +408,7 @@ export const requestStudentCertificate = async ({ admissionNo, certificateType, 
   // Also ensure persisted in cms_certificates so Examination Cell & Parent Portal stay synchronized
   try {
     if (typeof window !== "undefined") {
-      const stored = JSON.parse(localStorage.getItem("cms_certificates") || "[]");
+      const stored = JSON.parse(localStorage.getItem(getTenantKey("cms_certificates")) || "[]");
       const nextId = (stored.reduce((max, c) => Math.max(max, Number(c.id || c.certificateId || 0)), 0) || 100) + 1;
       const certNumber = result?.certificateNumber || result?.certificateNo || `CERT-${new Date().getFullYear()}-${String(nextId).padStart(4, "0")}`;
       const newEntry = {
@@ -432,7 +433,7 @@ export const requestStudentCertificate = async ({ admissionNo, certificateType, 
       } else {
         stored[existsIdx] = { ...stored[existsIdx], ...newEntry };
       }
-      localStorage.setItem("cms_certificates", JSON.stringify(stored));
+      localStorage.setItem(getTenantKey("cms_certificates"), JSON.stringify(stored));
       return result || newEntry;
     }
   } catch {}

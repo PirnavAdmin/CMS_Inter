@@ -112,7 +112,9 @@ namespace CollegeManagement.API.Controllers.V1
                     }
                     if (!m.CampusId.HasValue || m.CampusId.Value <= 0)
                     {
-                        m.CampusId = callerCampusId ?? 1;
+                        if (!callerCampusId.HasValue || callerCampusId.Value <= 0)
+                            return BadRequest(new { success = false, message = "CampusId is required to save marks." });
+                        m.CampusId = callerCampusId.Value;
                     }
                     if (string.IsNullOrWhiteSpace(m.Board))
                     {

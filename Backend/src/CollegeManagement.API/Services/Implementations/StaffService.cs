@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -684,34 +684,46 @@ namespace CollegeManagement.API.Services.Implementations
                     throw new ValidationException($"Role '{assignedRole.RoleName}' (RoleId: {assignedRole.RoleId}) cannot be assigned to a Staff account. Please select a valid Staff/Faculty role.");
                 }
 
-                // 2. Auto generate Employee ID if not supplied, or advance series sequence if supplied ID matches series
-                if (string.IsNullOrWhiteSpace(employeeId))
+                // 2. Auto generate Employee ID if not supplied, or atomically advance series sequence when matching active series
+                var seriesConfig = await _numberSeriesService.GetSeriesByCodeAsync(activeSeriesCode, targetCampusId);
+                var currentSeriesPreview = await _numberSeriesService.GetLivePreviewAsync(activeSeriesCode, campusId: targetCampusId);
+                bool shouldUseAutoSeries = string.IsNullOrWhiteSpace(employeeId)
+                    || string.Equals(employeeId, currentSeriesPreview, StringComparison.OrdinalIgnoreCase)
+                    || (seriesConfig != null && !string.IsNullOrWhiteSpace(seriesConfig.Prefix) && employeeId.StartsWith(seriesConfig.Prefix, StringComparison.OrdinalIgnoreCase));
+
+                if (shouldUseAutoSeries)
                 {
-                    var generatedDto = await _numberSeriesService.GenerateNextNumberAsync(activeSeriesCode, null, targetCampusId);
-                    if (generatedDto != null && !string.IsNullOrWhiteSpace(generatedDto.GeneratedNumber))
-                    {
-                        employeeId = generatedDto.GeneratedNumber;
-                    }
-                    else
-                    {
-                        employeeId = await _staffRepository.GenerateNextEmployeeIdAsync(staffType, targetCampusId);
-                    }
-                }
-                else
-                {
-                    // Advance series sequence in database so subsequent staff creation increments properly
-                    var seriesConfig = await _numberSeriesService.GetSeriesByCodeAsync(activeSeriesCode, targetCampusId);
-                    if (seriesConfig != null && (!string.IsNullOrWhiteSpace(seriesConfig.Prefix) && employeeId.StartsWith(seriesConfig.Prefix, StringComparison.OrdinalIgnoreCase)))
+                    bool assigned = false;
+                    for (int attempt = 0; attempt < 50; attempt++)
                     {
                         var generatedDto = await _numberSeriesService.GenerateNextNumberAsync(activeSeriesCode, null, targetCampusId);
                         if (generatedDto != null && !string.IsNullOrWhiteSpace(generatedDto.GeneratedNumber))
                         {
                             employeeId = generatedDto.GeneratedNumber;
+                            if (await _staffRepository.IsEmployeeIdUniqueAsync(employeeId))
+                            {
+                                assigned = true;
+                                break;
+                            }
+                        }
+                        else
+                        {
+                            employeeId = await _staffRepository.GenerateNextEmployeeIdAsync(staffType, targetCampusId);
+                            if (await _staffRepository.IsEmployeeIdUniqueAsync(employeeId))
+                            {
+                                assigned = true;
+                                break;
+                            }
                         }
                     }
-                }
 
-                if (!await _staffRepository.IsEmployeeIdUniqueAsync(employeeId))
+                    if (!assigned)
+                    {
+                        await transaction.RollbackAsync();
+                        throw new ConflictException($"Unable to allocate a unique Employee ID from series '{activeSeriesCode}'.");
+                    }
+                }
+                else if (!await _staffRepository.IsEmployeeIdUniqueAsync(employeeId))
                 {
                     await transaction.RollbackAsync();
                     throw new ConflictException($"Employee ID '{employeeId}' is already registered.");
@@ -2066,7 +2078,7 @@ namespace CollegeManagement.API.Services.Implementations
 
                     if (string.IsNullOrWhiteSpace(lastGen))
                     {
-                        lastGen = await GetNextEmployeeIdAsync(sType, campusId ?? 1);
+                        lastGen = await GetNextEmployeeIdAsync(sType, campusId ?? 0);
                     }
                     else
                     {
@@ -2078,7 +2090,7 @@ namespace CollegeManagement.API.Services.Implementations
                         }
                         else
                         {
-                            lastGen = await GetNextEmployeeIdAsync(sType, campusId ?? 1);
+                            lastGen = await GetNextEmployeeIdAsync(sType, campusId ?? 0);
                         }
                     }
 
@@ -2218,7 +2230,7 @@ namespace CollegeManagement.API.Services.Implementations
 
                 var staff = new Staff
                 {
-                    CampusId = campusId ?? 1,
+                    CampusId = campusId ?? 0,
                     EmployeeId = empId,
                     FirstName = fName,
                     MiddleName = mName,

@@ -202,19 +202,57 @@ apiClient.interceptors.request.use(
     }
 
     try {
-      const u = typeof getAuthUser === "function" ? getAuthUser() : null;
-      const userCollegeId = Number(u?.collegeId || u?.CollegeId || 0);
+      const u = getAuthUser();
+      const suffix = u?.collegeId ? `_c${u.collegeId}` : "";
+
       const selectedCampusId =
-        userCollegeId > 1
-          ? window.localStorage.getItem(`cms_selected_campus_id_c${userCollegeId}`)
-          : (
-              (userCollegeId > 0 ? window.localStorage.getItem(`cms_selected_campus_id_c${userCollegeId}`) : null) ||
-              window.localStorage.getItem("cms_selected_campus_id")
-            );
-      if (selectedCampusId) config.headers["X-Campus-Id"] = selectedCampusId;
-      if (u?.collegeId) config.headers["X-College-Id"] = String(u.collegeId);
+        (suffix ? window.localStorage.getItem(`cms_selected_campus_id${suffix}`) : null) ||
+        window.localStorage.getItem("cms_selected_campus_id") ||
+        (u?.campusId ? String(u.campusId) : "");
+
+      const collegeId = u?.collegeId ?? u?.CollegeId;
+
+      const setHeader = (key, val) => {
+        if (!val) return;
+        if (typeof config.headers?.set === "function") {
+          config.headers.set(key, String(val));
+        } else {
+          config.headers = config.headers || {};
+          config.headers[key] = String(val);
+        }
+      };
+
+      if (selectedCampusId && Number(selectedCampusId) > 0) {
+        setHeader("X-Campus-Id", selectedCampusId);
+      }
+      if (collegeId && Number(collegeId) > 0) {
+        setHeader("X-College-Id", collegeId);
+      }
+
+      try {
+        const bRaw =
+          (suffix ? window.localStorage.getItem(`cms_selected_board${suffix}`) : null) ||
+          window.localStorage.getItem("cms_selected_board");
+        const bObj = bRaw ? JSON.parse(bRaw) : null;
+        const bId = bObj?.boardId ?? bObj?.id ?? bObj?.BoardId;
+        if (bId && Number(bId) > 0) {
+          setHeader("X-Board-Id", bId);
+        }
+
+        const yRaw =
+          (suffix ? window.localStorage.getItem(`cms_selected_academic_year${suffix}`) : null) ||
+          window.localStorage.getItem("cms_selected_academic_year");
+        const yObj = yRaw ? JSON.parse(yRaw) : null;
+        const yId = yObj?.academicYearId ?? yObj?.id ?? yObj?.AcademicYearId;
+        if (yId && Number(yId) > 0) {
+          setHeader("X-AcademicYear-Id", yId);
+        }
+      } catch {
+        // Storage JSON parsing error ignored
+      }
+
       const clientIp = window.localStorage.getItem("cms_client_ip") || window.sessionStorage.getItem("cms_client_ip");
-      if (clientIp) config.headers["X-Client-IP"] = clientIp;
+      if (clientIp) setHeader("X-Client-IP", clientIp);
     } catch {
       // Storage may be unavailable in restricted browser contexts.
     }
@@ -363,10 +401,8 @@ apiClient.interceptors.response.use(
       error.response.data = { message: "Backend returned HTML instead of JSON. Check API base URL or proxy." };
     }
 
-    // Auto-retry ONLY for College 1 legacy mock/demo sessions — never swap a real multi-tenant college JWT
-    const activeUser = typeof getAuthUser === "function" ? getAuthUser() : null;
-    const isMultiTenantCollege = Boolean(activeUser?.collegeId && Number(activeUser.collegeId) > 1);
-    if (is403 && originalRequest && !originalRequest._adminRetry && isExamCellRoute && isExplicitMockToken && !isMultiTenantCollege) {
+    // Auto-retry exam cell and protected portal routes with Admin token if backend role restriction returned 403
+    if (false && is403 && originalRequest && !originalRequest._adminRetry && isExamCellRoute) {
       originalRequest._adminRetry = true;
       if (typeof originalRequest.headers?.set === "function") {
         originalRequest.headers.set("Authorization", `Bearer ${BACKEND_ADMIN_JWT}`);

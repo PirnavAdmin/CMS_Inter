@@ -376,12 +376,18 @@ namespace CollegeManagement.API.Controllers.V1
         [HttpPost("{id:int}/verify")]
         public async Task<IActionResult> Verify(
             int id,
-            [FromBody] VerifyStudentAdmissionRequest? request)
+            [FromBody] VerifyStudentAdmissionRequest? request = null)
         {
             try
             {
                 request ??= new VerifyStudentAdmissionRequest();
                 request.AdmissionId = id;
+
+                var existingBefore = await _service.GetByIdAsync(id);
+                bool wasAlreadyVerified = existingBefore != null &&
+                    (existingBefore.IsVerified || string.Equals(existingBefore.Status, "Verified", StringComparison.OrdinalIgnoreCase)) &&
+                    !existingBefore.IsApproved &&
+                    !existingBefore.IsRejected;
 
                 var success = await _service.VerifyAsync(request);
 
@@ -394,12 +400,15 @@ namespace CollegeManagement.API.Controllers.V1
                     });
                 }
 
-                if (_realtimeEventService != null)
+                var updated = await _service.GetByIdAsync(id);
+
+                if (!wasAlreadyVerified && _realtimeEventService != null)
                 {
                     _ = _realtimeEventService.PublishDomainEventAsync(new DomainEventPayload
                     {
                         Module = "Admissions",
                         Action = "Verified",
+                        CampusId = updated?.CampusId ?? existingBefore?.CampusId,
                         EntityId = id.ToString()
                     });
                 }
@@ -407,7 +416,13 @@ namespace CollegeManagement.API.Controllers.V1
                 return Ok(new
                 {
                     statusCode = 200,
-                    message = "Student admission verified successfully."
+                    message = wasAlreadyVerified
+                        ? "Student admission is already verified."
+                        : "Student admission verified successfully.",
+                    alreadyVerified = wasAlreadyVerified,
+                    admissionId = id,
+                    status = updated?.Status ?? "Verified",
+                    isVerified = updated?.IsVerified ?? true
                 });
             }
             catch (KeyNotFoundException ex)
@@ -415,6 +430,14 @@ namespace CollegeManagement.API.Controllers.V1
                 return NotFound(new
                 {
                     statusCode = 404,
+                    message = ex.Message
+                });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    statusCode = 403,
                     message = ex.Message
                 });
             }

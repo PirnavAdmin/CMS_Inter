@@ -54,10 +54,10 @@ namespace CollegeManagement.API.Repositories.Implementations
 
             return new ProcessResultResponseDto
             {
-                BoardId = request.BoardId ?? 1,
-                AcademicYearId = request.AcademicYearId ?? 1,
-                AcademicLevelId = request.AcademicLevelId ?? 1,
-                GroupId = request.GroupId ?? 1,
+                BoardId = request.BoardId ?? 0,
+                AcademicYearId = request.AcademicYearId ?? 0,
+                AcademicLevelId = request.AcademicLevelId ?? 0,
+                GroupId = request.GroupId ?? 0,
                 ExamId = request.ExamId,
                 TotalProcessed = totalProcessed,
                 TotalMarksRecords = totalProcessed,

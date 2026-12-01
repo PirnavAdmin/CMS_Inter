@@ -36,19 +36,41 @@ namespace CollegeManagement.API.Controllers
             _realtimeEventService = realtimeEventService;
         }
 
-        private int? ResolveCollegeId()
+        private int? ResolveCollegeId(int? fallbackCollegeId = null)
         {
-            if (User?.Identity?.IsAuthenticated != true) return null;
+            if (User?.Identity?.IsAuthenticated != true)
+            {
+                if (Request.Headers.TryGetValue("X-College-Id", out var anonCol) && int.TryParse(anonCol.FirstOrDefault(), out int aCol) && aCol > 0)
+                    return aCol;
+                return fallbackCollegeId;
+            }
+
             var role = _jwtTokenHelper.GetRole(User);
             if (User.IsInRole("Super Admin") || string.Equals(role, "Super Admin", StringComparison.OrdinalIgnoreCase))
             {
-                return null;
+                if (Request.Headers.TryGetValue("X-College-Id", out var xCol) && int.TryParse(xCol.FirstOrDefault(), out int hCol) && hCol > 0)
+                {
+                    return hCol;
+                }
+                return fallbackCollegeId;
             }
+
             var collegeId = _jwtTokenHelper.GetCollegeId(User);
             if (collegeId.HasValue && collegeId.Value > 0)
             {
                 return collegeId.Value;
             }
+
+            if (Request.Headers.TryGetValue("X-College-Id", out var headerCol) && int.TryParse(headerCol.FirstOrDefault(), out int parsedHeaderCol) && parsedHeaderCol > 0)
+            {
+                return parsedHeaderCol;
+            }
+
+            if (fallbackCollegeId.HasValue && fallbackCollegeId.Value > 0)
+            {
+                return fallbackCollegeId.Value;
+            }
+
             return TenantIsolationActionFilter.NoCampusSentinel;
         }
 
@@ -147,7 +169,11 @@ namespace CollegeManagement.API.Controllers
             if (string.IsNullOrWhiteSpace(subjectCode))
                 return BadRequest(new { message = "Subject code is required." });
 
-            var exists = await _service.SubjectCodeExistsAsync(subjectCode, boardId, groupId, academicLevelId, excludeSubjectId, cancellationToken);
+            var scopedCollegeId = ResolveCollegeId();
+            if (scopedCollegeId == TenantIsolationActionFilter.NoCampusSentinel)
+                return Ok(new { subjectCode, exists = false, isAvailable = true });
+
+            var exists = await _service.SubjectCodeExistsAsync(subjectCode, boardId, groupId, academicLevelId, excludeSubjectId, scopedCollegeId, cancellationToken);
             return Ok(new { subjectCode, exists, isAvailable = !exists });
         }
 
@@ -218,10 +244,13 @@ namespace CollegeManagement.API.Controllers
 
             try
             {
-                var subject = await _service.CreateAsync(dto, cancellationToken);
+                var scopedCollegeId = ResolveCollegeId(dto.CollegeId);
+                if (scopedCollegeId == TenantIsolationActionFilter.NoCampusSentinel) return BadRequest(new { status = false, message = "Valid college context is required." });
+                dto.CollegeId = scopedCollegeId;
+                var subject = await _service.CreateAsync(dto, scopedCollegeId, cancellationToken);
                 if (_realtimeEventService != null)
                 {
-                    await _realtimeEventService.PublishDomainChangeAsync("Subjects", "Created", ResolveCollegeId(), subject.SubjectId.ToString());
+                    await _realtimeEventService.PublishDomainChangeAsync("Subjects", "Created", scopedCollegeId, subject.SubjectId.ToString());
                 }
                 return CreatedAtAction(
                     nameof(GetSubjectById),
@@ -256,10 +285,14 @@ namespace CollegeManagement.API.Controllers
 
             try
             {
-                var created = await _service.BulkCreateAsync(dtos, cancellationToken);
+                var fallbackCol = dtos.FirstOrDefault(d => d.CollegeId.HasValue && d.CollegeId.Value > 0)?.CollegeId;
+                var scopedCollegeId = ResolveCollegeId(fallbackCol);
+                if (scopedCollegeId == TenantIsolationActionFilter.NoCampusSentinel) return BadRequest(new { status = false, message = "Valid college context is required." });
+                foreach (var d in dtos) d.CollegeId = scopedCollegeId;
+                var created = await _service.BulkCreateAsync(dtos, scopedCollegeId, cancellationToken);
                 if (_realtimeEventService != null)
                 {
-                    await _realtimeEventService.PublishDomainChangeAsync("Subjects", "BulkCreated", ResolveCollegeId());
+                    await _realtimeEventService.PublishDomainChangeAsync("Subjects", "BulkCreated", scopedCollegeId);
                 }
                 return Ok(new { status = true, message = $"{created.Count} subjects created successfully.", data = created });
             }
@@ -288,13 +321,16 @@ namespace CollegeManagement.API.Controllers
 
             try
             {
-                var subject = await _service.UpdateAsync(id, dto, cancellationToken);
+                var scopedCollegeId = ResolveCollegeId(dto.CollegeId);
+                if (scopedCollegeId == TenantIsolationActionFilter.NoCampusSentinel) return BadRequest(new { status = false, message = "Valid college context is required." });
+                dto.CollegeId = scopedCollegeId;
+                var subject = await _service.UpdateAsync(id, dto, scopedCollegeId, cancellationToken);
                 if (subject == null)
                     return NotFound(new { status = false, message = "Subject not found." });
 
                 if (_realtimeEventService != null)
                 {
-                    await _realtimeEventService.PublishDomainChangeAsync("Subjects", "Updated", ResolveCollegeId(), id.ToString());
+                    await _realtimeEventService.PublishDomainChangeAsync("Subjects", "Updated", scopedCollegeId, id.ToString());
                 }
                 return Ok(new { status = true, message = "Subject updated successfully.", data = subject });
             }

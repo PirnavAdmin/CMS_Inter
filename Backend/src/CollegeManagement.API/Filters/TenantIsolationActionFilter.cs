@@ -95,24 +95,12 @@ namespace CollegeManagement.API.Filters
                 return;
             }
 
-            string cacheKey = $"tenant_campuses_{collegeId.Value}";
-            if (!_cache.TryGetValue(cacheKey, out List<int>? ownedCampuses) || ownedCampuses == null)
-            {
-                var conn = _db.Database.GetDbConnection();
-                if (conn.State != ConnectionState.Open)
-                {
-                    await conn.OpenAsync(context.HttpContext.RequestAborted);
-                }
-
-                ownedCampuses = (await conn.QueryAsync<int>(
-                    "SELECT CampusId FROM Campuses WHERE CollegeId = @CollegeId AND IsActive = 1 ORDER BY IsHQ DESC, CampusId ASC;",
-                    new { CollegeId = collegeId.Value })).ToList();
-
-                _cache.Set(cacheKey, ownedCampuses, TimeSpan.FromMinutes(5));
-            }
+            // Owned campuses resolved via shared ITenantSecurityService cache
+            List<int> ownedCampuses = await _securityService.GetCampusesForCollegeAsync(collegeId.Value);
 
             var ownedSet = new HashSet<int>(ownedCampuses);
             int effectiveCampusId = ownedCampuses.Count > 0 ? ownedCampuses[0] : NoCampusSentinel;
+            if (context.HttpContext.Request.Headers.TryGetValue("X-Campus-Id", out var headerCampusOverride) && int.TryParse(headerCampusOverride.FirstOrDefault(), out int parsedHeaderCampus) && parsedHeaderCampus > 0 && parsedHeaderCampus != NoCampusSentinel && ownedSet.Contains(parsedHeaderCampus)) { effectiveCampusId = parsedHeaderCampus; }
 
             // 1. Strict X-Campus-Id header validation
             if (context.HttpContext.Request.Headers.TryGetValue("X-Campus-Id", out var headerVal))
@@ -339,9 +327,9 @@ namespace CollegeManagement.API.Filters
                 {
                     await ValidateHostelIsolationAsync(context, ctrl, idVal, collegeId.Value);
                 }
-                else if (IsTransportController(ctrl))
+                else
                 {
-                    await ValidateTransportIsolationAsync(context, ctrl, collegeId.Value);
+                    await ValidateAdditionalControllerIdorAsync(context, ctrl, idVal, collegeId.Value);
                 }
             }
             catch (ForbiddenException fex)
@@ -620,6 +608,81 @@ namespace CollegeManagement.API.Filters
             if (value is int i) return i;
             if (long.TryParse(value.ToString(), out var parsed)) return parsed;
             return null;
+        }
+
+        private async Task ValidateAdditionalControllerIdorAsync(ActionExecutingContext context, string ctrl, int? idVal, int collegeId)
+        {
+            string path = (context.HttpContext.Request.Path.Value ?? string.Empty).ToLowerInvariant();
+            if (ctrl.Equals("Fee", StringComparison.OrdinalIgnoreCase) && idVal.HasValue && idVal.Value > 0)
+            {
+                if (path.Contains("/types/"))
+                    await _securityService.ValidateScopedRecordOwnershipAsync("FeeTypes", "FeeTypeId", idVal.Value, collegeId, hasCollegeId: true, hasCampusId: true);
+                else if (path.Contains("/structures/"))
+                    await _securityService.ValidateScopedRecordOwnershipAsync("FeeStructures", "FeeStructureId", idVal.Value, collegeId, hasCollegeId: true, hasCampusId: true);
+                else if (path.Contains("/scholarships/"))
+                    await _securityService.ValidateScopedRecordOwnershipAsync("Scholarships", "ScholarshipId", idVal.Value, collegeId, hasCollegeId: true, hasCampusId: true);
+                return;
+            }
+
+            if (ctrl.Equals("LopConfiguration", StringComparison.OrdinalIgnoreCase))
+            {
+                int? policyId = TryExtractId(context, "policyId");
+                if (policyId.HasValue && policyId.Value > 0)
+                    await _securityService.ValidateScopedRecordOwnershipAsync("LopPolicies", "PolicyId", policyId.Value, collegeId, hasCollegeId: true, hasCampusId: true);
+                else if (idVal.HasValue && idVal.Value > 0 && path.Contains("/records/"))
+                    await _securityService.ValidateScopedRecordOwnershipAsync("LopStaffRecords", "Id", idVal.Value, collegeId, hasCollegeId: false, hasCampusId: true);
+                return;
+            }
+
+            if (ctrl.Equals("PickupPoint", StringComparison.OrdinalIgnoreCase) && idVal.HasValue && idVal.Value > 0)
+            {
+                await _securityService.ValidateScopedRecordOwnershipAsync("PickupPoints", "PickupPointId", idVal.Value, collegeId, hasCollegeId: false, hasCampusId: true);
+                return;
+            }
+
+            if (ctrl.Equals("StudentTransportAssignment", StringComparison.OrdinalIgnoreCase) && idVal.HasValue && idVal.Value > 0)
+            {
+                await _securityService.ValidateScopedRecordOwnershipAsync("StudentTransportAssignments", "StudentTransportAssignmentId", idVal.Value, collegeId, hasCollegeId: true, hasCampusId: true);
+                return;
+            }
+
+            if (ctrl.Equals("TransportVehicleAssignment", StringComparison.OrdinalIgnoreCase) && idVal.HasValue && idVal.Value > 0)
+            {
+                await _securityService.ValidateScopedRecordOwnershipAsync("TransportVehicleAssignments", "AssignmentId", idVal.Value, collegeId, hasCollegeId: true, hasCampusId: true);
+                return;
+            }
+
+            if (!idVal.HasValue || idVal.Value <= 0) return;
+
+            var tableMap = new Dictionary<string, (string Table, string Pk, bool HasCollege, bool HasCampus)>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["FineRule"] = ("FineRules", "FineRuleId", true, true),
+                ["LeaveCategory"] = ("LeaveCategories", "LeaveCategoryId", true, true),
+                ["AttendanceTimingConfig"] = ("AttendanceTimingConfigs", "Id", true, true),
+                ["Holiday"] = ("Holidays", "Id", true, true),
+                ["AcademicCalendar"] = ("AcademicCalendarEvents", "EventId", false, true),
+                ["Sections"] = ("Sections", "SectionId", false, true),
+                ["Room"] = ("Rooms", "RoomId", false, true),
+                ["Period"] = ("Periods", "PeriodId", false, true),
+                ["PeriodStructure"] = ("PeriodStructures", "Id", false, true),
+                ["Timetable"] = ("Timetables", "Id", false, true),
+                ["Marks"] = ("Marks", "MarkId", false, true),
+                ["Results"] = ("Results", "ResultId", false, true),
+                ["Certificates"] = ("certificates", "Id", true, true),
+                ["Enquiry"] = ("Enquiries", "Id", false, true),
+                ["Reimbursement"] = ("reimbursement_claims", "Id", false, true),
+                ["TransportVehicle"] = ("TransportVehicles", "VehicleId", true, true),
+                ["TransportDriver"] = ("TransportDrivers", "DriverId", true, true),
+                ["TransportAttendant"] = ("TransportAttendants", "AttendantId", true, true),
+                ["TransportRoute"] = ("TransportRoutes", "RouteId", true, true),
+                ["Assignments"] = ("Assignments", "AssignmentId", true, true),
+                ["StudyMaterials"] = ("StudyMaterials", "MaterialId", true, true),
+            };
+
+            if (tableMap.TryGetValue(ctrl, out var meta))
+            {
+                await _securityService.ValidateScopedRecordOwnershipAsync(meta.Table, meta.Pk, idVal.Value, collegeId, meta.HasCollege, meta.HasCampus);
+            }
         }
 
         private static int? TryExtractId(ActionExecutingContext context, string key)

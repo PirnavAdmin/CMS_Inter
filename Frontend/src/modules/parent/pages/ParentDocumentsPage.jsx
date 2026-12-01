@@ -1,6 +1,7 @@
 import { SkeletonRow } from "@/shared/components/Skeleton.jsx";
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
+import apiClient from "@/api/apiClient.js";
 import { FileText, Download, Printer, Plus, Eye, CheckCircle2, Users, Loader2 } from "lucide-react";
 import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
 import { useParentPortal, formatDate } from "../context/ParentPortalContext.jsx";
@@ -35,21 +36,22 @@ export default function ParentDocumentsPage() {
   const [requestModalOpen, setRequestModalOpen] = useState(initialModalOpen);
 
   const getInitialDocDraft = () => {
-    if (typeof window === "undefined") return { docType: "Bonafide Certificate", docPurpose: "" };
+    if (typeof window === "undefined") return { docType: "", docPurpose: "" };
     try {
       const stored = window.sessionStorage.getItem("cms-parent-doc-draft");
       if (stored) {
         const parsed = JSON.parse(stored);
         return {
-          docType: parsed.docType || "Bonafide Certificate",
+          docType: parsed.docType || "",
           docPurpose: parsed.docPurpose || "",
         };
       }
     } catch {}
-    return { docType: "Bonafide Certificate", docPurpose: "" };
+    return { docType: "", docPurpose: "" };
   };
 
   const initialDraft = getInitialDocDraft();
+  const [availableTemplateTypes, setAvailableTemplateTypes] = useState([]);
   const [docType, setDocType] = useState(initialDraft.docType);
   const [docPurpose, setDocPurpose] = useState(initialDraft.docPurpose);
   const [toastMessage, setToastMessage] = useState("");
@@ -194,9 +196,41 @@ export default function ParentDocumentsPage() {
     loadDocuments(true);
   }, [loadDocuments]);
 
+  useEffect(() => {
+    let active = true;
+    const loadActiveCertificateTypes = async () => {
+      try {
+        const res = await apiClient.get("/api/v1/certificates/active-templates", {
+          skipGlobalLoader: true,
+          silent: true,
+          skipErrorLog: true,
+        });
+        const payload = res?.data?.data ?? res?.data ?? [];
+        const items = Array.isArray(payload) ? payload : (Array.isArray(payload?.items) ? payload.items : []);
+        const types = [...new Set(
+          items
+            .filter((t) => t?.isActive !== false && String(t?.status || "").toLowerCase() !== "inactive")
+            .map((t) => String(t?.title || t?.name || t?.certificateType || "").trim())
+            .filter((title) => Boolean(title) && !title.toLowerCase().includes("upload") && !title.toLowerCase().includes("card"))
+        )];
+        if (active) {
+          setAvailableTemplateTypes(types);
+          setDocType((prev) => (prev && types.includes(prev) ? prev : (types[0] || "")));
+        }
+      } catch {
+        if (active) {
+          setAvailableTemplateTypes([]);
+          setDocType("");
+        }
+      }
+    };
+    loadActiveCertificateTypes();
+    return () => { active = false; };
+  }, []);
+
   const handleRequestSubmit = async (e) => {
     e.preventDefault();
-    if (!docPurpose.trim() || !child) return;
+    if (!docType || !docPurpose.trim() || !child) return;
 
     setSubmitting(true);
     try {
@@ -691,8 +725,8 @@ export default function ParentDocumentsPage() {
             size="md"
             footer={
               <>
-                <button type="button" className="cms-btn cms-btn-outline" onClick={handleCloseRequestModal}>Cancel</button>
-                <button type="button" className="cms-btn cms-btn-primary" disabled={submitting} onClick={handleRequestSubmit}>
+                <button type="button" className="cms-btn cms-btn-outline" disabled={submitting} onClick={handleCloseRequestModal}>Cancel</button>
+                <button type="button" className="cms-btn cms-btn-primary" disabled={submitting || availableTemplateTypes.length === 0 || !docType} onClick={handleRequestSubmit}>
                   {submitting ? "Submitting..." : "Submit Application"}
                 </button>
               </>
@@ -709,12 +743,16 @@ export default function ParentDocumentsPage() {
                   className="cms-select"
                   value={docType}
                   onChange={(e) => setDocType(e.target.value)}
+                  disabled={availableTemplateTypes.length === 0}
+                  required
                 >
-                  <option value="Bonafide Certificate">Bonafide Certificate (General / Passport / Bank)</option>
-                  <option value="Study & Conduct Certificate">Study & Conduct Certificate</option>
-                  <option value="Fee Clearance Certificate">Fee Clearance & Structure Certificate</option>
-                  <option value="Custodian Certificate">Custodian Certificate of Original Certificates</option>
-                  <option value="Transfer Certificate">Transfer Certificate (TC)</option>
+                  {availableTemplateTypes.length === 0 ? (
+                    <option value="">No certificate templates configured</option>
+                  ) : (
+                    availableTemplateTypes.map((typeOption) => (
+                      <option key={typeOption} value={typeOption}>{typeOption}</option>
+                    ))
+                  )}
                 </select>
               </div>
 

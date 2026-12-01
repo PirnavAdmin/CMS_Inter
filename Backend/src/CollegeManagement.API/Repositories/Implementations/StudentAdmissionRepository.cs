@@ -336,7 +336,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             parameters.Add("p_AdmissionId", admissionId, DbType.Int32);
             parameters.Add("p_AdmissionNo", admissionNo, DbType.String);
 
-            var rows = await conn.ExecuteAsync(
+            var rows = await conn.QueryFirstOrDefaultAsync<int>(
                 "sp_UpdateAdmissionNumber",
                 parameters,
                 transaction: transaction,
@@ -356,7 +356,9 @@ namespace CollegeManagement.API.Repositories.Implementations
             var parameters = new DynamicParameters();
             parameters.Add("p_AdmissionId", request.AdmissionId, DbType.Int32);
 
-            var affectedRows = await connection.ExecuteScalarAsync<int>(
+            // sp_VerifyStudentAdmission returns SELECT ROW_COUNT() AS AffectedRows;
+            // ExecuteAsync/ExecuteNonQuery returns -1 or 0 with MySqlConnector when a trailing SELECT is present.
+            var affectedRows = await connection.QueryFirstOrDefaultAsync<int>(
                 "sp_VerifyStudentAdmission",
                 parameters,
                 commandType: CommandType.StoredProcedure);
@@ -408,7 +410,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             parameters.Add("p_AdmissionNo", generatedAdmissionNo, DbType.String);
             parameters.Add("p_Remarks", remarks, DbType.String);
 
-            var rows = await conn.ExecuteAsync(
+            var rows = await conn.QueryFirstOrDefaultAsync<int>(
                 "sp_ApproveAdmissionRequest",
                 parameters,
                 transaction: transaction,
@@ -425,7 +427,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             parameters.Add("p_RejectionReason", rejectionReason, DbType.String);
             parameters.Add("p_Remarks", remarks, DbType.String);
 
-            var rows = await connection.ExecuteAsync(
+            var rows = await connection.QueryFirstOrDefaultAsync<int>(
                 "sp_RejectAdmissionRequest",
                 parameters,
                 commandType: CommandType.StoredProcedure);
@@ -471,12 +473,12 @@ namespace CollegeManagement.API.Repositories.Implementations
             parameters.Add("p_RejectionReason", request.RejectionReason, DbType.String);
             parameters.Add("p_Remarks", request.Remarks, DbType.String);
 
-            var rows = await connection.ExecuteAsync(
+            var affectedRows = await connection.QueryFirstOrDefaultAsync<int>(
                 "sp_RejectStudentAdmission",
                 parameters,
                 commandType: CommandType.StoredProcedure);
 
-            return rows > 0;
+            return affectedRows > 0;
         }
 
         // =========================================================
@@ -488,12 +490,12 @@ namespace CollegeManagement.API.Repositories.Implementations
             var parameters = new DynamicParameters();
             parameters.Add("p_AdmissionId", admissionId, DbType.Int32);
 
-            var rows = await connection.ExecuteAsync(
+            var affectedRows = await connection.QueryFirstOrDefaultAsync<int>(
                 "sp_DeleteStudentAdmission",
                 parameters,
                 commandType: CommandType.StoredProcedure);
 
-            return rows > 0;
+            return affectedRows > 0;
         }
 
         // =========================================================
@@ -673,7 +675,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             parameters.Add("p_AdmissionId", request.AdmissionId, DbType.Int32);
             parameters.Add("p_SectionId", request.SectionId, DbType.Int32);
 
-            var rows = await connection.ExecuteAsync(
+            var rows = await connection.QueryFirstOrDefaultAsync<int>(
                 "sp_AllocateStudentAdmissionSection",
                 parameters,
                 commandType: CommandType.StoredProcedure);
@@ -695,7 +697,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 parameters.Add("p_AdmissionId", admissionId, DbType.Int32);
                 parameters.Add("p_SectionId", request.SectionId, DbType.Int32);
 
-                var rows = await connection.ExecuteAsync(
+                var rows = await connection.QueryFirstOrDefaultAsync<int>(
                     "sp_AllocateStudentAdmissionSection",
                     parameters,
                     commandType: CommandType.StoredProcedure);
@@ -753,7 +755,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 parameters.Add("p_SectionId", request.SectionId, DbType.Int32);
                 parameters.Add("p_RollNo", rollNumber.ToString(), DbType.String);
 
-                var rows = await connection.ExecuteAsync(
+                var rows = await connection.QueryFirstOrDefaultAsync<int>(
                     "sp_AllocateStudentAdmissionRollNumber",
                     parameters,
                     commandType: CommandType.StoredProcedure);

@@ -69,6 +69,6 @@ namespace CollegeManagement.API.Models.Settings
         public virtual Campus? Campus { get; set; }
 
         [Column("CollegeId")]
-        public int CollegeId { get; set; } = 1;
+        public int CollegeId { get; set; }
     }
 }

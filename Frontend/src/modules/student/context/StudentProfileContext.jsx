@@ -65,7 +65,7 @@ const evaluateStudentFacility = (student, transportResult, hostelResult) => {
 
   if (!activeHostel && hasProfileHostel) {
     activeHostel = {
-      hostelId: hostelId || 1,
+      hostelId: hostelId || null,
       hostelName: hostelBlock || "Hostel",
       hostelBlockName: hostelBlock || "Hostel Block",
       roomNumber: hostelRoom || "Assigned Room",

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getTenantKey } from "@/modules/auth/authStorage.js";
 
 const STORAGE_PREFIX = "cms_examcell_";
+const getScopedModuleKey = (moduleKey) => getTenantKey(`${STORAGE_PREFIX}${moduleKey}`);
 
 /**
  * Safely retrieve parsed JSON state from sessionStorage
@@ -8,7 +10,7 @@ const STORAGE_PREFIX = "cms_examcell_";
 export function getModuleState(moduleKey, defaultValue = {}) {
   if (typeof window === "undefined" || !window.sessionStorage) return defaultValue;
   try {
-    const raw = window.sessionStorage.getItem(`${STORAGE_PREFIX}${moduleKey}`);
+    const raw = window.sessionStorage.getItem(getScopedModuleKey(moduleKey));
     if (!raw) return defaultValue;
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === "object" ? parsed : defaultValue;
@@ -26,7 +28,7 @@ export function saveModuleState(moduleKey, updates) {
   try {
     const current = getModuleState(moduleKey, {});
     const next = typeof updates === "function" ? updates(current) : { ...current, ...updates };
-    window.sessionStorage.setItem(`${STORAGE_PREFIX}${moduleKey}`, JSON.stringify(next));
+    window.sessionStorage.setItem(getScopedModuleKey(moduleKey), JSON.stringify(next));
     return next;
   } catch (err) {
     console.warn(`[ExamCellState] Error writing sessionStorage for "${moduleKey}":`, err);
@@ -39,7 +41,7 @@ export function saveModuleState(moduleKey, updates) {
 export function clearModuleState(moduleKey) {
   if (typeof window === "undefined" || !window.sessionStorage) return;
   try {
-    window.sessionStorage.removeItem(`${STORAGE_PREFIX}${moduleKey}`);
+    window.sessionStorage.removeItem(getScopedModuleKey(moduleKey));
   } catch (err) {
     console.warn(`[ExamCellState] Error removing sessionStorage for "${moduleKey}":`, err);
   }

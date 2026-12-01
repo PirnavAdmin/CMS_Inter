@@ -156,7 +156,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                         "sp_BulkCreateHolidayRecord",
                         new
                         {
-                            p_CampusId = h.CampusId ?? 1,
+                            p_CampusId = h.CampusId ?? 0,
                             p_AcademicYearId = h.AcademicYearId ?? 0,
                             p_BoardId = h.BoardId ?? 0,
                             p_HolidayName = h.HolidayName.Trim(),
@@ -192,7 +192,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 "sp_CreateHoliday",
                 new
                 {
-                    p_CampusId = holiday.CampusId ?? 1,
+                    p_CampusId = holiday.CampusId ?? 0,
                     p_AcademicYearId = holiday.AcademicYearId ?? 0,
                     p_BoardId = holiday.BoardId ?? 0,
                     p_HolidayName = holiday.HolidayName.Trim(),
@@ -219,7 +219,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 new
                 {
                     p_Id = id,
-                    p_CampusId = updated.CampusId ?? 1,
+                    p_CampusId = updated.CampusId ?? 0,
                     p_AcademicYearId = updated.AcademicYearId ?? 0,
                     p_BoardId = updated.BoardId ?? 0,
                     p_HolidayName = updated.HolidayName.Trim(),

@@ -81,10 +81,11 @@ public class CertificatesController : ControllerBase
     // =========================================================
     [HttpGet("active-templates")]
     [ProducesResponseType(typeof(IReadOnlyList<CollegeManagement.API.DTOs.Settings.TemplateResponseDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetActiveTemplates(CancellationToken ct = default)
+    public async Task<IActionResult> GetActiveTemplates([FromQuery] int? campusId = null, CancellationToken ct = default)
     {
         var collegeId = GetCollegeIdFromUser();
-        var templates = await _templateService.GetActiveTemplatesByCategoryAsync("Certificate", null, ct, collegeId);
+        var effectiveCampusId = GetCampusIdFromRequest(campusId);
+        var templates = await _templateService.GetActiveTemplatesByCategoryAsync("Certificate", effectiveCampusId, ct, collegeId);
         return Ok(templates);
     }
 
