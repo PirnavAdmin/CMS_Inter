@@ -219,6 +219,7 @@ p_CollegeId = collegeId
             int groupId,
             int academicLevelId,
             int? excludeSubjectId = null,
+            int? collegeId = null,
             CancellationToken cancellationToken = default)
         {
             var connection = await GetOpenConnectionAsync(cancellationToken);
@@ -231,7 +232,8 @@ p_CollegeId = collegeId
                     p_BoardId = boardId,
                     p_GroupId = groupId,
                     p_AcademicLevelId = academicLevelId,
-                    p_ExcludeSubjectId = excludeSubjectId
+                    p_ExcludeSubjectId = excludeSubjectId,
+                    p_CollegeId = collegeId
                 },
                 commandType: CommandType.StoredProcedure,
                 cancellationToken: cancellationToken

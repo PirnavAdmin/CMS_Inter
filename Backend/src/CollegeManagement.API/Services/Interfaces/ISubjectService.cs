@@ -19,7 +19,7 @@ namespace CollegeManagement.API.Services
         Task<List<SubjectDto>> SearchAsync(string? search, int? boardId, int? groupId, int? academicLevelId, bool? isActive, int? collegeId = null, CancellationToken cancellationToken = default);
         Task<List<SubjectDto>> GetActiveAsync(int? collegeId = null, CancellationToken cancellationToken = default);
         Task<List<SubjectDto>> GetByBoardIdAsync(int boardId, CancellationToken cancellationToken = default);
-        Task<bool> SubjectCodeExistsAsync(string subjectCode, int boardId, int groupId, int academicLevelId, int? excludeSubjectId = null, CancellationToken cancellationToken = default);
+        Task<bool> SubjectCodeExistsAsync(string subjectCode, int boardId, int groupId, int academicLevelId, int? excludeSubjectId = null, int? collegeId = null, CancellationToken cancellationToken = default);
         Task<string?> ResolveDepartmentNameAsync(string? department, int? departmentId, CancellationToken cancellationToken = default);
         List<SubjectDto> ApplyDepartmentFilter(IEnumerable<SubjectDto> subjects, string? deptName);
     }
