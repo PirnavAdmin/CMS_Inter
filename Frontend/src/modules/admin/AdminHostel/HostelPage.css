@@ -3041,6 +3041,20 @@ input[type="number"] {
   border-radius: 14px;
   box-shadow: var(--cms-shadow-sm);
   overflow: hidden;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.cms-report-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  max-height: 520px;
+  overflow-x: auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
 }
 
 .cms-report-table-header {
@@ -3072,15 +3086,20 @@ input[type="number"] {
 }
 
 .cms-report-table {
-  width: 100%;
-  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
   text-align: left;
   font-size: 12.5px;
 }
 
 .cms-report-th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
   padding: 11px 16px;
-  background: var(--cms-table-header);
+  background: var(--cms-table-header, #f8fafc);
   color: var(--cms-hostel-kpi-label-color, #334155);
   font-size: 11px;
   font-weight: 750;

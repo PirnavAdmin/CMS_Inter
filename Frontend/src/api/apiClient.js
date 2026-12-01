@@ -1,6 +1,6 @@
 import axios from "axios";
 import { env } from "../config/env.js";
-import { clearAuthSession, getAuthToken, updateAuthToken, BACKEND_ADMIN_JWT } from "../modules/auth/authStorage.js";
+import { clearAuthSession, getAuthToken, getAuthUser, updateAuthToken, BACKEND_ADMIN_JWT } from "../modules/auth/authStorage.js";
 
 let activeApiRequests = 0;
 import { handleMockApiRequest } from "./mockApiAdapter.js";
@@ -133,6 +133,34 @@ const apiClient = axios.create({
 
 let isRefreshing = false;
 let refreshSubscribers = [];
+let lastRejectedRefreshToken = "";
+let isHandlingSessionExpiry = false;
+
+if (typeof window !== "undefined") {
+  window.addEventListener("cms-auth-login", () => {
+    lastRejectedRefreshToken = "";
+    isHandlingSessionExpiry = false;
+  });
+}
+
+const handleRejectedAuthSession = (reasonMessage = "") => {
+  if (isHandlingSessionExpiry) return;
+  isHandlingSessionExpiry = true;
+  if (typeof window !== "undefined") {
+    try {
+      if (reasonMessage && /deactivated|inactive|disabled|not found/i.test(String(reasonMessage))) {
+        window.sessionStorage.setItem("cms_account_deactivated_msg", String(reasonMessage));
+        window.localStorage.setItem("cms_account_deactivated_msg", String(reasonMessage));
+      }
+    } catch {
+      // Storage may be unavailable in restricted browser contexts.
+    }
+  }
+  clearAuthSession();
+  if (typeof window !== "undefined" && window.location.pathname !== "/login") {
+    window.location.assign("/login");
+  }
+};
 
 const subscribeTokenRefresh = (callback) => {
   refreshSubscribers.push(callback);
@@ -169,6 +197,15 @@ apiClient.interceptors.request.use(
     beginApiLoading(config);
 
     const token = config._adminRetry ? BACKEND_ADMIN_JWT : getStoredAccessToken();
+    if (token && lastRejectedRefreshToken && token === lastRejectedRefreshToken && !isAuthBypassRequest(config)) {
+      finishApiLoading(config);
+      config.skipErrorLog = true;
+      const rejectedErr = new Error("Session expired or invalid. Please sign in again.");
+      rejectedErr.code = "ERR_AUTH_SESSION_INVALID";
+      rejectedErr.config = config;
+      rejectedErr.response = { status: 401, data: { message: "Your session has expired. Please sign in again." } };
+      return Promise.reject(rejectedErr);
+    }
     if (token) {
       if (typeof config.headers?.set === "function") {
         config.headers.set("Authorization", `Bearer ${token}`);
@@ -318,6 +355,7 @@ apiClient.interceptors.response.use(
 
     const is404 = error.response?.status === 404;
     const is403 = error.response?.status === 403;
+    const is401 = error.response?.status === 401;
     const is400 = error.response?.status === 400;
     const isExamCellRoute = /\/api\/v1\/(groups|master-groups|sections|academic-levels|boards|user-preferences|landing-page|timetable|reports|promotions|campus-transfers|examinations|attendance|subjects|results|certificates|staff-attendance|leave-categories|attendance-timing-config|marks|evaluations|student-analysis|student-results|inventory|departments|designations|holidays|staff|faculty|academic-years|fee-setup|fees)/i.test(
       originalRequest?.url || ""
@@ -326,6 +364,7 @@ apiClient.interceptors.response.use(
       import.meta.env.DEV &&
       !isNgrokOffline &&
       !is404 &&
+      !(is401 && !isAuthBypassRequest(originalRequest)) &&
       !(is403 && isExamCellRoute) &&
       !(is400 && isExamCellRoute) &&
       !(error.response?.status === 500 && isExamCellRoute) &&
@@ -393,21 +432,43 @@ apiClient.interceptors.response.use(
         return Promise.reject(error);
       }
 
+      const rawAuthHeader =
+        originalRequest.headers?.Authorization ||
+        originalRequest.headers?.authorization ||
+        "";
+      const sentToken = String(rawAuthHeader).replace(/^Bearer\s+/i, "").trim();
+
       const expiry = getJwtExpiryState(currentToken);
       const isTokenActuallyExpired = Boolean(expiry.isJwt && expiry.isExpired);
 
+      if (lastRejectedRefreshToken && (!currentToken || currentToken === lastRejectedRefreshToken)) {
+        handleRejectedAuthSession();
+        return Promise.reject(error);
+      }
+
       if (originalRequest._retry) {
         if (!currentToken || isTokenActuallyExpired) {
-          clearAuthSession();
-          if (window.location.pathname !== "/login") window.location.assign("/login");
+          lastRejectedRefreshToken = currentToken || "__empty__";
+          handleRejectedAuthSession();
         }
         return Promise.reject(error);
       }
 
       if (!currentToken || isTokenActuallyExpired) {
-        clearAuthSession();
-        if (window.location.pathname !== "/login") window.location.assign("/login");
+        lastRejectedRefreshToken = currentToken || "__empty__";
+        handleRejectedAuthSession();
         return Promise.reject(error);
+      }
+
+      if (sentToken && currentToken !== sentToken && currentToken !== lastRejectedRefreshToken) {
+        originalRequest._retry = true;
+        if (typeof originalRequest.headers?.set === "function") {
+          originalRequest.headers.set("Authorization", `Bearer ${currentToken}`);
+        } else {
+          originalRequest.headers = originalRequest.headers || {};
+          originalRequest.headers.Authorization = `Bearer ${currentToken}`;
+        }
+        return apiClient(originalRequest);
       }
 
       originalRequest._retry = true;
@@ -416,9 +477,14 @@ apiClient.interceptors.response.use(
         return new Promise((resolve, reject) => {
           subscribeTokenRefresh((newToken, refreshError) => {
             if (refreshError || !newToken) {
-              return reject(error);
+              return reject(refreshError || error);
             }
-            originalRequest.headers.Authorization = `Bearer ${newToken}`;
+            if (typeof originalRequest.headers?.set === "function") {
+              originalRequest.headers.set("Authorization", `Bearer ${newToken}`);
+            } else {
+              originalRequest.headers = originalRequest.headers || {};
+              originalRequest.headers.Authorization = `Bearer ${newToken}`;
+            }
             resolve(apiClient(originalRequest));
           });
         });
@@ -449,19 +515,32 @@ apiClient.interceptors.response.use(
           throw new Error("Refresh response did not provide a valid access token.");
         }
 
+        lastRejectedRefreshToken = "";
+        isHandlingSessionExpiry = false;
         updateAuthToken(newAccessToken);
         isRefreshing = false;
         onTokenRefreshed(newAccessToken);
 
-        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+        if (typeof originalRequest.headers?.set === "function") {
+          originalRequest.headers.set("Authorization", `Bearer ${newAccessToken}`);
+        } else {
+          originalRequest.headers = originalRequest.headers || {};
+          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+        }
         return apiClient(originalRequest);
       } catch (refreshErr) {
         isRefreshing = false;
         onTokenRefreshFailed(refreshErr);
         const expState = getJwtExpiryState(currentToken);
-        if (!currentToken || (expState.isJwt && expState.isExpired)) {
-          clearAuthSession();
-          if (window.location.pathname !== "/login") window.location.assign("/login");
+        const refreshStatus = Number(refreshErr?.response?.status || 0);
+        const refreshMsg = getApiErrorMessage(refreshErr);
+        const isAuthRejected =
+          refreshStatus === 401 ||
+          refreshStatus === 403 ||
+          /user account not found|deactivated|invalid token|expired|unauthorized/i.test(String(refreshMsg));
+        if (!currentToken || (expState.isJwt && expState.isExpired) || isAuthRejected) {
+          lastRejectedRefreshToken = currentToken || "__empty__";
+          handleRejectedAuthSession(refreshMsg);
         }
         return Promise.reject(refreshErr);
       }
