@@ -4,7 +4,7 @@ import { getAuthUser } from "@/modules/auth/authStorage.js";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import {
   getMyChildren,
-  getStudentById,
+  fetchStudentProfileWithStatus,
   getStudentFeeDetails,
   getStudentResults,
   getStudentMarks,
@@ -633,6 +633,12 @@ export function ParentPortalProvider({ children }) {
   const lastManualSelectRef = useRef(null);
   const detailedStudentRef = useRef({});
   const fetchSeqRef = useRef({});
+  const inFlightChildFetchesRef = useRef({});
+  const lastChildFetchAtRef = useRef({});
+  const forbiddenChildIdsRef = useRef(new Set());
+  const inFlightChildrenPromiseRef = useRef(null);
+  const inFlightHolidaysPromiseRef = useRef(null);
+  const lastHolidaysFetchAtRef = useRef(0);
   const rawYearRef = useRef(rawYear);
   rawYearRef.current = rawYear;
 
@@ -652,141 +658,168 @@ export function ParentPortalProvider({ children }) {
   const [calendarEvents, setCalendarEvents] = useState([]);
 
   // 2. Fetch active child detailed record, fees, results, attendance, timetable, examinations & curriculum
-  const fetchActiveChildData = useCallback(async (rawStudentId) => {
+  const fetchActiveChildData = useCallback(async (rawStudentId, { force = false } = {}) => {
     if (!rawStudentId) return;
     const studentId = String(rawStudentId).trim();
     const isBackendStudent = Boolean(studentId) && Number.isInteger(Number(studentId)) && Number(studentId) > 0 && !studentId.startsWith("stu-");
     if (!isBackendStudent) return;
 
+    if (!force && forbiddenChildIdsRef.current.has(studentId)) {
+      return;
+    }
+    if (!force && inFlightChildFetchesRef.current[studentId]) {
+      return inFlightChildFetchesRef.current[studentId];
+    }
+    if (!force && lastChildFetchAtRef.current[studentId] && Date.now() - lastChildFetchAtRef.current[studentId] < 10000) {
+      return;
+    }
+
     const seq = (fetchSeqRef.current[studentId] || 0) + 1;
     fetchSeqRef.current[studentId] = seq;
 
-    try {
-      // Fetch detailed student profile first
-      let studentRecord = detailedStudentRef.current[studentId];
-      if (!studentRecord) {
-        studentRecord = await getStudentById(studentId);
-        if (fetchSeqRef.current[studentId] !== seq) return;
-        if (studentRecord) {
-          detailedStudentRef.current[studentId] = studentRecord;
-          setDetailedStudentMap((prev) => ({
-            ...prev,
-            [studentId]: studentRecord,
-          }));
-        }
-      }
-
-      const sectionId = studentRecord?.sectionId ?? null;
-      const groupId = studentRecord?.groupId ?? null;
-      const campusId = studentRecord?.campusId ?? null;
-      const academicYearId = studentRecord?.academicYearId ?? rawYearRef.current?.academicYearId ?? rawYearRef.current?.id ?? undefined;
-
-      // Parallel fetch scoped strictly to this child's own IDs
-      const [
-        feeRes,
-        resultsRes,
-        marksRes,
-        attendanceRes,
-        timetableRes,
-        subjectAttendanceRes,
-        examsRes,
-        curriculumRes,
-      ] = await Promise.allSettled([
-        getStudentFeeDetails(studentId),
-        getStudentResults(studentId),
-        getStudentMarks(studentId),
-        getStudentAttendanceOverview(studentId, academicYearId),
-        getStudentTimetable(studentId, sectionId),
-        getStudentAttendanceSubjects(studentId),
-        campusId || groupId ? getStudentExaminations(campusId, groupId) : Promise.resolve([]),
-        groupId ? getSubjectsByGroup(groupId) : Promise.resolve([]),
-      ]);
-
-      if (fetchSeqRef.current[studentId] !== seq) return;
-
-      if (feeRes.status === "fulfilled") {
-        setFeeMap((prev) => ({
-          ...prev,
-          [studentId]: feeRes.value || null,
-        }));
-      }
-
-      if (resultsRes.status === "fulfilled") {
-        setResultsMap((prev) => ({
-          ...prev,
-          [studentId]: Array.isArray(resultsRes.value) ? resultsRes.value : [],
-        }));
-      }
-
-      if (marksRes.status === "fulfilled") {
-        setMarksMap((prev) => ({
-          ...prev,
-          [studentId]: Array.isArray(marksRes.value) ? marksRes.value : [],
-        }));
-      }
-
-      if (attendanceRes.status === "fulfilled") {
-        setAttendanceMap((prev) => ({
-          ...prev,
-          [studentId]: attendanceRes.value || null,
-        }));
-      }
-
-      if (subjectAttendanceRes.status === "fulfilled") {
-        setSubjectAttendanceMap((prev) => ({
-          ...prev,
-          [studentId]: Array.isArray(subjectAttendanceRes.value) ? subjectAttendanceRes.value : [],
-        }));
-      }
-
-      if (timetableRes.status === "fulfilled") {
-        setTimetableMap((prev) => ({
-          ...prev,
-          [studentId]: Array.isArray(timetableRes.value) ? timetableRes.value : [],
-        }));
-      }
-
-      if (curriculumRes.status === "fulfilled") {
-        setCurriculumSubjectsMap((prev) => ({
-          ...prev,
-          [studentId]: Array.isArray(curriculumRes.value) ? curriculumRes.value : [],
-        }));
-      }
-
-      if (examsRes.status === "fulfilled") {
-        const rawExams = Array.isArray(examsRes.value) ? examsRes.value : [];
-        if (rawExams.length > 0) {
-          const examsWithSchedules = await Promise.all(
-            rawExams.slice(0, 10).map(async (exam) => {
-              const examId = exam.examinationId || exam.examId;
-              try {
-                const scheds = await getExaminationSchedules(examId);
-                return {
-                  ...exam,
-                  examinationId: examId,
-                  examId,
-                  schedules: Array.isArray(scheds) ? scheds : [],
-                };
-              } catch {
-                return { ...exam, examinationId: examId, examId, schedules: [] };
-              }
-            })
-          );
+    const task = (async () => {
+      try {
+        // Fetch detailed student profile first
+        let studentRecord = force ? null : detailedStudentRef.current[studentId];
+        if (!studentRecord) {
+          const { data: profileData, status } = await fetchStudentProfileWithStatus(studentId);
           if (fetchSeqRef.current[studentId] !== seq) return;
-          setExaminationsMap((prev) => ({
+          if (status === 401 || status === 403 || status === 404) {
+            forbiddenChildIdsRef.current.add(studentId);
+            lastChildFetchAtRef.current[studentId] = Date.now();
+            return;
+          }
+          forbiddenChildIdsRef.current.delete(studentId);
+          studentRecord = profileData;
+          if (studentRecord) {
+            detailedStudentRef.current[studentId] = studentRecord;
+            setDetailedStudentMap((prev) => ({
+              ...prev,
+              [studentId]: studentRecord,
+            }));
+          }
+        }
+
+        const sectionId = studentRecord?.sectionId ?? null;
+        const groupId = studentRecord?.groupId ?? null;
+        const campusId = studentRecord?.campusId ?? null;
+        const academicYearId = studentRecord?.academicYearId ?? rawYearRef.current?.academicYearId ?? rawYearRef.current?.id ?? undefined;
+
+        // Parallel fetch scoped strictly to this child's own IDs
+        const [
+          feeRes,
+          resultsRes,
+          marksRes,
+          attendanceRes,
+          timetableRes,
+          subjectAttendanceRes,
+          examsRes,
+          curriculumRes,
+        ] = await Promise.allSettled([
+          getStudentFeeDetails(studentId),
+          getStudentResults(studentId),
+          getStudentMarks(studentId),
+          getStudentAttendanceOverview(studentId, academicYearId),
+          getStudentTimetable(studentId, sectionId),
+          getStudentAttendanceSubjects(studentId),
+          campusId || groupId ? getStudentExaminations(campusId, groupId) : Promise.resolve([]),
+          groupId ? getSubjectsByGroup(groupId) : Promise.resolve([]),
+        ]);
+
+        if (fetchSeqRef.current[studentId] !== seq) return;
+        lastChildFetchAtRef.current[studentId] = Date.now();
+
+        if (feeRes.status === "fulfilled") {
+          setFeeMap((prev) => ({
             ...prev,
-            [studentId]: examsWithSchedules,
-          }));
-        } else {
-          setExaminationsMap((prev) => ({
-            ...prev,
-            [studentId]: [],
+            [studentId]: feeRes.value || null,
           }));
         }
+
+        if (resultsRes.status === "fulfilled") {
+          setResultsMap((prev) => ({
+            ...prev,
+            [studentId]: Array.isArray(resultsRes.value) ? resultsRes.value : [],
+          }));
+        }
+
+        if (marksRes.status === "fulfilled") {
+          setMarksMap((prev) => ({
+            ...prev,
+            [studentId]: Array.isArray(marksRes.value) ? marksRes.value : [],
+          }));
+        }
+
+        if (attendanceRes.status === "fulfilled") {
+          setAttendanceMap((prev) => ({
+            ...prev,
+            [studentId]: attendanceRes.value || null,
+          }));
+        }
+
+        if (subjectAttendanceRes.status === "fulfilled") {
+          setSubjectAttendanceMap((prev) => ({
+            ...prev,
+            [studentId]: Array.isArray(subjectAttendanceRes.value) ? subjectAttendanceRes.value : [],
+          }));
+        }
+
+        if (timetableRes.status === "fulfilled") {
+          setTimetableMap((prev) => ({
+            ...prev,
+            [studentId]: Array.isArray(timetableRes.value) ? timetableRes.value : [],
+          }));
+        }
+
+        if (curriculumRes.status === "fulfilled") {
+          setCurriculumSubjectsMap((prev) => ({
+            ...prev,
+            [studentId]: Array.isArray(curriculumRes.value) ? curriculumRes.value : [],
+          }));
+        }
+
+        if (examsRes.status === "fulfilled") {
+          const rawExams = Array.isArray(examsRes.value) ? examsRes.value : [];
+          if (rawExams.length > 0) {
+            const examsWithSchedules = await Promise.all(
+              rawExams.slice(0, 10).map(async (exam) => {
+                const examId = exam.examinationId || exam.examId;
+                try {
+                  const scheds = await getExaminationSchedules(examId);
+                  return {
+                    ...exam,
+                    examinationId: examId,
+                    examId,
+                    schedules: Array.isArray(scheds) ? scheds : [],
+                  };
+                } catch {
+                  return { ...exam, examinationId: examId, examId, schedules: [] };
+                }
+              })
+            );
+            if (fetchSeqRef.current[studentId] !== seq) return;
+            setExaminationsMap((prev) => ({
+              ...prev,
+              [studentId]: examsWithSchedules,
+            }));
+          } else {
+            setExaminationsMap((prev) => ({
+              ...prev,
+              [studentId]: [],
+            }));
+          }
+        }
+      } catch {
+        // Silent recovery
+      } finally {
+        if (inFlightChildFetchesRef.current[studentId] === task) {
+          delete inFlightChildFetchesRef.current[studentId];
+        }
       }
-    } catch {
-      // Silent recovery
-    }
+    })();
+
+    inFlightChildFetchesRef.current[studentId] = task;
+    return task;
   }, []);
 
   const setActiveChildId = useCallback((rawId) => {
@@ -808,7 +841,7 @@ export function ParentPortalProvider({ children }) {
   // Robust refresh hook for active child
   const refreshActiveChild = useCallback(() => {
     if (activeChildId) {
-      return fetchActiveChildData(activeChildId);
+      return fetchActiveChildData(activeChildId, { force: true });
     }
   }, [fetchActiveChildData, activeChildId]);
 
@@ -854,9 +887,13 @@ export function ParentPortalProvider({ children }) {
   }, [refreshActiveChild]);
   // 1. Fetch children enrolled under parent from GET /api/v1/students/my-children
   const fetchChildren = useCallback(async () => {
+    if (inFlightChildrenPromiseRef.current) {
+      return inFlightChildrenPromiseRef.current;
+    }
     setLoading(true);
     setError(null);
-    try {
+    const task = (async () => {
+      try {
       const data = await getMyChildren();
       const listToMap = (Array.isArray(data) && data.length > 0)
         ? data
@@ -931,6 +968,7 @@ export function ParentPortalProvider({ children }) {
       });
 
       if (mapped && mapped.length > 0) {
+        forbiddenChildIdsRef.current.clear();
         setChildrenList(mapped);
         setActiveChildIdState((prev) => {
           let candidate = prev;
@@ -955,9 +993,6 @@ export function ParentPortalProvider({ children }) {
           }
           return chosenId;
         });
-        mapped.forEach((c) => {
-          if (c?.id) fetchActiveChildData(c.id);
-        });
       } else {
         setChildrenList([]);
         setActiveChildIdState("");
@@ -968,7 +1003,11 @@ export function ParentPortalProvider({ children }) {
       setActiveChildIdState("");
     } finally {
       setLoading(false);
+      inFlightChildrenPromiseRef.current = null;
     }
+    })();
+    inFlightChildrenPromiseRef.current = task;
+    return task;
   }, [fetchActiveChildData]);
 
   useEffect(() => {
@@ -1038,45 +1077,51 @@ export function ParentPortalProvider({ children }) {
   }, [activeChildId, location.pathname, location.search, navigate]);
 
   // Fetch holidays from Admin holiday management API
-  const fetchHolidays = useCallback(async () => {
-    setHolidaysLoading(true);
-    try {
-      const res = await holidayApi.getHolidays({ page: 1, pageSize: 100 });
-      const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
-      setHolidays(list || []);
-    } catch {
-      setHolidays([]);
-    } finally {
-      setHolidaysLoading(false);
+  const fetchHolidays = useCallback(async ({ force = false } = {}) => {
+    if (!force && inFlightHolidaysPromiseRef.current) {
+      return inFlightHolidaysPromiseRef.current;
     }
-    try {
-      const noticesRes = await api.get("/api/v1/dashboard/notices");
-      const nList = noticesRes?.data?.data ?? noticesRes?.data ?? [];
-      if (Array.isArray(nList)) setDashboardNotices(nList);
-    } catch {}
-    try {
-      const calRes = await api.get("/api/v1/academic-calendar");
-      const cList = calRes?.data?.data ?? calRes?.data ?? [];
-      if (Array.isArray(cList)) setCalendarEvents(cList);
-    } catch {}
+    if (!force && lastHolidaysFetchAtRef.current && Date.now() - lastHolidaysFetchAtRef.current < 10000) {
+      return;
+    }
+    setHolidaysLoading(true);
+    const task = (async () => {
+      try {
+        const res = await holidayApi.getHolidays({ page: 1, pageSize: 100 });
+        const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+        setHolidays(list || []);
+        lastHolidaysFetchAtRef.current = Date.now();
+      } catch {
+        setHolidays([]);
+      } finally {
+        setHolidaysLoading(false);
+      }
+      try {
+        const calRes = await api.get("/api/v1/academic-calendar", { skipErrorLog: true });
+        const cList = calRes?.data?.data ?? calRes?.data ?? [];
+        if (Array.isArray(cList)) setCalendarEvents(cList);
+      } catch { /* ignore */ }
+      setDashboardNotices([]);
+      inFlightHolidaysPromiseRef.current = null;
+    })();
+    inFlightHolidaysPromiseRef.current = task;
+    return task;
   }, []);
 
   useEffect(() => {
     fetchHolidays();
 
     const handleHolidaysChanged = () => {
-      fetchHolidays();
+      fetchHolidays({ force: true });
     };
 
     if (typeof window !== "undefined") {
       window.addEventListener("cms-holidays-changed", handleHolidaysChanged);
-      window.addEventListener("storage", handleHolidaysChanged);
     }
 
     return () => {
       if (typeof window !== "undefined") {
         window.removeEventListener("cms-holidays-changed", handleHolidaysChanged);
-        window.removeEventListener("storage", handleHolidaysChanged);
       }
     };
   }, [fetchHolidays]);

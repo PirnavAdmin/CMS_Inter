@@ -178,6 +178,16 @@ export default function Login() {
     } catch (loginError) {
       clearAuthSession();
       const status = Number(loginError?.response?.status || 0);
+      if ([400, 401, 403].includes(status) || loginError?.code === "INVALID_CREDENTIALS") {
+        try {
+          const saved = JSON.parse(window.localStorage.getItem(REMEMBER_KEY) || "null");
+          if (saved && String(saved.emailOrMobile || "").trim().toLowerCase() === emailOrMobile.toLowerCase()) {
+            saveRememberedCredentials(null);
+          }
+        } catch {
+          /* storage unavailable */
+        }
+      }
       const serverMessage =
         loginError?.response?.data?.message ||
         loginError?.response?.data?.Message ||
