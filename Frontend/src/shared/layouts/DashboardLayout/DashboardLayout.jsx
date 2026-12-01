@@ -195,6 +195,7 @@ export const menu = [
     items: [
       { to: "/admin-dashboard/courses", label: "Group Management", icon: generatedSidebarIcons.groups, moduleKey: "group-management", screenKey: "courses" },
       { to: "/admin-dashboard/subjects", label: "Subject Management", icon: subjectsIcon, moduleKey: "subject-management" },
+      { to: "/admin-dashboard/syllabus", label: "Syllabus Management", icon: subjectsIcon, moduleKey: "subject-management" },
       { to: "/admin-dashboard/sections", label: "Section & Room", icon: sectionsIcon, moduleKey: "section-room" },
       { to: "/admin-dashboard/timetable", label: "Timetable", icon: timetableIcon, moduleKey: "timetable" },
       { to: "/admin-dashboard/academic-calendar", label: "Academic Calendar", icon: timetableIcon, moduleKey: "timetable" },

@@ -13,6 +13,7 @@ import AcademicYearPage, { pageConfig as academicYearConfig } from "@/modules/ad
 import BoardAcademicYearManagementPage from "@/modules/admin/AdminBoards/BoardAcademicYearManagementPage.jsx";
 import CourseGroupPage, { CourseGroupFormRoute, pageConfig as courseGroupConfig } from "@/modules/admin/AdminCourses/CourseGroupPage.jsx";
 import SubjectManagementPage from "@/modules/admin/AdminSubjects/SubjectManagementPage.jsx";
+import SyllabusManagementPage from "@/modules/admin/AdminSyllabus/SyllabusManagementPage.jsx";
 import SectionManagementPage, { pageConfig as sectionManagementConfig } from "@/modules/admin/AdminSections/SectionManagementPage.jsx";
 import StaffManagementPage from "@/modules/admin/AdminFaculty/StaffManagementPage.jsx";
 import DepartmentManagementPage, { DepartmentDetailsPage, DesignationDetailsPage, MasterFormPage, MasterImportPage } from "@/modules/admin/AdminDepartments/DepartmentManagementPage.jsx";
@@ -267,6 +268,7 @@ export default function AppRoutes() {
           <Route path="/admin-dashboard/subjects" element={<SubjectManagementPage />} />
           <Route path="/admin-dashboard/subjects/add" element={<SubjectManagementPage screen="assign" />} />
           <Route path="/admin-dashboard/subjects/assign" element={<SubjectManagementPage screen="assign" />} />
+          <Route path="/admin-dashboard/syllabus" element={<SyllabusManagementPage />} />
         </Route>
 
         {/* Section & Room */}
