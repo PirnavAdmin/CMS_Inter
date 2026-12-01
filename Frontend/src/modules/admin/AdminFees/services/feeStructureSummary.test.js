@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { savedAcademicLevelLabel, savedStructureSummary, savedStructureTotal } from "./feeStructureSummary.js";
+import { resolveIntermediateYearLevels, savedAcademicLevelLabel, savedStructureSummary, savedStructureTotal } from "./feeStructureSummary.js";
+
+test("board level lookup requires a unique, ordered Intermediate year pair", () => {
+  const levels = [{ academicLevelId: 17, levelName: "Intermediate 1st Year" }, { AcademicLevelId: 29, LevelName: "Intermediate 2nd Year" }];
+  assert.deepEqual(resolveIntermediateYearLevels(levels), { first: 17, second: 29 });
+  assert.equal(resolveIntermediateYearLevels([]), null);
+  assert.equal(resolveIntermediateYearLevels([levels[0]]), null);
+  assert.equal(resolveIntermediateYearLevels([levels[1], levels[0]]), null);
+  assert.equal(resolveIntermediateYearLevels([levels[0], { academicLevelId: 18, levelName: "Other" }, levels[1]]), null);
+  assert.equal(resolveIntermediateYearLevels([...levels, levels[0]]), null);
+  assert.equal(resolveIntermediateYearLevels([{ ...levels[0], academicLevelId: 0 }, levels[1]]), null);
+});
 
 const first = { id: "1", pairedStructureId: "2", academicLevelId: 1, campusId: 1,
   boardId: "1", academicYearId: "7", groupId: "3", programId: "4", totalFee: 78000 };
