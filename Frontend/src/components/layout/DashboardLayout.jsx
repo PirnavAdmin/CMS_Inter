@@ -224,6 +224,12 @@ export const menu = [
     ],
   },
   {
+    section: "Campus Canteen",
+    items: [
+      { to: "/admin-dashboard/canteen", label: "Canteen Management", icon: feeManagementIcon, moduleKey: "canteen-management" },
+    ],
+  },
+  {
     section: "Enquiry Management",
     items: [
       {

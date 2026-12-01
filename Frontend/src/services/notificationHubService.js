@@ -24,6 +24,7 @@ class NotificationHubService {
     this.domainSubscribers = new Set();
     this.readSubscribers = new Set();
     this.resyncSubscribers = new Set();
+    this.canteenOrderSubscribers = new Set();
     this.currentCampusId = null;
     this.recentEventKeys = new Map();
 
@@ -224,6 +225,10 @@ class NotificationHubService {
           this.connection.on("DomainDataChanged", (payload) => {
             if (payload) this.notifyDomainSubscribers(payload);
           });
+          this.connection.on("ReceiveCanteenOrderUpdate", (payload) => {
+            if (!payload) return;
+            this.notifyCanteenOrderSubscribers(payload);
+          });
           this.connection.on("NotificationRead", (payload) => {
             this.readSubscribers.forEach((cb) => {
               try {
@@ -344,6 +349,35 @@ class NotificationHubService {
     });
   }
 
+  notifyCanteenOrderSubscribers(payload) {
+    this.canteenOrderSubscribers.forEach((callback) => {
+      try {
+        callback(payload);
+      } catch (err) {
+        console.error("[NotificationHubService] Canteen order subscriber callback error:", err);
+      }
+    });
+    if (typeof window !== "undefined") {
+      try {
+        window.dispatchEvent(new CustomEvent("cms:canteen_order_update", { detail: payload }));
+        window.dispatchEvent(new CustomEvent("cms:order_status_updated", { detail: payload }));
+      } catch {}
+    }
+  }
+
+  subscribeCanteenOrderUpdates(callback) {
+    if (typeof callback === "function") {
+      this.canteenOrderSubscribers.add(callback);
+      if (!this.pausedForServerDown) {
+        this.connect().catch(() => {});
+      }
+    }
+
+    return () => {
+      this.canteenOrderSubscribers.delete(callback);
+    };
+  }
+
   subscribeDomainEvents(callback) {
     if (typeof callback === "function") {
       this.domainSubscribers.add(callback);
@@ -423,6 +457,7 @@ class NotificationHubService {
       this.domainSubscribers.clear();
       this.readSubscribers.clear();
       this.resyncSubscribers.clear();
+      this.canteenOrderSubscribers.clear();
     }
     this.currentCampusId = null;
     this.wasDisconnected = false;

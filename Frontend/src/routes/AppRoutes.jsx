@@ -72,6 +72,9 @@ import StudentPortalRoutes from "@/modules/student/StudentPortalRoutes.jsx";
 import AccountantPortalRoutes from "@/modules/accountant/AccountantPortalRoutes.jsx";
 import FacultyPortalRoutes from "@/modules/faculty/FacultyPortalRoutes.jsx";
 import NonTeachingPortalRoutes from "@/modules/non-teaching/NonTeachingPortalRoutes.jsx";
+const AdminCanteenRoutes = lazy(() => import("@/modules/canteen/portals/AdminCanteenRoutes.jsx"));
+const CashierPortalRoutes = lazy(() => import("@/modules/canteen/portals/CashierPortalRoutes.jsx"));
+const StaffPortalRoutes = lazy(() => import("@/modules/canteen/portals/StaffPortalRoutes.jsx"));
 import DriverDashboard from "@/modules/driver/DriverDashboard.jsx";
 import TransportManagerRoutes from "@/modules/transport-manager/TransportManagerRoutes.jsx";
 import InventoryDashboard from "@/modules/inventory/InventoryDashboard.jsx";
@@ -341,6 +344,11 @@ export default function AppRoutes() {
           <Route path="/admin-dashboard/inventory-management" element={<InventoryManagementPage />} />
           <Route path="/admin-dashboard/inventory/*" element={<Navigate to="/dashboard/inventory-management" replace />} />
           <Route path="/admin-dashboard/inventory" element={<Navigate to="/dashboard/inventory-management" replace />} />
+        </Route>
+
+        {/* Canteen Management */}
+        <Route element={<ProtectedRoute requiredModule="canteen-management" />}>
+          <Route path="/admin-dashboard/canteen/*" element={<Suspense fallback={<SettingsFallback />}><AdminCanteenRoutes /></Suspense>} />
         </Route>
 
         {/* Attendance (Student & Staff) */}
@@ -651,6 +659,21 @@ export default function AppRoutes() {
       {/* Inventory Portal Protected with Authentication */}
       <Route element={<ProtectedRoute />}>
         <Route path="/inventory-dashboard/*" element={<InventoryDashboard />} />
+      </Route>
+
+      {/* Canteen Cashier POS Portal */}
+      <Route element={<ProtectedRoute requireCashier />}>
+        <Route path="/cashier-dashboard/*" element={<Suspense fallback={<SettingsFallback />}><CashierPortalRoutes /></Suspense>} />
+        <Route path="/cashier" element={<Navigate to="/cashier-dashboard" replace />} />
+        <Route path="/cashier/orders" element={<Navigate to="/cashier-dashboard/orders" replace />} />
+        <Route path="/cashier/reports" element={<Navigate to="/cashier-dashboard/reports" replace />} />
+        <Route path="/cashier/*" element={<Navigate to="/cashier-dashboard" replace />} />
+      </Route>
+
+      {/* Canteen Kitchen & Counter Staff Portal */}
+      <Route element={<ProtectedRoute requireCanteenStaff />}>
+        <Route path="/canteen-staff-dashboard/*" element={<Suspense fallback={<SettingsFallback />}><StaffPortalRoutes /></Suspense>} />
+        <Route path="/staff/*" element={<Navigate to="/canteen-staff-dashboard" replace />} />
       </Route>
       <Route path="/staff/onboarding/:id" element={<StaffManagementPage />} />
       <Route path="/staff/onboarding/:id/complete-profile" element={<StaffManagementPage />} />

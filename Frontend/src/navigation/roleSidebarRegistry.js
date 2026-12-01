@@ -96,6 +96,7 @@ const FACULTY_PERMISSION_KEYS = Object.freeze({
   leave: "staff-leave-management",
   salary: "payroll",
   reimbursements: "reimbursement",
+  canteen: "canteen-ordering",
   holidays: "holiday-management",
   settings: "settings",
 });
@@ -246,5 +247,8 @@ export const ROLE_SIDEBAR_MODULE_KEYS = Object.freeze({
   RECEPTIONIST: RECEPTIONIST_SIDEBAR_NAVIGATION.map((item) => item.id),
   NON_TEACHING: RECEPTIONIST_SIDEBAR_NAVIGATION.map((item) => item.id),
   NON_TEACHING_STAFF: RECEPTIONIST_SIDEBAR_NAVIGATION.map((item) => item.id),
+  CANTEEN_ADMIN: ["dashboard", "canteen-management", "canteen-pos", "canteen-kitchen"],
+  CANTEEN_STAFF: ["dashboard", "canteen-kitchen"],
+  CASHIER: ["dashboard", "canteen-pos"],
   UNASSIGNED: [],
 });

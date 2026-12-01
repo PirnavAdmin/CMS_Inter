@@ -1,0 +1,196 @@
+@import './variables.css';
+
+/* Scoped Canteen Portal Container Base Styles (isolated from CMS global styles) */
+.canteen-portal-root {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  background-color: var(--bg-app);
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.canteen-portal-root.canteen-embedded {
+  background-color: transparent;
+  min-height: auto;
+  width: 100%;
+  animation: none !important;
+  transform: none !important;
+}
+
+.canteen-portal-root *,
+.canteen-portal-root *::before,
+.canteen-portal-root *::after {
+  box-sizing: border-box;
+}
+
+/* Restore Canteen element resets at 0 specificity (:where) so inline styles & CSS modules always win */
+.canteen-portal-root :where(h1, h2, h3, h4, h5, h6, p, figure, blockquote, dl, dd) {
+  margin: 0;
+}
+
+.canteen-portal-root :where(ul, ol) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.canteen-portal-root :where(a) {
+  color: var(--color-accent);
+  text-decoration: none;
+  transition: color var(--transition-fast);
+}
+
+.canteen-portal-root :where(a:hover) {
+  color: var(--color-accent-hover);
+}
+
+.canteen-portal-root :where(button) {
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  padding: 0;
+  color: inherit;
+  outline: none;
+}
+
+.canteen-portal-root :where(input, select, textarea) {
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--text-primary);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-md);
+}
+
+.canteen-portal-root :where(input:focus, select:focus, textarea:focus) {
+  outline: none;
+  border-color: var(--border-color-focus);
+}
+
+.canteen-portal-root :where(select option) {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.canteen-portal-root table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+@keyframes canteen-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.canteen-portal-root .spin,
+.canteen-portal-root .animate-spin {
+  animation: canteen-spin 1s linear infinite;
+  display: inline-block;
+}
+
+.canteen-portal-root .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+.canteen-portal-root .text-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canteen-portal-root .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--border-radius-full);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.canteen-portal-root .badge-active {
+  background-color: var(--color-success-bg);
+  color: var(--color-success-text);
+  border: 1px solid var(--color-success-border);
+}
+
+.canteen-portal-root .badge-inactive {
+  background-color: var(--bg-muted);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+}
+
+.canteen-portal-root .badge-info {
+  background-color: var(--color-info-bg);
+  color: var(--color-info-text);
+  border: 1px solid var(--color-info-border);
+}
+
+.canteen-portal-root .no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.canteen-portal-root .no-scrollbar {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+}
+
+.canteen-portal-root .thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-color) transparent;
+}
+
+.canteen-portal-root .thin-scrollbar::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+.canteen-portal-root .thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.canteen-portal-root .thin-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: 4px;
+}
+
+@keyframes canteen-skeleton-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.canteen-portal-root .skeleton-box {
+  background: linear-gradient(
+    90deg,
+    var(--bg-muted) 25%,
+    var(--border-color) 50%,
+    var(--bg-muted) 75%
+  );
+  background-size: 200% 100%;
+  animation: canteen-skeleton-shimmer 1.5s infinite ease-in-out;
+  border-radius: var(--border-radius-sm);
+}

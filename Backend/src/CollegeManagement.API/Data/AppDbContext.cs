@@ -10,6 +10,7 @@ using CollegeManagement.API.Models.Reports;
 using CollegeManagement.API.Models.Holiday;
 using CollegeManagement.API.Models.Transport;
 using CollegeManagement.API.Models.Inventory;
+using CollegeManagement.API.Models.Canteen;
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -439,6 +440,28 @@ namespace CollegeManagement.API.Data
 
         public DbSet<AcademicCalendarEvent> AcademicCalendarEvents { get; set; } = null!;
         public DbSet<Notification> Notifications { get; set; } = null!;
+
+        // Canteen Management
+        public DbSet<CanteenOutlet> CanteenOutlets => Set<CanteenOutlet>();
+        public DbSet<CanteenOutletSetting> CanteenOutletSettings => Set<CanteenOutletSetting>();
+        public DbSet<CanteenStaffAssignment> CanteenStaffAssignments => Set<CanteenStaffAssignment>();
+        public DbSet<CanteenCategory> CanteenCategories => Set<CanteenCategory>();
+        public DbSet<CanteenMenuItem> CanteenMenuItems => Set<CanteenMenuItem>();
+        public DbSet<CanteenMenuItemVariant> CanteenMenuItemVariants => Set<CanteenMenuItemVariant>();
+        public DbSet<CanteenMenuItemAddon> CanteenMenuItemAddons => Set<CanteenMenuItemAddon>();
+        public DbSet<CanteenOrder> CanteenOrders => Set<CanteenOrder>();
+        public DbSet<CanteenOrderItem> CanteenOrderItems => Set<CanteenOrderItem>();
+        public DbSet<CanteenOrderTimeline> CanteenOrderTimelines => Set<CanteenOrderTimeline>();
+        public DbSet<CanteenPaymentTransaction> CanteenPaymentTransactions => Set<CanteenPaymentTransaction>();
+        public DbSet<CanteenWarehouse> CanteenWarehouses => Set<CanteenWarehouse>();
+        public DbSet<CanteenInventoryItem> CanteenInventoryItems => Set<CanteenInventoryItem>();
+        public DbSet<CanteenStockMovement> CanteenStockMovements => Set<CanteenStockMovement>();
+        public DbSet<CanteenStockRequest> CanteenStockRequests => Set<CanteenStockRequest>();
+        public DbSet<CanteenSupplier> CanteenSuppliers => Set<CanteenSupplier>();
+        public DbSet<CanteenPurchaseOrder> CanteenPurchaseOrders => Set<CanteenPurchaseOrder>();
+        public DbSet<CanteenFeedbackTicket> CanteenFeedbackTickets => Set<CanteenFeedbackTicket>();
+        public DbSet<CanteenFeedbackHistory> CanteenFeedbackHistories => Set<CanteenFeedbackHistory>();
+        public DbSet<CanteenSetting> CanteenSettings => Set<CanteenSetting>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -2267,6 +2290,61 @@ private static void ConfigureVehicleMaintenance(ModelBuilder modelBuilder)
                     .HasForeignKey(e => e.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
             });
+
+            // Canteen Management
+            modelBuilder.Entity<CanteenOutlet>(entity =>
+            {
+                entity.ToTable("CanteenOutlets");
+                entity.HasIndex(o => new { o.CampusId, o.Code }).IsUnique();
+                entity.HasOne(o => o.Settings)
+                      .WithOne(s => s.Outlet)
+                      .HasForeignKey<CanteenOutletSetting>(s => s.OutletId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<CanteenCategory>(entity =>
+            {
+                entity.ToTable("CanteenCategories");
+                entity.HasIndex(c => new { c.CampusId, c.Name }).IsUnique();
+            });
+
+            modelBuilder.Entity<CanteenMenuItem>(entity =>
+            {
+                entity.ToTable("CanteenMenuItems");
+                entity.HasIndex(m => new { m.CampusId, m.Code }).IsUnique();
+                entity.HasOne(m => m.Outlet)
+                      .WithMany()
+                      .HasForeignKey(m => m.OutletId)
+                      .OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(m => m.Category)
+                      .WithMany(c => c.MenuItems)
+                      .HasForeignKey(m => m.CategoryId)
+                      .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<CanteenOrder>(entity =>
+            {
+                entity.ToTable("CanteenOrders");
+                entity.HasIndex(o => o.Token);
+                entity.HasIndex(o => o.Status);
+                entity.HasIndex(o => o.OrderDate);
+                entity.HasOne(o => o.User)
+                      .WithMany()
+                      .HasForeignKey(o => o.UserId)
+                      .OnDelete(DeleteBehavior.SetNull);
+            });
+
+            modelBuilder.Entity<CanteenInventoryItem>(entity =>
+            {
+                entity.ToTable("CanteenInventoryItems");
+                entity.HasIndex(i => new { i.OutletId, i.IngredientName });
+            });
+
+            modelBuilder.Entity<CanteenSetting>(entity =>
+            {
+                entity.ToTable("CanteenSettings");
+                entity.HasIndex(s => new { s.CampusId, s.Category, s.SettingKey }).IsUnique();
+            });
         }
 
         public override int SaveChanges()
@@ -2455,6 +2533,7 @@ private static void ConfigureVehicleMaintenance(ModelBuilder modelBuilder)
                 "AcademicCalendarEvent" => "Academic Calendar",
                 "Notification" => "Notifications",
                 "TransportRoute" or "TransportVehicle" => "Transport",
+                "CanteenOutlet" or "CanteenCategory" or "CanteenMenuItem" or "CanteenOrder" or "CanteenInventoryItem" or "CanteenStockRequest" or "CanteenSupplier" or "CanteenPurchaseOrder" or "CanteenFeedbackTicket" or "CanteenSetting" => "Canteen",
                 _ => "System"
             };
         }
