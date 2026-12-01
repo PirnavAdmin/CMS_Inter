@@ -47,18 +47,6 @@ export default function SettingsPage() {
 
   const settingsCards = [
     {
-      id: "landing-configuration",
-      moduleKey: "settings",
-      screenKey: "landing-configuration",
-      title: "Landing Page Configuration",
-      description: "Set the college name, headline, descriptions, logos, home-page image and footer contact details.",
-      icon: Building2,
-      image: campusConfigImage,
-      to: "/admin-dashboard/settings/landing-page",
-      buttonText: "Configure Landing Page",
-      primary: true,
-    },
-    {
       id: "login-configuration",
       moduleKey: "settings",
       screenKey: "login-configuration",

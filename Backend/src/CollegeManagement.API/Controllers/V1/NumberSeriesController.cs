@@ -40,10 +40,11 @@ namespace CollegeManagement.API.Controllers.V1
             [FromQuery] int? campusId = null,
             [FromQuery] string? board = null,
             [FromQuery] string? academicYear = null,
-            [FromQuery] bool includeSubCounters = false)
+            [FromQuery] bool includeSubCounters = false,
+            [FromQuery] string? campusCode = null)
         {
             campusId = GetCampusIdFromRequest(campusId);
-            var result = await _numberSeriesService.GetAllSeriesAsync(campusId, board, academicYear, includeSubCounters);
+            var result = await _numberSeriesService.GetAllSeriesAsync(campusId, board, academicYear, includeSubCounters, campusCode);
             return Ok(result);
         }
 
@@ -60,10 +61,11 @@ namespace CollegeManagement.API.Controllers.V1
             string seriesCode,
             [FromQuery] int? campusId = null,
             [FromQuery] string? board = null,
-            [FromQuery] string? academicYear = null)
+            [FromQuery] string? academicYear = null,
+            [FromQuery] string? campusCode = null)
         {
             campusId = GetCampusIdFromRequest(campusId);
-            var result = await _numberSeriesService.GetSeriesByCodeAsync(seriesCode, campusId, board, academicYear);
+            var result = await _numberSeriesService.GetSeriesByCodeAsync(seriesCode, campusId, board, academicYear, campusCode);
             if (result == null)
             {
                 return NotFound(new { message = $"Number series configuration '{seriesCode}' was not found." });
@@ -116,9 +118,14 @@ namespace CollegeManagement.API.Controllers.V1
         public async Task<IActionResult> GenerateNext(
             string seriesCode,
             [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] GenerateNumberSeriesRequestDto? context = null,
-            [FromQuery] int? campusId = null)
+            [FromQuery] int? campusId = null,
+            [FromQuery] string? campusCode = null)
         {
-            campusId = GetCampusIdFromRequest(campusId);
+            campusId = GetCampusIdFromRequest(campusId ?? context?.CampusId);
+            if (context != null && !string.IsNullOrWhiteSpace(campusCode) && string.IsNullOrWhiteSpace(context.CampusCode))
+            {
+                context.CampusCode = campusCode;
+            }
             var result = await _numberSeriesService.GenerateNextNumberAsync(seriesCode, context, campusId);
             if (result == null)
             {
@@ -141,11 +148,41 @@ namespace CollegeManagement.API.Controllers.V1
             [FromQuery] int? numberLength = null,
             [FromQuery] string? prefix = null,
             [FromQuery] int? campusId = null,
+            [FromQuery] string? campusCode = null,
             [FromQuery] string? board = null,
-            [FromQuery] string? academicYear = null)
+            [FromQuery] int? boardId = null,
+            [FromQuery] string? academicYear = null,
+            [FromQuery] int? academicYearId = null,
+            [FromQuery] int? groupId = null,
+            [FromQuery] string? group = null,
+            [FromQuery] string? groupCode = null,
+            [FromQuery] int? programId = null,
+            [FromQuery] string? program = null,
+            [FromQuery] int? academicLevelId = null,
+            [FromQuery] string? level = null,
+            [FromQuery] string? section = null)
         {
             campusId = GetCampusIdFromRequest(campusId);
-            var preview = await _numberSeriesService.GetLivePreviewAsync(seriesCode, pattern, numberLength, prefix, campusId, board, academicYear);
+            var context = new GenerateNumberSeriesRequestDto
+            {
+                CampusId = campusId,
+                CampusCode = campusCode,
+                Board = board,
+                BoardId = boardId,
+                AcademicYear = academicYear,
+                AcademicYearId = academicYearId,
+                GroupId = groupId,
+                Group = group,
+                GroupCode = groupCode,
+                ProgramId = programId,
+                Program = program,
+                AcademicLevelId = academicLevelId,
+                Level = level,
+                Section = section
+            };
+
+            var preview = await _numberSeriesService.GetLivePreviewAsync(
+                seriesCode, pattern, numberLength, prefix, campusId, board, academicYear, campusCode, context);
             return Ok(preview);
         }
 

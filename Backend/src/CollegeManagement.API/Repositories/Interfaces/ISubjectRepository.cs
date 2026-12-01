@@ -36,7 +36,7 @@ namespace CollegeManagement.API.Repositories
 
         Task<List<SubjectDto>> GetByBoardIdAsync(int boardId, CancellationToken cancellationToken = default);
 
-        Task<bool> SubjectCodeExistsAsync(string subjectCode, int boardId, int groupId, int academicLevelId, int? excludeSubjectId = null, CancellationToken cancellationToken = default);
+        Task<bool> SubjectCodeExistsAsync(string subjectCode, int boardId, int groupId, int academicLevelId, int? excludeSubjectId = null, int? collegeId = null, CancellationToken cancellationToken = default);
 
         Task<dynamic?> CheckDependenciesAsync(int subjectId, CancellationToken cancellationToken = default);
 

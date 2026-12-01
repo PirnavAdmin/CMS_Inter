@@ -18,6 +18,7 @@ import campusImage from "@/assets/campus-hero.jpg";
 import CampusBrandImage from "@/shared/components/CampusBrandImage.jsx";
 import logo from "@/assets/pirnav-colleges-logo.png";
 import enquiryApi from "@/api/enquiryApi.js";
+import { getApiErrorMessage } from "@/api/apiClient.js";
 import "./GetInTouchModal.css";
 
 const ENQUIRY_TYPES = [
@@ -217,7 +218,7 @@ export function GetInTouchCard({
         : values.message.trim();
 
       await enquiryApi.submitEnquiry({
-        campusId: contact.campusId ? Number(contact.campusId) : null,
+        campusId: contact.campusId ? Number(contact.campusId) : 1,
         fullName: values.fullName.trim(),
         guardianName: values.guardianName?.trim() || undefined,
         email: values.email.trim(),
@@ -240,9 +241,12 @@ export function GetInTouchCard({
         }
         setErrors((prev) => ({ ...prev, ...serverErrors }));
       }
+      const apiMsg = getApiErrorMessage(err);
       setErrorMessage(
-        err?.response?.data?.message ||
-          `Unable to submit your enquiry at this time. Please call our reception directly at ${config.contactPhone}.`
+        apiMsg && !apiMsg.includes("Something went wrong")
+          ? apiMsg
+          : (err?.response?.data?.message ||
+              `Unable to submit your enquiry at this time. Please call our reception directly at ${config.contactPhone}.`)
       );
     } finally {
       setSubmitting(false);

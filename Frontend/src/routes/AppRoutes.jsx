@@ -164,6 +164,11 @@ export default function AppRoutes() {
     <Routes>
       <Route path="/super-admin/*" element={<Suspense fallback={<SettingsFallback/>}><SuperAdminPortalRoutes/></Suspense>} />
       <Route path="/" element={<LandingPage />} />
+      <Route path="/portal/:collegeSlug" element={<PublicWebsitePage page="home" />} />
+      <Route path="/portal/:collegeSlug/about" element={<PublicWebsitePage page="about" />} />
+      <Route path="/portal/:collegeSlug/academics" element={<PublicWebsitePage page="academics" />} />
+      <Route path="/portal/:collegeSlug/admissions" element={<PublicWebsitePage page="admissions" />} />
+      <Route path="/portal/:collegeSlug/contact" element={<PublicWebsitePage page="contact" />} />
       <Route path="/about" element={<PublicWebsitePage page="about" />} />
       <Route path="/academics" element={<PublicWebsitePage page="academics" />} />
       <Route path="/features" element={<PublicWebsitePage page="features" />} />
@@ -231,8 +236,8 @@ export default function AppRoutes() {
 
       <Route element={<ProtectedRoute requirePrincipal />}>
         <Route path="/principal-dashboard" element={<PrincipalDashboard />} />
-        <Route path="/principal-dashboard/enquiry-management" element={<Suspense fallback={<SettingsFallback />}><EnquiryManagementPage /></Suspense>} />
-        <Route path="/principal-dashboard/enquiries" element={<Navigate to="/principal-dashboard/enquiry-management" replace />} />
+        <Route path="/principal-dashboard/enquiry-management" element={<Navigate to="/principal-dashboard" replace />} />
+        <Route path="/principal-dashboard/enquiries" element={<Navigate to="/principal-dashboard" replace />} />
       </Route>
 
       <Route element={<ProtectedRoute requiredModule="settings" requiredScreen="payment-gateway" />}>
@@ -411,8 +416,8 @@ export default function AppRoutes() {
         </Route>
         {/* Enquiry Management Module */}
         <Route element={<ProtectedRoute requiredModule="enquiry-management" />}>
-          <Route path="/admin-dashboard/enquiry-management" element={<Suspense fallback={<SettingsFallback />}><EnquiryManagementPage /></Suspense>} />
-          <Route path="/admin-dashboard/enquiries" element={<Navigate to="/dashboard/enquiry-management" replace />} />
+          <Route path="/admin-dashboard/enquiry-management" element={<Navigate to="/admin-dashboard" replace />} />
+          <Route path="/admin-dashboard/enquiries" element={<Navigate to="/admin-dashboard" replace />} />
         </Route>
 
         {/* Settings General & Admin Profile */}
@@ -431,7 +436,7 @@ export default function AppRoutes() {
 
         <Route element={<ProtectedRoute requiredModule="settings" requiredScreen="campus-images" />}>
           <Route path="/admin-dashboard/settings/campus-images" element={<Suspense fallback={<SettingsFallback />}><CampusImagesConfigurationPage /></Suspense>} />
-          <Route path="/admin-dashboard/settings/landing-page" element={<Suspense fallback={<SettingsFallback />}><CampusImagesConfigurationPage page="landing" /></Suspense>} />
+          
           <Route path="/admin-dashboard/settings/login-page" element={<Suspense fallback={<SettingsFallback />}><CampusImagesConfigurationPage page="login" /></Suspense>} />
         </Route>
 
