@@ -2289,6 +2289,9 @@ private static void ConfigureVehicleMaintenance(ModelBuilder modelBuilder)
                     .WithMany()
                     .HasForeignKey(e => e.UserId)
                     .OnDelete(DeleteBehavior.Cascade);
+                // CollegeId is NOT NULL in DB with no default — set fallback to 1
+                entity.Property(e => e.CollegeId).HasDefaultValue(1);
+                entity.Property(e => e.CampusId).IsRequired(false);
             });
 
             // Canteen Management

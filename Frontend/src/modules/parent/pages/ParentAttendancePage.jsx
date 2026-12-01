@@ -2,7 +2,7 @@ import { SkeletonPage, SkeletonRow } from "@/shared/components/Skeleton.jsx";
 import { useState, useMemo, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { CalendarCheck, Users, CheckCircle2, XCircle, AlertCircle, Clock, Filter, Eye, ChevronRight, Calendar } from "lucide-react";
-import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
+import ParentLayout from "../components/ParentLayout.jsx";
 import { useParentPortal, transformSubjectAttendance } from "../context/ParentPortalContext.jsx";
 import { Modal } from "@/shared/components/Ui.jsx";
 import { getStudentAttendanceSubjects, getStudentDailyAttendanceLogs } from "@/api/parentApi.js";
@@ -307,7 +307,7 @@ export default function ParentAttendancePage() {
 
   if (loading && !child) {
     return (
-      <DashboardLayout
+      <ParentLayout
         title="Attendance"
         subtitle="Loading monthly attendance registers..."
         breadcrumb={["Parent Portal", "Attendance"]}
@@ -315,13 +315,13 @@ export default function ParentAttendancePage() {
         <div className="parent-dashboard-wrapper">
           <SkeletonPage variant="dashboard" columns={4} />
         </div>
-      </DashboardLayout>
+      </ParentLayout>
     );
   }
 
   if (availableChildren.length === 0 || !child) {
     return (
-      <DashboardLayout
+      <ParentLayout
         title="Attendance"
         subtitle="Attendance Register"
         breadcrumb={["Parent Portal", "Attendance"]}
@@ -335,12 +335,12 @@ export default function ParentAttendancePage() {
             </p>
           </div>
         </div>
-      </DashboardLayout>
+      </ParentLayout>
     );
   }
 
   return (
-    <DashboardLayout
+    <ParentLayout
       title="Attendance"
       subtitle={`Overall attendance: ${child?.attendance?.overall ?? 0}% (${child?.attendance?.status || "—"}) • ${child.name} (${child.group})`}
       breadcrumb={["Parent Portal", "Attendance"]}
@@ -354,18 +354,6 @@ export default function ParentAttendancePage() {
               <h2>{child.name} ({child.group})</h2>
               <p>Attendance Register • Academic Year {child.academicYear} • Class In-Charge: {child.mentor}</p>
             </div>
-          </div>
-          <div className="parent-child-switch-buttons">
-            {availableChildren.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className={`parent-child-switch-btn ${String(activeChildId || child?.id) === String(c.id) ? "is-active" : ""}`}
-                onClick={() => handleSelectChild(c.id)}
-              >
-                <Users size={14} /> {c.name}
-              </button>
-            ))}
           </div>
         </div>
 
@@ -731,6 +719,6 @@ export default function ParentAttendancePage() {
           </Modal>
         )}
       </div>
-    </DashboardLayout>
+    </ParentLayout>
   );
 }

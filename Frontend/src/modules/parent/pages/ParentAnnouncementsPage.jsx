@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Megaphone, Calendar, Search, Eye, CheckCircle2, Clock, MapPin } from "lucide-react";
-import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
+import ParentLayout from "../components/ParentLayout.jsx";
 import { useParentPortal } from "../context/ParentPortalContext.jsx";
 
 import { Modal, Toast } from "@/shared/components/Ui.jsx";
@@ -171,7 +171,7 @@ export default function ParentAnnouncementsPage() {
   });
 
   return (
-    <DashboardLayout
+    <ParentLayout
       title="Announcements & Events"
       subtitle="Official notices, circulars, PTM schedules, and campus events"
       breadcrumb={["Parent Portal", activeMainTab === "events" ? "Events & PTM" : "Announcements & Notices"]}
@@ -392,6 +392,6 @@ export default function ParentAnnouncementsPage() {
           </Modal>
         )}
       </div>
-    </DashboardLayout>
+    </ParentLayout>
   );
 }

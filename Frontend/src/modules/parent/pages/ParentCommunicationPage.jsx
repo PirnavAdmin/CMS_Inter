@@ -1,11 +1,11 @@
 import { Users } from "lucide-react";
-import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
+import ParentLayout from "../components/ParentLayout.jsx";
 import { teachersDirectory } from "../parentData.js";
 import "../ParentDashboard.css";
 
 export default function ParentCommunicationPage() {
   return (
-    <DashboardLayout
+    <ParentLayout
       title="Communication"
       subtitle="Connect with class teachers, academic mentors, and college leadership"
       breadcrumb={["Parent Portal", "Communication"]}
@@ -39,6 +39,6 @@ export default function ParentCommunicationPage() {
           </div>
         </div>
       </div>
-    </DashboardLayout>
+    </ParentLayout>
   );
 }

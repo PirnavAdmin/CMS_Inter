@@ -169,7 +169,11 @@ namespace CollegeManagement.API.Controllers
             if (string.IsNullOrWhiteSpace(subjectCode))
                 return BadRequest(new { message = "Subject code is required." });
 
-            var exists = await _service.SubjectCodeExistsAsync(subjectCode, boardId, groupId, academicLevelId, excludeSubjectId, cancellationToken);
+            var scopedCollegeId = ResolveCollegeId();
+            if (scopedCollegeId == TenantIsolationActionFilter.NoCampusSentinel)
+                return Ok(new { subjectCode, exists = false, isAvailable = true });
+
+            var exists = await _service.SubjectCodeExistsAsync(subjectCode, boardId, groupId, academicLevelId, excludeSubjectId, scopedCollegeId, cancellationToken);
             return Ok(new { subjectCode, exists, isAvailable = !exists });
         }
 

@@ -571,7 +571,7 @@ namespace CollegeManagement.API.Services.Implementations
         }
 
         public async Task<int> SendToUsersAsync(
-            IEnumerable<int> userIds, string title, string message, string type = "General", int? referenceId = null, string? actionUrl = null)
+            IEnumerable<int> userIds, string title, string message, string type = "General", int? referenceId = null, string? actionUrl = null, int? collegeId = null, int? campusId = null)
         {
             var distinctIds = userIds.Distinct().ToList();
             if (!distinctIds.Any()) return 0;
@@ -588,7 +588,9 @@ namespace CollegeManagement.API.Services.Implementations
                 ActionUrl = actionUrl,
                 GroupKey = groupKey,
                 IsRead = false,
-                CreatedAt = now
+                CreatedAt = now,
+                CollegeId = collegeId ?? 1,
+                CampusId = campusId
             }).ToList();
 
             int count = await _notificationRepo.CreateBatchNotificationsAsync(notifications);
@@ -714,7 +716,7 @@ namespace CollegeManagement.API.Services.Implementations
                 var userIds = await ResolveRoleUserIdsAsync(new[] { role }, campusId, collegeId);
                 if (userIds.Any())
                 {
-                    return await SendToUsersAsync(userIds, title, message, type, referenceId, actionUrl);
+                    return await SendToUsersAsync(userIds, title, message, type, referenceId, actionUrl, collegeId, campusId);
                 }
                 return 0;
             }
@@ -756,7 +758,7 @@ namespace CollegeManagement.API.Services.Implementations
                 var userIds = await query.Select(u => u.UserId).Distinct().ToListAsync();
                 if (userIds.Any())
                 {
-                    return await SendToUsersAsync(userIds, title, message, type, referenceId, actionUrl);
+                    return await SendToUsersAsync(userIds, title, message, type, referenceId, actionUrl, resolvedCollege, campusId);
                 }
 
                 return 0;
@@ -800,7 +802,7 @@ namespace CollegeManagement.API.Services.Implementations
                 var userIds = await query.Select(u => u.UserId).ToListAsync();
                 if (userIds.Any())
                 {
-                    return await SendToUsersAsync(userIds, title, message, type, referenceId, actionUrl);
+                    return await SendToUsersAsync(userIds, title, message, type, referenceId, actionUrl, targetCollegeId, null);
                 }
 
                 return 0;
@@ -819,7 +821,7 @@ namespace CollegeManagement.API.Services.Implementations
             {
                 var distinctUserIds = await ResolveRoleUserIdsAsync(roles, campusId, collegeId);
                 if (!distinctUserIds.Any()) return 0;
-                return await SendToUsersAsync(distinctUserIds, title, message, type, referenceId, actionUrl);
+                return await SendToUsersAsync(distinctUserIds, title, message, type, referenceId, actionUrl, collegeId, campusId);
             }
             catch (Exception ex)
             {

@@ -12,16 +12,16 @@ namespace CollegeManagement.API.DTOs.Settings
         public string SeriesName { get; set; } = string.Empty;
         public string Prefix { get; set; } = string.Empty;
         public string FormatPattern { get; set; } = string.Empty;
-        public int NumberLength { get; set; } = 4;
-        public int StartNumber { get; set; } = 1;
-        public int CurrentSequence { get; set; } = 0;
+        public int NumberLength { get; set; }
+        public int StartNumber { get; set; }
+        public int CurrentSequence { get; set; }
         public string? Description { get; set; }
-        public bool IsActive { get; set; } = true;
+        public bool IsActive { get; set; }
         public string LivePreview { get; set; } = string.Empty;
         public string CurrentExample { get; set; } = string.Empty;
         public List<string> AvailablePlaceholders { get; set; } = new();
         public List<SampleFormatDto> SampleFormats { get; set; } = new();
-        public DateTime UpdatedAt { get; set; }
+        public DateTime? UpdatedAt { get; set; }
     }
 
     public class SampleFormatDto
@@ -33,19 +33,16 @@ namespace CollegeManagement.API.DTOs.Settings
     public class UpdateNumberSeriesDto
     {
         [MaxLength(20)]
-        public string Prefix { get; set; } = string.Empty;
+        public string? Prefix { get; set; }
 
-        [Required]
         [MaxLength(100)]
-        public string FormatPattern { get; set; } = string.Empty;
+        public string? FormatPattern { get; set; }
 
         [Range(1, 10)]
         public int NumberLength { get; set; } = 4;
 
         [Range(1, int.MaxValue)]
         public int StartNumber { get; set; } = 1;
-
-        public int? CurrentSequence { get; set; }
 
         [MaxLength(500)]
         public string? Description { get; set; }
@@ -58,6 +55,7 @@ namespace CollegeManagement.API.DTOs.Settings
 
     public class GenerateNumberSeriesRequestDto
     {
+        public int? CampusId { get; set; }
         public int? BoardId { get; set; }
         public int? AcademicYearId { get; set; }
         public int? GroupId { get; set; }
@@ -80,6 +78,7 @@ namespace CollegeManagement.API.DTOs.Settings
         public string? LevelCode { get; set; }
         public string? CampusGroupPrefix { get; set; }
         public string? CampusCode { get; set; }
+        public string? Campus { get; set; }
     }
 
     public class GenerateNumberSeriesResponseDto

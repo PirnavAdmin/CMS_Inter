@@ -2581,6 +2581,12 @@ export default function SectionManagementPage() {
                                   >
                                     <Pencil size={14} />
                                   </button>
+                                  <span
+                                    className="cms-room-delete-wrapper"
+                                    title={isAllocated ? "Cannot delete: assigned to an active section." : operation ? "Please wait for the current operation to finish." : "Delete Room"}
+                                    tabIndex={isAllocated || operation ? 0 : undefined}
+                                    aria-label={isAllocated ? "Cannot delete room: assigned to an active section." : operation ? "Delete unavailable while an operation is in progress." : undefined}
+                                  >
                                   <button
                                     type="button"
                                     className="cms-sec-action-btn cms-sec-delete-action"
@@ -2596,6 +2602,7 @@ export default function SectionManagementPage() {
                                   >
                                     <Trash2 size={14} />
                                   </button>
+                                  </span>
                                 </div>
                               </td>
                             </tr>

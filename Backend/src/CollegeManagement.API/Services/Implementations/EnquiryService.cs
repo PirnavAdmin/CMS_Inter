@@ -26,6 +26,10 @@ namespace CollegeManagement.API.Services.Implementations
 
         public async Task<EnquiryDto> SubmitPublicEnquiryAsync(CreateEnquiryRequest request)
         {
+            if (request.CampusId == null || request.CampusId <= 0)
+            {
+                request.CampusId = 1;
+            }
             bool isAdmissions = string.Equals(request.EnquiryType, "Admissions", StringComparison.OrdinalIgnoreCase);
             string nameError = isAdmissions ? "Please enter a valid student name." : "Please enter a valid name.";
 
@@ -51,7 +55,8 @@ namespace CollegeManagement.API.Services.Implementations
             // Dispatch notification alert to Receptionist, Admin, and Principal roles
             try
             {
-                var targetRoles = new[] { "Receptionist", "Admin", "Principal", "CollegeAdmin" };
+                bool isPlatformLead = string.Equals(request.EnquiryType, "PlatformLead", StringComparison.OrdinalIgnoreCase) || string.Equals(request.EnquiryType, "Demo Request", StringComparison.OrdinalIgnoreCase);
+                var targetRoles = isPlatformLead ? new[] { "Super Admin" } : new[] { "Receptionist", "Admin", "Principal", "CollegeAdmin" };
                 string title = $"New Enquiry: {request.EnquiryType}";
                 string snippet = request.Message.Length > 80 ? request.Message.Substring(0, 80) + "..." : request.Message;
                 string message = $"{request.FullName} ({request.Mobile}): {snippet}";
@@ -83,14 +88,16 @@ namespace CollegeManagement.API.Services.Implementations
             string? status = null,
             string? search = null,
             int page = 1,
-            int pageSize = 20)
+            int pageSize = 20,
+            string? enquiryType = null,
+            bool isSuperAdmin = false)
         {
-            return await _enquiryRepo.ListEnquiriesAsync(campusId, status, search, page, pageSize);
+            return await _enquiryRepo.ListEnquiriesAsync(campusId, status, search, page, pageSize, enquiryType, isSuperAdmin);
         }
 
-        public async Task<EnquiryStatsDto> GetStatsAsync(int? campusId = null)
+        public async Task<EnquiryStatsDto> GetStatsAsync(int? campusId = null, bool isSuperAdmin = false, string? enquiryType = null)
         {
-            return await _enquiryRepo.GetStatsAsync(campusId);
+            return await _enquiryRepo.GetStatsAsync(campusId, isSuperAdmin, enquiryType);
         }
 
         public async Task<TakeChargeResultDto> TakeChargeAsync(int id, int? userId, int? staffId, string staffName, string role)

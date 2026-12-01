@@ -126,16 +126,7 @@ export default function NonTeachingPortalRoutes() {
             </ProtectedRoute>
           }
         />
-        <Route
-          path="enquiries"
-          element={
-            <ProtectedRoute requiredModule="enquiry-management">
-              <Suspense fallback={<PortalLoadingFallback />}>
-                <ReceptionistEnquiriesPage />
-              </Suspense>
-            </ProtectedRoute>
-          }
-        />
+        <Route path="enquiries" element={<Navigate to="/non-teaching-dashboard" replace />} />
         <Route path="*" element={<Navigate to="/non-teaching-dashboard" replace />} />
       </Route>
     </Routes>

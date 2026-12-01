@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Activity, Bell, Building2, CreditCard, LayoutDashboard, LogOut, Palette, Settings, ShieldCheck, Users, X, User, ChevronDown } from "lucide-react";
 import ThemeToggle from "@/shared/components/ThemeToggle.jsx";
+import NotificationBell from "@/components/common/NotificationBell.jsx";
 import { useTheme } from "@/hooks/useTheme.js";
 import ThreeDIcon from "@/components/common/ThreeDIcon.jsx";
 import collegeLogo from "@/assets/pirnav-colleges-logo.png";
@@ -15,13 +16,15 @@ import useProfilePhoto from "../useProfilePhoto.js";
 const groups = [
   ["Overview", [["dashboard", "Dashboard", LayoutDashboard]]],
   ["College Management", [["colleges", "College Management", Building2], ["college-admins", "College Admins", Users]]],
+  ["Leads & Enquiries", [["enquiries", "Enquiry Management", Users]]],
+  ["Platform & SaaS", [["landing-config", "Landing Page Configuration", Palette], ["modules", "Module Management", LayoutDashboard]]],
   ["Subscriptions", [["plans", "Subscription Plans", CreditCard], ["subscriptions", "College Subscriptions", CreditCard], ["renewals", "Renewals", Activity]]],
   ["Billing", [["payments-invoices", "Payments & Invoices", CreditCard]]],
-  ["Platform Management", [["modules", "Module Management", LayoutDashboard]]],
   ["System", [["audit-logs", "Audit Logs", Activity], ["settings", "Global Settings", Settings], ["profile", "My Profile", Users]]],
 ];
 const navigationIcons = {
   dashboard: "dashboard", colleges: "campus-configuration", "college-admins": "teaching-staff",
+  enquiries: "admissions", "landing-config": "theme-light",
   plans: "fees", subscriptions: "certificates", renewals: "academic-year",
   "payments-invoices": "payments", modules: "subjects", "audit-logs": "audit-logs", settings: "settings", profile: "teaching-staff",
 };
@@ -30,9 +33,6 @@ export default function SuperAdminLayout() {
   const [profilePhoto] = useProfilePhoto();
   const { session, data, message, clearMessage } = useSuperAdmin();
   const platformName = String(data?.settings?.platformName || "").trim() || "PIRNAV CMS";
-  const [notifOpen, setNotifOpen] = useState(false);
-  const notifRef = useRef(null);
-  const unreadCount = 0;
   const { palette } = useTheme();
   const [open, setOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -49,9 +49,6 @@ export default function SuperAdminLayout() {
     const handleClickOutside = (e) => {
       if (profileRef.current && !profileRef.current.contains(e.target)) {
         setProfileOpen(false);
-      }
-      if (notifRef.current && !notifRef.current.contains(e.target)) {
-        setNotifOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -91,26 +88,8 @@ export default function SuperAdminLayout() {
 
         <div className="sa-topbar-end">
           <ThemeToggle variant="dashboard"/>
-          {/* Topbar Notification Bell with Popover */}
-          <div className="sa-notif-btn-wrap" ref={notifRef}>
-            <button
-              type="button"
-              className={`sa-notif-trigger-btn ${notifOpen ? "active" : ""}`}
-              onClick={() => {
-                setNotifOpen((prev) => !prev);
-                setProfileOpen(false);
-              }}
-              aria-expanded={notifOpen}
-              title="Platform Notifications"
-            >
-              <Bell size={18} />
-              {unreadCount > 0 && (
-                <span className="sa-notif-badge">{unreadCount > 99 ? "99+" : unreadCount}</span>
-              )}
-            </button>
-
-            {notifOpen && <div className="sa-profile-dropdown" role="status"><div className="sa-dropdown-user-header"><strong>Notifications</strong><p>Platform notifications are not available yet.</p></div></div>}
-          </div>
+          {/* Universal Notification Bell with 3D Icon & Popover */}
+          <NotificationBell />
 
           <div className="sa-profile-wrap" ref={profileRef}>
             <button

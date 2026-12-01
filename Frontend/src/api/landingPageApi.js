@@ -14,6 +14,17 @@ export const landingPageApi = {
     }
     const fetchPromise = (async () => {
       try {
+        // Try platform config first (/api/v1/landing-page-config) which has full HeaderBrandJson
+        try {
+          const configEndpoint = apiEndpoints.landingPageConfig?.get || "/api/v1/landing-page-config";
+          const cfgRes = await apiClient.get(configEndpoint, {
+            params: collegeId ? { campusId: collegeId } : {},
+          });
+          if (cfgRes.data?.data) return cfgRes.data.data;
+        } catch {
+          // Fall back to landing-page/config
+        }
+
         const params = { _t: Date.now() };
         if (collegeId) params.collegeId = collegeId;
         const response = await apiClient.get(apiEndpoints.landingPage.getConfig, {
@@ -31,9 +42,25 @@ export const landingPageApi = {
 
   async saveConfig(payload) {
     try {
-      const response = await apiClient.put(apiEndpoints.landingPage.saveConfig, payload);
-      if (response.data?.success === false) throw new Error(response.data.message || "Configuration could not be saved.");
-      return response.data && Object.hasOwn(response.data, "data") ? response.data.data : response.data ?? null;
+      let res = null;
+      // 1. Save to SaaS platform configuration (/api/v1/landing-page-config) which persists HeaderBrandJson into LandingPageConfigs
+      try {
+        const configEndpoint = apiEndpoints.landingPageConfig?.save || "/api/v1/landing-page-config";
+        const configResponse = await apiClient.put(configEndpoint, payload);
+        if (configResponse.data?.data) res = configResponse.data.data;
+      } catch (err) {
+        console.warn("Saving to landing-page-config endpoint warning:", err?.message || err);
+      }
+
+      // 2. Also save to /api/v1/landing-page/config for college-level backward compatibility
+      try {
+        const response = await apiClient.put(apiEndpoints.landingPage.saveConfig, payload);
+        if (!res && response.data?.data) res = response.data.data;
+      } catch (err) {
+        console.warn("Saving to landing-page/config endpoint warning:", err?.message || err);
+      }
+
+      return res || payload;
     } catch (err) {
       console.error("Failed to save landing page config to server:", err);
       throw err;
@@ -63,6 +90,15 @@ export const landingPageApi = {
     }
     const fetchPromise = (async () => {
       try {
+        // First try platform config which stores HeaderBrandJson
+        try {
+          const configEndpoint = apiEndpoints.landingPageConfig?.get || "/api/v1/landing-page-config";
+          const cfgRes = await apiClient.get(configEndpoint);
+          if (cfgRes.data?.data) return cfgRes.data.data;
+        } catch {
+          // Fall back to public endpoint
+        }
+
         const params = { _t: Date.now() };
         if (collegeCode) params.collegeCode = collegeCode;
         if (collegeId) params.collegeId = collegeId;

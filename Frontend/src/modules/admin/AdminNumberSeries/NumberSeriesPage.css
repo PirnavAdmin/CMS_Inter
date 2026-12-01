@@ -23,7 +23,7 @@
 }
 
 .ns-info-icon {
-  color: #355e3b;
+  color: var(--cms-primary);
   flex-shrink: 0;
 }
 
@@ -85,8 +85,8 @@
   width: 34px;
   height: 34px;
   border-radius: 8px;
-  background: rgba(53, 94, 59, 0.08);
-  color: #355e3b;
+  background: var(--cms-primary-soft);
+  color: var(--cms-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -95,8 +95,8 @@
 .ns-card-badge {
   font-size: 10px;
   font-weight: 700;
-  color: #355e3b;
-  background: rgba(53, 94, 59, 0.1);
+  color: var(--cms-primary);
+  background: var(--cms-primary-soft);
   padding: 2px 7px;
   border-radius: 10px;
   text-transform: uppercase;
@@ -131,7 +131,7 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 13.5px;
   font-weight: 700;
-  color: #355e3b;
+  color: var(--cms-primary);
 }
 
 .ns-card-desc {
@@ -156,7 +156,7 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  background: #355e3b;
+  background: var(--cms-primary);
   color: #ffffff;
   border: none;
   border-radius: 8px;
@@ -168,7 +168,7 @@
 }
 
 .ns-card-edit-btn:hover {
-  background: #2a4c2e;
+  background: var(--cms-primary-dark, var(--cms-primary));
 }
 
 .ns-card-view-btn {
@@ -204,7 +204,7 @@
   gap: 8px;
   background: none;
   border: none;
-  color: #355e3b;
+  color: var(--cms-primary);
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
@@ -272,8 +272,8 @@
 }
 
 .ns-summary-item.highlight {
-  background: rgba(53, 94, 59, 0.04);
-  border-color: rgba(53, 94, 59, 0.3);
+  background: var(--cms-primary-soft);
+  border-color: var(--cms-primary-border);
 }
 
 .ns-summary-lbl {
@@ -290,7 +290,7 @@
 }
 
 .ns-summary-item.highlight .ns-summary-val {
-  color: #355e3b;
+  color: var(--cms-primary);
 }
 
 /* DETAIL TABS CARD */
@@ -337,7 +337,7 @@
 
 .ns-tab-btn.is-active {
   color: #ffffff;
-  background: #355e3b;
+  background: var(--cms-primary);
   font-weight: 600;
 }
 
@@ -380,8 +380,8 @@
 }
 
 .ns-search-box input:focus {
-  border-color: #355e3b;
-  box-shadow: 0 0 0 3px rgba(53, 94, 59, 0.1);
+  border-color: var(--cms-primary);
+  box-shadow: 0 0 0 3px var(--cms-primary-soft);
 }
 
 .ns-search-clear {
@@ -559,8 +559,8 @@
 .ns-field input:focus,
 .ns-field select:focus,
 .ns-field textarea:focus {
-  border-color: #355e3b;
-  box-shadow: 0 0 0 3px rgba(53, 94, 59, 0.12);
+  border-color: var(--cms-primary);
+  box-shadow: 0 0 0 3px var(--cms-primary-soft);
 }
 
 .ns-input-readonly {
@@ -602,7 +602,7 @@
 .ns-preview-val {
   font-size: 16px;
   font-weight: 700;
-  color: #355e3b;
+  color: var(--cms-primary);
 }
 
 .ns-preview-err {
@@ -667,8 +667,8 @@
 }
 
 .ns-token-pill:hover {
-  background: #355e3b;
-  border-color: #355e3b;
+  background: var(--cms-primary);
+  border-color: var(--cms-primary);
 }
 
 .ns-token-pill:hover code {
@@ -679,7 +679,7 @@
   font-family: monospace;
   font-size: 12px;
   font-weight: 600;
-  color: #355e3b;
+  color: var(--cms-primary);
 }
 
 .ns-sample-list {
@@ -701,8 +701,8 @@
 }
 
 .ns-sample-card:hover {
-  border-color: #355e3b;
-  background: rgba(53, 94, 59, 0.04);
+  border-color: var(--cms-primary);
+  background: var(--cms-primary-soft);
 }
 
 .ns-sample-code {
@@ -720,7 +720,7 @@
   font-family: monospace;
   font-size: 12px;
   font-weight: 700;
-  color: #355e3b;
+  color: var(--cms-primary);
 }
 
 .notes-panel {
@@ -754,8 +754,8 @@
 }
 
 .ns-modal-highlight-box {
-  background: rgba(53, 94, 59, 0.06);
-  border: 1px solid rgba(53, 94, 59, 0.25);
+  background: var(--cms-primary-soft);
+  border: 1px solid var(--cms-primary-border);
   border-radius: 12px;
   padding: 16px;
   text-align: center;
@@ -764,14 +764,14 @@
 .ns-modal-hl-label {
   font-size: 11px;
   font-weight: 700;
-  color: #355e3b;
+  color: var(--cms-primary);
   letter-spacing: 0.4px;
 }
 
 .ns-modal-hl-val {
   font-size: 26px;
   font-weight: 800;
-  color: #355e3b;
+  color: var(--cms-primary);
   margin-top: 4px;
 }
 
@@ -801,7 +801,7 @@
 }
 
 .ns-accent-text {
-  color: #355e3b !important;
+  color: var(--cms-primary) !important;
 }
 
 .ns-modal-note {

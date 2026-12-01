@@ -41,5 +41,11 @@ namespace CollegeManagement.API.Models
         public DateTime? ReadAt { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+        /// <summary>CollegeId — required by the Notifications table (NOT NULL). Defaults to 1.</summary>
+        public int CollegeId { get; set; } = 1;
+
+        /// <summary>CampusId — optional campus scope for the notification.</summary>
+        public int? CampusId { get; set; }
     }
 }

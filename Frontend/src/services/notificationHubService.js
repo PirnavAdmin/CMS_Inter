@@ -37,6 +37,7 @@ class NotificationHubService {
     this.wasDisconnected = false;
     this.manualDisconnect = false;
     this.activeTokenKey = "";
+    this.failedAuthTokenKey = "";
     this.lifecycleBound = false;
   }
 
@@ -145,7 +146,11 @@ class NotificationHubService {
     this.manualDisconnect = false;
 
     const tokenTail = token.slice(-24);
+    if (this.failedAuthTokenKey && this.failedAuthTokenKey === tokenTail) {
+      return null;
+    }
     if (this.activeTokenKey && this.activeTokenKey !== tokenTail) {
+      this.failedAuthTokenKey = "";
       await this.disconnect({ keepSubscribers: true });
     }
     this.activeTokenKey = tokenTail;
@@ -316,7 +321,13 @@ class NotificationHubService {
         }
 
         return this.connection;
-      } catch {
+      } catch (err) {
+        const msg = String(err?.message || "");
+        const status = Number(err?.statusCode || 0);
+        if (status === 401 || status === 403 || /\b(401|403|unauthorized)\b/i.test(msg)) {
+          this.failedAuthTokenKey = this.activeTokenKey || "__rejected__";
+          this.manualDisconnect = true;
+        }
         this.wasDisconnected = true;
         this.wasConnectedBeforeDrop = false;
         this.pausedForServerDown = true;

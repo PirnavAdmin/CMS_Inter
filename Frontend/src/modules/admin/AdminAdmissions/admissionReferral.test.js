@@ -411,6 +411,7 @@ test("the existing draft retains uncertain outcome across edits and reloads unti
     ADMISSION_DRAFT_KEY: "draft", ADMISSION_DRAFT_VERSION: 1, isBrowserStorageAvailable: () => true,
     normalizeAdmissionMobileState: value => value, migrateDraftStep: draft => draft.currentStep,
     safeStepIndex: value => value, toSerializableAdmissionValues: value => value,
+    localISODate: () => "2026-12-01",
   });
   vm.runInContext(`${section(admissionSource, "const readAdmissionDraft =", "const normalizeAdmissionStatus =")};globalThis.draftRead=readAdmissionDraft;globalThis.draftSave=persistAdmissionDraft;globalThis.draftClear=clearAdmissionDraft;`, context);
   context.draftSave({ currentStep: 2, formData: {}, feeSelection: [], submissionUncertain: true });
@@ -418,6 +419,41 @@ test("the existing draft retains uncertain outcome across edits and reloads unti
   assert.equal(context.draftRead().submissionUncertain, true);
   context.draftClear();
   assert.notEqual(context.draftRead().submissionUncertain, true);
+});
+
+test("draft restoration refreshes only automatic dates and preserves other values", () => {
+  const storage = new Map();
+  const context = vm.createContext({
+    window: { localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) } },
+    ADMISSION_DRAFT_KEY: "draft", ADMISSION_DRAFT_VERSION: 2, isBrowserStorageAvailable: () => true,
+    normalizeAdmissionMobileState: value => ({ ...value }), migrateDraftStep: draft => draft.currentStep,
+    safeStepIndex: value => value, toSerializableAdmissionValues: value => value, localISODate: () => "2026-12-01",
+    deriveAdmissionFee: () => ({ courseFeePayable: 100 }), DEFAULT_INSTALLMENT_COUNT: 2,
+    buildInstallmentSchedule: (_amount, _count, date) => [{ dueDate: date, amount: 50 }, { dueDate: `${date}-next`, amount: 50 }],
+  });
+  vm.runInContext(`${section(admissionSource, "const readAdmissionDraft =", "const normalizeAdmissionStatus =")};globalThis.draftRead=readAdmissionDraft;globalThis.draftSave=persistAdmissionDraft;`, context);
+  const form = { admissionDate: "2026-11-27", _admissionDateOrigin: "automatic", firstName: "Test", paymentPlan: "Installment Payment", installmentCount: 2, installments: [{ dueDate: "2026-11-27", amount: 50 }, { dueDate: "2026-11-27-next", amount: 50 }] };
+  context.draftSave({ currentStep: 2, formData: form, feeSelection: ["4"] });
+  let draft = context.draftRead();
+  assert.equal(draft.values.admissionDate, "2026-12-01");
+  assert.equal(draft.values.installments[0].dueDate, "2026-12-01");
+  assert.equal(draft.values.firstName, "Test");
+  assert.equal(draft.feeSelection[0], "4");
+  for (const origin of ["manual", undefined]) {
+    context.draftSave({ currentStep: 0, formData: { ...form, _admissionDateOrigin: origin }, feeSelection: [] });
+    assert.equal(context.draftRead().values.admissionDate, "2026-11-27");
+  }
+  context.draftSave({ currentStep: 0, formData: form, feeSelection: [], submissionUncertain: true });
+  assert.equal(context.draftRead().values.admissionDate, "2026-11-27");
+});
+
+test("new admission dates use local calendar fields and preserve manual dates", () => {
+  const context = vm.createContext({ normalizeAdmissionMobileState: value => ({ ...value }), Date });
+  vm.runInContext(`${section(admissionSource, "const localISODate =", "const yesterdayISO =")};${section(admissionSource, "const newAdmissionValues =", "const getCollection =")};globalThis.create=newAdmissionValues;globalThis.localDate=localISODate;`, context);
+  const localNearMidnight = new Date(2026, 11, 1, 0, 5);
+  assert.equal(context.localDate(localNearMidnight), "2026-12-01");
+  assert.equal(context.create({})._admissionDateOrigin, "automatic");
+  assert.equal(context.create({ admissionDate: "2026-11-27", _admissionDateOrigin: "manual" }).admissionDate, "2026-11-27");
 });
 
 test("the real response interceptor never replays admission creates and preserves unrelated retry behavior", async () => {

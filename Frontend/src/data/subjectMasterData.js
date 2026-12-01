@@ -57,16 +57,8 @@ export const saveSecondLanguages = (languages) => {
   }
 };
 
-export const groupSubjectMap = {
-  MPC: ["MATH1A", "MATH1B", "PHY1", "CHE1"],
-  BIPC: ["BOT1", "ZOO1", "PHY1", "CHE1"],
-  MEC: ["MATH1A", "MATH1B", "ECO1", "COM1"],
-  CEC: ["CIV1", "ECO1", "COM1"],
-  HEC: ["HIS1", "ECO1", "CIV1"],
-};
-
 // Candidate curriculum subjects are selected by the human-readable academic
-// level and group. Physics and Chemistry deliberately reuse one definition:
+// level and normalized group name. Physics and Chemistry deliberately reuse one definition:
 // the selected academic level is what distinguishes their first- and
 // second-year allocations.
 export const academicLevelGroupSubjectMap = {
@@ -84,4 +76,110 @@ export const academicLevelGroupSubjectMap = {
     CEC: ["CIV1", "ECO1", "COM1"],
     HEC: ["HIS1", "ECO1", "CIV1"],
   },
+};
+
+const readField = (item, ...keys) => keys
+  .map((key) => item?.[key])
+  .find((value) => value !== undefined && value !== null);
+
+export const groupNameOf = (group) => String(
+  readField(group, "groupName", "GroupName", "name", "Name") ?? "",
+).trim();
+
+export const normalizeGroupName = (value = "") => String(value ?? "")
+  .trim()
+  .replace(/\s+/g, "")
+  .toUpperCase();
+
+export const academicLevelYear = (level) => {
+  const code = String(
+    readField(level?.raw ?? level, "academicLevelCode", "AcademicLevelCode", "levelCode", "LevelCode", "code", "Code") ?? "",
+  );
+  const label = String(
+    level?.label ?? readField(level, "levelName", "LevelName", "academicLevelName", "AcademicLevelName", "name", "Name") ?? "",
+  );
+  const classify = (value) => {
+    const normalized = String(value ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (!normalized) return "";
+    if (/^(?:2|ii)$/.test(normalized)) return "secondYear";
+    if (/^(?:1|i)$/.test(normalized)) return "firstYear";
+    if (/(\bsecond\b|\b2nd\b|\bclass\s*12\b|\byear\s*2\b|\binter(?:mediate)?\s*(?:2|ii)\b)/.test(normalized)) return "secondYear";
+    if (/(\bfirst\b|\b1st\b|\bclass\s*11\b|\byear\s*1\b|\binter(?:mediate)?\s*(?:1|i)\b)/.test(normalized)) return "firstYear";
+    return "";
+  };
+  return classify(code) || classify(label);
+};
+
+export const getCurriculumSubjectCodes = (levelYear, groupName, curriculumMap = academicLevelGroupSubjectMap) => {
+  const levelMap = levelYear ? curriculumMap?.[levelYear] : null;
+  const normalizedTarget = normalizeGroupName(groupName);
+  if (!levelMap || typeof levelMap !== "object" || !normalizedTarget) return [];
+  const matchedEntry = Object.entries(levelMap).find(
+    ([curriculumKey]) => normalizeGroupName(curriculumKey) === normalizedTarget,
+  );
+  return Array.isArray(matchedEntry?.[1]) ? matchedEntry[1] : [];
+};
+
+export const getCurriculumSubjects = (
+  levelYear,
+  groupName,
+  catalog = subjectMaster,
+  curriculumMap = academicLevelGroupSubjectMap,
+) => {
+  const codes = getCurriculumSubjectCodes(levelYear, groupName, curriculumMap);
+  if (!codes.length || !Array.isArray(catalog)) return [];
+  return codes
+    .map((code) => catalog.find(
+      (subject) => String(subject.code ?? subject.subjectCode ?? subject.id).trim().toUpperCase()
+        === String(code).trim().toUpperCase(),
+    ))
+    .filter(Boolean);
+};
+
+export const normalizeGroupOptions = (rows, boardId, academicLevelId = "") => {
+  if (!Array.isArray(rows)) return [];
+  const entries = rows
+    .filter((item) => {
+      if (!item || typeof item !== "object") return false;
+      const itemBoardId = readField(item, "boardId", "BoardId");
+      if (boardId && itemBoardId != null && String(itemBoardId) !== String(boardId)) return false;
+
+      const activeFlag = readField(item, "isActive", "IsActive");
+      const statusText = String(readField(item, "status", "Status") ?? "").trim().toLowerCase();
+      if (activeFlag === false || activeFlag === 0 || statusText === "inactive") return false;
+
+      const itemLevelId = readField(item, "academicLevelId", "AcademicLevelId");
+      if (academicLevelId && itemLevelId != null && Number(itemLevelId) > 0 && String(itemLevelId) !== String(academicLevelId)) {
+        return false;
+      }
+      return true;
+    })
+    .map((item) => {
+      const value = String(
+        readField(item, "groupId", "GroupId", "masterGroupId", "MasterGroupId", "id", "Id") ?? "",
+      ).trim();
+      const label = groupNameOf(item);
+      return { value, label, raw: item };
+    })
+    .filter((item) => item.value && item.label);
+
+  return [...new Map(entries.map((item) => [item.value, item])).values()];
+};
+
+export const matchesSubjectContext = (item, { boardId, groupId, academicLevelId }) => {
+  if (!item || typeof item !== "object") return false;
+  const activeFlag = readField(item, "isActive", "IsActive");
+  const statusText = String(readField(item, "status", "Status") ?? "").trim().toLowerCase();
+  if (activeFlag === false || activeFlag === 0 || statusText === "inactive") return false;
+
+  const itemBoardId = readField(item, "boardId", "BoardId");
+  const itemGroupId = readField(item, "groupId", "GroupId");
+  const itemLevelId = readField(item, "academicLevelId", "AcademicLevelId");
+
+  if (String(itemGroupId ?? "") !== String(groupId ?? "")) return false;
+  if (String(itemLevelId ?? "") !== String(academicLevelId ?? "")) return false;
+  if (boardId && itemBoardId != null && Number(itemBoardId) > 0 && String(itemBoardId) !== String(boardId)) {
+    return false;
+  }
+  return true;
 };

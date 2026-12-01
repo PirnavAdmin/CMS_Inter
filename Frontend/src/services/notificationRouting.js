@@ -97,23 +97,13 @@ export function resolveNotificationTarget(notif, authUser = null) {
     rawPath.includes("enquir") ||
     titleLower.includes("enquiry")
   ) {
-    if (roleLower.includes("reception") || roleLower.includes("non-teaching") || roleLower.includes("nonteaching")) {
-      return appendQueryParams("/non-teaching-dashboard/enquiries", {
+    if (roleLower.includes("super_admin") || roleLower.includes("superadmin")) {
+      return appendQueryParams("/super-admin/enquiries", {
         ...existingQueryObj,
         ...(refId ? { enquiryId: refId } : {}),
       });
     }
-    if (roleLower.includes("principal")) {
-      return appendQueryParams("/principal-dashboard/enquiry-management", {
-        ...existingQueryObj,
-        ...(refId ? { enquiryId: refId } : {}),
-      });
-    }
-    // Default for Admin, SuperAdmin, CollegeAdmin, Staff
-    return appendQueryParams("/admin-dashboard/enquiry-management", {
-      ...existingQueryObj,
-      ...(refId ? { enquiryId: refId } : {}),
-    });
+    return null;
   }
 
   // 1. Staff Attendance Regularization / My Attendance

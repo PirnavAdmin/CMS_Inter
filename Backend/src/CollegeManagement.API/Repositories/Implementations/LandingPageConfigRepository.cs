@@ -72,8 +72,8 @@ namespace CollegeManagement.API.Repositories.Implementations
                     `UpdatedAt`
                 FROM `LandingPageConfigs`
                 WHERE (@CampusId IS NOT NULL AND `CampusId` = @CampusId)
-                   OR `CampusId` IS NULL
-                ORDER BY (CASE WHEN @CampusId IS NOT NULL AND `CampusId` = @CampusId THEN 0 ELSE 1 END), `Id` DESC
+                   OR @CampusId IS NULL
+                ORDER BY (CASE WHEN @CampusId IS NOT NULL AND `CampusId` = @CampusId THEN 0 WHEN `CampusId` = 1 THEN 1 ELSE 2 END), `Id` DESC
                 LIMIT 1;
             ";
 

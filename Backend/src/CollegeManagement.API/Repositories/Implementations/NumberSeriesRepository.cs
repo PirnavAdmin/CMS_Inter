@@ -37,20 +37,22 @@ namespace CollegeManagement.API.Repositories.Implementations
 
         private async Task<int> ResolveEffectiveCollegeIdAsync(int? campusId)
         {
-            var claimCid = ResolveCollegeId();
-            if (claimCid.HasValue && claimCid.Value > 0) return claimCid.Value;
             campusId = NormalizeCampusId(campusId);
 
             if (campusId.HasValue && campusId.Value > 0)
             {
-                var cid = await _context.Campuses
-                    .Where(c => c.CampusId == campusId.Value)
-                    .Select(c => (int?)c.CollegeId)
-                    .FirstOrDefaultAsync();
+                var conn = await GetOpenConnectionAsync();
+                var cid = await conn.QueryFirstOrDefaultAsync<int?>(
+                    "SELECT `CollegeId` FROM `Campuses` WHERE `CampusId` = @CampusId LIMIT 1;",
+                    new { CampusId = campusId.Value },
+                    transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
                 if (cid.HasValue && cid.Value > 0) return cid.Value;
             }
 
-            return claimCid ?? 0;
+            var claimCid = ResolveCollegeId();
+            if (claimCid.HasValue && claimCid.Value > 0) return claimCid.Value;
+
+            return 1;
         }
 
         private async Task<DbConnection> GetOpenConnectionAsync()
@@ -77,12 +79,36 @@ namespace CollegeManagement.API.Repositories.Implementations
                 transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
             string acronym = SuperAdminRepository.DeriveCollegeAcronym(college.CollegeName, college.CollegeCode);
 
+            string campusPrefix = "";
+            if (campusId.HasValue && campusId.Value > 0)
+            {
+                var campus = await conn.QueryFirstOrDefaultAsync<(string? CampusCode, string? CampusName)>(
+                    "SELECT CampusCode, CampusName FROM Campuses WHERE CampusId = @CampusId LIMIT 1;",
+                    new { CampusId = campusId.Value },
+                    transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
+                if (!string.IsNullOrWhiteSpace(campus.CampusCode))
+                {
+                    campusPrefix = campus.CampusCode.Trim().ToUpperInvariant();
+                    if (campusPrefix.Length > 4 && campusPrefix.Contains("-"))
+                    {
+                        campusPrefix = campusPrefix.Split('-')[0];
+                    }
+                }
+                else if (!string.IsNullOrWhiteSpace(campus.CampusName))
+                {
+                    campusPrefix = SuperAdminRepository.DeriveCollegeAcronym(campus.CampusName, null);
+                }
+            }
+
+            var admPrefix = string.IsNullOrWhiteSpace(campusPrefix) ? "ADM" : $"{campusPrefix}-ADM";
+            var rollPrefix = campusPrefix;
+
             var seriesList = new[]
             {
                 new { CollegeId = collegeId, SeriesCode = "TEACHING_STAFF_ID", SeriesName = "Teaching Staff ID", Prefix = $"{acronym}TCH", FormatPattern = "{PREFIX}{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Configure ID series for Professors, Lecturers and Teaching staff.", CampusId = campusId, IsActive = 1 },
                 new { CollegeId = collegeId, SeriesCode = "NON_TEACHING_STAFF_ID", SeriesName = "Non-Teaching Staff ID", Prefix = $"{acronym}NT", FormatPattern = "{PREFIX}{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Configure ID series for Administrative, Technical and Support staff.", CampusId = campusId, IsActive = 1 },
-                new { CollegeId = collegeId, SeriesCode = "ROLL_NO", SeriesName = "Roll Number", Prefix = "", FormatPattern = "{YY}{CAMPUS:2}{BOARD:1}{PROGRAM:1}{GROUP:1}{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Sequence resets uniquely per Campus + Board + Academic Year + Group + Program.", CampusId = campusId, IsActive = 1 },
-                new { CollegeId = collegeId, SeriesCode = "ADMISSION_NO", SeriesName = "Admission No.", Prefix = "ADM", FormatPattern = "{CAMPUS}-{PREFIX}-{YY}-{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Configure admission number format for students.", CampusId = campusId, IsActive = 1 },
+                new { CollegeId = collegeId, SeriesCode = "ROLL_NO", SeriesName = "Roll Number", Prefix = rollPrefix, FormatPattern = "{YY}{CAMPUS:2}{BOARD:1}{PROGRAM:1}{GROUP:1}{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Sequence resets uniquely per Campus + Board + Academic Year + Group + Program.", CampusId = campusId, IsActive = 1 },
+                new { CollegeId = collegeId, SeriesCode = "ADMISSION_NO", SeriesName = "Admission No.", Prefix = admPrefix, FormatPattern = "{PREFIX}{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Configure admission number format for students.", CampusId = campusId, IsActive = 1 },
                 new { CollegeId = collegeId, SeriesCode = "RECEIPT_NO", SeriesName = "Receipt No.", Prefix = "FEE", FormatPattern = "{CAMPUS}-{PREFIX}-{YYYYMMDD}-{SEQ}", NumberLength = 6, StartNumber = 1, CurrentSequence = 0, Description = "Configure receipt number format for fee collections.", CampusId = campusId, IsActive = 1 },
                 new { CollegeId = collegeId, SeriesCode = "OFFER_LETTER_NO", SeriesName = "Staff Offer Letter Number", Prefix = $"{acronym}-OL", FormatPattern = "{CAMPUS}-{PREFIX}/{YEAR}/{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Official serial numbering sequence for institutional faculty & staff offer letters.", CampusId = campusId, IsActive = 1 },
                 new { CollegeId = collegeId, SeriesCode = "TRANSFER_ORDER_NO", SeriesName = "Staff Transfer Order Number", Prefix = "TRF", FormatPattern = "{CAMPUS}-{PREFIX}/{YEAR}/{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Official serial numbering sequence for inter-campus faculty and staff transfer orders.", CampusId = campusId, IsActive = 1 },
@@ -116,7 +142,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                     `IsActive`, `CampusId`, `CreatedAt`, `UpdatedAt`
                 FROM `NumberSeriesConfigurations`
                 WHERE `CollegeId` = @collegeId
-                  AND ((@campusId IS NULL AND `CampusId` IS NULL) OR `CampusId` = @campusId)
+                  AND (@campusId IS NULL OR `CampusId` = @campusId OR `CampusId` IS NULL)
                   AND (@includeSubCounters = 1 OR `SeriesCode` NOT LIKE '%|%')
                 ORDER BY `Id` ASC;";
 
@@ -160,8 +186,8 @@ namespace CollegeManagement.API.Repositories.Implementations
                 FROM `NumberSeriesConfigurations`
                 WHERE `SeriesCode` = @seriesCode
                   AND `CollegeId` = @collegeId
-                  AND ((@campusId IS NULL AND `CampusId` IS NULL) OR `CampusId` = @campusId)
-                ORDER BY (`CampusId` = @campusId) DESC, (`CampusId` IS NOT NULL) DESC
+                  AND (@campusId IS NULL OR `CampusId` = @campusId OR `CampusId` IS NULL)
+                ORDER BY (CASE WHEN @campusId IS NOT NULL AND `CampusId` = @campusId THEN 1 WHEN `CampusId` IS NULL THEN 2 ELSE 3 END) ASC
                 LIMIT 1;";
 
             var config = await conn.QueryFirstOrDefaultAsync<NumberSeriesConfiguration>(
@@ -200,7 +226,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             var conn = await GetOpenConnectionAsync();
 
             var existing = await GetByCodeAsync(seriesCode, campusId);
-            if (existing == null)
+            if (existing == null || (campusId.HasValue && existing.CampusId != campusId.Value))
             {
                 await EnsureCollegeSeriesSeededAsync(effectiveCollegeId, campusId);
                 existing = await GetByCodeAsync(seriesCode, campusId);
@@ -222,6 +248,11 @@ namespace CollegeManagement.API.Repositories.Implementations
                     newSequence = startNumber - 1;
                 }
 
+                var trimmedPrefix = prefix?.Trim() ?? string.Empty;
+                var trimmedPattern = formatPattern?.Trim() ?? string.Empty;
+                var normalizedLen = numberLength < 1 ? 4 : numberLength;
+                var normalizedStart = startNumber < 1 ? 1 : startNumber;
+
                 await conn.ExecuteAsync(@"
                     UPDATE `NumberSeriesConfigurations`
                     SET `Prefix` = @prefix,
@@ -236,16 +267,39 @@ namespace CollegeManagement.API.Repositories.Implementations
                     WHERE `Id` = @id;",
                     new {
                         id = existing.Id,
-                        prefix = prefix?.Trim() ?? string.Empty,
-                        formatPattern = formatPattern?.Trim() ?? string.Empty,
-                        numberLength = numberLength < 1 ? 4 : numberLength,
-                        startNumber = startNumber < 1 ? 1 : startNumber,
+                        prefix = trimmedPrefix,
+                        formatPattern = trimmedPattern,
+                        numberLength = normalizedLen,
+                        startNumber = normalizedStart,
                         currentSequence = newSequence < 0 ? 0 : newSequence,
                         description = description?.Trim(),
                         seriesName = string.IsNullOrWhiteSpace(seriesName) ? null : seriesName.Trim(),
                         isActive = isActive.HasValue ? (isActive.Value ? 1 : 0) : (int?)null
                     },
                     transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
+
+                if (string.Equals(seriesCode?.Trim(), "ROLL_NO", StringComparison.OrdinalIgnoreCase) && campusId.HasValue)
+                {
+                    await conn.ExecuteAsync(@"
+                        UPDATE `NumberSeriesConfigurations`
+                        SET `Prefix` = @prefix,
+                            `FormatPattern` = @formatPattern,
+                            `NumberLength` = @numberLength,
+                            `StartNumber` = @startNumber,
+                            `UpdatedAt` = UTC_TIMESTAMP()
+                        WHERE `CollegeId` = @collegeId
+                          AND `CampusId` = @campusId
+                          AND `SeriesCode` LIKE 'ROLL_NO|%';",
+                        new {
+                            collegeId = effectiveCollegeId,
+                            campusId = campusId.Value,
+                            prefix = trimmedPrefix,
+                            formatPattern = trimmedPattern,
+                            numberLength = normalizedLen,
+                            startNumber = normalizedStart
+                        },
+                        transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
+                }
 
                 return await conn.QueryFirstOrDefaultAsync<NumberSeriesConfiguration>(
                     "SELECT * FROM `NumberSeriesConfigurations` WHERE `Id` = @id;",
@@ -420,6 +474,93 @@ namespace CollegeManagement.API.Repositories.Implementations
                 transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
 
             return affected > 0;
+        }
+
+        public async Task<CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto> HydrateContextMetadataAsync(CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto? context, int? campusId)
+        {
+            var ctx = context ?? new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto();
+            campusId = NormalizeCampusId(campusId ?? ctx.CampusId);
+            var conn = await GetOpenConnectionAsync();
+
+            // 1. Campus resolution
+            if (campusId.HasValue && campusId.Value > 0)
+            {
+                ctx.CampusId = campusId.Value;
+                var campus = await conn.QueryFirstOrDefaultAsync<(string? CampusCode, string? CampusName)>(
+                    "SELECT CampusCode, CampusName FROM Campuses WHERE CampusId = @CampusId LIMIT 1;",
+                    new { CampusId = campusId.Value },
+                    transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
+                if (string.IsNullOrWhiteSpace(ctx.CampusCode))
+                {
+                    if (!string.IsNullOrWhiteSpace(campus.CampusCode))
+                    {
+                        ctx.CampusCode = campus.CampusCode.Trim().ToUpperInvariant();
+                    }
+                    else if (!string.IsNullOrWhiteSpace(campus.CampusName))
+                    {
+                        ctx.CampusCode = SuperAdminRepository.DeriveCollegeAcronym(campus.CampusName, null);
+                    }
+                }
+                if (string.IsNullOrWhiteSpace(ctx.Campus) && !string.IsNullOrWhiteSpace(campus.CampusName))
+                {
+                    ctx.Campus = campus.CampusName.Trim();
+                }
+            }
+
+            // 2. Board resolution
+            if (ctx.BoardId.HasValue && ctx.BoardId.Value > 0 && (string.IsNullOrWhiteSpace(ctx.BoardCode) || string.IsNullOrWhiteSpace(ctx.Board)))
+            {
+                var board = await conn.QueryFirstOrDefaultAsync<(string? BoardCode, string? BoardName)>(
+                    "SELECT BoardCode, BoardName FROM Boards WHERE BoardId = @BoardId LIMIT 1;",
+                    new { BoardId = ctx.BoardId.Value },
+                    transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
+                if (!string.IsNullOrWhiteSpace(board.BoardCode)) ctx.BoardCode = board.BoardCode.Trim().ToUpperInvariant();
+                if (!string.IsNullOrWhiteSpace(board.BoardName)) ctx.Board = board.BoardName.Trim();
+            }
+
+            // 3. Academic Year resolution
+            if (ctx.AcademicYearId.HasValue && ctx.AcademicYearId.Value > 0 && string.IsNullOrWhiteSpace(ctx.AcademicYear))
+            {
+                var year = await conn.QueryFirstOrDefaultAsync<string>(
+                    "SELECT AcademicYearName FROM AcademicYears WHERE AcademicYearId = @YearId LIMIT 1;",
+                    new { YearId = ctx.AcademicYearId.Value },
+                    transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
+                if (!string.IsNullOrWhiteSpace(year)) ctx.AcademicYear = year.Trim();
+            }
+
+            // 4. Group resolution
+            if (ctx.GroupId.HasValue && ctx.GroupId.Value > 0 && (string.IsNullOrWhiteSpace(ctx.GroupCode) || string.IsNullOrWhiteSpace(ctx.Group)))
+            {
+                var grp = await conn.QueryFirstOrDefaultAsync<(string? GroupCode, string? GroupName)>(
+                    "SELECT GroupCode, GroupName FROM `Groups` WHERE GroupId = @GroupId LIMIT 1;",
+                    new { GroupId = ctx.GroupId.Value },
+                    transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
+                if (!string.IsNullOrWhiteSpace(grp.GroupCode)) ctx.GroupCode = grp.GroupCode.Trim().ToUpperInvariant();
+                if (!string.IsNullOrWhiteSpace(grp.GroupName)) ctx.Group = grp.GroupName.Trim().ToUpperInvariant();
+            }
+
+            // 5. Program resolution
+            if (ctx.ProgramId.HasValue && ctx.ProgramId.Value > 0 && string.IsNullOrWhiteSpace(ctx.Program))
+            {
+                var prg = await conn.QueryFirstOrDefaultAsync<string>(
+                    "SELECT ProgramName FROM Programs WHERE ProgramId = @ProgramId LIMIT 1;",
+                    new { ProgramId = ctx.ProgramId.Value },
+                    transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
+                if (!string.IsNullOrWhiteSpace(prg)) ctx.Program = prg.Trim().ToUpperInvariant();
+            }
+
+            // 6. Level resolution
+            if (ctx.AcademicLevelId.HasValue && ctx.AcademicLevelId.Value > 0 && (string.IsNullOrWhiteSpace(ctx.LevelCode) || string.IsNullOrWhiteSpace(ctx.Level)))
+            {
+                var lvl = await conn.QueryFirstOrDefaultAsync<(string? LevelCode, string? LevelName)>(
+                    "SELECT LevelCode, LevelName FROM AcademicLevels WHERE AcademicLevelId = @LevelId LIMIT 1;",
+                    new { LevelId = ctx.AcademicLevelId.Value },
+                    transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
+                if (!string.IsNullOrWhiteSpace(lvl.LevelCode)) ctx.LevelCode = lvl.LevelCode.Trim().ToUpperInvariant();
+                if (!string.IsNullOrWhiteSpace(lvl.LevelName)) ctx.Level = lvl.LevelName.Trim();
+            }
+
+            return ctx;
         }
     }
 }

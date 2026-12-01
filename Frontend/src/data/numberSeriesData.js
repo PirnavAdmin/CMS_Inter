@@ -448,21 +448,25 @@ export function buildNumberFromFormat(format, seqNum, numberLength = 4, customTo
   result = result.replace(/{DESIG}/g, customTokens.DESIG || "HOD");
   result = result.replace(/{PREFIX}/g, customTokens.PREFIX !== undefined ? customTokens.PREFIX : "");
   const grpStr = customTokens.GROUP || "GROUP";
+  const grpAlpha = grpStr.startsWith("[") ? grpStr : grpStr.replace(/[^A-Za-z0-9]/g, "");
   result = result.replace(/{GROUP}/g, grpStr);
-  result = result.replace(/{GROUP:1}/g, grpStr.startsWith("[") ? grpStr : grpStr.substring(0, 1));
+  result = result.replace(/{GROUP:1}/g, grpStr.startsWith("[") ? grpStr : grpAlpha.substring(0, 1).toUpperCase());
   result = result.replace(/{SECTION}/g, customTokens.SECTION || "A");
   
-  const campusStr = customTokens.CAMPUS || "M";
+  const campusStr = customTokens.CAMPUS || customTokens.PREFIX || "";
+  const campusAlpha = campusStr.startsWith("[") ? campusStr : campusStr.replace(/[^A-Za-z0-9]/g, "");
   result = result.replace(/{CAMPUS}/g, campusStr.toUpperCase());
-  result = result.replace(/{CAMPUS:2}/g, campusStr.startsWith("[") ? campusStr : (campusStr.length >= 2 ? campusStr.substring(0, 2).toUpperCase() : campusStr.toUpperCase()));
+  result = result.replace(/{CAMPUS:2}/g, campusStr.startsWith("[") ? campusStr : (campusAlpha.length >= 2 ? campusAlpha.substring(0, 2).toUpperCase() : campusAlpha.toUpperCase()));
   
   const prgStr = customTokens.PROGRAM || "PROGRAM";
+  const prgAlpha = prgStr.startsWith("[") ? prgStr : prgStr.replace(/[^A-Za-z0-9]/g, "");
   result = result.replace(/{PROGRAM}/g, prgStr);
-  result = result.replace(/{PROGRAM:1}/g, prgStr.startsWith("[") ? prgStr : prgStr.substring(0, 1));
+  result = result.replace(/{PROGRAM:1}/g, prgStr.startsWith("[") ? prgStr : prgAlpha.substring(0, 1).toUpperCase());
   
   const brdStr = customTokens.BOARD || "BIEAP";
+  const brdAlpha = brdStr.startsWith("[") ? brdStr : brdStr.replace(/[^A-Za-z0-9]/g, "");
   result = result.replace(/{BOARD}/g, brdStr);
-  result = result.replace(/{BOARD:1}/g, brdStr.startsWith("[") ? brdStr : brdStr.substring(0, 1));
+  result = result.replace(/{BOARD:1}/g, brdStr.startsWith("[") ? brdStr : brdAlpha.substring(0, 1).toUpperCase());
   
   result = result.replace(/{STAFF}/g, customTokens.STAFF || "FAC");
   result = result.replace(/{AY}/g, customTokens.AY || `${year}-${year + 1}`);
