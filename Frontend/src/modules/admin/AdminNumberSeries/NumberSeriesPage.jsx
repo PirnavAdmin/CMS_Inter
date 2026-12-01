@@ -110,7 +110,7 @@ export default function NumberSeriesPage({ mode = "dashboard" }) {
         activeBoardId,
         activeAYId,
         false, // includeSubCounters
-        selectedCampus?.campusCode || "MC"
+        selectedCampus?.campusCode || selectedCampus?.code || ""
       );
       
       const subCounters = Array.isArray(serverData) 
@@ -572,11 +572,11 @@ function NumberSeriesDashboardView({ seriesList, loading, onRefresh, forceSyncLo
             return cleanList.map((series) => {
               const IconComponent = SERIES_ICONS[series.id] || SERIES_ICONS[series.seriesCode] || SERIES_ICONS[series.key] || Hash;
             const isRollNo = series.id === "student-roll-no" || series.id === "ROLL_NO" || series.seriesCode === "ROLL_NO";
-            const campusCodeVal = selectedCampus?.campusCode || "PC";
+            const campusCodeVal = selectedCampus?.campusCode || selectedCampus?.code || "";
             const customPreviewTokens = isRollNo 
               ? { CAMPUS: campusCodeVal, GROUP: "[GRP]", PROGRAM: "[PRG]", BOARD: "[BRD]" }
               : { CAMPUS: campusCodeVal, GROUP: availableGroups.length > 0 ? (availableGroups[0].groupCode || availableGroups[0].name) : "GROUP" };
-            const hasCampusToken = (series.format || series.formatPattern || "").includes("{CAMPUS}");
+            const hasCampusToken = (series.format || series.formatPattern || "").includes("{CAMPUS");
             const nextVal = (isRollNo || hasCampusToken) 
               ? getNextNumberPreview(series, null, customPreviewTokens) 
               : (series.livePreview || getNextNumberPreview(series, null, customPreviewTokens));
@@ -724,9 +724,9 @@ function NumberSeriesDetailView({ series, onPreviewModal, toast, setToast, avail
 
   const isRollNo = currentSeries.id === "student-roll-no" || currentSeries.id === "ROLL_NO" || currentSeries.seriesCode === "ROLL_NO";
   const customPreviewTokens = isRollNo 
-    ? { CAMPUS: selectedCampus?.campusCode || "MC", GROUP: "[GRP]", PROGRAM: "[PRG]", BOARD: "[BRD]" }
-    : { CAMPUS: selectedCampus?.campusCode || "MC", GROUP: availableGroups.length > 0 ? (availableGroups[0].groupCode || availableGroups[0].name) : "GROUP" };
-  const hasCampusToken = (currentSeries.format || currentSeries.formatPattern || "").includes("{CAMPUS}");
+    ? { CAMPUS: selectedCampus?.campusCode || selectedCampus?.code || "", GROUP: "[GRP]", PROGRAM: "[PRG]", BOARD: "[BRD]" }
+    : { CAMPUS: selectedCampus?.campusCode || selectedCampus?.code || "", GROUP: availableGroups.length > 0 ? (availableGroups[0].groupCode || availableGroups[0].name) : "GROUP" };
+  const hasCampusToken = (currentSeries.format || currentSeries.formatPattern || "").includes("{CAMPUS");
   const nextNumberVal = (isRollNo || hasCampusToken) 
     ? getNextNumberPreview(currentSeries, null, customPreviewTokens) 
     : (currentSeries.livePreview || getNextNumberPreview(currentSeries, null, customPreviewTokens));
@@ -1216,8 +1216,8 @@ function NumberSeriesEditView({ series, saving, onSave, forceSyncLocal, toast, s
     const nextSeqNum = cur < start ? start : cur + 1;
     const isRollNo = series.id === "student-roll-no" || series.id === "ROLL_NO" || series.seriesCode === "ROLL_NO";
     const customPreviewTokens = isRollNo 
-      ? { PREFIX: formState.prefix || "", CAMPUS: selectedCampus?.campusCode || "MC", GROUP: "[GRP]", PROGRAM: "[PRG]", BOARD: "[BRD]" }
-      : { PREFIX: formState.prefix || "", CAMPUS: selectedCampus?.campusCode || "MC", GROUP: availableGroups.length > 0 ? (availableGroups[0].groupCode || availableGroups[0].name) : "GROUP" };
+      ? { PREFIX: formState.prefix || "", CAMPUS: selectedCampus?.campusCode || selectedCampus?.code || "", GROUP: "[GRP]", PROGRAM: "[PRG]", BOARD: "[BRD]" }
+      : { PREFIX: formState.prefix || "", CAMPUS: selectedCampus?.campusCode || selectedCampus?.code || "", GROUP: availableGroups.length > 0 ? (availableGroups[0].groupCode || availableGroups[0].name) : "GROUP" };
     return buildNumberFromFormat(formState.format, nextSeqNum, formState.numberLength, customPreviewTokens);
   }, [formState.format, formState.numberLength, formState.prefix, formState.currentSequence, formState.startNumber, series.currentSequence, series.currentNumber, liveValidation, series.id, series.seriesCode, selectedCampus, availableGroups]);
 
@@ -1235,7 +1235,7 @@ function NumberSeriesEditView({ series, saving, onSave, forceSyncLocal, toast, s
           numberLength: formState.numberLength,
           prefix: formState.prefix,
           campusId: selectedCampusId,
-          campusCode: selectedCampus?.campusCode,
+          campusCode: selectedCampus?.campusCode || selectedCampus?.code || formState.prefix || "",
         });
         if (typeof res === "string" && res.trim()) {
           setApiPreview(res.trim());
@@ -1599,10 +1599,10 @@ function PreviewNextModal({ series, onClose, onSequenceGenerated, setToast, avai
   const [selectedBoard, setSelectedBoard] = useState(isRollNo ? "[BRD]" : "");
 
   const customPreviewTokens = isRollNo 
-    ? { CAMPUS: selectedCampus?.campusCode || "MC", GROUP: selectedGroup, PROGRAM: selectedProgram, BOARD: selectedBoard }
-    : { CAMPUS: selectedCampus?.campusCode || "MC", GROUP: availableGroups.length > 0 ? (availableGroups[0].groupCode || availableGroups[0].name) : "GROUP" };
+    ? { CAMPUS: selectedCampus?.campusCode || selectedCampus?.code || "", GROUP: selectedGroup, PROGRAM: selectedProgram, BOARD: selectedBoard }
+    : { CAMPUS: selectedCampus?.campusCode || selectedCampus?.code || "", GROUP: availableGroups.length > 0 ? (availableGroups[0].groupCode || availableGroups[0].name) : "GROUP" };
 
-  const hasCampusToken = (series.format || series.formatPattern || "").includes("{CAMPUS}");
+  const hasCampusToken = (series.format || series.formatPattern || "").includes("{CAMPUS");
   const nextVal = liveGeneratedNumber || ((isRollNo || hasCampusToken) ? getNextNumberPreview(series, null, customPreviewTokens) : (series.livePreview || getNextNumberPreview(series, null, customPreviewTokens)));
   const nextSeqNum = Number(series.currentSequence || series.currentNumber || 0) + 1;
 
@@ -1624,7 +1624,7 @@ function PreviewNextModal({ series, onClose, onSequenceGenerated, setToast, avai
         program: selectedProgram !== "[PRG]" ? selectedProgram : "Intermediate",
         group: selectedGroup !== "[GRP]" ? selectedGroup : "MPC",
         groupCode: selectedGroup !== "[GRP]" ? selectedGroup : "MPC",
-        campusCode: selectedCampus?.campusCode || "MC",
+        campusCode: selectedCampus?.campusCode || selectedCampus?.code || "",
       }, activeCampusId, selectedCampus?.campusCode);
       if (res?.generatedNumber) {
         nextGenerated = res.generatedNumber;

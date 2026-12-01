@@ -75,7 +75,9 @@ namespace CollegeManagement.API.Services.Implementations
                 return preview ?? new RollNumberAllocationPreviewResponse();
 
             var subCode = $"ROLL_NO|{request.CampusId}|{request.BoardId}|{request.AcademicYearId}|{request.AcademicLevelId}|{request.GroupId}|{request.ProgramId}";
+            var levelZeroCode = $"ROLL_NO|{request.CampusId}|{request.BoardId}|{request.AcademicYearId}|0|{request.GroupId}|{request.ProgramId}";
             var seriesDto = await _numberSeriesService.GetSeriesByCodeAsync(subCode, request.CampusId)
+                            ?? (request.AcademicLevelId > 0 ? await _numberSeriesService.GetSeriesByCodeAsync(levelZeroCode, request.CampusId) : null)
                             ?? await _numberSeriesService.GetSeriesByCodeAsync("ROLL_NO", request.CampusId);
 
             if (seriesDto == null || string.IsNullOrWhiteSpace(seriesDto.FormatPattern))
@@ -87,10 +89,16 @@ namespace CollegeManagement.API.Services.Implementations
             var groupCode = group?.GroupCode ?? "";
 
             var campusCode = "";
+            string? campusName = null;
             if (request.CampusId.HasValue && request.CampusId.Value > 0)
             {
                 var campus = await _campusService.GetCampusByIdAsync(request.CampusId.Value);
                 campusCode = campus?.CampusCode ?? "";
+                campusName = campus?.CampusName;
+            }
+            if (string.IsNullOrWhiteSpace(campusCode) && !string.IsNullOrWhiteSpace(seriesDto.Prefix))
+            {
+                campusCode = seriesDto.Prefix;
             }
 
             var meta = await _repository.GetContextMetadataAsync(
@@ -98,13 +106,15 @@ namespace CollegeManagement.API.Services.Implementations
 
             var contextDto = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
             {
+                CampusId = request.CampusId,
+                CampusCode = campusCode,
+                Campus = campusName,
                 GroupCode = meta.GroupCode ?? groupCode,
                 BoardId = request.BoardId,
                 AcademicYearId = request.AcademicYearId,
                 GroupId = request.GroupId,
                 ProgramId = request.ProgramId,
                 AcademicLevelId = request.AcademicLevelId,
-                CampusCode = campusCode,
                 BoardCode = meta.BoardCode,
                 LevelCode = meta.LevelCode,
                 AcademicYear = meta.Year,
@@ -171,10 +181,17 @@ namespace CollegeManagement.API.Services.Implementations
             var groupCode = group?.GroupCode ?? "";
 
             var campusCode = "";
+            string? campusName = null;
             if (request.CampusId.HasValue && request.CampusId.Value > 0)
             {
                 var campus = await _campusService.GetCampusByIdAsync(request.CampusId.Value);
                 campusCode = campus?.CampusCode ?? "";
+                campusName = campus?.CampusName;
+            }
+            var rollSeriesDto = await _numberSeriesService.GetSeriesByCodeAsync("ROLL_NO", request.CampusId);
+            if (string.IsNullOrWhiteSpace(campusCode) && !string.IsNullOrWhiteSpace(rollSeriesDto?.Prefix))
+            {
+                campusCode = rollSeriesDto.Prefix;
             }
 
             var meta = await _repository.GetContextMetadataAsync(
@@ -186,13 +203,15 @@ namespace CollegeManagement.API.Services.Implementations
                     "ROLL_NO",
                     new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
                     {
+                        CampusId = request.CampusId,
+                        CampusCode = campusCode,
+                        Campus = campusName,
                         GroupCode = meta.GroupCode ?? groupCode,
                         BoardId = request.BoardId,
                         AcademicYearId = request.AcademicYearId,
                         GroupId = request.GroupId,
                         ProgramId = request.ProgramId,
                         AcademicLevelId = request.AcademicLevelId,
-                        CampusCode = campusCode,
                         BoardCode = meta.BoardCode,
                         LevelCode = meta.LevelCode,
                         AcademicYear = meta.Year,

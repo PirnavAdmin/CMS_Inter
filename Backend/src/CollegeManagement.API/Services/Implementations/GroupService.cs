@@ -91,6 +91,41 @@ namespace CollegeManagement.API.Services
         // CREATE GROUP
         // =========================================================
 
+        public static string StandardizeGroupCode(string? code, string? groupName)
+        {
+            string raw = (code ?? string.Empty).Trim().ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(raw))
+                raw = (groupName ?? string.Empty).Trim().ToUpperInvariant();
+            if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+
+            // Normalize separators (spaces, underscores, multiple hyphens) to single hyphens
+            string normalized = System.Text.RegularExpressions.Regex.Replace(raw, @"[\s_]+", "-");
+            normalized = System.Text.RegularExpressions.Regex.Replace(normalized, @"[^A-Z0-9-]+", "");
+            normalized = System.Text.RegularExpressions.Regex.Replace(normalized, @"-{2,}", "-").Trim('-');
+            if (string.IsNullOrWhiteSpace(normalized)) return string.Empty;
+
+            // Case 1: Ends with "-<digits>" (e.g., MPC-1, MPC-T-1, CEC-01)
+            var sepMatch = System.Text.RegularExpressions.Regex.Match(normalized, @"^([A-Z0-9]+(?:-[A-Z0-9]+)*)-(\d+)$");
+            if (sepMatch.Success)
+            {
+                string prefix = sepMatch.Groups[1].Value;
+                int idx = int.TryParse(sepMatch.Groups[2].Value, out int parsed) && parsed > 0 ? parsed : 1;
+                return $"{prefix}-{idx}";
+            }
+
+            // Case 2: Ends with digits directly attached to letters (e.g., BIPC2, CEC001)
+            var attachedMatch = System.Text.RegularExpressions.Regex.Match(normalized, @"^([A-Z0-9-]*?[A-Z])(\d+)$");
+            if (attachedMatch.Success)
+            {
+                string prefix = attachedMatch.Groups[1].Value;
+                int idx = int.TryParse(attachedMatch.Groups[2].Value, out int parsed) && parsed > 0 ? parsed : 1;
+                return $"{prefix}-{idx}";
+            }
+
+            // Case 3: Pure prefix without trailing index (e.g., MPC, MPC-T, ECE)
+            return $"{normalized}-1";
+        }
+
         public async Task<GroupResponse> CreateAsync(
             CreateGroupRequest request,
             int? collegeId = null,
@@ -103,6 +138,8 @@ namespace CollegeManagement.API.Services
             {
                 throw new Exceptions.ValidationException("BoardId is required. Please select an active Board before creating a group.");
             }
+
+            request.GroupCode = StandardizeGroupCode(request.GroupCode, request.GroupName);
 
             var res = await _groupRepository.CreateAsync(request, collegeId, cancellationToken);
             _cache.RemoveByPrefix("lookup:groups");
@@ -118,6 +155,11 @@ namespace CollegeManagement.API.Services
             UpdateGroupRequest request,
             CancellationToken cancellationToken = default)
         {
+            if (request != null && !string.IsNullOrWhiteSpace(request.GroupCode))
+            {
+                request.GroupCode = StandardizeGroupCode(request.GroupCode, request.GroupName);
+            }
+
             var res = await _groupRepository.UpdateAsync(groupId, request, cancellationToken);
             _cache.RemoveByPrefix("lookup:groups");
             return res;
@@ -164,8 +206,9 @@ namespace CollegeManagement.API.Services
             int? collegeId = null,
             CancellationToken cancellationToken = default)
         {
+            var standardized = StandardizeGroupCode(groupCode, null);
             return _groupRepository.GroupCodeExistsAsync(
-                groupCode,
+                string.IsNullOrWhiteSpace(standardized) ? groupCode : standardized,
                 boardId,
                 excludeGroupId,
                 collegeId,

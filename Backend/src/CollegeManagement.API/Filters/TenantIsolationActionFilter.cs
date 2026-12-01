@@ -36,7 +36,10 @@ namespace CollegeManagement.API.Filters
             "Location",
             "ThemePolicy",
             "Health",
-            "LandingPage"
+            "LandingPage",
+            "LandingPageConfig",
+            "Enquiry",
+            "Enquiries"
         };
 
         private readonly AppDbContext _db;
@@ -69,7 +72,7 @@ namespace CollegeManagement.API.Filters
             }
 
             var role = _jwtTokenHelper.GetRole(user);
-            if (user.IsInRole("Super Admin") || string.Equals(role, "Super Admin", StringComparison.OrdinalIgnoreCase))
+            if (user.IsInRole("Super Admin") || user.IsInRole("SuperAdmin") || string.Equals(role, "Super Admin", StringComparison.OrdinalIgnoreCase) || string.Equals(role, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
             {
                 await next();
                 return;

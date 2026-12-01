@@ -81,6 +81,7 @@ WHERE n.IsRead = 1;";
         {
             var now = DateTime.UtcNow;
             notification.CreatedAt = now;
+            if (notification.CollegeId <= 0) notification.CollegeId = 1;
             string groupKey = EnsureGroupKey(notification);
 
             await PurgeExpiredHistoryForUsersBeforeInsertAsync(new[] { notification.UserId }, now);
@@ -139,6 +140,7 @@ WHERE n.IsRead = 1;";
             foreach (var n in list)
             {
                 n.CreatedAt = now;
+                if (n.CollegeId <= 0) n.CollegeId = 1;
                 EnsureGroupKey(n);
             }
 
