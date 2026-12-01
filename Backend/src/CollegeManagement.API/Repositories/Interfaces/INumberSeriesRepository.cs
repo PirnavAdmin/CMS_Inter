@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using CollegeManagement.API.DTOs.Settings;
 using CollegeManagement.API.Models.Settings;
 
 namespace CollegeManagement.API.Repositories.Interfaces
@@ -14,5 +15,6 @@ namespace CollegeManagement.API.Repositories.Interfaces
         Task<bool> DeleteByCodeAsync(string seriesCode, int? campusId = null);
         Task EnsureTableAndSeedsAsync();
         Task EnsureCollegeSeriesSeededAsync(int collegeId, int? campusId);
+        Task<GenerateNumberSeriesRequestDto> HydrateContextMetadataAsync(GenerateNumberSeriesRequestDto? context, int? campusId);
     }
 }

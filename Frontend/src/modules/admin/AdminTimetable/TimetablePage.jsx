@@ -216,7 +216,8 @@ const sectionsForProgramme = (payload, program, groupId, academicLevelId) => {
   if (!program) return [];
   const programId = String(pick(program.raw, "programId", "ProgramId", "id", "Id") ?? "");
   const groupProgramId = String(pick(program.raw, "groupProgramId", "GroupProgramId") ?? "");
-  return list(payload).filter((section) => {
+  const allItems = list(payload);
+  const matched = allItems.filter((section) => {
     const sectionGroupId = pick(section, "groupId", "GroupId");
     const sectionAcademicLevelId = pick(
       section,
@@ -234,6 +235,20 @@ const sectionsForProgramme = (payload, program, groupId, academicLevelId) => {
       || (programId && sectionProgramId === programId)
       || (groupProgramId && sectionGroupProgramId === groupProgramId);
     return academicLevelMatches && groupMatches && programMatches;
+  });
+  if (matched.length > 0) return matched;
+  // Robust fallback: if no program-exclusive section exists, expose sections of matching group & level
+  return allItems.filter((section) => {
+    const sectionGroupId = pick(section, "groupId", "GroupId");
+    const sectionAcademicLevelId = pick(
+      section,
+      "academicLevelId", "AcademicLevelId",
+      "levelId", "LevelId",
+      "yearOfStudyId", "YearOfStudyId",
+    );
+    const groupMatches = sectionGroupId == null || String(sectionGroupId) === String(groupId);
+    const academicLevelMatches = sectionAcademicLevelId == null || String(sectionAcademicLevelId) === String(academicLevelId);
+    return academicLevelMatches && groupMatches;
   });
 };
 const activeYearId = (payload) => {
@@ -797,18 +812,38 @@ function useLookups(initial = {}) {
       sectionsLoading: Boolean(value.programId),
       sectionsError: false,
     }));
+    const sectionFetchPromise = (async () => {
+      if (!value.programId || !selectedProgram) return { data: [] };
+      const programIdVal = pick(selectedProgram?.raw, "programId", "ProgramId", "id", "Id");
+      try {
+        const res = await apiClient.get(apiEndpoints.sections.search, {
+          params: {
+            AcademicLevelId: Number(value.academicLevelId),
+            GroupId: Number(value.groupId),
+            ProgramId: programIdVal,
+            CampusId: Number(value.campusId),
+            IsActive: true,
+          },
+        });
+        const items = list(res.data);
+        if (items.length > 0) return res;
+        // Fallback: If no sections found for this specific program ID, search all active sections for this group & level
+        const fallbackRes = await apiClient.get(apiEndpoints.sections.search, {
+          params: {
+            AcademicLevelId: Number(value.academicLevelId),
+            GroupId: Number(value.groupId),
+            CampusId: Number(value.campusId),
+            IsActive: true,
+          },
+        });
+        return fallbackRes;
+      } catch {
+        return { data: [] };
+      }
+    })();
+
     Promise.allSettled([
-      value.programId && selectedProgram
-        ? apiClient.get(apiEndpoints.sections.search, {
-            params: {
-              AcademicLevelId: Number(value.academicLevelId),
-              GroupId: Number(value.groupId),
-              ProgramId: pick(selectedProgram?.raw, "programId", "ProgramId", "id", "Id"),
-              CampusId: Number(value.campusId),
-              IsActive: true,
-            },
-          })
-        : Promise.resolve({ data: [] }),
+      sectionFetchPromise,
       apiClient.get(apiEndpoints.subjects.context, {
         params: {
           boardId: value.boardId || selectedBoardId || 0,
@@ -945,7 +980,17 @@ function Context({ state, section = true, compact = false, hideGlobalContext = f
         !value.groupId || data.programsLoading,
         data.programsLoading ? "Loading programs..." : value.groupId && !data.programs.length ? "No programs available for this group" : undefined,
       )}
-      {section && select("Section", "sectionId", data.sections, !value.programId)}
+      {section && select(
+        "Section",
+        "sectionId",
+        data.sections,
+        !value.programId || data.sectionsLoading,
+        data.sectionsLoading
+          ? "Loading sections..."
+          : value.programId && !data.sections.length
+            ? "No sections available for this programme"
+            : "Select Section"
+      )}
     </div>
   );
 }

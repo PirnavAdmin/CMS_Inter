@@ -67,7 +67,8 @@ namespace CollegeManagement.API.Services.Implementations
             var entities = await _repository.GetAllAsync(campusId, includeSubCounters);
             var dtos = new List<NumberSeriesResponseDto>();
 
-            var contextDto = new GenerateNumberSeriesRequestDto { Board = board, AcademicYear = academicYear, CampusCode = campusCode };
+            var contextDto = new GenerateNumberSeriesRequestDto { Board = board, AcademicYear = academicYear, CampusCode = campusCode, CampusId = campusId };
+            contextDto = await _repository.HydrateContextMetadataAsync(contextDto, campusId);
 
             foreach (var entity in entities)
             {
@@ -83,14 +84,14 @@ namespace CollegeManagement.API.Services.Implementations
             var entity = await _repository.GetByCodeAsync(code, campusId);
             if (entity == null) return null;
 
-            var context = (board != null || academicYear != null || campusCode != null) ? new GenerateNumberSeriesRequestDto { Board = board, AcademicYear = academicYear, CampusCode = campusCode } : null;
+            var context = new GenerateNumberSeriesRequestDto { Board = board, AcademicYear = academicYear, CampusCode = campusCode, CampusId = campusId };
+            context = await _repository.HydrateContextMetadataAsync(context, campusId);
             return await MapToDtoAsync(entity, context, campusId);
         }
 
         public async Task<NumberSeriesResponseDto?> UpdateSeriesAsync(string seriesCodeOrSlug, UpdateNumberSeriesDto dto, int? campusId = null)
         {
             var code = NormalizeSeriesCode(seriesCodeOrSlug);
-            // Removed existing == null check to allow UPSERT for new custom series
 
             var updated = await _repository.UpdateByCodeAsync(
                 code,
@@ -119,6 +120,9 @@ namespace CollegeManagement.API.Services.Implementations
                 if (!campusId.HasValue || campusId <= 0 || campusId == 999999999)
                     throw new System.ArgumentException("campusId is required for Roll Number generation.");
 
+                // Hydrate context with database metadata (Campus, Board, Group, Program, Year, Level)
+                context = await _repository.HydrateContextMetadataAsync(context, campusId);
+
                 var boardId = context?.BoardId ?? 0;
                 var academicYearId = context?.AcademicYearId ?? 0;
                 var academicLevelId = context?.AcademicLevelId ?? 0;
@@ -126,6 +130,18 @@ namespace CollegeManagement.API.Services.Implementations
                 var programId = context?.ProgramId ?? 0;
 
                 var subCode = $"ROLL_NO|{campusId}|{boardId}|{academicYearId}|{academicLevelId}|{groupId}|{programId}";
+                if (academicLevelId > 0)
+                {
+                    var exact = await _repository.GetByCodeAsync(subCode, campusId);
+                    if (exact == null)
+                    {
+                        var levelZeroCode = $"ROLL_NO|{campusId}|{boardId}|{academicYearId}|0|{groupId}|{programId}";
+                        if (await _repository.GetByCodeAsync(levelZeroCode, campusId) != null)
+                        {
+                            subCode = levelZeroCode;
+                        }
+                    }
+                }
 
                 var rollEntity = await _repository.GenerateNextSequenceAsync(
                     subCode,
@@ -136,7 +152,12 @@ namespace CollegeManagement.API.Services.Implementations
 
                 var effectivePrefix = !string.IsNullOrWhiteSpace(context?.CampusGroupPrefix)
                     ? context.CampusGroupPrefix.Trim().ToUpperInvariant()
-                    : rollEntity.Prefix;
+                    : (!string.IsNullOrWhiteSpace(rollEntity.Prefix) ? rollEntity.Prefix : (context?.CampusCode ?? ""));
+
+                if (string.IsNullOrWhiteSpace(context?.CampusCode) && !string.IsNullOrWhiteSpace(effectivePrefix))
+                {
+                    if (context != null) context.CampusCode = effectivePrefix;
+                }
 
                 var generatedRollNumber = NumberSeriesPatternEvaluator.Evaluate(
                     pattern: rollEntity.FormatPattern,
@@ -157,11 +178,7 @@ namespace CollegeManagement.API.Services.Implementations
             }
             // ──────────────────────────────────────────────────────────────────────
 
-            // Note: We deliberately do NOT split the series code by Board or Academic Year here.
-            // This ensures that the sequence number is continuous globally per campus.
-            // Formatting tokens like {BOARD} and {AY} are still evaluated by NumberSeriesPatternEvaluator.
-
-            // No further isolation for other sequences, maintain globally per campus
+            context = await _repository.HydrateContextMetadataAsync(context, campusId);
 
             var config = await _repository.GetByCodeAsync(actualCode, campusId) ?? await _repository.GetByCodeAsync(code, campusId);
             if (config != null && !config.IsActive) {
@@ -171,11 +188,13 @@ namespace CollegeManagement.API.Services.Implementations
             var entity = await _repository.GenerateNextSequenceAsync(actualCode, campusId, baseSeriesCode: code);
             if (entity == null) return null;
 
+            var effectiveEntityPrefix = !string.IsNullOrWhiteSpace(entity.Prefix) ? entity.Prefix : (context?.CampusCode ?? "");
+
             var generatedNumber = NumberSeriesPatternEvaluator.Evaluate(
                 pattern: entity.FormatPattern,
                 sequenceNumber: entity.CurrentSequence,
                 numberLength: entity.NumberLength,
-                prefix: entity.Prefix,
+                prefix: effectiveEntityPrefix,
                 context: context,
                 referenceDate: DateTime.Now,
                 isPreview: false);
@@ -189,44 +208,82 @@ namespace CollegeManagement.API.Services.Implementations
             };
         }
 
-        public async Task<string> GetLivePreviewAsync(string seriesCodeOrSlug, string? pattern = null, int? numberLength = null, string? prefix = null, int? campusId = null, string? board = null, string? academicYear = null, string? campusCode = null)
+        public async Task<string> GetLivePreviewAsync(
+            string seriesCodeOrSlug,
+            string? pattern = null,
+            int? numberLength = null,
+            string? prefix = null,
+            int? campusId = null,
+            string? board = null,
+            string? academicYear = null,
+            string? campusCode = null,
+            GenerateNumberSeriesRequestDto? context = null)
         {
             var code = NormalizeSeriesCode(seriesCodeOrSlug);
             var actualCode = code;
 
-            // Do not split series code by Board/AY to maintain global campus sequence
+            var contextDto = context ?? new GenerateNumberSeriesRequestDto();
+            if (!string.IsNullOrWhiteSpace(board) && string.IsNullOrWhiteSpace(contextDto.Board)) contextDto.Board = board;
+            if (!string.IsNullOrWhiteSpace(academicYear) && string.IsNullOrWhiteSpace(contextDto.AcademicYear)) contextDto.AcademicYear = academicYear;
+            if (!string.IsNullOrWhiteSpace(campusCode) && string.IsNullOrWhiteSpace(contextDto.CampusCode)) contextDto.CampusCode = campusCode;
+            if (campusId.HasValue && (!contextDto.CampusId.HasValue || contextDto.CampusId.Value <= 0)) contextDto.CampusId = campusId;
 
-            // Fallback to base code if specific entity is not found just to get settings, but we primarily want the current sequence of the specific context
-            var specificEntity = await _repository.GetByCodeAsync(actualCode, campusId);
-            var baseEntity = (actualCode == code) ? specificEntity : await _repository.GetByCodeAsync(code, campusId);
-            
+            // Hydrate all database metadata (Campuses, Boards, Groups, Programs, Levels)
+            contextDto = await _repository.HydrateContextMetadataAsync(contextDto, campusId);
+
+            NumberSeriesConfiguration? scopedRollEntity = null;
+            bool hasRollScope = code == "ROLL_NO"
+                && campusId.HasValue && campusId.Value > 0 && campusId.Value != 999999999
+                && (contextDto.BoardId ?? 0) > 0
+                && (contextDto.AcademicYearId ?? 0) > 0
+                && (contextDto.GroupId ?? 0) > 0
+                && (contextDto.ProgramId ?? 0) > 0;
+
+            if (hasRollScope)
+            {
+                var lvlId = contextDto.AcademicLevelId ?? 0;
+                actualCode = $"ROLL_NO|{campusId}|{contextDto.BoardId}|{contextDto.AcademicYearId}|{lvlId}|{contextDto.GroupId}|{contextDto.ProgramId}";
+                scopedRollEntity = await _repository.GetByCodeAsync(actualCode, campusId);
+                if (scopedRollEntity == null && lvlId > 0)
+                {
+                    var levelZeroCode = $"ROLL_NO|{campusId}|{contextDto.BoardId}|{contextDto.AcademicYearId}|0|{contextDto.GroupId}|{contextDto.ProgramId}";
+                    var levelZeroEntity = await _repository.GetByCodeAsync(levelZeroCode, campusId);
+                    if (levelZeroEntity != null)
+                    {
+                        actualCode = levelZeroCode;
+                        scopedRollEntity = levelZeroEntity;
+                    }
+                }
+            }
+
+            var baseEntity = await _repository.GetByCodeAsync(code, campusId);
+            var specificEntity = hasRollScope ? scopedRollEntity : baseEntity;
             var activeEntity = specificEntity ?? baseEntity;
 
             var activePattern = pattern ?? activeEntity?.FormatPattern ?? "{PREFIX}{SEQ}";
             var activeLength = numberLength ?? activeEntity?.NumberLength ?? 4;
             var activePrefix = prefix ?? activeEntity?.Prefix ?? "";
-            
-            // If specific entity exists, use its sequence. If not, the sequence is 0.
+
             var curSeq = specificEntity?.CurrentSequence ?? 0;
-            
-            // If specificEntity is actually a global fallback, reset curSeq
+
             if (specificEntity != null && campusId.HasValue && specificEntity.CampusId != campusId)
             {
                 curSeq = specificEntity.StartNumber > 0 ? specificEntity.StartNumber - 1 : 0;
             }
-            
-            // If we are previewing the base series itself, get the absolute max across all its sub-series
-            if (actualCode == code)
+
+            if (!hasRollScope && actualCode == code)
             {
-                var maxSeq = await _repository.GetMaxSequenceForBaseSeriesAsync(code, campusId, board, academicYear);
+                var maxSeq = await _repository.GetMaxSequenceForBaseSeriesAsync(code, campusId, board ?? contextDto.Board, academicYear ?? contextDto.AcademicYear);
                 curSeq = Math.Max(curSeq, maxSeq);
             }
 
-            var startNum = baseEntity?.StartNumber ?? 1;
-
+            var startNum = activeEntity?.StartNumber ?? baseEntity?.StartNumber ?? 1;
             var nextSeq = curSeq < startNum ? startNum : curSeq + 1;
 
-            var contextDto = new GenerateNumberSeriesRequestDto { Board = board, AcademicYear = academicYear, CampusCode = campusCode };
+            if (string.IsNullOrWhiteSpace(contextDto.CampusCode) && !string.IsNullOrWhiteSpace(activePrefix))
+            {
+                contextDto.CampusCode = activePrefix;
+            }
 
             return NumberSeriesPatternEvaluator.Evaluate(
                 pattern: activePattern,
@@ -248,29 +305,24 @@ namespace CollegeManagement.API.Services.Implementations
         {
             var curSeq = entity.CurrentSequence;
             
-            // If the entity we are using as base is from a different campus (global fallback), 
-            // the sequence for the requested campus should not inherit the global one directly 
-            // unless we're just rendering a preview. But to show the correct preview (e.g. 1 instead of 99)
-            // we should reset to 0 if it's a cross-campus fallback.
             if (campusId.HasValue && entity.CampusId != campusId)
             {
                 curSeq = entity.StartNumber > 0 ? entity.StartNumber - 1 : 0;
             }
             
-            // We no longer split sequence by Board or AcademicYear.
-            // The sequence is continuous globally for the campus.
-            // Formatting will still use Board/AY if present in the pattern.
             if (entity.SeriesCode != "ROLL_NO") { var maxSeq = await _repository.GetMaxSequenceForBaseSeriesAsync(entity.SeriesCode, campusId, context?.Board, context?.AcademicYear); curSeq = Math.Max(curSeq, maxSeq); }
 
             var nextSeq = curSeq < entity.StartNumber
                 ? entity.StartNumber
                 : curSeq + 1;
 
+            var effectivePrefix = !string.IsNullOrWhiteSpace(entity.Prefix) ? entity.Prefix : (context?.CampusCode ?? "");
+
             var livePreview = NumberSeriesPatternEvaluator.Evaluate(
                 pattern: entity.FormatPattern,
                 sequenceNumber: nextSeq,
                 numberLength: entity.NumberLength,
-                prefix: entity.Prefix,
+                prefix: effectivePrefix,
                 context: context,
                 referenceDate: DateTime.Now,
                 isPreview: true);
@@ -280,7 +332,7 @@ namespace CollegeManagement.API.Services.Implementations
                 pattern: entity.FormatPattern,
                 sequenceNumber: curSeqToUse,
                 numberLength: entity.NumberLength,
-                prefix: entity.Prefix,
+                prefix: effectivePrefix,
                 context: context,
                 referenceDate: DateTime.Now,
                 isPreview: true);

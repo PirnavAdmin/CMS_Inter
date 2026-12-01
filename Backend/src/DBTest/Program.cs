@@ -53,6 +53,8 @@ class Program
             return;
         }
 
+
+
         string sql = args.Length > 0 ? string.Join(" ", args) : Console.In.ReadToEnd();
         if (string.IsNullOrWhiteSpace(sql))
         {

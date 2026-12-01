@@ -66,8 +66,10 @@ namespace CollegeManagement.API.Helpers
 
             // 6. Contextual dynamic tokens
             var board = !string.IsNullOrWhiteSpace(context?.BoardCode) ? context.BoardCode : (!string.IsNullOrWhiteSpace(context?.Board) ? context.Board : "BIEAP");
+            var boardAlpha = board.StartsWith("[") ? board : Regex.Replace(board, @"[^A-Za-z0-9]", "");
+            var board1 = board.StartsWith("[") ? board : (boardAlpha.Length >= 1 ? boardAlpha.Substring(0, 1).ToUpperInvariant() : board);
             result = System.Text.RegularExpressions.Regex.Replace(result, @"\{BOARD\}", board, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            result = System.Text.RegularExpressions.Regex.Replace(result, @"\{BOARD:1\}", board.StartsWith("[") ? board : board.Substring(0, 1), System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            result = System.Text.RegularExpressions.Regex.Replace(result, @"\{BOARD:1\}", board1, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
             var dept = !string.IsNullOrWhiteSpace(context?.Dept) ? context.Dept : "MATH";
             result = Regex.Replace(result, @"\{DEPT\}", dept, RegexOptions.IgnoreCase);
@@ -81,21 +83,31 @@ namespace CollegeManagement.API.Helpers
             var cert = !string.IsNullOrWhiteSpace(context?.Cert) ? context.Cert : "CND";
             result = Regex.Replace(result, @"\{CERT\}", cert, RegexOptions.IgnoreCase);
 
-            var campusStr = !string.IsNullOrWhiteSpace(context?.CampusCode) ? context.CampusCode : "M";
-            var campus = campusStr.ToUpperInvariant();
+            var campusStr = !string.IsNullOrWhiteSpace(context?.CampusCode)
+                ? context.CampusCode
+                : (!string.IsNullOrWhiteSpace(context?.CampusGroupPrefix)
+                    ? context.CampusGroupPrefix
+                    : (!string.IsNullOrWhiteSpace(prefix) ? prefix : ""));
+            var campus = (campusStr ?? "").Trim().ToUpperInvariant();
+            var campusAlpha = campus.StartsWith("[") ? campus : Regex.Replace(campus, @"[^A-Z0-9]", "");
+            var campus2 = campus.StartsWith("[") ? campus : (campusAlpha.Length >= 2 ? campusAlpha.Substring(0, 2) : campusAlpha);
             result = System.Text.RegularExpressions.Regex.Replace(result, @"\{CAMPUS\}", campus, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            result = System.Text.RegularExpressions.Regex.Replace(result, @"\{CAMPUS:2\}", campus.Length >= 2 ? campus.Substring(0, 2) : campus, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            result = System.Text.RegularExpressions.Regex.Replace(result, @"\{CAMPUS:2\}", campus2, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
             var type = !string.IsNullOrWhiteSpace(context?.Type) ? context.Type : "GEN";
             result = Regex.Replace(result, @"\{TYPE\}", type, RegexOptions.IgnoreCase);
 
-            var group = !string.IsNullOrWhiteSpace(context?.GroupCode) ? context.GroupCode : (!string.IsNullOrWhiteSpace(context?.Group) ? context.Group : "GROUP");
+            var group = !string.IsNullOrWhiteSpace(context?.Group) ? context.Group : (!string.IsNullOrWhiteSpace(context?.GroupCode) ? context.GroupCode : "GROUP");
+            var groupAlpha = group.StartsWith("[") ? group : Regex.Replace(group, @"[^A-Za-z0-9]", "");
+            var group1 = group.StartsWith("[") ? group : (groupAlpha.Length >= 1 ? groupAlpha.Substring(0, 1).ToUpperInvariant() : group);
             result = Regex.Replace(result, @"\{GROUP\}", group, RegexOptions.IgnoreCase);
-            result = Regex.Replace(result, @"\{GROUP:1\}", group.Length >= 1 ? group.Substring(0, 1) : group, RegexOptions.IgnoreCase);
+            result = Regex.Replace(result, @"\{GROUP:1\}", group1, RegexOptions.IgnoreCase);
 
             var program = !string.IsNullOrWhiteSpace(context?.Program) ? context.Program : "PROGRAM";
+            var programAlpha = program.StartsWith("[") ? program : Regex.Replace(program, @"[^A-Za-z0-9]", "");
+            var program1 = program.StartsWith("[") ? program : (programAlpha.Length >= 1 ? programAlpha.Substring(0, 1).ToUpperInvariant() : program);
             result = Regex.Replace(result, @"\{PROGRAM\}", program, RegexOptions.IgnoreCase);
-            result = Regex.Replace(result, @"\{PROGRAM:1\}", program.Length >= 1 ? program.Substring(0, 1) : program, RegexOptions.IgnoreCase);
+            result = Regex.Replace(result, @"\{PROGRAM:1\}", program1, RegexOptions.IgnoreCase);
 
             var section = !string.IsNullOrWhiteSpace(context?.Section) ? context.Section : "A";
             result = Regex.Replace(result, @"\{SECTION\}", section, RegexOptions.IgnoreCase);

@@ -38,7 +38,7 @@ namespace CollegeManagement.API.Controllers.V1
         }
 
         [HttpPut]
-        [Authorize(Roles = "Super Admin,Admin,Principal")]
+        [Authorize(Roles = "Super Admin,SuperAdmin,super_admin,Admin")]
         public async Task<IActionResult> SaveConfig([FromBody] SaveLandingPageConfigRequest request)
         {
             if (request == null)

@@ -1,4 +1,5 @@
 export const campusContentDefaults = {
+  campusId: 1,
   collegeName: "Pirnav College",
   landingBadge: "A Smarter Campus Starts Here",
   landingHeadline: "Learn. Grow. Succeed Together. A Connected College Experience.",

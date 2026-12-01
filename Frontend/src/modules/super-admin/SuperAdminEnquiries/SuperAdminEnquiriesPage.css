@@ -1,0 +1,65 @@
+.sa-enquiries-container {
+  padding: 28px 36px;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+
+.sa-enquiries-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--cms-border, rgba(0, 0, 0, 0.08));
+}
+
+.sa-enquiries-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--cms-primary, #0077b6);
+  margin-bottom: 6px;
+}
+
+.sa-enquiries-header h1 {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--cms-text, #1e293b);
+  margin: 0 0 8px 0;
+}
+
+.sa-enquiries-header p {
+  font-size: 0.95rem;
+  color: var(--cms-muted, #64748b);
+  max-width: 780px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.sa-enquiries-body {
+  margin-top: 10px;
+}
+
+/* Hide manual refresh buttons as the system syncs automatically */
+.sa-enquiries-body .enq-refresh-btn {
+  display: none !important;
+}
+
+/* Dark mode theme consistency */
+[data-theme="dark"] .sa-enquiries-header h1 {
+  color: var(--cms-text, #f2f3ee);
+}
+
+[data-theme="dark"] .sa-enquiries-header p {
+  color: var(--cms-muted, #8f9789);
+}
+
+@media (max-width: 768px) {
+  .sa-enquiries-container {
+    padding: 18px 20px;
+  }
+}

@@ -18,11 +18,12 @@ export const enquiryApi = {
   },
 
   // Staff / Receptionist / Admin list enquiries
-  listEnquiries: async ({ campusId, status, search, page = 1, pageSize = 20 } = {}, signal) => {
+  listEnquiries: async ({ campusId, status, search, enquiryType, page = 1, pageSize = 20 } = {}, signal) => {
     const params = { page, pageSize };
     if (campusId) params.campusId = campusId;
     if (status && status !== "All") params.status = status;
     if (search) params.search = search;
+    if (enquiryType) params.enquiryType = enquiryType;
 
     const res = await apiClient.get(apiEndpoints.enquiries.list, { params, signal });
     return {
@@ -35,9 +36,13 @@ export const enquiryApi = {
   },
 
   // Stats ribbon
-  getStats: async (campusId, signal) => {
+  getStats: async (campusId, signal, enquiryType = null) => {
+    const params = {};
+    if (campusId) params.campusId = campusId;
+    if (enquiryType) params.enquiryType = enquiryType;
+
     const res = await apiClient.get(apiEndpoints.enquiries.stats, {
-      params: campusId ? { campusId } : {},
+      params,
       signal,
     });
     return res.data?.data ?? {

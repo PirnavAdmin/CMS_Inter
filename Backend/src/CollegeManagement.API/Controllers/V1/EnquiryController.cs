@@ -35,6 +35,11 @@ namespace CollegeManagement.API.Controllers.V1
         [AllowAnonymous]
         public async Task<IActionResult> SubmitEnquiry([FromBody] CreateEnquiryRequest request)
         {
+            if (request != null && (!request.CampusId.HasValue || request.CampusId.Value <= 0))
+            {
+                request.CampusId = 1;
+            }
+
             if (!ModelState.IsValid)
             {
                 return BadRequest(new { success = false, message = "Invalid enquiry submission data.", errors = ModelState });
@@ -71,6 +76,7 @@ namespace CollegeManagement.API.Controllers.V1
             [FromQuery] int? campusId = null,
             [FromQuery] string? status = null,
             [FromQuery] string? search = null,
+            [FromQuery] string? enquiryType = null,
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 20)
         {
@@ -89,7 +95,15 @@ namespace CollegeManagement.API.Controllers.V1
 
             try
             {
-                var (items, totalCount) = await _enquiryService.ListEnquiriesAsync(campusId, status, search, page, pageSize);
+                var userRole = User.FindFirstValue(ClaimTypes.Role) ?? User.FindFirstValue("role") ?? "";
+                bool isSuperAdmin = User.IsInRole("Super Admin") || string.Equals(userRole, "Super Admin", StringComparison.OrdinalIgnoreCase) || string.Equals(userRole, "SuperAdmin", StringComparison.OrdinalIgnoreCase);
+
+                if (!isSuperAdmin && (string.Equals(enquiryType, "PlatformLead", StringComparison.OrdinalIgnoreCase) || string.Equals(enquiryType, "Demo Request", StringComparison.OrdinalIgnoreCase)))
+                {
+                    return StatusCode(403, new { success = false, message = "Access denied: Only Super Admin can view platform sales leads and demo requests." });
+                }
+
+                var (items, totalCount) = await _enquiryService.ListEnquiriesAsync(campusId, status, search, page, pageSize, enquiryType, isSuperAdmin);
                 return Ok(new
                 {
                     success = true,
@@ -112,7 +126,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// </summary>
         [HttpGet("stats")]
         [Authorize]
-        public async Task<IActionResult> GetStats([FromQuery] int? campusId = null)
+        public async Task<IActionResult> GetStats([FromQuery] int? campusId = null, [FromQuery] string? enquiryType = null)
         {
             if (campusId == Filters.TenantIsolationActionFilter.NoCampusSentinel)
             {
@@ -121,7 +135,9 @@ namespace CollegeManagement.API.Controllers.V1
 
             try
             {
-                var stats = await _enquiryService.GetStatsAsync(campusId);
+                var userRole = User.FindFirstValue(ClaimTypes.Role) ?? User.FindFirstValue("role") ?? "";
+                bool isSuperAdmin = User.IsInRole("Super Admin") || string.Equals(userRole, "Super Admin", StringComparison.OrdinalIgnoreCase) || string.Equals(userRole, "SuperAdmin", StringComparison.OrdinalIgnoreCase);
+                var stats = await _enquiryService.GetStatsAsync(campusId, isSuperAdmin, enquiryType);
                 return Ok(new { success = true, data = stats });
             }
             catch (Exception ex)
