@@ -792,6 +792,13 @@
   cursor: not-allowed;
 }
 
+.cms-room-table .cms-room-delete-wrapper { display: inline-flex; }
+.cms-room-table .cms-sec-delete-action:disabled:hover {
+  border-color: var(--cms-red);
+  background: var(--cms-red-soft);
+  color: var(--cms-red);
+}
+
 .cms-bulk-section-row .cms-field { min-width: 0; margin: 0; }
 .cms-bulk-section-row .cms-field input,
 .cms-bulk-section-row .cms-searchable-select-trigger,
