@@ -40,8 +40,8 @@ import { useCampusContext } from "@/context/CampusContext.jsx";
 import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
 import Search3DIcon from "@/shared/components/Search3DIcon.jsx";
 import { ConfirmDialog, Modal, SkeletonRow, StatusBadge, Toast } from "@/shared/components/Ui.jsx";
+import { useEffectivePermissions } from "@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js";
 import "@/modules/admin/AdminExaminations/ExaminationPage.css";
-import { enrichExaminations, CANONICAL_GROUPS, CANONICAL_SUBJECTS } from "../services/examCellMasterData.js";
 
 const PAGE_SIZE = 5;
 
@@ -3365,6 +3365,16 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
     academicYears: contextAcademicYears = [],
   } = academicCtx;
 
+  const {
+    canView: canViewPermission,
+    hasFetched: permissionsFetched,
+    isSuperOrAdmin,
+  } = useEffectivePermissions();
+  const canLoadStaffDirectory =
+    isSuperOrAdmin || (permissionsFetched && canViewPermission("staff-management"));
+  const canLoadStudentAdmissions =
+    isSuperOrAdmin || (permissionsFetched && canViewPermission("student-admission"));
+
   // Master state replacing static mock arrays
   const [campusesList, setCampusesList] = useState([]);
   const [boards, setBoards] = useState([]);
@@ -3765,8 +3775,7 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
         }
       }
 
-      const enrichedRaw = enrichExaminations(raw);
-      const normalized = enrichedRaw.map((record) => normalizeExamRecord(record));
+      const normalized = raw.map((record) => normalizeExamRecord(record));
 
       const effCampusStr = effCampus ? normalizeId(effCampus) : "";
       const effBoardStr = effBoard ? normalizeId(effBoard) : "";
@@ -3969,22 +3978,38 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
           if (!batch.length || (totalCount != null ? allStudents.length >= Number(totalCount) : batch.length < fetchPageSize)) break;
           if (pageNumber >= 15) break; // Safeguard
         } catch (fetchErr) {
+          if (signal?.aborted || fetchErr?.name === "CanceledError" || fetchErr?.code === "ERR_CANCELED") {
+            return [];
+          }
+          const st = fetchErr?.response?.status;
+          if (st === 401 || st === 403) {
+            break;
+          }
           console.warn("Notice: could not query page of students:", fetchErr);
           break;
         }
       }
 
-      // Fetch admissions matching the academic scope
+      // Fetch admissions matching the academic scope only when user has student-admission view permission
       let rawAdmissions = [];
-      try {
-        const admissionsRes = await apiClient.get("/api/v1/student-admissions", {
-          params: scopeParams,
-          signal,
-          skipGlobalLoader: true,
-        });
-        rawAdmissions = unwrap(admissionsRes) || [];
-      } catch (admErr) {
-        console.warn("Notice: could not query student admissions:", admErr);
+      if (canLoadStudentAdmissions) {
+        try {
+          const admissionsRes = await apiClient.get("/api/v1/student-admissions", {
+            params: scopeParams,
+            signal,
+            skipGlobalLoader: true,
+            skipErrorLog: true,
+          });
+          rawAdmissions = unwrap(admissionsRes) || [];
+        } catch (admErr) {
+          if (signal?.aborted || admErr?.name === "CanceledError" || admErr?.code === "ERR_CANCELED") {
+            return [];
+          }
+          const st = admErr?.response?.status;
+          if (st !== 401 && st !== 403) {
+            console.warn("Notice: could not query student admissions:", admErr);
+          }
+        }
       }
 
       const admissionsByStudentId = new Map();
@@ -4050,10 +4075,13 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
       setStudents(normalizedStudents);
       return normalizedStudents;
     } catch (e) {
+      if (signal?.aborted || e?.name === "CanceledError" || e?.code === "ERR_CANCELED") {
+        return [];
+      }
       console.warn("fetchStudentsList error:", e);
       return [];
     }
-  }, [effectiveCampusId, selectedBoardId, selectedAcademicYearId]);
+  }, [effectiveCampusId, selectedBoardId, selectedAcademicYearId, canLoadStudentAdmissions]);
 
   // Robust Room & Exam Hall Fetching via GET /api/v1/rooms
   const fetchRoomsList = useCallback(async (filters = {}, signal, targetCampusId = effectiveCampusId) => {
@@ -4199,11 +4227,6 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
           }
         }
 
-        if (!rows.length) {
-          const matched = CANONICAL_GROUPS.filter((g) => !selectedBoardId || !g.boardId || String(g.boardId) === String(selectedBoardId));
-          rows = matched.length > 0 ? matched : CANONICAL_GROUPS;
-        }
-
         if (!active) return;
 
         const loadedGroups = rows.map((group) => {
@@ -4265,7 +4288,7 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
     const { signal } = controller;
     const fetchInitialMasterData = async () => {
       try {
-        const [boardsRes, yearsRes, patternsRes, typesRes, facultyRes, levelsRes, groupsRes, subjectsRes, programsRes, campusesRes] =
+        const [boardsRes, yearsRes, patternsRes, typesRes, levelsRes, groupsRes, subjectsRes, programsRes, campusesRes] =
           await Promise.allSettled([
             apiClient.get("/api/v1/boards/active", { signal }).catch((error) => {
               if (signal.aborted) throw error;
@@ -4281,7 +4304,6 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
             }).catch(() => null),
             apiClient.get("/api/v1/examinations/patterns", { signal }),
             apiClient.get("/api/v1/examinations/types", { signal }),
-            apiClient.get("/api/v1/staff/dropdown", { signal, params: { staffType: "Teaching" } }).catch(() => apiClient.get("/api/v1/staff", { signal, params: { staffType: "Teaching", pageSize: 1000 } })),
             apiClient.get("/api/v1/academic-levels", { signal }),
             apiClient.get("/api/v1/groups", { signal }).catch((err) => {
               if (signal?.aborted) throw err;
@@ -4349,27 +4371,6 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
 
         if (typesRes.status === "fulfilled") {
           setExamTypes(unwrap(typesRes.value));
-        }
-
-        if (facultyRes.status === "fulfilled") {
-          const rawFaculty = unwrap(facultyRes.value);
-          setFaculty(
-            rawFaculty
-              .map((f) => {
-                const resolvedName = f.fullName || f.name || `${f.firstName || ""} ${f.lastName || ""}`.trim();
-                return {
-                  id: normalizeId(f.facultyId ?? f.staffId ?? f.id),
-                  name: resolvedName,
-                  fullName: f.fullName || resolvedName,
-                  firstName: f.firstName || "",
-                  lastName: f.lastName || "",
-                  designation: f.designation || "Teaching Faculty",
-                  isActive: f.isActive !== false && normalizeStatus(f.status) !== "INACTIVE" && (!f.staffType || normalizeStatus(f.staffType) === "TEACHING"),
-                  subjectsTaught: (f.subjectsTaught || f.subjectIds || f.staffSubjectAllocations || []).map((s) => normalizeId(s.subjectId ?? s)),
-                };
-              })
-              .filter((f) => f.isActive),
-          );
         }
 
 
@@ -4453,7 +4454,7 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
           } catch (error) { if (isMounted) showToast(getApiErrorMessage(error) || "Failed to load programs.", "error"); }
 
         const rawSubjectsData = (subjectsRes?.status === "fulfilled" && subjectsRes.value) ? unwrap(subjectsRes.value) : [];
-        const rawSubjects = Array.isArray(rawSubjectsData) && rawSubjectsData.length > 0 ? rawSubjectsData : CANONICAL_SUBJECTS;
+        const rawSubjects = Array.isArray(rawSubjectsData) ? rawSubjectsData : [];
         setEligibleSubjects(
           ensureArray(rawSubjects).map((s) => ({
             id: normalizeId(s.subjectId ?? s.id),
@@ -4477,6 +4478,70 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
       controller.abort();
     };
   }, [showToast, fetchStudentsList]);
+
+  // Fetch Teaching Staff directory only when permitted (avoids 403 Forbidden for restricted Exam Cell sessions)
+  useEffect(() => {
+    if (!canLoadStaffDirectory) return undefined;
+    let active = true;
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    const loadFacultyDirectory = async () => {
+      try {
+        const res = await apiClient
+          .get("/api/v1/staff/dropdown", {
+            signal,
+            params: { staffType: "Teaching" },
+            skipErrorLog: true,
+          })
+          .catch((err) => {
+            const st = err?.response?.status;
+            if (signal.aborted || err?.name === "CanceledError" || err?.code === "ERR_CANCELED" || st === 401 || st === 403) {
+              return null;
+            }
+            return apiClient
+              .get("/api/v1/staff", {
+                signal,
+                params: { staffType: "Teaching", pageSize: 1000 },
+                skipErrorLog: true,
+              })
+              .catch(() => null);
+          });
+        if (!active || signal.aborted || !res) return;
+        const rawFaculty = unwrap(res);
+        setFaculty(
+          rawFaculty
+            .map((f) => {
+              const resolvedName = f.fullName || f.name || `${f.firstName || ""} ${f.lastName || ""}`.trim();
+              return {
+                id: normalizeId(f.facultyId ?? f.staffId ?? f.id),
+                name: resolvedName,
+                fullName: f.fullName || resolvedName,
+                firstName: f.firstName || "",
+                lastName: f.lastName || "",
+                designation: f.designation || "Teaching Faculty",
+                isActive:
+                  f.isActive !== false &&
+                  normalizeStatus(f.status) !== "INACTIVE" &&
+                  (!f.staffType || normalizeStatus(f.staffType) === "TEACHING"),
+                subjectsTaught: (f.subjectsTaught || f.subjectIds || f.staffSubjectAllocations || []).map((s) =>
+                  normalizeId(s.subjectId ?? s),
+                ),
+              };
+            })
+            .filter((f) => f.isActive),
+        );
+      } catch {
+        // Ignored on abort or restricted access
+      }
+    };
+
+    loadFacultyDirectory();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [canLoadStaffDirectory]);
 
   // Reactive refresh when navbar campus, board or year changes
   useEffect(() => {
@@ -7649,10 +7714,6 @@ function ExamForm({
         // 3. Fallback to groups prop passed from parent
         if (!rows.length && Array.isArray(groups) && groups.length > 0) {
           rows = groups;
-        }
-
-        if (!rows.length) {
-          rows = CANONICAL_GROUPS.filter((g) => !form.boardId || !g.boardId || String(g.boardId) === String(form.boardId));
         }
 
         if (!active) return;
