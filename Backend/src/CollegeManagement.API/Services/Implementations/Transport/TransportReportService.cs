@@ -1,5 +1,9 @@
+using System;
+using System.Collections.Generic;
 using System.Text;
 using CollegeManagement.API.Dtos.Transport.Reports;
+using CollegeManagement.API.Exceptions;
+using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Repositories.Interfaces;
 using CollegeManagement.API.Services.Interfaces;
 
@@ -9,8 +13,14 @@ namespace CollegeManagement.API.Services.Implementations
     {
         private readonly ITransportReportRepository _repository;
 
-        public TransportReportService(
-            ITransportReportRepository repository)
+        private static readonly HashSet<string> AllowedReportTypes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "dashboard", "student", "students", "maintenance", "trip", "trips",
+            "vehicle", "vehicles", "driver", "drivers", "route", "routes",
+            "pickup-wise", "seat-occupancy", "monthly-cost"
+        };
+
+        public TransportReportService(ITransportReportRepository repository)
         {
             _repository = repository;
         }
@@ -19,15 +29,51 @@ namespace CollegeManagement.API.Services.Implementations
         {
             filter ??= new ReportFilterDto();
 
-            if (filter.FromDate.HasValue &&
-                filter.ToDate.HasValue &&
-                filter.FromDate > filter.ToDate)
+            var errors = new FieldValidationBuilder();
+
+            if (filter.FromDate.HasValue && !TransportValidationHelper.IsValidCalendarDate(filter.FromDate))
+                errors.Add("fromDate", "From Date must be a valid calendar date.");
+
+            if (filter.ToDate.HasValue && !TransportValidationHelper.IsValidCalendarDate(filter.ToDate))
+                errors.Add("toDate", "To Date must be a valid calendar date.");
+
+            if (filter.FromDate.HasValue && filter.ToDate.HasValue &&
+                filter.FromDate.Value.Date > filter.ToDate.Value.Date)
             {
-                throw new ArgumentException(
-                    "From Date cannot be greater than To Date.");
+                errors.Add("fromDate", "From Date cannot be greater than To Date.");
+            }
+            else if (filter.FromDate.HasValue && filter.ToDate.HasValue &&
+                     (filter.ToDate.Value.Date - filter.FromDate.Value.Date).TotalDays > 3660)
+            {
+                errors.Add("toDate", "Report date range cannot exceed 10 years.");
             }
 
-            filter.Search = filter.Search?.Trim();
+            if (filter.RouteId.HasValue && filter.RouteId.Value <= 0)
+                errors.Add("routeId", "RouteId must be greater than zero.");
+            if (filter.VehicleId.HasValue && filter.VehicleId.Value <= 0)
+                errors.Add("vehicleId", "VehicleId must be greater than zero.");
+            if (filter.DriverId.HasValue && filter.DriverId.Value <= 0)
+                errors.Add("driverId", "DriverId must be greater than zero.");
+
+            filter.Search = TransportValidationHelper.TrimOrNull(filter.Search);
+            errors.MaxLength("search", filter.Search, 100, "Search filter cannot exceed 100 characters.");
+
+            errors.ThrowIfInvalid();
+        }
+
+        private static string ValidateAndNormalizeReportType(string? reportType)
+        {
+            var clean = string.IsNullOrWhiteSpace(reportType) ? "dashboard" : reportType.Trim().ToLowerInvariant();
+            if (!AllowedReportTypes.Contains(clean))
+            {
+                throw new ValidationException(
+                    $"Invalid report type '{reportType}'.",
+                    new Dictionary<string, string[]>
+                    {
+                        ["reportType"] = new[] { "Allowed report types: dashboard, students, maintenance, trips, vehicles, drivers, routes." }
+                    });
+            }
+            return clean;
         }
 
         public async Task<TransportDashboardReportResponseDto> GetDashboardReportAsync(ReportFilterDto filter)
@@ -111,7 +157,7 @@ namespace CollegeManagement.API.Services.Implementations
         public async Task<string> GetPrintHtmlAsync(string reportType, ReportFilterDto filter)
         {
             ValidateFilter(filter);
-            reportType = (reportType ?? "dashboard").ToLower();
+            reportType = ValidateAndNormalizeReportType(reportType);
 
             var sb = new StringBuilder();
             sb.AppendLine("<!DOCTYPE html>");
@@ -225,7 +271,7 @@ namespace CollegeManagement.API.Services.Implementations
         public async Task<byte[]> GetCsvExportAsync(string reportType, ReportFilterDto filter)
         {
             ValidateFilter(filter);
-            reportType = (reportType ?? "dashboard").ToLower();
+            reportType = ValidateAndNormalizeReportType(reportType);
 
             var sb = new StringBuilder();
 

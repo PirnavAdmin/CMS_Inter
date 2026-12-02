@@ -92,11 +92,11 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
                     p_Distance = dto.DistanceKm,
                     p_EstimatedDurationMinutes = dto.EstimatedDurationMinutes,
                     p_DefaultMonthlyFee = dto.NonAcBaseFare,
-                    p_MinRangeKm = dto.MinRangeKm > 0 ? dto.MinRangeKm : 5.0m,
-                    p_NonAcBaseFare = dto.NonAcBaseFare > 0 ? dto.NonAcBaseFare : 1000.0m,
-                    p_NonAcRatePerKm = dto.NonAcRatePerKm > 0 ? dto.NonAcRatePerKm : 100.0m,
-                    p_AcBaseFare = dto.AcBaseFare > 0 ? dto.AcBaseFare : 1200.0m,
-                    p_AcRatePerKm = dto.AcRatePerKm > 0 ? dto.AcRatePerKm : 150.0m,
+                    p_MinRangeKm = dto.MinRangeKm >= 0 ? dto.MinRangeKm : 5.0m,
+                    p_NonAcBaseFare = dto.NonAcBaseFare >= 0 ? dto.NonAcBaseFare : 1000.0m,
+                    p_NonAcRatePerKm = dto.NonAcRatePerKm >= 0 ? dto.NonAcRatePerKm : 100.0m,
+                    p_AcBaseFare = dto.AcBaseFare >= 0 ? dto.AcBaseFare : 1200.0m,
+                    p_AcRatePerKm = dto.AcRatePerKm >= 0 ? dto.AcRatePerKm : 150.0m,
                     p_Description = dto.Description,
                     p_Status = dto.Status ? (byte)1 : (byte)0,
                     p_CreatedBy = userId,
@@ -126,11 +126,11 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
                     p_Distance = dto.DistanceKm,
                     p_EstimatedDurationMinutes = dto.EstimatedDurationMinutes,
                     p_DefaultMonthlyFee = dto.NonAcBaseFare,
-                    p_MinRangeKm = dto.MinRangeKm > 0 ? dto.MinRangeKm : 5.0m,
-                    p_NonAcBaseFare = dto.NonAcBaseFare > 0 ? dto.NonAcBaseFare : 1000.0m,
-                    p_NonAcRatePerKm = dto.NonAcRatePerKm > 0 ? dto.NonAcRatePerKm : 100.0m,
-                    p_AcBaseFare = dto.AcBaseFare > 0 ? dto.AcBaseFare : 1200.0m,
-                    p_AcRatePerKm = dto.AcRatePerKm > 0 ? dto.AcRatePerKm : 150.0m,
+                    p_MinRangeKm = dto.MinRangeKm >= 0 ? dto.MinRangeKm : 5.0m,
+                    p_NonAcBaseFare = dto.NonAcBaseFare >= 0 ? dto.NonAcBaseFare : 1000.0m,
+                    p_NonAcRatePerKm = dto.NonAcRatePerKm >= 0 ? dto.NonAcRatePerKm : 100.0m,
+                    p_AcBaseFare = dto.AcBaseFare >= 0 ? dto.AcBaseFare : 1200.0m,
+                    p_AcRatePerKm = dto.AcRatePerKm >= 0 ? dto.AcRatePerKm : 150.0m,
                     p_Description = dto.Description,
                     p_Status = dto.Status ? (byte)1 : (byte)0,
                     p_UpdatedBy = userId,
@@ -262,6 +262,66 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
             }
 
             return campus;
+        }
+
+        public async Task<bool> CampusBelongsToCollegeAsync(int campusId, int? collegeId)
+        {
+            var c = Connection;
+            var tenantCollegeId = collegeId ?? ResolveCollegeId();
+            var exists = await c.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(1)
+                FROM Campuses
+                WHERE CampusId = @CampusId
+                  AND IsActive = 1
+                  AND (@CollegeId IS NULL OR @CollegeId <= 0 OR CollegeId = @CollegeId);",
+                new { CampusId = campusId, CollegeId = tenantCollegeId });
+            return exists > 0;
+        }
+
+        public async Task<string?> GetDeleteOrDeactivateBlockerAsync(long routeId, bool isDelete)
+        {
+            var c = Connection;
+            var activeVehicleAssignments = await c.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(1)
+                FROM TransportVehicleAssignments
+                WHERE RouteId = @RouteId
+                  AND IsDeleted = 0
+                  AND IsActive = 1
+                  AND Status = 1;", new { RouteId = routeId });
+            if (activeVehicleAssignments > 0)
+                return $"Cannot {(isDelete ? "delete" : "deactivate")} route because it has {activeVehicleAssignments} active vehicle assignment(s).";
+
+            var activeStudents = await c.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(1)
+                FROM StudentTransportAssignments
+                WHERE RouteId = @RouteId
+                  AND IsDeleted = 0
+                  AND Status = 1;", new { RouteId = routeId });
+            if (activeStudents > 0)
+                return $"Cannot {(isDelete ? "delete" : "deactivate")} route because {activeStudents} active student(s) are assigned to it.";
+
+            var activeTrips = await c.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(1)
+                FROM TransportTrips
+                WHERE RouteId = @RouteId
+                  AND IsDeleted = 0
+                  AND COALESCE(Status, '') IN ('Scheduled', 'In Progress', 'Running', 'Delayed');",
+                new { RouteId = routeId });
+            if (activeTrips > 0)
+                return $"Cannot {(isDelete ? "delete" : "deactivate")} route because it has {activeTrips} scheduled or ongoing trip(s).";
+
+            if (isDelete)
+            {
+                var pickupCount = await c.ExecuteScalarAsync<int>(@"
+                    SELECT COUNT(1)
+                    FROM PickupPoints
+                    WHERE RouteId = @RouteId
+                      AND IsDeleted = 0;", new { RouteId = routeId });
+                if (pickupCount > 0)
+                    return $"Cannot delete route because it still has {pickupCount} pickup point(s). Delete pickup points first.";
+            }
+
+            return null;
         }
     }
 }

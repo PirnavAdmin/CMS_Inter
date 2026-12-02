@@ -5,6 +5,7 @@ using CollegeManagement.API.Exceptions;
 using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Repositories.Interfaces;
 using CollegeManagement.API.Services.Interfaces;
+using Dapper;
 using Microsoft.AspNetCore.Http;
 
 namespace CollegeManagement.API.Services.Implementations
@@ -25,32 +26,17 @@ namespace CollegeManagement.API.Services.Implementations
             _httpContextAccessor = httpContextAccessor;
         }
 
-        // ----------------------------------------------------
-        // Get All
-        // ----------------------------------------------------
-
-        public async Task<(
-            IEnumerable<VehicleMaintenanceDto> Items,
-            int TotalCount)> GetAllAsync(
-                VehicleMaintenanceFilterDto filter)
+        public async Task<(IEnumerable<VehicleMaintenanceDto> Items, int TotalCount)> GetAllAsync(VehicleMaintenanceFilterDto filter)
         {
             filter ??= new VehicleMaintenanceFilterDto();
+            TransportValidationHelper.ValidateFilterPagination(filter.PageNumber, filter.PageSize);
 
-            if (filter.PageNumber <= 0)
-                filter.PageNumber = 1;
-
-            if (filter.PageSize <= 0)
-                filter.PageSize = 10;
-
-            if (filter.PageSize > 100)
-                filter.PageSize = 100;
-
-            if (filter.FromDate.HasValue &&
-                filter.ToDate.HasValue &&
-                filter.FromDate.Value.Date > filter.ToDate.Value.Date)
+            if (filter.FromDate.HasValue && filter.ToDate.HasValue && filter.FromDate.Value.Date > filter.ToDate.Value.Date)
             {
-                throw new ArgumentException(
-                    "From date cannot be greater than to date.");
+                throw new ValidationException("From date cannot be greater than To date.", new Dictionary<string, string[]>
+                {
+                    ["fromDate"] = new[] { "From date cannot be greater than To date." }
+                });
             }
 
             filter.Search = NormalizeOptionalText(filter.Search);
@@ -60,290 +46,228 @@ namespace CollegeManagement.API.Services.Implementations
             return await _repository.GetAllAsync(filter);
         }
 
-        // ----------------------------------------------------
-        // Get By Id
-        // ----------------------------------------------------
-
-        public async Task<VehicleMaintenanceDto?> GetByIdAsync(
-            long maintenanceId)
+        public async Task<VehicleMaintenanceDto?> GetByIdAsync(long maintenanceId)
         {
             if (maintenanceId <= 0)
-                throw new ArgumentException(
-                    "Invalid maintenance ID.");
+            {
+                throw new ValidationException("Invalid maintenance ID.", new Dictionary<string, string[]>
+                {
+                    ["maintenanceId"] = new[] { "MaintenanceId must be greater than zero." }
+                });
+            }
 
-            return await _repository.GetByIdAsync(maintenanceId);
+            var item = await _repository.GetByIdAsync(maintenanceId);
+            if (item != null)
+            {
+                await EnsureVehicleOwnedByCallerCollegeAsync(item.VehicleId, null);
+            }
+            return item;
         }
 
-        // ----------------------------------------------------
-        // Create
-        // ----------------------------------------------------
-
-        public async Task<long> CreateAsync(
-            CreateVehicleMaintenanceDto dto,
-            long createdBy)
+        public async Task<long> CreateAsync(CreateVehicleMaintenanceDto dto, long createdBy)
         {
-            ArgumentNullException.ThrowIfNull(dto);
-
-            if (dto.VehicleId <= 0)
-            {
-                throw new ArgumentException("A valid VehicleId is required.");
-            }
-
-            var collegeId = dto.CollegeId ?? CampusContextResolver.ResolveCollegeId(_httpContextAccessor?.HttpContext?.User, _httpContextAccessor?.HttpContext?.Request);
-            if (collegeId.HasValue && collegeId.Value > 0)
-            {
-                var vehicleOwned = await _context.TransportVehicles.AsNoTracking()
-                    .Join(_context.Campuses, v => v.CampusId, c => c.CampusId, (v, c) => new { v, c.CollegeId })
-                    .AnyAsync(x => x.v.VehicleId == dto.VehicleId && !x.v.IsDeleted && x.CollegeId == collegeId.Value)
-                    || (collegeId.Value == 1 && await _context.TransportVehicles.AsNoTracking().AnyAsync(v => v.VehicleId == dto.VehicleId && !v.IsDeleted && v.CampusId == null));
-
-                if (!vehicleOwned)
-                {
-                    throw new ForbiddenException("Access denied: Vehicle does not belong to your college.");
-                }
-            }
+            if (dto == null)
+                throw new ValidationException("Request body is required.");
 
             NormalizeCreateDto(dto);
 
-            await ValidateVehicleAsync(dto.VehicleId);
+            await ValidateVehicleAsync(dto.VehicleId, dto.CollegeId);
 
             ValidateMaintenanceData(
                 dto.ServiceType,
                 dto.ServiceDate,
                 dto.Cost,
-                dto.NextServiceDue);
+                dto.NextServiceDue,
+                dto.VendorCenter,
+                dto.Remarks);
 
             return await _repository.CreateAsync(dto, createdBy);
         }
 
-        // ----------------------------------------------------
-        // Update
-        // ----------------------------------------------------
-
-        public async Task<bool> UpdateAsync(
-            long maintenanceId,
-            UpdateVehicleMaintenanceDto dto,
-            long updatedBy)
+        public async Task<bool> UpdateAsync(long maintenanceId, UpdateVehicleMaintenanceDto dto, long updatedBy)
         {
             if (maintenanceId <= 0)
-                throw new ArgumentException(
-                    "Invalid maintenance ID.");
+                throw new ValidationException("Invalid maintenance ID.", new Dictionary<string, string[]> { ["maintenanceId"] = new[] { "Invalid maintenance ID." } });
 
-            ArgumentNullException.ThrowIfNull(dto);
+            if (dto == null)
+                throw new ValidationException("Request body is required.");
 
-            if (updatedBy <= 0)
-                throw new ArgumentException(
-                    "Invalid updated-by user ID.");
-
-            var existing =
-                await _repository.GetByIdAsync(maintenanceId);
-
+            var existing = await _repository.GetByIdAsync(maintenanceId);
             if (existing == null)
-                throw new KeyNotFoundException(
-                    "Vehicle maintenance record not found.");
+                return false;
+
+            await EnsureVehicleOwnedByCallerCollegeAsync(existing.VehicleId, dto.CollegeId);
+
+            // Prevent Completed -> Scheduled backward transition (query raw Status column because SP DTO StatusBool may be unmapped)
+            var conn = _context.Database.GetDbConnection();
+            var rawStatus = await conn.QueryFirstOrDefaultAsync<string?>(
+                "SELECT CAST(Status AS CHAR) FROM VehicleMaintenances WHERE MaintenanceId = @Id AND IsDeleted = 0 LIMIT 1;",
+                new { Id = maintenanceId });
+            bool wasCompleted = existing.StatusBool
+                || string.Equals(rawStatus?.Trim(), "1", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(rawStatus?.Trim(), "true", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(rawStatus?.Trim(), "Completed", StringComparison.OrdinalIgnoreCase);
+            if (wasCompleted && !dto.Status)
+            {
+                throw new ConflictException("Completed maintenance records cannot be reverted back to Scheduled status.",
+                    new Dictionary<string, string[]> { ["status"] = new[] { "Cannot revert Completed maintenance back to Scheduled." } });
+            }
 
             NormalizeUpdateDto(dto);
 
-            await ValidateVehicleAsync(dto.VehicleId);
+            await ValidateVehicleAsync(dto.VehicleId, dto.CollegeId);
 
             ValidateMaintenanceData(
                 dto.ServiceType,
                 dto.ServiceDate,
                 dto.Cost,
-                dto.NextServiceDue);
+                dto.NextServiceDue,
+                dto.VendorCenter,
+                dto.Remarks);
 
-            return await _repository.UpdateAsync(
-                maintenanceId,
-                dto,
-                updatedBy);
+            return await _repository.UpdateAsync(maintenanceId, dto, updatedBy);
         }
 
-        // ----------------------------------------------------
-        // Delete
-        // ----------------------------------------------------
-
-        public async Task<bool> DeleteAsync(
-            long maintenanceId,
-            long updatedBy)
+        public async Task<bool> DeleteAsync(long maintenanceId, long updatedBy)
         {
             if (maintenanceId <= 0)
-                throw new ArgumentException(
-                    "Invalid maintenance ID.");
+                throw new ValidationException("Invalid maintenance ID.", new Dictionary<string, string[]> { ["maintenanceId"] = new[] { "Invalid maintenance ID." } });
 
-            if (updatedBy <= 0)
-                throw new ArgumentException(
-                    "Invalid updated-by user ID.");
-
-            var existing =
-                await _repository.GetByIdAsync(maintenanceId);
-
+            var existing = await _repository.GetByIdAsync(maintenanceId);
             if (existing == null)
-                throw new KeyNotFoundException(
-                    "Vehicle maintenance record not found.");
+                return false;
 
-            return await _repository.DeleteAsync(
-                maintenanceId,
-                updatedBy);
+            await EnsureVehicleOwnedByCallerCollegeAsync(existing.VehicleId, null);
+
+            return await _repository.DeleteAsync(maintenanceId, updatedBy);
         }
 
-        // ----------------------------------------------------
-        // Lookup
-        // ----------------------------------------------------
-
-        public async Task<IEnumerable<VehicleMaintenanceLookupDto>>
-            GetLookupAsync()
+        public async Task<IEnumerable<VehicleMaintenanceLookupDto>> GetLookupAsync()
         {
             return await _repository.GetLookupAsync();
         }
 
-        // ----------------------------------------------------
-        // Vehicle Validation
-        // ----------------------------------------------------
-
-        private async Task ValidateVehicleAsync(long vehicleId)
+        private async Task EnsureVehicleOwnedByCallerCollegeAsync(long vehicleId, int? collegeOverride)
         {
-            if (vehicleId <= 0)
-                throw new ArgumentException(
-                    "Please select a valid vehicle.");
+            var collegeId = collegeOverride ?? CampusContextResolver.ResolveCollegeId(_httpContextAccessor?.HttpContext?.User, _httpContextAccessor?.HttpContext?.Request);
+            if (!collegeId.HasValue || collegeId.Value <= 0)
+                return;
 
-            var vehicle = await _context.TransportVehicles
-                .AsNoTracking()
-                .FirstOrDefaultAsync(x =>
-                    x.VehicleId == vehicleId);
-
-            if (vehicle == null)
-                throw new KeyNotFoundException(
-                    "Selected vehicle does not exist.");
-
-            if (vehicle.IsDeleted)
-                throw new InvalidOperationException(
-                    "Selected vehicle has been deleted.");
-
-            if (!vehicle.Status)
-                throw new InvalidOperationException(
-                    "Selected vehicle is inactive.");
+            var vehicle = await _context.TransportVehicles.AsNoTracking()
+                .FirstOrDefaultAsync(v => v.VehicleId == vehicleId && !v.IsDeleted);
+            if (vehicle != null && vehicle.CollegeId > 0 && vehicle.CollegeId != collegeId.Value)
+            {
+                throw new ForbiddenException("Access denied: Vehicle belongs to another college.");
+            }
         }
 
-        // ----------------------------------------------------
-        // Common Validation
-        // ----------------------------------------------------
+        private async Task ValidateVehicleAsync(long vehicleId, int? collegeOverride)
+        {
+            if (vehicleId <= 0)
+            {
+                throw new ValidationException("Please select a valid vehicle.", new Dictionary<string, string[]>
+                {
+                    ["vehicleId"] = new[] { "VehicleId is required and must be greater than zero." }
+                });
+            }
+
+            var vehicle = await _context.TransportVehicles.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.VehicleId == vehicleId);
+
+            if (vehicle == null || vehicle.IsDeleted)
+                throw new NotFoundException($"Selected vehicle ({vehicleId}) does not exist or has been deleted.");
+
+            if (!vehicle.Status)
+            {
+                throw new ValidationException("Selected vehicle is inactive.", new Dictionary<string, string[]>
+                {
+                    ["vehicleId"] = new[] { "Selected vehicle is inactive." }
+                });
+            }
+
+            await EnsureVehicleOwnedByCallerCollegeAsync(vehicleId, collegeOverride);
+        }
 
         private static void ValidateMaintenanceData(
             string serviceType,
             DateTime serviceDate,
             decimal cost,
-            DateTime? nextServiceDue)
+            DateTime? nextServiceDue,
+            string? vendorCenter,
+            string? remarks)
         {
-            if (string.IsNullOrWhiteSpace(serviceType))
-                throw new ArgumentException(
-                    "Service type is required.");
+            var errors = new FieldValidationBuilder();
 
-            if (serviceType.Length > 150)
-                throw new ArgumentException(
-                    "Service type cannot exceed 150 characters.");
+            errors.Required("serviceType", serviceType, "Service type is required.")
+                  .MaxLength("serviceType", serviceType, 150, "Service type cannot exceed 150 characters.")
+                  .MaxLength("vendorCenter", vendorCenter, 150, "Vendor / service center name cannot exceed 150 characters.")
+                  .MaxLength("remarks", remarks, 500, "Remarks cannot exceed 500 characters.");
 
-            if (serviceDate == default)
-                throw new ArgumentException(
-                    "Service date is required.");
-
-            if (serviceDate.Date > DateTime.UtcNow.AddDays(1).Date)
-                throw new ArgumentException(
-                    "Service date cannot be in the future.");
+            var istToday = TransportValidationHelper.GetIstToday();
+            if (serviceDate == default || !TransportValidationHelper.IsValidCalendarDate(serviceDate))
+            {
+                errors.Add("serviceDate", "Service date is required and must be a valid calendar date.");
+            }
+            else if (serviceDate.Date > istToday)
+            {
+                errors.Add("serviceDate", "Service date cannot be in the future.");
+            }
 
             if (cost < 0)
-                throw new ArgumentException(
-                    "Cost cannot be negative.");
-
-            if (nextServiceDue.HasValue &&
-                nextServiceDue.Value.Date < serviceDate.Date)
             {
-                throw new ArgumentException(
-                    "Next service due date cannot be before the service date.");
+                errors.Add("cost", "Maintenance cost cannot be negative.");
             }
-        }
-
-        // ----------------------------------------------------
-        // Normalize Create DTO
-        // ----------------------------------------------------
-
-        private static void NormalizeCreateDto(
-            CreateVehicleMaintenanceDto dto)
-        {
-            dto.ServiceType =
-                dto.ServiceType?.Trim() ?? string.Empty;
-
-            dto.VendorCenter =
-                NormalizeOptionalText(dto.VendorCenter);
-
-            dto.Remarks =
-                NormalizeOptionalText(dto.Remarks);
-
-            dto.ServiceDate = dto.ServiceDate.Date;
-
-            if (dto.NextServiceDue.HasValue)
-                dto.NextServiceDue =
-                    dto.NextServiceDue.Value.Date;
-        }
-
-        // ----------------------------------------------------
-        // Normalize Update DTO
-        // ----------------------------------------------------
-
-        private static void NormalizeUpdateDto(
-            UpdateVehicleMaintenanceDto dto)
-        {
-            dto.ServiceType =
-                dto.ServiceType?.Trim() ?? string.Empty;
-
-            dto.VendorCenter =
-                NormalizeOptionalText(dto.VendorCenter);
-
-            dto.Remarks =
-                NormalizeOptionalText(dto.Remarks);
-
-            dto.ServiceDate = dto.ServiceDate.Date;
-
-            if (dto.NextServiceDue.HasValue)
-                dto.NextServiceDue =
-                    dto.NextServiceDue.Value.Date;
-        }
-
-        private static string? NormalizeOptionalText(
-            string? value)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-                return null;
-
-            return value.Trim();
-        }
-
-        private static string NormalizeSortOrder(
-            string? sortOrder)
-        {
-            return string.Equals(
-                sortOrder,
-                "asc",
-                StringComparison.OrdinalIgnoreCase)
-                ? "asc"
-                : "desc";
-        }
-
-        private static string NormalizeSortBy(
-            string? sortBy)
-        {
-            var allowedFields = new HashSet<string>(
-                StringComparer.OrdinalIgnoreCase)
+            else if (!TransportValidationHelper.HasMaxDecimalPlaces(cost, 2))
             {
-                "ServiceDate",
-                "ServiceType",
-                "VehicleNumber",
-                "Cost"
-            };
+                errors.Add("cost", "Maintenance cost cannot have more than 2 decimal places.");
+            }
 
-            return !string.IsNullOrWhiteSpace(sortBy) &&
-                   allowedFields.Contains(sortBy)
-                ? sortBy
-                : "ServiceDate";
+            if (nextServiceDue.HasValue)
+            {
+                if (!TransportValidationHelper.IsValidCalendarDate(nextServiceDue))
+                    errors.Add("nextServiceDue", "Next service due date must be a valid calendar date.");
+                else if (serviceDate != default && nextServiceDue.Value.Date < serviceDate.Date)
+                    errors.Add("nextServiceDue", "Next service due date cannot be before the service date.");
+            }
+
+            errors.ThrowIfInvalid();
+        }
+
+        private static void NormalizeCreateDto(CreateVehicleMaintenanceDto dto)
+        {
+            dto.ServiceType = dto.ServiceType?.Trim() ?? string.Empty;
+            dto.VendorCenter = NormalizeOptionalText(dto.VendorCenter);
+            dto.Remarks = NormalizeOptionalText(dto.Remarks);
+            if (dto.ServiceDate != default) dto.ServiceDate = dto.ServiceDate.Date;
+            if (dto.NextServiceDue.HasValue) dto.NextServiceDue = dto.NextServiceDue.Value.Date;
+        }
+
+        private static void NormalizeUpdateDto(UpdateVehicleMaintenanceDto dto)
+        {
+            dto.ServiceType = dto.ServiceType?.Trim() ?? string.Empty;
+            dto.VendorCenter = NormalizeOptionalText(dto.VendorCenter);
+            dto.Remarks = NormalizeOptionalText(dto.Remarks);
+            if (dto.ServiceDate != default) dto.ServiceDate = dto.ServiceDate.Date;
+            if (dto.NextServiceDue.HasValue) dto.NextServiceDue = dto.NextServiceDue.Value.Date;
+        }
+
+        private static string? NormalizeOptionalText(string? value)
+        {
+            return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        }
+
+        private static string NormalizeSortOrder(string? sortOrder)
+        {
+            return string.Equals(sortOrder, "asc", StringComparison.OrdinalIgnoreCase) ? "asc" : "desc";
+        }
+
+        private static string NormalizeSortBy(string? sortBy)
+        {
+            var allowedFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "ServiceDate", "ServiceType", "VehicleNumber", "Cost"
+            };
+            return !string.IsNullOrWhiteSpace(sortBy) && allowedFields.Contains(sortBy) ? sortBy : "ServiceDate";
         }
     }
 }

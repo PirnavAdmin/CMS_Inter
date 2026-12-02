@@ -28,6 +28,10 @@ namespace CollegeManagement.API.Repositories.Interfaces
             long routeId,
             int sequenceNo,
             long? excludePickupPointId = null);
+
+        Task<List<PickupPointDto>> GetAllByRouteIdAsync(long routeId);
+
+        Task<string?> GetDeleteOrDeactivateBlockerAsync(long pickupPointId, bool isDelete);
     }
 }
 

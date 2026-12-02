@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using CollegeManagement.API.Dtos.Transport.Attendant;
+using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Services.Interfaces;
 
 namespace CollegeManagement.API.Controllers
@@ -23,7 +24,7 @@ namespace CollegeManagement.API.Controllers
         {
             try
             {
-                var resolvedCampusId = CollegeManagement.API.Helpers.CampusContextResolver.ResolveAndValidateCampusId(User, filter.CampusId);
+                var resolvedCampusId = CampusContextResolver.ResolveAndValidateCampusId(User, filter.CampusId);
                 if (filter.CampusId.HasValue && filter.CampusId.Value > 0)
                 {
                     filter.CampusId = resolvedCampusId;
@@ -35,49 +36,53 @@ namespace CollegeManagement.API.Controllers
 
                 if (!filter.CollegeId.HasValue || filter.CollegeId.Value <= 0)
                 {
-                    filter.CollegeId = CollegeManagement.API.Helpers.CampusContextResolver.ResolveCollegeId(User, Request);
+                    filter.CollegeId = CampusContextResolver.ResolveCollegeId(User, Request);
                 }
 
                 var result = await _service.GetAllAsync(filter);
                 return Ok(result);
             }
-            catch (CollegeManagement.API.Exceptions.ForbiddenException ex)
+            catch (Exception ex)
             {
-                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = ex.Message });
-            }
-            catch (Exception)
-            {
-                return Ok(new CollegeManagement.API.Common.PagedResult<TransportAttendantDto>
-                {
-                    Items = new List<TransportAttendantDto>(),
-                    TotalCount = 0,
-                    PageNumber = filter.PageNumber,
-                    PageSize = filter.PageSize
-                });
+                return this.ToActionResult(ex, "Failed to retrieve bus attendants.");
             }
         }
 
         [HttpGet("{id}")]
         public async Task<IActionResult> GetById(string id)
         {
-            var result = await _service.GetByIdOrNameAsync(id);
-            if (result != null) return Ok(result);
+            try
+            {
+                var result = await _service.GetByIdOrNameAsync(id);
+                if (result != null) return Ok(result);
 
-            return NotFound(new { message = "Bus attendant not found." });
+                return NotFound(new { success = false, message = "Bus attendant not found." });
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to retrieve bus attendant.");
+            }
         }
 
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] CreateTransportAttendantDto dto)
         {
-            var id = await _service.CreateAsync(dto, null);
-            var result = await _service.GetByIdAsync(id);
-
-            return Ok(new
+            try
             {
-                success = true,
-                message = "Bus attendant created successfully.",
-                data = result
-            });
+                var id = await _service.CreateAsync(dto, GetCurrentUserId());
+                var result = await _service.GetByIdAsync(id);
+
+                return StatusCode(StatusCodes.Status201Created, new
+                {
+                    success = true,
+                    message = "Bus attendant created successfully.",
+                    data = result
+                });
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to create bus attendant.");
+            }
         }
 
         [HttpPut("{id}")]
@@ -85,24 +90,13 @@ namespace CollegeManagement.API.Controllers
         {
             try
             {
-                long targetId = 0;
-            if (long.TryParse(id?.Trim(), out var numId) && numId > 0)
-            {
-                targetId = numId;
-            }
-            else if (!string.IsNullOrWhiteSpace(id))
-            {
-                var existingLookup = await _service.GetByIdOrNameAsync(id);
-                if (existingLookup != null) targetId = existingLookup.AttendantId;
-            }
-
-            var existing = targetId > 0 ? new Dtos.Transport.Attendant.TransportAttendantDto { AttendantId = targetId } : null;
+                var existing = await _service.GetByIdOrNameAsync(id);
                 if (existing == null)
                 {
                     return NotFound(new { success = false, message = "Bus attendant not found." });
                 }
 
-                var updated = await _service.UpdateAsync(existing.AttendantId, dto, null);
+                var updated = await _service.UpdateAsync(existing.AttendantId, dto, GetCurrentUserId());
                 if (updated)
                 {
                     var updatedDto = await _service.GetByIdAsync(existing.AttendantId);
@@ -113,32 +107,33 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to update bus attendant.");
             }
         }
 
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(string id)
         {
-            var userId = GetCurrentUserId();
-            long targetId = 0;
-            if (long.TryParse(id?.Trim(), out var numId) && numId > 0)
+            try
             {
-                targetId = numId;
-            }
-            else if (!string.IsNullOrWhiteSpace(id))
-            {
-                var existingLookup = await _service.GetByIdOrNameAsync(id);
-                if (existingLookup != null) targetId = existingLookup.AttendantId;
-            }
+                var existing = await _service.GetByIdOrNameAsync(id);
+                if (existing == null)
+                {
+                    return NotFound(new { success = false, message = "Bus attendant not found." });
+                }
 
-            var existing = targetId > 0 ? new Dtos.Transport.Attendant.TransportAttendantDto { AttendantId = targetId } : null;
-            if (existing != null)
-            {
-                await _service.DeleteAsync(existing.AttendantId, userId);
-            }
+                var deleted = await _service.DeleteAsync(existing.AttendantId, GetCurrentUserId());
+                if (!deleted)
+                {
+                    return NotFound(new { success = false, message = "Bus attendant not found." });
+                }
 
-            return Ok(new { success = true, message = "Bus attendant deleted successfully." });
+                return Ok(new { success = true, message = "Bus attendant deleted successfully." });
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to delete bus attendant.");
+            }
         }
 
         private long? GetCurrentUserId()

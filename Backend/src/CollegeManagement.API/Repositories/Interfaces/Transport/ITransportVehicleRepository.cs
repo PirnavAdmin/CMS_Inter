@@ -25,5 +25,23 @@ namespace CollegeManagement.API.Repositories.Interfaces
             long? excludeVehicleId = null);
 
         Task<bool> CampusExistsAsync(int campusId);
+
+        Task<bool> CampusBelongsToCollegeAsync(int campusId, int? collegeId);
+
+        Task<(string Field, string Message)?> FindDuplicateFieldAsync(
+            string vehicleNumber,
+            string registrationNumber,
+            string? chassisNumber,
+            string? engineNumber,
+            string? gpsDeviceId,
+            int? collegeId,
+            long? excludeVehicleId = null,
+            bool skipUnchangedLegacyChassisEngine = false,
+            string? existingChassis = null,
+            string? existingEngine = null);
+
+        Task<int> GetActiveAssignedStudentCountAsync(long vehicleId);
+
+        Task<string?> GetDeleteOrDeactivateBlockerAsync(long vehicleId, bool isDelete);
     }
 }

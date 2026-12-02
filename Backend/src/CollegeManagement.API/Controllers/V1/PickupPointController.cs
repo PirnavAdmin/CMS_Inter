@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using CollegeManagement.API.Dtos.Transport.PickupPoint;
+using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Services.Interfaces;
 
 namespace CollegeManagement.API.Controllers
@@ -20,60 +21,59 @@ namespace CollegeManagement.API.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAll([FromQuery] PickupPointFilterDto filter)
         {
-            if (!filter.CampusId.HasValue || filter.CampusId.Value <= 0)
+            try
             {
-                filter.CampusId = CollegeManagement.API.Helpers.CampusContextResolver.ResolveCampusId(User, Request, filter.CampusId.HasValue ? (int)filter.CampusId.Value : null);
-            }
-            if (!filter.CollegeId.HasValue || filter.CollegeId.Value <= 0)
-            {
-                filter.CollegeId = CollegeManagement.API.Helpers.CampusContextResolver.ResolveCollegeId(User, Request);
-            }
+                if (!filter.CampusId.HasValue || filter.CampusId.Value <= 0)
+                {
+                    filter.CampusId = CampusContextResolver.ResolveCampusId(User, Request, filter.CampusId.HasValue ? (int)filter.CampusId.Value : null);
+                }
+                if (!filter.CollegeId.HasValue || filter.CollegeId.Value <= 0)
+                {
+                    filter.CollegeId = CampusContextResolver.ResolveCollegeId(User, Request);
+                }
 
-            var result = await _service.GetAllAsync(filter);
-            return Ok(result);
+                var result = await _service.GetAllAsync(filter);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to retrieve pickup points.");
+            }
         }
 
         [HttpGet("{id}")]
         public async Task<IActionResult> GetById(string id)
         {
-            var result = await _service.GetByIdOrNameAsync(id);
-            if (result != null) return Ok(result);
+            try
+            {
+                var result = await _service.GetByIdOrNameAsync(id);
+                if (result != null) return Ok(result);
 
-            return NotFound();
+                return NotFound(new { success = false, message = "Pickup point not found." });
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to retrieve pickup point.");
+            }
         }
 
         [HttpPost]
         [Authorize(Roles = "Transport Manager,Admin,Super Admin,Principal")]
         public async Task<IActionResult> Create([FromBody] CreatePickupPointDto dto)
         {
-            if (dto == null)
-            {
-                return BadRequest(new { success = false, message = "Request body is required." });
-            }
-
-            if (dto.RouteId <= 0)
-            {
-                return BadRequest(new
-                {
-                    success = false,
-                    message = "RouteId is required and must be greater than zero.",
-                    errors = new { routeId = new[] { "RouteId is required and must be greater than zero." } }
-                });
-            }
-
-            if (string.IsNullOrWhiteSpace(dto.PickupPointName))
-            {
-                return BadRequest(new
-                {
-                    success = false,
-                    message = "Pickup point name is required.",
-                    errors = new { pickupPointName = new[] { "Pickup point name is required." } }
-                });
-            }
-
             try
             {
-                var id = await _service.CreateAsync(dto, null);
+                if (dto == null)
+                    return BadRequest(new { success = false, message = "Request body is required." });
+
+                if ((!dto.CampusId.HasValue || dto.CampusId.Value <= 0))
+                {
+                    var resolvedCampus = CampusContextResolver.ResolveCampusId(User, Request, null);
+                    if (resolvedCampus > 0) dto.CampusId = resolvedCampus;
+                }
+
+                var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is string s && long.TryParse(s, out var u) ? u : (long?)null;
+                var id = await _service.CreateAsync(dto, userId);
                 var result = await _service.GetByIdAsync(id);
 
                 return StatusCode(StatusCodes.Status201Created, new
@@ -83,88 +83,60 @@ namespace CollegeManagement.API.Controllers
                     data = result
                 });
             }
-            catch (KeyNotFoundException ex)
+            catch (Exception ex)
             {
-                return NotFound(new
-                {
-                    success = false,
-                    message = ex.Message
-                });
-            }
-            catch (InvalidOperationException ex)
-            {
-                if (ex.Message.Contains("already exists", StringComparison.OrdinalIgnoreCase))
-                {
-                    return Conflict(new
-                    {
-                        success = false,
-                        message = ex.Message
-                    });
-                }
-
-                return BadRequest(new
-                {
-                    success = false,
-                    message = ex.Message
-                });
+                return this.ToActionResult(ex, "Failed to create pickup point.");
             }
         }
 
-
         [HttpPut("{id}")]
         [Authorize(Roles = "Transport Manager,Admin,Super Admin,Principal")]
-        public async Task<IActionResult> Update(
-            string id,
-            [FromBody] UpdatePickupPointDto dto)
+        public async Task<IActionResult> Update(string id, [FromBody] UpdatePickupPointDto dto)
         {
-            long targetId = 0;
-            if (long.TryParse(id?.Trim(), out var numId) && numId > 0)
+            try
             {
-                targetId = numId;
-            }
-            else if (!string.IsNullOrWhiteSpace(id))
-            {
-                var existingLookup = await _service.GetByIdOrNameAsync(id);
-                if (existingLookup != null) targetId = existingLookup.PickupPointId;
-            }
+                if (dto == null)
+                    return BadRequest(new { success = false, message = "Request body is required." });
 
-            var existing = targetId > 0 ? new PickupPointDto { PickupPointId = targetId } : null;
-            if (existing != null)
-            {
-                var updated = await _service.UpdateAsync(existing.PickupPointId, dto, null);
-                if (updated)
-                {
-                    var updatedDto = await _service.GetByIdAsync(existing.PickupPointId);
-                    return Ok(new { success = true, message = "Pickup Point updated successfully.", data = updatedDto });
-                }
-            }
+                var existing = await _service.GetByIdOrNameAsync(id);
+                if (existing == null)
+                    return NotFound(new { success = false, message = "Pickup point not found." });
 
-            return NotFound(new { success = false, message = "Pickup point not found." });
+                var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is string s && long.TryParse(s, out var u) ? u : (long?)null;
+                var updated = await _service.UpdateAsync(existing.PickupPointId, dto, userId);
+                if (!updated)
+                    return NotFound(new { success = false, message = "Pickup point not found." });
+
+                var updatedDto = await _service.GetByIdAsync(existing.PickupPointId);
+                return Ok(new { success = true, message = "Pickup Point updated successfully.", data = updatedDto });
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to update pickup point.");
+            }
         }
 
         [HttpDelete("{id}")]
         [Authorize(Roles = "Transport Manager,Admin,Super Admin,Principal")]
         public async Task<IActionResult> Delete(string id)
         {
-            long targetId = 0;
-            if (long.TryParse(id?.Trim(), out var numId) && numId > 0)
+            try
             {
-                targetId = numId;
-            }
-            else if (!string.IsNullOrWhiteSpace(id))
-            {
-                var existingLookup = await _service.GetByIdOrNameAsync(id);
-                if (existingLookup != null) targetId = existingLookup.PickupPointId;
-            }
+                var existing = await _service.GetByIdOrNameAsync(id);
+                if (existing == null)
+                    return NotFound(new { success = false, message = "Pickup point not found." });
 
-            var existing = targetId > 0 ? new PickupPointDto { PickupPointId = targetId } : null;
-            if (existing != null)
-            {
-                await _service.DeleteAsync(existing.PickupPointId, null);
-            }
+                var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is string s && long.TryParse(s, out var u) ? u : (long?)null;
+                var deleted = await _service.DeleteAsync(existing.PickupPointId, userId);
+                if (!deleted)
+                    return NotFound(new { success = false, message = "Pickup point not found." });
 
-            return Ok(new { success = true, message = "Pickup Point deleted successfully." });
+                return Ok(new { success = true, message = "Pickup Point deleted successfully." });
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to delete pickup point.");
+            }
         }
     }
 }
-

@@ -144,15 +144,14 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
                 "sp_UpdateTransportDrivers",
                 new
                 {
-                    p_DriverId = driverId,
-                    p_StaffId = dto.StaffId ?? driverId,
+                    p_Id = driverId,
                     p_DriverName = dto.DriverName,
                     p_EmployeeId = dto.EmployeeId,
-                    p_LicenseNo = dto.LicenseNumber,
-                    p_LicenseExpiry = dto.LicenseExpiryDate,
-                    p_MobileNo = dto.MobileNumber,
-                    p_AlternateMobileNo = dto.AlternateMobileNumber,
+                    p_MobileNumber = dto.MobileNumber,
+                    p_AlternateMobileNumber = dto.AlternateMobileNumber,
                     p_Email = dto.Email,
+                    p_LicenceNumber = dto.LicenseNumber,
+                    p_LicenceExpiry = dto.LicenseExpiryDate,
                     p_Address = dto.Address,
                     p_BloodGroup = dto.BloodGroup,
                     p_EmergencyContactName = dto.EmergencyContactName,
@@ -160,6 +159,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
                     p_Experience = dto.ExperienceYears,
                     p_AssignedVehicleId = dto.AssignedVehicleId,
                     p_Status = dto.Status ? (byte)1 : (byte)0,
+                    p_CreatedBy = (long?)null,
                     p_UpdatedBy = userId
                 },
                 commandType: CommandType.StoredProcedure);
@@ -262,6 +262,81 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
                 new { p_DocumentId = documentId, p_DriverId = driverId, p_CollegeId = ResolveCollegeId() },
                 commandType: CommandType.StoredProcedure);
             return rows > 0;
+        }
+
+        public async Task<bool> IsLicenseNumberDuplicateAsync(
+            string licenseNumber,
+            int? collegeId,
+            long? excludeDriverId = null,
+            long? excludeStaffId = null)
+        {
+            var c = Connection;
+            var tenantCollegeId = collegeId ?? ResolveCollegeId();
+            var norm = CollegeManagement.API.Helpers.TransportValidationHelper.NormalizeIdentifierKey(licenseNumber);
+            if (string.IsNullOrEmpty(norm))
+                return false;
+
+            const string sql = @"
+                SELECT DriverId, StaffId,
+                       COALESCE(NULLIF(TRIM(LicenseNo), ''), NULLIF(TRIM(LicenceNumber), ''), '') AS Lic
+                FROM TransportDrivers
+                WHERE IsDeleted = 0
+                  AND (@CollegeId IS NULL OR @CollegeId <= 0 OR CollegeId = @CollegeId);";
+
+            var rows = await c.QueryAsync<(long DriverId, long? StaffId, string Lic)>(
+                sql,
+                new { CollegeId = tenantCollegeId });
+
+            return rows.Any(r =>
+                (!excludeDriverId.HasValue || r.DriverId != excludeDriverId.Value) &&
+                (!excludeStaffId.HasValue || r.StaffId != excludeStaffId.Value) &&
+                CollegeManagement.API.Helpers.TransportValidationHelper.NormalizeIdentifierKey(r.Lic) == norm);
+        }
+
+        public async Task<bool> IsActiveVehicleInTenantAsync(long vehicleId, int? collegeId, int? campusId)
+        {
+            var c = Connection;
+            var tenantCollegeId = collegeId ?? ResolveCollegeId();
+            const string sql = @"
+                SELECT COUNT(1)
+                FROM TransportVehicles
+                WHERE VehicleId = @VehicleId
+                  AND IsDeleted = 0
+                  AND Status = 1
+                  AND (@CollegeId IS NULL OR @CollegeId <= 0 OR CollegeId = @CollegeId)
+                  AND (@CampusId IS NULL OR @CampusId <= 0 OR CampusId IS NULL OR CampusId = @CampusId);";
+            return await c.ExecuteScalarAsync<int>(sql, new { VehicleId = vehicleId, CollegeId = tenantCollegeId, CampusId = campusId }) > 0;
+        }
+
+        public async Task<string?> GetDeleteOrDeactivateBlockerAsync(long driverId, long? staffId, bool isDelete)
+        {
+            var c = Connection;
+            var ids = new List<long> { driverId };
+            if (staffId.HasValue && staffId.Value > 0 && staffId.Value != driverId)
+                ids.Add(staffId.Value);
+
+            var activeAssignments = await c.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(1)
+                FROM TransportVehicleAssignments
+                WHERE DriverId IN @Ids
+                  AND IsDeleted = 0
+                  AND IsActive = 1
+                  AND Status = 1;",
+                new { Ids = ids });
+            if (activeAssignments > 0)
+                return $"Cannot {(isDelete ? "delete" : "deactivate")} driver because they have {activeAssignments} active vehicle assignment(s).";
+
+            var activeTrips = await c.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(1)
+                FROM TransportTrips
+                WHERE DriverId IN @Ids
+                  AND IsDeleted = 0
+                  AND COALESCE(Status, '') IN ('Scheduled', 'In Progress', 'Running', 'Delayed');",
+                new { Ids = ids });
+            if (activeTrips > 0)
+                return $"Cannot {(isDelete ? "delete" : "deactivate")} driver because they have {activeTrips} scheduled or ongoing trip(s).";
+
+            return null;
         }
     }
 }

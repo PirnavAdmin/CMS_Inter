@@ -11,7 +11,7 @@ namespace CollegeManagement.API.Dtos.Transport.VehicleAssignment
 
         [JsonPropertyName("routeId")]
         [JsonConverter(typeof(FlexibleLongConverter))]
-        public long RouteId { get; set; } = 1;
+        public long RouteId { get; set; }
 
         [JsonPropertyName("selectRoute")]
         public string? SelectRoute
@@ -22,7 +22,7 @@ namespace CollegeManagement.API.Dtos.Transport.VehicleAssignment
 
         [JsonPropertyName("vehicleId")]
         [JsonConverter(typeof(FlexibleLongConverter))]
-        public long VehicleId { get; set; } = 1;
+        public long VehicleId { get; set; }
 
         [JsonPropertyName("selectActiveVehicle")]
         public string? SelectActiveVehicle
@@ -33,7 +33,7 @@ namespace CollegeManagement.API.Dtos.Transport.VehicleAssignment
 
         [JsonPropertyName("driverId")]
         [JsonConverter(typeof(FlexibleLongConverter))]
-        public long DriverId { get; set; } = 1;
+        public long DriverId { get; set; }
 
         [JsonPropertyName("selectLicensedDriver")]
         public string? SelectLicensedDriver

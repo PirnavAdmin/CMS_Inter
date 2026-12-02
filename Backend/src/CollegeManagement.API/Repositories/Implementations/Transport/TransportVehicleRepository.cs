@@ -400,5 +400,172 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
             var count = await c.ExecuteScalarAsync<int>(sql, new { CampusId = campusId });
             return count > 0;
         }
+
+        public async Task<bool> CampusBelongsToCollegeAsync(int campusId, int? collegeId)
+        {
+            var c = Connection;
+            const string sql = @"
+                SELECT COUNT(1)
+                FROM Campuses
+                WHERE CampusId = @CampusId
+                  AND IsActive = 1
+                  AND (@CollegeId IS NULL OR @CollegeId <= 0 OR CollegeId = @CollegeId);";
+            var count = await c.ExecuteScalarAsync<int>(sql, new { CampusId = campusId, CollegeId = collegeId });
+            return count > 0;
+        }
+
+        public async Task<(string Field, string Message)?> FindDuplicateFieldAsync(
+            string vehicleNumber,
+            string registrationNumber,
+            string? chassisNumber,
+            string? engineNumber,
+            string? gpsDeviceId,
+            int? collegeId,
+            long? excludeVehicleId = null,
+            bool skipUnchangedLegacyChassisEngine = false,
+            string? existingChassis = null,
+            string? existingEngine = null)
+        {
+            var c = Connection;
+            var tenantCollegeId = collegeId ?? ResolveCollegeId();
+            var normVeh = CollegeManagement.API.Helpers.TransportValidationHelper.NormalizeIdentifierKey(vehicleNumber);
+            var normReg = CollegeManagement.API.Helpers.TransportValidationHelper.NormalizeIdentifierKey(registrationNumber);
+
+            const string dupVehSql = @"
+                SELECT VehicleId, VehicleNumber,
+                       COALESCE(VehicleRegistrationNo, RegistrationNumber, '') AS RegNo
+                FROM TransportVehicles
+                WHERE IsDeleted = 0
+                  AND (@ExcludeId IS NULL OR VehicleId != @ExcludeId)
+                  AND (@CollegeId IS NULL OR @CollegeId <= 0 OR CollegeId = @CollegeId);";
+
+            var rows = await c.QueryAsync<(long VehicleId, string VehicleNumber, string RegNo)>(
+                dupVehSql,
+                new { ExcludeId = excludeVehicleId, CollegeId = tenantCollegeId });
+
+            foreach (var row in rows)
+            {
+                if (!string.IsNullOrEmpty(normVeh) &&
+                    CollegeManagement.API.Helpers.TransportValidationHelper.NormalizeIdentifierKey(row.VehicleNumber) == normVeh)
+                {
+                    return ("vehicleNumber", $"Vehicle number '{vehicleNumber}' already exists.");
+                }
+
+                if (!string.IsNullOrEmpty(normReg) &&
+                    CollegeManagement.API.Helpers.TransportValidationHelper.NormalizeIdentifierKey(row.RegNo) == normReg)
+                {
+                    return ("registrationNumber", $"Registration number '{registrationNumber}' already exists.");
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(chassisNumber))
+            {
+                bool checkChassis = !(skipUnchangedLegacyChassisEngine &&
+                    string.Equals(existingChassis?.Trim(), chassisNumber.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (checkChassis)
+                {
+                    var count = await c.ExecuteScalarAsync<int>(@"
+                        SELECT COUNT(1)
+                        FROM TransportVehicles
+                        WHERE IsDeleted = 0
+                          AND (@ExcludeId IS NULL OR VehicleId != @ExcludeId)
+                          AND (@CollegeId IS NULL OR @CollegeId <= 0 OR CollegeId = @CollegeId)
+                          AND UPPER(TRIM(ChassisNumber)) = UPPER(TRIM(@Val));",
+                        new { ExcludeId = excludeVehicleId, CollegeId = tenantCollegeId, Val = chassisNumber });
+                    if (count > 0)
+                        return ("chassisNumber", $"Chassis number '{chassisNumber}' is already assigned to another vehicle.");
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(engineNumber))
+            {
+                bool checkEngine = !(skipUnchangedLegacyChassisEngine &&
+                    string.Equals(existingEngine?.Trim(), engineNumber.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (checkEngine)
+                {
+                    var count = await c.ExecuteScalarAsync<int>(@"
+                        SELECT COUNT(1)
+                        FROM TransportVehicles
+                        WHERE IsDeleted = 0
+                          AND (@ExcludeId IS NULL OR VehicleId != @ExcludeId)
+                          AND (@CollegeId IS NULL OR @CollegeId <= 0 OR CollegeId = @CollegeId)
+                          AND UPPER(TRIM(EngineNumber)) = UPPER(TRIM(@Val));",
+                        new { ExcludeId = excludeVehicleId, CollegeId = tenantCollegeId, Val = engineNumber });
+                    if (count > 0)
+                        return ("engineNumber", $"Engine number '{engineNumber}' is already assigned to another vehicle.");
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(gpsDeviceId))
+            {
+                var count = await c.ExecuteScalarAsync<int>(@"
+                    SELECT COUNT(1)
+                    FROM TransportVehicles
+                    WHERE IsDeleted = 0
+                      AND (@ExcludeId IS NULL OR VehicleId != @ExcludeId)
+                      AND (@CollegeId IS NULL OR @CollegeId <= 0 OR CollegeId = @CollegeId)
+                      AND UPPER(TRIM(GpsDeviceId)) = UPPER(TRIM(@Val));",
+                    new { ExcludeId = excludeVehicleId, CollegeId = tenantCollegeId, Val = gpsDeviceId });
+                if (count > 0)
+                    return ("gpsDeviceId", $"GPS device ID '{gpsDeviceId}' is already linked to another vehicle.");
+            }
+
+            return null;
+        }
+
+        public async Task<int> GetActiveAssignedStudentCountAsync(long vehicleId)
+        {
+            var c = Connection;
+            const string sql = @"
+                SELECT COUNT(DISTINCT sta.StudentTransportAssignmentId)
+                FROM StudentTransportAssignments sta
+                INNER JOIN TransportVehicleAssignments tva ON sta.VehicleAssignmentId = tva.AssignmentId
+                WHERE tva.VehicleId = @VehicleId
+                  AND tva.IsDeleted = 0
+                  AND tva.IsActive = 1
+                  AND tva.Status = 1
+                  AND sta.IsDeleted = 0
+                  AND sta.Status = 1;";
+            return await c.ExecuteScalarAsync<int>(sql, new { VehicleId = vehicleId });
+        }
+
+        public async Task<string?> GetDeleteOrDeactivateBlockerAsync(long vehicleId, bool isDelete)
+        {
+            var c = Connection;
+            var activeAssignments = await c.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(1)
+                FROM TransportVehicleAssignments
+                WHERE VehicleId = @VehicleId
+                  AND IsDeleted = 0
+                  AND IsActive = 1
+                  AND Status = 1;", new { VehicleId = vehicleId });
+            if (activeAssignments > 0)
+                return $"Cannot {(isDelete ? "delete" : "deactivate")} vehicle because it has {activeAssignments} active route/vehicle assignment(s).";
+
+            var activeTrips = await c.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(1)
+                FROM TransportTrips
+                WHERE VehicleId = @VehicleId
+                  AND IsDeleted = 0
+                  AND COALESCE(Status, '') IN ('Scheduled', 'In Progress', 'Running', 'Delayed');",
+                new { VehicleId = vehicleId });
+            if (activeTrips > 0)
+                return $"Cannot {(isDelete ? "delete" : "deactivate")} vehicle because it has {activeTrips} scheduled or ongoing trip(s).";
+
+            if (isDelete)
+            {
+                var openMaintenance = await c.ExecuteScalarAsync<int>(@"
+                    SELECT COUNT(1)
+                    FROM VehicleMaintenances
+                    WHERE VehicleId = @VehicleId
+                      AND IsDeleted = 0
+                      AND COALESCE(Status, '') IN ('Scheduled', 'In Progress');",
+                    new { VehicleId = vehicleId });
+                if (openMaintenance > 0)
+                    return $"Cannot delete vehicle because it has {openMaintenance} scheduled or in-progress maintenance record(s).";
+            }
+
+            return null;
+        }
     }
 }

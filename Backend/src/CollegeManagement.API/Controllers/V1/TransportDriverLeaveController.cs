@@ -66,7 +66,7 @@ namespace CollegeManagement.API.Controllers.V1
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to retrieve driver leave history.");
             }
         }
 
@@ -79,8 +79,11 @@ namespace CollegeManagement.API.Controllers.V1
 
             try
             {
+                if (request == null)
+                    return BadRequest(new { success = false, message = "Request body is required." });
+
                 request.StaffId = targetStaffId.Value;
-                
+
                 var userId = _jwtTokenHelper.GetUserId(User);
                 if (userId == null || userId == 0) return Unauthorized();
 
@@ -89,7 +92,7 @@ namespace CollegeManagement.API.Controllers.V1
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to submit leave application.");
             }
         }
     }

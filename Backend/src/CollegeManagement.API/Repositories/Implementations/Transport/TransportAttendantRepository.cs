@@ -176,5 +176,36 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
                 new { p_SearchId = id, p_SearchStr = search, p_CollegeId = ResolveCollegeId() },
                 commandType: CommandType.Text);
         }
+
+        public async Task<string?> GetDeleteOrDeactivateBlockerAsync(long attendantId, long? staffId, bool isDelete)
+        {
+            var c = Connection;
+            var ids = new List<long> { attendantId };
+            if (staffId.HasValue && staffId.Value > 0 && staffId.Value != attendantId)
+                ids.Add(staffId.Value);
+
+            var activeAssignments = await c.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(1)
+                FROM TransportVehicleAssignments
+                WHERE AttendantId IN @Ids
+                  AND IsDeleted = 0
+                  AND IsActive = 1
+                  AND Status = 1;",
+                new { Ids = ids });
+            if (activeAssignments > 0)
+                return $"Cannot {(isDelete ? "delete" : "deactivate")} attendant because they have {activeAssignments} active vehicle assignment(s).";
+
+            var activeTrips = await c.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(1)
+                FROM TransportTrips
+                WHERE AttendantId IN @Ids
+                  AND IsDeleted = 0
+                  AND COALESCE(Status, '') IN ('Scheduled', 'In Progress', 'Running', 'Delayed');",
+                new { Ids = ids });
+            if (activeTrips > 0)
+                return $"Cannot {(isDelete ? "delete" : "deactivate")} attendant because they have {activeTrips} scheduled or ongoing trip(s).";
+
+            return null;
+        }
     }
 }

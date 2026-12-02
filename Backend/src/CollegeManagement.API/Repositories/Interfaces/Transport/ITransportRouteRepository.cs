@@ -43,5 +43,9 @@ namespace CollegeManagement.API.Repositories.Interfaces
             string startLocation,
             string endLocation,
             int? campusId = null);
+
+        Task<bool> CampusBelongsToCollegeAsync(int campusId, int? collegeId);
+
+        Task<string?> GetDeleteOrDeactivateBlockerAsync(long routeId, bool isDelete);
     }
 }
