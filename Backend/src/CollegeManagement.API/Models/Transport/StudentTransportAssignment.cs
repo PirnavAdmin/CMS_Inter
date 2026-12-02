@@ -33,6 +33,10 @@ namespace CollegeManagement.API.Models
 
         public bool IsDeleted { get; set; }
 
+        public int? CampusId { get; set; }
+
+        public int CollegeId { get; set; } = 1;
+
         [System.ComponentModel.DataAnnotations.Schema.NotMapped]
         public long? CreatedBy { get; set; }
 

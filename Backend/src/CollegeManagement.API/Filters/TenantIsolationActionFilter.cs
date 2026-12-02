@@ -129,13 +129,19 @@ namespace CollegeManagement.API.Filters
             // 2. Ensure any optional campus parameter declared on the action descriptor is initialized
             foreach (var p in context.ActionDescriptor.Parameters)
             {
-                if ((string.Equals(p.Name, "campusId", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(p.Name, "selectedCampusId", StringComparison.OrdinalIgnoreCase)) &&
-                    (p.ParameterType == typeof(int) || p.ParameterType == typeof(int?)))
+                if (string.Equals(p.Name, "campusId", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(p.Name, "selectedCampusId", StringComparison.OrdinalIgnoreCase))
                 {
                     if (!context.ActionArguments.ContainsKey(p.Name) || context.ActionArguments[p.Name] == null)
                     {
-                        context.ActionArguments[p.Name] = effectiveCampusId;
+                        if (p.ParameterType == typeof(long) || p.ParameterType == typeof(long?))
+                        {
+                            context.ActionArguments[p.Name] = (long)effectiveCampusId;
+                        }
+                        else if (p.ParameterType == typeof(int) || p.ParameterType == typeof(int?))
+                        {
+                            context.ActionArguments[p.Name] = effectiveCampusId;
+                        }
                     }
                 }
             }
@@ -173,6 +179,10 @@ namespace CollegeManagement.API.Filters
                         {
                             context.ActionArguments[key] = effectiveCampusId;
                         }
+                        else if (param.ParameterType == typeof(long) || param.ParameterType == typeof(long?))
+                        {
+                            context.ActionArguments[key] = (long)effectiveCampusId;
+                        }
                     }
                 }
                 else if (arg != null && !arg.GetType().IsPrimitive && arg is not string && arg is not decimal && arg is not DateTime)
@@ -201,17 +211,28 @@ namespace CollegeManagement.API.Filters
                         }
                         else
                         {
-                            object valToSet = (campusProp.PropertyType == typeof(long) || campusProp.PropertyType == typeof(long?))
-                                ? (object)(long)effectiveCampusId
-                                : effectiveCampusId;
-                            campusProp.SetValue(arg, valToSet);
+                            if (campusProp.PropertyType == typeof(long) || campusProp.PropertyType == typeof(long?))
+                            {
+                                campusProp.SetValue(arg, (long)effectiveCampusId);
+                            }
+                            else if (campusProp.PropertyType == typeof(int) || campusProp.PropertyType == typeof(int?))
+                            {
+                                campusProp.SetValue(arg, (int)effectiveCampusId);
+                            }
                         }
                     }
 
                     var collegeProp = arg.GetType().GetProperty("CollegeId", BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
-                    if (collegeProp != null && collegeProp.CanWrite && (collegeProp.PropertyType == typeof(int) || collegeProp.PropertyType == typeof(int?)))
+                    if (collegeProp != null && collegeProp.CanWrite)
                     {
-                        collegeProp.SetValue(arg, collegeId.Value);
+                        if (collegeProp.PropertyType == typeof(int) || collegeProp.PropertyType == typeof(int?))
+                        {
+                            collegeProp.SetValue(arg, (int)collegeId.Value);
+                        }
+                        else if (collegeProp.PropertyType == typeof(long) || collegeProp.PropertyType == typeof(long?))
+                        {
+                            collegeProp.SetValue(arg, (long)collegeId.Value);
+                        }
                     }
                 }
             }
@@ -219,12 +240,20 @@ namespace CollegeManagement.API.Filters
             // 4. Ensure omitted campusId parameters receive effectiveCampusId
             foreach (var param in context.ActionDescriptor.Parameters)
             {
-                if ((string.Equals(param.Name, "campusId", StringComparison.OrdinalIgnoreCase) ||
-                     string.Equals(param.Name, "selectedCampusId", StringComparison.OrdinalIgnoreCase)) &&
-                    (param.ParameterType == typeof(int) || param.ParameterType == typeof(int?)) &&
-                    !context.ActionArguments.ContainsKey(param.Name))
+                if (string.Equals(param.Name, "campusId", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(param.Name, "selectedCampusId", StringComparison.OrdinalIgnoreCase))
                 {
-                    context.ActionArguments[param.Name] = effectiveCampusId;
+                    if (!context.ActionArguments.ContainsKey(param.Name))
+                    {
+                        if (param.ParameterType == typeof(long) || param.ParameterType == typeof(long?))
+                        {
+                            context.ActionArguments[param.Name] = (long)effectiveCampusId;
+                        }
+                        else if (param.ParameterType == typeof(int) || param.ParameterType == typeof(int?))
+                        {
+                            context.ActionArguments[param.Name] = effectiveCampusId;
+                        }
+                    }
                 }
             }
 

@@ -24,21 +24,13 @@ namespace CollegeManagement.API.Dtos.Transport
         public int PageNumber
         {
             get => _pageNumber;
-            set => _pageNumber = value < 1 ? 1 : value;
+            set => _pageNumber = value;
         }
 
         public int PageSize
         {
             get => _pageSize;
-            set
-            {
-                if (value < 1)
-                    _pageSize = 10;
-                else if (value > 100)
-                    _pageSize = 100;
-                else
-                    _pageSize = value;
-            }
+            set => _pageSize = value;
         }
     }
 }

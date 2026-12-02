@@ -95,7 +95,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
                     p_PickupTime = dto.PickupTime,
                     p_DropTime = dto.DropTime,
                     p_DistanceFromSchool = dto.DistanceFromStart,
-                    p_MonthlyFee = dto.MonthlyFee > 0 ? dto.MonthlyFee : (dto.MonthlyFare ?? 1200m),
+                    p_MonthlyFee = dto.MonthlyFee >= 0 ? dto.MonthlyFee : (dto.MonthlyFare ?? 1200m),
                     p_Description = dto.Description,
                     p_Time = (TimeSpan?)null,
                     p_Status = dto.Status ? (byte)1 : (byte)0,
@@ -124,7 +124,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
                     p_PickupTime = dto.PickupTime,
                     p_DropTime = dto.DropTime,
                     p_DistanceFromSchool = dto.DistanceFromStart,
-                    p_MonthlyFee = dto.MonthlyFee > 0 ? dto.MonthlyFee : (dto.MonthlyFare ?? 1200m),
+                    p_MonthlyFee = dto.MonthlyFee >= 0 ? dto.MonthlyFee : (dto.MonthlyFare ?? 1200m),
                     p_Description = dto.Description,
                     p_Time = (TimeSpan?)null,
                     p_Status = dto.Status ? (byte)1 : (byte)0,
@@ -205,6 +205,44 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
                 "sp_CheckPickupPointSequenceExists",
                 new { p_RouteId = routeId, p_SequenceNo = sequenceNo, p_ExcludeId = excludePickupPointId, p_CollegeId = collegeId },
                 commandType: CommandType.StoredProcedure) > 0;
+        }
+
+        public async Task<List<PickupPointDto>> GetAllByRouteIdAsync(long routeId)
+        {
+            var c = Connection;
+            var rows = await c.QueryAsync<PickupPointDto>(@"
+                SELECT
+                    PickupPointId,
+                    RouteId,
+                    CampusId,
+                    CollegeId,
+                    StopName AS PickupPointName,
+                    COALESCE(StopOrder, SequenceNo, 1) AS SequenceNo,
+                    COALESCE(DistanceFromSchool, 0) AS DistanceFromStart,
+                    COALESCE(MonthlyFee, 0) AS MonthlyFee,
+                    Status
+                FROM PickupPoints
+                WHERE RouteId = @RouteId
+                  AND IsDeleted = 0
+                ORDER BY COALESCE(StopOrder, SequenceNo, 1), PickupPointId;",
+                new { RouteId = routeId });
+            return rows.ToList();
+        }
+
+        public async Task<string?> GetDeleteOrDeactivateBlockerAsync(long pickupPointId, bool isDelete)
+        {
+            var c = Connection;
+            var activeStudents = await c.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(1)
+                FROM StudentTransportAssignments
+                WHERE PickupPointId = @Id
+                  AND IsDeleted = 0
+                  AND Status = 1;",
+                new { Id = pickupPointId });
+            if (activeStudents > 0)
+                return $"Cannot {(isDelete ? "delete" : "deactivate")} pickup point because {activeStudents} active student assignment(s) reference it.";
+
+            return null;
         }
     }
 }

@@ -202,6 +202,187 @@ CREATE TABLE IF NOT EXISTS `StudentTransportAssignments` (
     KEY `ix_sta_assignment` (`VehicleAssignmentId`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- 1.7b Idempotent schema migration & backfill for StudentTransportAssignments
+DROP PROCEDURE IF EXISTS `sp_EnsureStudentTransportSchema`;
+DELIMITER //
+CREATE PROCEDURE `sp_EnsureStudentTransportSchema`()
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'StudentId') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `StudentId` INT NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'AdmissionNo') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `AdmissionNo` VARCHAR(50) COLLATE utf8mb4_unicode_ci NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'PickupPointId') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `PickupPointId` BIGINT NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'VehicleAssignmentId') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `VehicleAssignmentId` INT NULL;
+    ELSE
+        ALTER TABLE `StudentTransportAssignments` MODIFY COLUMN `VehicleAssignmentId` INT NULL DEFAULT NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'EffectiveFrom') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `EffectiveFrom` DATETIME NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'EffectiveTo') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `EffectiveTo` DATETIME NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'StartDate') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `StartDate` DATE NULL DEFAULT NULL;
+    ELSE
+        ALTER TABLE `StudentTransportAssignments` MODIFY COLUMN `StartDate` DATE NULL DEFAULT NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'EndDate') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `EndDate` DATE NULL DEFAULT NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'TransportType') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `TransportType` VARCHAR(20) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'Both';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'Remarks') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `Remarks` VARCHAR(255) COLLATE utf8mb4_unicode_ci NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'Status') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `Status` TINYINT(1) NOT NULL DEFAULT 1;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'IsActive') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `IsActive` TINYINT(1) NOT NULL DEFAULT 1;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'IsDeleted') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `IsDeleted` TINYINT(1) NOT NULL DEFAULT 0;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'CampusId') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `CampusId` INT NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'CollegeId') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `CollegeId` INT NOT NULL DEFAULT 1;
+    ELSE
+        ALTER TABLE `StudentTransportAssignments` MODIFY COLUMN `CollegeId` INT NOT NULL DEFAULT 1;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'BoardId') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `BoardId` INT NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'CreatedBy') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `CreatedBy` BIGINT NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'UpdatedBy') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `UpdatedBy` BIGINT NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'CreatedAt') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `CreatedAt` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6);
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'StudentTransportAssignments' AND COLUMN_NAME = 'UpdatedAt') THEN
+        ALTER TABLE `StudentTransportAssignments` ADD COLUMN `UpdatedAt` DATETIME(6) NULL ON UPDATE CURRENT_TIMESTAMP(6);
+    END IF;
+
+    -- Repair legacy/partial StudentTransportAssignments rows (missing AdmissionNo, CampusId, CollegeId, EffectiveFrom, VehicleAssignmentId)
+    UPDATE `StudentTransportAssignments` sta
+    LEFT JOIN `Students` s ON sta.`StudentId` = s.`StudentId`
+    LEFT JOIN `TransportRoutes` tr ON sta.`RouteId` = tr.`RouteId`
+    LEFT JOIN `Campuses` c_stu ON s.`CampusId` = c_stu.`CampusId`
+    LEFT JOIN `Campuses` c_rt ON tr.`CampusId` = c_rt.`CampusId`
+    SET
+        sta.`AdmissionNo` = COALESCE(NULLIF(TRIM(sta.`AdmissionNo`), ''), s.`AdmissionNo`),
+        sta.`CampusId` = COALESCE(NULLIF(sta.`CampusId`, 0), s.`CampusId`, tr.`CampusId`),
+        sta.`CollegeId` = COALESCE(c_stu.`CollegeId`, tr.`CollegeId`, c_rt.`CollegeId`, sta.`CollegeId`, 1),
+        sta.`EffectiveFrom` = COALESCE(sta.`EffectiveFrom`, CAST(sta.`StartDate` AS DATETIME), sta.`CreatedAt`, NOW()),
+        sta.`StartDate` = COALESCE(sta.`StartDate`, DATE(sta.`EffectiveFrom`), DATE(sta.`CreatedAt`), CURRENT_DATE),
+        sta.`Status` = COALESCE(sta.`Status`, sta.`IsActive`, 1),
+        sta.`IsActive` = COALESCE(sta.`Status`, sta.`IsActive`, 1),
+        sta.`IsDeleted` = COALESCE(sta.`IsDeleted`, 0),
+        sta.`VehicleAssignmentId` = COALESCE(
+            NULLIF(sta.`VehicleAssignmentId`, 0),
+            (SELECT tva.`AssignmentId`
+             FROM `TransportVehicleAssignments` tva
+             WHERE tva.`RouteId` = sta.`RouteId`
+               AND tva.`IsDeleted` = 0
+               AND tva.`Status` = 1
+             ORDER BY tva.`AssignmentId` DESC
+             LIMIT 1)
+        )
+    WHERE sta.`IsDeleted` = 0
+      AND (
+          sta.`AdmissionNo` IS NULL OR TRIM(sta.`AdmissionNo`) = ''
+          OR sta.`CampusId` IS NULL OR sta.`CampusId` = 0
+          OR sta.`CollegeId` != COALESCE(c_stu.`CollegeId`, tr.`CollegeId`, c_rt.`CollegeId`, sta.`CollegeId`, 1)
+          OR sta.`EffectiveFrom` IS NULL
+          OR sta.`StartDate` IS NULL
+          OR sta.`VehicleAssignmentId` IS NULL OR sta.`VehicleAssignmentId` = 0
+      );
+
+    -- Idempotently backfill active non-residential transport students missing an active StudentTransportAssignments row
+    INSERT INTO `StudentTransportAssignments` (
+        `StudentId`, `AdmissionNo`, `RouteId`, `PickupPointId`, `VehicleAssignmentId`,
+        `StartDate`, `EffectiveFrom`, `TransportType`, `Status`, `IsActive`, `IsDeleted`,
+        `CampusId`, `CollegeId`, `CreatedAt`
+    )
+    SELECT
+        s.`StudentId`,
+        s.`AdmissionNo`,
+        s.`RouteId`,
+        CASE
+            WHEN s.`PickupPointId` IS NOT NULL AND EXISTS (
+                SELECT 1 FROM `PickupPoints` pp WHERE pp.`PickupPointId` = s.`PickupPointId` AND pp.`IsDeleted` = 0
+            ) THEN s.`PickupPointId`
+            ELSE NULL
+        END,
+        (SELECT tva.`AssignmentId`
+         FROM `TransportVehicleAssignments` tva
+         WHERE tva.`RouteId` = s.`RouteId`
+           AND tva.`IsDeleted` = 0
+           AND tva.`Status` = 1
+         ORDER BY tva.`AssignmentId` DESC
+         LIMIT 1),
+        CURRENT_DATE,
+        COALESCE(s.`UpdatedAt`, s.`CreatedAt`, CURRENT_TIMESTAMP),
+        'Both',
+        1,
+        1,
+        0,
+        COALESCE(s.`CampusId`, tr.`CampusId`),
+        COALESCE(c.`CollegeId`, tr.`CollegeId`, 1),
+        CURRENT_TIMESTAMP(6)
+    FROM `Students` s
+    INNER JOIN `TransportRoutes` tr ON s.`RouteId` = tr.`RouteId` AND tr.`IsDeleted` = 0
+    LEFT JOIN `Campuses` c ON COALESCE(s.`CampusId`, tr.`CampusId`) = c.`CampusId`
+    WHERE s.`IsActive` = 1
+      AND s.`TransportRequired` = 1
+      AND s.`RouteId` IS NOT NULL
+      AND COALESCE(s.`StudentType`, '') NOT IN ('Residential', 'Hosteller')
+      AND (s.`HostelId` IS NULL OR s.`HostelId` <= 0)
+      AND NOT EXISTS (
+          SELECT 1
+          FROM `StudentTransportAssignments` sta
+          WHERE sta.`IsDeleted` = 0
+            AND (sta.`Status` = 1 OR sta.`IsActive` = 1)
+            AND (
+                sta.`StudentId` = s.`StudentId`
+                OR (sta.`AdmissionNo` = (s.`AdmissionNo` COLLATE utf8mb4_unicode_ci)
+                    AND (sta.`CampusId` IS NULL OR sta.`CampusId` = s.`CampusId`))
+            )
+      );
+
+    -- Deactivate superseded duplicate active open-ended rows for the same student (keep latest)
+    UPDATE `StudentTransportAssignments` old_sta
+    INNER JOIN (
+        SELECT `StudentId`, MAX(`StudentTransportAssignmentId`) AS LatestId
+        FROM `StudentTransportAssignments`
+        WHERE `IsDeleted` = 0 AND (`Status` = 1 OR `IsActive` = 1) AND `StudentId` IS NOT NULL AND `EffectiveTo` IS NULL
+        GROUP BY `StudentId`
+        HAVING COUNT(*) > 1
+    ) dup ON dup.`StudentId` = old_sta.`StudentId` AND old_sta.`StudentTransportAssignmentId` < dup.`LatestId`
+    SET old_sta.`Status` = 0,
+        old_sta.`IsActive` = 0,
+        old_sta.`EffectiveTo` = COALESCE(old_sta.`EffectiveTo`, NOW()),
+        old_sta.`EndDate` = COALESCE(old_sta.`EndDate`, CURRENT_DATE),
+        old_sta.`UpdatedAt` = NOW()
+    WHERE old_sta.`IsDeleted` = 0
+      AND (old_sta.`Status` = 1 OR old_sta.`IsActive` = 1)
+      AND old_sta.`EffectiveTo` IS NULL;
+END //
+DELIMITER ;
+CALL `sp_EnsureStudentTransportSchema`();
+DROP PROCEDURE IF EXISTS `sp_EnsureStudentTransportSchema` //
+
 -- 1.8 VehicleMaintenances
 CREATE TABLE IF NOT EXISTS `VehicleMaintenances` (
     `MaintenanceId` BIGINT NOT NULL AUTO_INCREMENT,
@@ -390,18 +571,26 @@ CREATE PROCEDURE `sp_CreateTransportRoute`(
 )
 BEGIN
     DECLARE v_RouteNum VARCHAR(50);
+    DECLARE v_CampusId INT;
+    DECLARE v_CollegeId INT;
+
     SET v_RouteNum = COALESCE(NULLIF(p_RouteCode, ''), CONCAT('R-', UUID_SHORT()));
+    SET v_CampusId = COALESCE(NULLIF(p_CampusId, 0), 1);
+    SET v_CollegeId = COALESCE(
+        (SELECT `CollegeId` FROM `Campuses` WHERE `CampusId` = v_CampusId LIMIT 1),
+        1
+    );
 
     INSERT INTO `TransportRoutes` (
         `RouteCode`, `RouteNumber`, `RouteName`, `StartLocation`, `EndLocation`, `Distance`,
         `EstimatedDurationMinutes`, `DefaultMonthlyFee`, `MinRangeKm`, `NonAcBaseFare`, `NonAcRatePerKm`,
-        `AcBaseFare`, `AcRatePerKm`, `Description`, `Status`, `IsActive`, `IsDeleted`, `CreatedBy`, `CreatedAt`, `CampusId`,
+        `AcBaseFare`, `AcRatePerKm`, `Description`, `Status`, `IsActive`, `IsDeleted`, `CreatedBy`, `CreatedAt`, `CampusId`, `CollegeId`,
         `StartLatitude`, `StartLongitude`, `EndLatitude`, `EndLongitude`, `RouteGeometryJson`
     ) VALUES (
         p_RouteCode, v_RouteNum, p_RouteName, p_StartLocation, p_EndLocation, COALESCE(p_Distance, 0.00),
         COALESCE(p_EstimatedDurationMinutes, 30), COALESCE(p_DefaultMonthlyFee, 0.00), COALESCE(p_MinRangeKm, 5.00),
         COALESCE(p_NonAcBaseFare, 1000.00), COALESCE(p_NonAcRatePerKm, 100.00), COALESCE(p_AcBaseFare, 1200.00),
-        COALESCE(p_AcRatePerKm, 150.00), p_Description, COALESCE(p_Status, 1), COALESCE(p_Status, 1), 0, p_CreatedBy, NOW(), COALESCE(p_CampusId, 1),
+        COALESCE(p_AcRatePerKm, 150.00), p_Description, COALESCE(p_Status, 1), COALESCE(p_Status, 1), 0, p_CreatedBy, NOW(), v_CampusId, v_CollegeId,
         p_StartLatitude, p_StartLongitude, p_EndLatitude, p_EndLongitude, p_RouteGeometryJson
     );
     SELECT LAST_INSERT_ID() AS RouteId;
@@ -435,6 +624,12 @@ CREATE PROCEDURE `sp_UpdateTransportRoute`(
     IN p_RouteGeometryJson LONGTEXT
 )
 BEGIN
+    DECLARE v_CollegeId INT DEFAULT NULL;
+
+    IF p_CampusId IS NOT NULL AND p_CampusId > 0 THEN
+        SET v_CollegeId = (SELECT `CollegeId` FROM `Campuses` WHERE `CampusId` = p_CampusId LIMIT 1);
+    END IF;
+
     UPDATE `TransportRoutes`
     SET 
         `RouteCode` = COALESCE(p_RouteCode, `RouteCode`),
@@ -453,7 +648,8 @@ BEGIN
         `Description` = p_Description,
         `Status` = COALESCE(p_Status, `Status`),
         `IsActive` = COALESCE(p_Status, `IsActive`),
-        `CampusId` = COALESCE(p_CampusId, `CampusId`),
+        `CampusId` = CASE WHEN p_CampusId IS NOT NULL AND p_CampusId > 0 THEN p_CampusId ELSE `CampusId` END,
+        `CollegeId` = COALESCE(v_CollegeId, `CollegeId`),
         `StartLatitude` = COALESCE(p_StartLatitude, `StartLatitude`),
         `StartLongitude` = COALESCE(p_StartLongitude, `StartLongitude`),
         `EndLatitude` = COALESCE(p_EndLatitude, `EndLatitude`),
@@ -731,11 +927,13 @@ CREATE PROCEDURE `sp_GetTransportVehicles`(
     IN p_Search VARCHAR(100),
     IN p_VehicleType VARCHAR(50),
     IN p_Status TINYINT(1),
-    IN p_CampusId INT
+    IN p_CampusId INT,
+    IN p_CollegeId INT
 )
 BEGIN
     SELECT 
         v.`VehicleId`,
+        v.`CollegeId`,
         v.`VehicleNumber`,
         COALESCE(v.`VehicleRegistrationNo`, v.`VehicleNumber`) AS RegistrationNumber,
         COALESCE(v.`VehicleName`, v.`VehicleNumber`) AS VehicleName,
@@ -758,6 +956,7 @@ BEGIN
     FROM `TransportVehicles` v
     LEFT JOIN `Campuses` c ON v.`CampusId` = c.`CampusId`
     WHERE v.`IsDeleted` = 0
+      AND (p_CollegeId IS NULL OR p_CollegeId <= 0 OR v.`CollegeId` = p_CollegeId)
       AND (
           p_CampusId IS NULL OR p_CampusId <= 0 
           OR v.`CampusId` = p_CampusId
@@ -769,15 +968,15 @@ BEGIN
       )
       AND (
           p_VehicleType IS NULL OR p_VehicleType = '' 
-          OR LOWER(v.`VehicleType`) = LOWER(p_VehicleType)
+          OR LOWER(v.`VehicleType`) = LOWER(p_VehicleType COLLATE utf8mb4_unicode_ci)
       )
       AND (
           p_Search IS NULL OR p_Search = ''
-          OR LOWER(v.`VehicleNumber`) LIKE CONCAT('%', LOWER(p_Search), '%')
-          OR LOWER(COALESCE(v.`VehicleRegistrationNo`, '')) LIKE CONCAT('%', LOWER(p_Search), '%')
-          OR LOWER(COALESCE(v.`VehicleName`, '')) LIKE CONCAT('%', LOWER(p_Search), '%')
-          OR LOWER(COALESCE(v.`VehicleType`, '')) LIKE CONCAT('%', LOWER(p_Search), '%')
-          OR LOWER(COALESCE(v.`GpsDeviceId`, '')) LIKE CONCAT('%', LOWER(p_Search), '%')
+          OR LOWER(v.`VehicleNumber`) LIKE CONCAT('%', LOWER(p_Search COLLATE utf8mb4_unicode_ci), '%')
+          OR LOWER(COALESCE(v.`VehicleRegistrationNo`, '')) LIKE CONCAT('%', LOWER(p_Search COLLATE utf8mb4_unicode_ci), '%')
+          OR LOWER(COALESCE(v.`VehicleName`, '')) LIKE CONCAT('%', LOWER(p_Search COLLATE utf8mb4_unicode_ci), '%')
+          OR LOWER(COALESCE(v.`VehicleType`, '')) LIKE CONCAT('%', LOWER(p_Search COLLATE utf8mb4_unicode_ci), '%')
+          OR LOWER(COALESCE(v.`GpsDeviceId`, '')) LIKE CONCAT('%', LOWER(p_Search COLLATE utf8mb4_unicode_ci), '%')
       )
     ORDER BY v.`VehicleNumber` ASC;
 END //
@@ -919,6 +1118,12 @@ CREATE PROCEDURE `sp_UpdateTransportVehicles`(
     IN p_CampusId INT
 )
 BEGIN
+    DECLARE v_CollegeId INT DEFAULT NULL;
+
+    IF p_CampusId IS NOT NULL AND p_CampusId > 0 THEN
+        SET v_CollegeId = (SELECT `CollegeId` FROM `Campuses` WHERE `CampusId` = p_CampusId LIMIT 1);
+    END IF;
+
     UPDATE `TransportVehicles`
     SET 
         `VehicleNumber` = COALESCE(p_VehicleNumber, `VehicleNumber`),
@@ -940,6 +1145,7 @@ BEGIN
             WHEN p_CampusId IS NOT NULL AND p_CampusId > 0 THEN p_CampusId 
             ELSE `CampusId` 
         END,
+        `CollegeId` = COALESCE(v_CollegeId, `CollegeId`),
         `UpdatedBy` = p_UpdatedBy,
         `UpdatedAt` = NOW()
     WHERE `VehicleId` = p_Id AND `IsDeleted` = 0;
@@ -1330,33 +1536,353 @@ BEGIN
 END //
 DELIMITER ;
 
+DROP PROCEDURE IF EXISTS `sp_GetStudentTransportAssignments`;
+DELIMITER //
+CREATE PROCEDURE `sp_GetStudentTransportAssignments`(
+    IN p_AdmissionNo VARCHAR(50),
+    IN p_RouteId BIGINT,
+    IN p_PickupPointId BIGINT,
+    IN p_VehicleAssignmentId BIGINT,
+    IN p_TransportType VARCHAR(20),
+    IN p_Status TINYINT(1),
+    IN p_Search VARCHAR(100),
+    IN p_CampusId INT,
+    IN p_CollegeId INT
+)
+BEGIN
+    SELECT 
+        s.StudentTransportAssignmentId AS AssignmentId,
+        s.StudentId,
+        COALESCE(NULLIF(TRIM(s.AdmissionNo), ''), st.AdmissionNo) AS AdmissionNo,
+        st.StudentName,
+        s.RouteId,
+        r.RouteName,
+        s.PickupPointId,
+        COALESCE(p.StopName, p.PickupPointName) AS PickupPointName,
+        p.MonthlyFee,
+        COALESCE(NULLIF(s.VehicleAssignmentId, 0), va.AssignmentId, 0) AS VehicleAssignmentId,
+        va.VehicleId,
+        v.VehicleNumber,
+        COALESCE(CONCAT(TRIM(s_drv.FirstName), ' ', TRIM(s_drv.LastName)), drv.DriverName) AS DriverName,
+        COALESCE(s.EffectiveFrom, CAST(s.StartDate AS DATETIME), s.CreatedAt) AS EffectiveFrom,
+        COALESCE(s.EffectiveTo, CAST(s.EndDate AS DATETIME)) AS EffectiveTo,
+        s.TransportType,
+        s.Status,
+        CASE WHEN s.Status = 1 THEN 'Active' ELSE 'Inactive' END AS StatusText,
+        s.Remarks,
+        s.CollegeId,
+        s.CampusId,
+        s.CreatedBy,
+        s.UpdatedBy,
+        s.CreatedAt,
+        s.UpdatedAt
+    FROM `StudentTransportAssignments` s
+    LEFT JOIN `Students` st ON st.`IsActive` = 1 AND st.`StudentId` = COALESCE(
+        NULLIF(s.`StudentId`, 0),
+        (SELECT s2.`StudentId`
+         FROM `Students` s2
+         WHERE s2.`AdmissionNo` = (s.`AdmissionNo` COLLATE utf8mb4_unicode_ci)
+           AND s2.`IsActive` = 1
+           AND (s.`CampusId` IS NULL OR s2.`CampusId` = s.`CampusId`)
+         ORDER BY s2.`StudentId` DESC
+         LIMIT 1)
+    )
+    LEFT JOIN `TransportRoutes` r ON s.`RouteId` = r.`RouteId`
+    LEFT JOIN `PickupPoints` p ON s.`PickupPointId` = p.`PickupPointId`
+    LEFT JOIN `TransportVehicleAssignments` va ON va.`AssignmentId` = COALESCE(
+        NULLIF(s.`VehicleAssignmentId`, 0),
+        (SELECT tva2.`AssignmentId`
+         FROM `TransportVehicleAssignments` tva2
+         WHERE tva2.`RouteId` = s.`RouteId`
+           AND tva2.`IsDeleted` = 0
+           AND tva2.`Status` = 1
+         ORDER BY tva2.`AssignmentId` DESC
+         LIMIT 1)
+    )
+    LEFT JOIN `TransportVehicles` v ON va.`VehicleId` = v.`VehicleId` AND v.`IsDeleted` = 0
+    LEFT JOIN `TransportDrivers` drv ON va.`DriverId` = drv.`DriverId` AND drv.`IsDeleted` = 0
+    LEFT JOIN `Staff` s_drv ON (drv.`StaffId` = s_drv.`Id` OR va.`DriverId` = s_drv.`Id`) AND s_drv.`IsDeleted` = 0
+    WHERE s.`IsDeleted` = 0
+      AND (p_CollegeId IS NULL OR p_CollegeId <= 0 OR s.`CollegeId` = p_CollegeId)
+      AND (p_CampusId IS NULL OR p_CampusId <= 0 OR s.`CampusId` = p_CampusId)
+      AND (p_AdmissionNo IS NULL OR p_AdmissionNo = '' OR COALESCE(NULLIF(TRIM(s.`AdmissionNo`), ''), st.`AdmissionNo`) = (p_AdmissionNo COLLATE utf8mb4_unicode_ci))
+      AND (p_RouteId IS NULL OR p_RouteId <= 0 OR s.`RouteId` = p_RouteId)
+      AND (p_PickupPointId IS NULL OR p_PickupPointId <= 0 OR s.`PickupPointId` = p_PickupPointId)
+      AND (p_VehicleAssignmentId IS NULL OR p_VehicleAssignmentId <= 0 OR COALESCE(NULLIF(s.`VehicleAssignmentId`, 0), va.`AssignmentId`) = p_VehicleAssignmentId)
+      AND (p_TransportType IS NULL OR p_TransportType = '' OR s.`TransportType` = (p_TransportType COLLATE utf8mb4_unicode_ci))
+      AND (p_Status IS NULL OR s.`Status` = p_Status)
+      AND (p_Search IS NULL OR p_Search = ''
+           OR LOWER(COALESCE(s.`AdmissionNo`, st.`AdmissionNo`, '')) LIKE CONCAT('%', LOWER(p_Search COLLATE utf8mb4_unicode_ci), '%')
+           OR LOWER(COALESCE(st.`StudentName`, '')) LIKE CONCAT('%', LOWER(p_Search COLLATE utf8mb4_unicode_ci), '%')
+           OR LOWER(COALESCE(r.`RouteName`, '')) LIKE CONCAT('%', LOWER(p_Search COLLATE utf8mb4_unicode_ci), '%')
+           OR LOWER(COALESCE(p.`StopName`, p.`PickupPointName`, '')) LIKE CONCAT('%', LOWER(p_Search COLLATE utf8mb4_unicode_ci), '%')
+           OR LOWER(COALESCE(v.`VehicleNumber`, '')) LIKE CONCAT('%', LOWER(p_Search COLLATE utf8mb4_unicode_ci), '%'))
+    ORDER BY COALESCE(s.`EffectiveFrom`, CAST(s.`StartDate` AS DATETIME), s.`CreatedAt`) DESC, s.`StudentTransportAssignmentId` DESC;
+END //
+DELIMITER ;
+
+DROP PROCEDURE IF EXISTS `sp_GetStudentTransportAssignmentById`;
+DELIMITER //
+CREATE PROCEDURE `sp_GetStudentTransportAssignmentById`(
+    IN p_Id BIGINT,
+    IN p_CollegeId INT
+)
+BEGIN
+    SELECT 
+        s.StudentTransportAssignmentId AS AssignmentId,
+        s.StudentId,
+        COALESCE(NULLIF(TRIM(s.AdmissionNo), ''), st.AdmissionNo) AS AdmissionNo,
+        st.StudentName,
+        s.RouteId,
+        r.RouteName,
+        s.PickupPointId,
+        COALESCE(p.StopName, p.PickupPointName) AS PickupPointName,
+        p.MonthlyFee,
+        COALESCE(NULLIF(s.VehicleAssignmentId, 0), va.AssignmentId, 0) AS VehicleAssignmentId,
+        va.VehicleId,
+        v.VehicleNumber,
+        COALESCE(CONCAT(TRIM(s_drv.FirstName), ' ', TRIM(s_drv.LastName)), drv.DriverName) AS DriverName,
+        COALESCE(s.EffectiveFrom, CAST(s.StartDate AS DATETIME), s.CreatedAt) AS EffectiveFrom,
+        COALESCE(s.EffectiveTo, CAST(s.EndDate AS DATETIME)) AS EffectiveTo,
+        s.TransportType,
+        s.Status,
+        CASE WHEN s.Status = 1 THEN 'Active' ELSE 'Inactive' END AS StatusText,
+        s.Remarks,
+        s.CollegeId,
+        s.CampusId,
+        s.CreatedBy,
+        s.UpdatedBy,
+        s.CreatedAt,
+        s.UpdatedAt
+    FROM `StudentTransportAssignments` s
+    LEFT JOIN `Students` st ON st.`IsActive` = 1 AND st.`StudentId` = COALESCE(
+        NULLIF(s.`StudentId`, 0),
+        (SELECT s2.`StudentId`
+         FROM `Students` s2
+         WHERE s2.`AdmissionNo` = (s.`AdmissionNo` COLLATE utf8mb4_unicode_ci)
+           AND s2.`IsActive` = 1
+           AND (s.`CampusId` IS NULL OR s2.`CampusId` = s.`CampusId`)
+         ORDER BY s2.`StudentId` DESC
+         LIMIT 1)
+    )
+    LEFT JOIN `TransportRoutes` r ON s.`RouteId` = r.`RouteId`
+    LEFT JOIN `PickupPoints` p ON s.`PickupPointId` = p.`PickupPointId`
+    LEFT JOIN `TransportVehicleAssignments` va ON va.`AssignmentId` = COALESCE(
+        NULLIF(s.`VehicleAssignmentId`, 0),
+        (SELECT tva2.`AssignmentId`
+         FROM `TransportVehicleAssignments` tva2
+         WHERE tva2.`RouteId` = s.`RouteId`
+           AND tva2.`IsDeleted` = 0
+           AND tva2.`Status` = 1
+         ORDER BY tva2.`AssignmentId` DESC
+         LIMIT 1)
+    )
+    LEFT JOIN `TransportVehicles` v ON va.`VehicleId` = v.`VehicleId` AND v.`IsDeleted` = 0
+    LEFT JOIN `TransportDrivers` drv ON va.`DriverId` = drv.`DriverId` AND drv.`IsDeleted` = 0
+    LEFT JOIN `Staff` s_drv ON (drv.`StaffId` = s_drv.`Id` OR va.`DriverId` = s_drv.`Id`) AND s_drv.`IsDeleted` = 0
+    WHERE s.`StudentTransportAssignmentId` = p_Id
+      AND s.`IsDeleted` = 0
+      AND (p_CollegeId IS NULL OR p_CollegeId <= 0 OR s.`CollegeId` = p_CollegeId)
+    LIMIT 1;
+END //
+DELIMITER ;
+
+DROP PROCEDURE IF EXISTS `sp_CreateStudentTransportAssignments`;
+DELIMITER //
+CREATE PROCEDURE `sp_CreateStudentTransportAssignments`(
+    IN p_AdmissionNo VARCHAR(50),
+    IN p_RouteId BIGINT,
+    IN p_PickupPointId BIGINT,
+    IN p_VehicleAssignmentId BIGINT,
+    IN p_EffectiveFrom DATETIME,
+    IN p_EffectiveTo DATETIME,
+    IN p_TransportType VARCHAR(20),
+    IN p_Remarks VARCHAR(255),
+    IN p_Status TINYINT(1),
+    IN p_IsDeleted TINYINT(1),
+    IN p_CreatedBy BIGINT,
+    IN p_UpdatedBy BIGINT,
+    IN p_CampusId INT,
+    IN p_CollegeId INT
+)
+BEGIN
+    DECLARE v_StudentId BIGINT DEFAULT NULL;
+    DECLARE v_CampusId INT DEFAULT NULL;
+    DECLARE v_CollegeId INT DEFAULT NULL;
+    DECLARE v_EffectiveFrom DATETIME;
+    DECLARE v_VehicleAssignmentId BIGINT DEFAULT NULL;
+
+    SET v_EffectiveFrom = COALESCE(p_EffectiveFrom, NOW());
+
+    SET v_CampusId = COALESCE(
+        NULLIF(p_CampusId, 0),
+        (SELECT `CampusId` FROM `TransportRoutes` WHERE `RouteId` = p_RouteId LIMIT 1)
+    );
+
+    SET v_CollegeId = COALESCE(
+        NULLIF(p_CollegeId, 0),
+        (SELECT `CollegeId` FROM `Campuses` WHERE `CampusId` = v_CampusId LIMIT 1),
+        (SELECT `CollegeId` FROM `TransportRoutes` WHERE `RouteId` = p_RouteId LIMIT 1)
+    );
+
+    SELECT s.`StudentId`, COALESCE(s.`CampusId`, v_CampusId)
+    INTO v_StudentId, v_CampusId
+    FROM `Students` s
+    LEFT JOIN `Campuses` c ON s.`CampusId` = c.`CampusId`
+    WHERE s.`AdmissionNo` = (p_AdmissionNo COLLATE utf8mb4_unicode_ci)
+      AND s.`IsActive` = 1
+      AND (v_CollegeId IS NULL OR v_CollegeId <= 0 OR c.`CollegeId` = v_CollegeId)
+      AND (v_CampusId IS NULL OR v_CampusId <= 0 OR s.`CampusId` = v_CampusId)
+    ORDER BY s.`StudentId` DESC
+    LIMIT 1;
+
+    IF v_StudentId IS NULL THEN
+        SELECT s.`StudentId`, COALESCE(s.`CampusId`, v_CampusId)
+        INTO v_StudentId, v_CampusId
+        FROM `Students` s
+        LEFT JOIN `Campuses` c ON s.`CampusId` = c.`CampusId`
+        WHERE s.`AdmissionNo` = (p_AdmissionNo COLLATE utf8mb4_unicode_ci)
+          AND s.`IsActive` = 1
+          AND (v_CollegeId IS NULL OR v_CollegeId <= 0 OR c.`CollegeId` = v_CollegeId)
+        ORDER BY s.`StudentId` DESC
+        LIMIT 1;
+    END IF;
+
+    IF v_StudentId IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Active student not found for the specified admission number.';
+    END IF;
+
+    SET v_CollegeId = COALESCE(
+        (SELECT `CollegeId` FROM `Campuses` WHERE `CampusId` = v_CampusId LIMIT 1),
+        v_CollegeId,
+        1
+    );
+
+    SET v_VehicleAssignmentId = NULLIF(p_VehicleAssignmentId, 0);
+    IF v_VehicleAssignmentId IS NULL AND p_RouteId IS NOT NULL AND p_RouteId > 0 THEN
+        SELECT tva.`AssignmentId`
+        INTO v_VehicleAssignmentId
+        FROM `TransportVehicleAssignments` tva
+        WHERE tva.`RouteId` = p_RouteId
+          AND tva.`IsDeleted` = 0
+          AND tva.`Status` = 1
+        ORDER BY tva.`AssignmentId` DESC
+        LIMIT 1;
+    END IF;
+
+    INSERT INTO `StudentTransportAssignments` (
+        `StudentId`, `AdmissionNo`, `RouteId`, `PickupPointId`, `VehicleAssignmentId`,
+        `StartDate`, `EndDate`, `EffectiveFrom`, `EffectiveTo`, `TransportType`, `Remarks`, `Status`,
+        `IsActive`, `IsDeleted`, `CreatedBy`, `UpdatedBy`, `CreatedAt`, `CampusId`, `CollegeId`
+    ) VALUES (
+        v_StudentId, p_AdmissionNo, p_RouteId, p_PickupPointId, v_VehicleAssignmentId,
+        DATE(v_EffectiveFrom), DATE(p_EffectiveTo), v_EffectiveFrom, p_EffectiveTo,
+        COALESCE(NULLIF(TRIM(p_TransportType), ''), 'Both'),
+        p_Remarks, COALESCE(p_Status, 1), COALESCE(p_Status, 1), 0,
+        p_CreatedBy, p_UpdatedBy, NOW(), v_CampusId, v_CollegeId
+    );
+    SELECT LAST_INSERT_ID() AS StudentTransportAssignmentId;
+END //
+DELIMITER ;
+
+DROP PROCEDURE IF EXISTS `sp_UpdateStudentTransportAssignments`;
+DELIMITER //
+CREATE PROCEDURE `sp_UpdateStudentTransportAssignments`(
+    IN p_Id BIGINT,
+    IN p_AdmissionNo VARCHAR(50),
+    IN p_RouteId BIGINT,
+    IN p_PickupPointId BIGINT,
+    IN p_VehicleAssignmentId BIGINT,
+    IN p_EffectiveFrom DATETIME,
+    IN p_EffectiveTo DATETIME,
+    IN p_TransportType VARCHAR(20),
+    IN p_Remarks VARCHAR(255),
+    IN p_Status TINYINT(1),
+    IN p_IsDeleted TINYINT(1),
+    IN p_CreatedBy BIGINT,
+    IN p_UpdatedBy BIGINT,
+    IN p_CollegeId INT
+)
+BEGIN
+    UPDATE `StudentTransportAssignments`
+    SET
+        `AdmissionNo` = COALESCE(NULLIF(TRIM(p_AdmissionNo), ''), `AdmissionNo`),
+        `VehicleAssignmentId` = CASE
+            WHEN p_VehicleAssignmentId IS NOT NULL AND p_VehicleAssignmentId > 0 THEN p_VehicleAssignmentId
+            WHEN p_RouteId IS NOT NULL AND p_RouteId > 0 AND p_RouteId != `RouteId` THEN NULL
+            ELSE `VehicleAssignmentId`
+        END,
+        `RouteId` = CASE WHEN p_RouteId IS NOT NULL AND p_RouteId > 0 THEN p_RouteId ELSE `RouteId` END,
+        `PickupPointId` = CASE WHEN p_PickupPointId IS NOT NULL AND p_PickupPointId > 0 THEN p_PickupPointId ELSE `PickupPointId` END,
+        `EffectiveFrom` = COALESCE(p_EffectiveFrom, `EffectiveFrom`),
+        `EffectiveTo` = p_EffectiveTo,
+        `StartDate` = COALESCE(DATE(p_EffectiveFrom), `StartDate`),
+        `EndDate` = DATE(p_EffectiveTo),
+        `TransportType` = COALESCE(NULLIF(TRIM(p_TransportType), ''), `TransportType`),
+        `Remarks` = p_Remarks,
+        `Status` = COALESCE(p_Status, `Status`),
+        `IsActive` = COALESCE(p_Status, `IsActive`),
+        `UpdatedBy` = p_UpdatedBy,
+        `UpdatedAt` = NOW()
+    WHERE `StudentTransportAssignmentId` = p_Id
+      AND `IsDeleted` = 0
+      AND (p_CollegeId IS NULL OR p_CollegeId <= 0 OR `CollegeId` = p_CollegeId);
+
+    SELECT ROW_COUNT() AS AffectedRows;
+END //
+DELIMITER ;
+
+DROP PROCEDURE IF EXISTS `sp_DeleteStudentTransportAssignments`;
+DELIMITER //
+CREATE PROCEDURE `sp_DeleteStudentTransportAssignments`(
+    IN p_Id BIGINT,
+    IN p_UpdatedBy BIGINT,
+    IN p_CollegeId INT
+)
+BEGIN
+    UPDATE `StudentTransportAssignments`
+    SET `IsDeleted` = 1, `Status` = 0, `IsActive` = 0, `UpdatedBy` = p_UpdatedBy, `UpdatedAt` = NOW()
+    WHERE `StudentTransportAssignmentId` = p_Id AND `IsDeleted` = 0
+      AND (p_CollegeId IS NULL OR p_CollegeId <= 0 OR `CollegeId` = p_CollegeId);
+
+    SELECT ROW_COUNT() AS AffectedRows;
+END //
+DELIMITER ;
+
 DROP PROCEDURE IF EXISTS `sp_CheckStudentTransportOverlapping`;
 DELIMITER //
 CREATE PROCEDURE `sp_CheckStudentTransportOverlapping`(
     IN p_AdmissionNo VARCHAR(50),
     IN p_EffectiveFrom DATETIME,
     IN p_EffectiveTo DATETIME,
-    IN p_ExcludeAssignmentId BIGINT
+    IN p_ExcludeAssignmentId BIGINT,
+    IN p_CollegeId INT
 )
 BEGIN
     SELECT COUNT(*) AS CountValue
     FROM `StudentTransportAssignments`
-    WHERE `IsDeleted` = 0 AND `Status` = 1 AND `AdmissionNo` = p_AdmissionNo
+    WHERE `IsDeleted` = 0 AND `Status` = 1 AND `AdmissionNo` = (p_AdmissionNo COLLATE utf8mb4_unicode_ci)
+      AND (p_CollegeId IS NULL OR p_CollegeId <= 0 OR `CollegeId` = p_CollegeId)
       AND (p_ExcludeAssignmentId IS NULL OR `StudentTransportAssignmentId` != p_ExcludeAssignmentId)
-      AND (`EffectiveTo` IS NULL OR `EffectiveTo` >= p_EffectiveFrom)
-      AND (p_EffectiveTo IS NULL OR `EffectiveFrom` <= p_EffectiveTo);
+      AND (COALESCE(`EffectiveTo`, CAST(`EndDate` AS DATETIME)) IS NULL OR COALESCE(`EffectiveTo`, CAST(`EndDate` AS DATETIME)) >= p_EffectiveFrom)
+      AND (p_EffectiveTo IS NULL OR COALESCE(`EffectiveFrom`, CAST(`StartDate` AS DATETIME), `CreatedAt`) <= p_EffectiveTo);
 END //
 DELIMITER ;
 
 DROP PROCEDURE IF EXISTS `sp_GetStudentTransportAssignmentLookup`;
 DELIMITER //
-CREATE PROCEDURE `sp_GetStudentTransportAssignmentLookup`()
+CREATE PROCEDURE `sp_GetStudentTransportAssignmentLookup`(
+    IN p_CampusId INT,
+    IN p_CollegeId INT
+)
 BEGIN
     SELECT 
         `StudentTransportAssignmentId` AS AssignmentId,
         `AdmissionNo`
     FROM `StudentTransportAssignments`
     WHERE `IsDeleted` = 0 AND `Status` = 1
+      AND (p_CollegeId IS NULL OR p_CollegeId <= 0 OR `CollegeId` = p_CollegeId)
+      AND (p_CampusId IS NULL OR p_CampusId <= 0 OR `CampusId` = p_CampusId)
     ORDER BY `AdmissionNo` ASC;
 END //
 DELIMITER ;
@@ -1465,25 +1991,34 @@ BEGIN
         '6 Mins' AS EtaMinutes,
         r.RouteCode AS RouteNumber,
         r.RouteName,
-        pp.StopName AS PickupStop,
+        COALESCE(pp.StopName, pp.PickupPointName) AS PickupStop,
         TIME_FORMAT(pp.PickupTime, '%h:%i %p') AS MorningPickupTime,
         TIME_FORMAT(pp.DropTime, '%h:%i %p') AS EveningDropTime,
         v.VehicleNumber AS BusNumber,
         v.VehicleRegistrationNo AS RegistrationNumber,
-        d.DriverName,
-        d.MobileNo AS DriverPhone,
-        att.AttendantName,
-        att.MobileNumber AS AttendantPhone,
+        COALESCE(CONCAT(TRIM(s_drv.FirstName), ' ', TRIM(s_drv.LastName)), d.DriverName) AS DriverName,
+        COALESCE(s_drv.Mobile, d.MobileNo) AS DriverPhone,
+        COALESCE(CONCAT(TRIM(s_att.FirstName), ' ', TRIM(s_att.LastName)), att.AttendantName) AS AttendantName,
+        COALESCE(s_att.Mobile, att.MobileNumber) AS AttendantPhone,
         'Live GPS Active' AS GpsStatus
     FROM Students s
-    JOIN StudentTransportAssignments sta ON (s.StudentId = sta.StudentId OR s.AdmissionNo = sta.AdmissionNo) AND sta.IsDeleted = 0 AND sta.Status = 1
+    JOIN StudentTransportAssignments sta ON (s.StudentId = sta.StudentId OR (s.AdmissionNo = sta.AdmissionNo COLLATE utf8mb4_unicode_ci AND (sta.CampusId IS NULL OR sta.CampusId = s.CampusId))) AND sta.IsDeleted = 0 AND sta.Status = 1
     JOIN TransportRoutes r ON sta.RouteId = r.RouteId AND r.IsDeleted = 0
     LEFT JOIN PickupPoints pp ON sta.PickupPointId = pp.PickupPointId AND pp.IsDeleted = 0
-    LEFT JOIN TransportVehicleAssignments tva ON sta.VehicleAssignmentId = tva.AssignmentId AND tva.IsDeleted = 0
+    LEFT JOIN TransportVehicleAssignments tva ON tva.AssignmentId = COALESCE(
+        NULLIF(sta.VehicleAssignmentId, 0),
+        (SELECT tva2.AssignmentId
+         FROM TransportVehicleAssignments tva2
+         WHERE tva2.RouteId = sta.RouteId AND tva2.IsDeleted = 0 AND tva2.Status = 1
+         ORDER BY tva2.AssignmentId DESC
+         LIMIT 1)
+    ) AND tva.IsDeleted = 0
     LEFT JOIN TransportVehicles v ON tva.VehicleId = v.VehicleId AND v.IsDeleted = 0
     LEFT JOIN TransportDrivers d ON tva.DriverId = d.DriverId AND d.IsDeleted = 0
+    LEFT JOIN Staff s_drv ON (d.StaffId = s_drv.Id OR tva.DriverId = s_drv.Id) AND s_drv.IsDeleted = 0
     LEFT JOIN TransportAttendants att ON tva.AttendantId = att.AttendantId AND att.IsDeleted = 0
-    WHERE s.StudentId = p_StudentId
+    LEFT JOIN Staff s_att ON (att.StaffId = s_att.Id OR tva.AttendantId = s_att.Id) AND s_att.IsDeleted = 0
+    WHERE s.StudentId = p_StudentId AND s.IsActive = 1
     LIMIT 1;
 END //
 DELIMITER ;

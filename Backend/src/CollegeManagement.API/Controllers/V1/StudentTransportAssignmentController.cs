@@ -2,6 +2,7 @@ using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using CollegeManagement.API.Dtos.Transport.StudentTransportAssignment;
+using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Services.Interfaces;
 using CollegeManagement.API.DTOs.Realtime;
 using System;
@@ -37,48 +38,63 @@ namespace CollegeManagement.API.Controllers
         }
 
         [HttpGet]
-        public async Task<IActionResult> GetAll(
-            [FromQuery] StudentTransportAssignmentFilterDto filter)
+        public async Task<IActionResult> GetAll([FromQuery] StudentTransportAssignmentFilterDto filter)
         {
-            if (!filter.CampusId.HasValue || filter.CampusId.Value <= 0)
+            try
             {
-                filter.CampusId = CollegeManagement.API.Helpers.CampusContextResolver.ResolveCampusId(User, Request, filter.CampusId);
-            }
-            if (!filter.CollegeId.HasValue || filter.CollegeId.Value <= 0)
-            {
-                filter.CollegeId = CollegeManagement.API.Helpers.CampusContextResolver.ResolveCollegeId(User, Request);
-            }
+                if (!filter.CampusId.HasValue || filter.CampusId.Value <= 0)
+                {
+                    filter.CampusId = CampusContextResolver.ResolveCampusId(User, Request, filter.CampusId);
+                }
+                if (!filter.CollegeId.HasValue || filter.CollegeId.Value <= 0)
+                {
+                    filter.CollegeId = CampusContextResolver.ResolveCollegeId(User, Request);
+                }
 
-            var result = await _service.GetAllAsync(filter);
-            return Ok(result);
+                var result = await _service.GetAllAsync(filter);
+                return Ok(result);
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to retrieve student transport assignments.");
+            }
         }
 
         [HttpGet("{id}")]
         public async Task<IActionResult> GetById(string id)
         {
-            var cleanIdStr = Regex.Replace(id ?? "", @"[^\d]", "");
-            if (long.TryParse(cleanIdStr, out long parsedId) && parsedId > 0)
+            try
             {
-                var result = await _service.GetByIdAsync(parsedId);
-                if (result != null) return Ok(result);
-            }
+                var cleanIdStr = Regex.Replace(id ?? "", @"[^\d]", "");
+                if (long.TryParse(cleanIdStr, out long parsedId) && parsedId > 0)
+                {
+                    var result = await _service.GetByIdAsync(parsedId);
+                    if (result != null) return Ok(result);
+                }
 
-            return NotFound(new { success = false, message = "Student transport assignment not found." });
+                return NotFound(new { success = false, message = "Student transport assignment not found." });
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to retrieve student transport assignment.");
+            }
         }
 
         [HttpPost]
-        public async Task<IActionResult> Create(
-            [FromBody] CreateStudentTransportAssignmentDto dto)
+        public async Task<IActionResult> Create([FromBody] CreateStudentTransportAssignmentDto dto)
         {
             try
             {
+                if (dto == null)
+                    return BadRequest(new { success = false, message = "Request body is required." });
+
                 if (!dto.CampusId.HasValue || dto.CampusId.Value <= 0)
                 {
-                    dto.CampusId = CollegeManagement.API.Helpers.CampusContextResolver.ResolveCampusId(User, Request, dto.CampusId);
+                    dto.CampusId = CampusContextResolver.ResolveCampusId(User, Request, dto.CampusId);
                 }
                 if (!dto.CollegeId.HasValue || dto.CollegeId.Value <= 0)
                 {
-                    dto.CollegeId = CollegeManagement.API.Helpers.CampusContextResolver.ResolveCollegeId(User, Request);
+                    dto.CollegeId = CampusContextResolver.ResolveCollegeId(User, Request);
                 }
 
                 var userId = GetCurrentUserId();
@@ -103,14 +119,12 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to assign student transport.");
             }
         }
 
         [HttpPut("{id}")]
-        public async Task<IActionResult> Update(
-            string id,
-            [FromBody] UpdateStudentTransportAssignmentDto dto)
+        public async Task<IActionResult> Update(string id, [FromBody] UpdateStudentTransportAssignmentDto dto)
         {
             var cleanIdStr = Regex.Replace(id ?? "", @"[^\d]", "");
             if (!long.TryParse(cleanIdStr, out long parsedId) || parsedId <= 0)
@@ -124,6 +138,15 @@ namespace CollegeManagement.API.Controllers
 
             try
             {
+                if (dto == null)
+                    return BadRequest(new { success = false, message = "Request body is required." });
+
+                if (!dto.CampusId.HasValue || dto.CampusId.Value <= 0)
+                    dto.CampusId = CampusContextResolver.ResolveCampusId(User, Request, dto.CampusId);
+
+                if (!dto.CollegeId.HasValue || dto.CollegeId.Value <= 0)
+                    dto.CollegeId = CampusContextResolver.ResolveCollegeId(User, Request);
+
                 var userId = GetCurrentUserId();
                 var updated = await _service.UpdateAsync(parsedId, dto, userId);
                 if (!updated)
@@ -143,7 +166,7 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to update student transport assignment.");
             }
         }
 
@@ -160,22 +183,29 @@ namespace CollegeManagement.API.Controllers
                 });
             }
 
-            var userId = GetCurrentUserId();
-            var deleted = await _service.DeleteAsync(parsedId, userId);
-            if (!deleted)
+            try
             {
-                return NotFound(new
+                var userId = GetCurrentUserId();
+                var deleted = await _service.DeleteAsync(parsedId, userId);
+                if (!deleted)
                 {
-                    success = false,
-                    message = $"Student transport assignment with ID {parsedId} not found or already deleted."
+                    return NotFound(new
+                    {
+                        success = false,
+                        message = $"Student transport assignment with ID {parsedId} not found or already deleted."
+                    });
+                }
+
+                return Ok(new
+                {
+                    success = true,
+                    message = "Student transport assignment deleted successfully."
                 });
             }
-
-            return Ok(new
+            catch (Exception ex)
             {
-                success = true,
-                message = "Student transport assignment deleted successfully."
-            });
+                return this.ToActionResult(ex, "Failed to delete student transport assignment.");
+            }
         }
     }
 }

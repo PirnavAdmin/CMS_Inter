@@ -404,6 +404,66 @@ const filterNonDeluxeCategories = (catList = []) => {
   });
 };
 
+// Parse individual student hostel fee override stored on allocation remarks in DB
+const parseAllocationStudentFeeOverride = (rawRemarks = "") => {
+  const text = String(rawRemarks || "");
+  const match = text.match(/\[STUFEE:(\d+(?:\.\d+)?)(?:\|AUTO:(\d+(?:\.\d+)?))?\]/);
+  const cleanRemarks = text
+    .replace(/\s*\[STUFEE:[^\]]+\]/g, "")
+    .replace(/\s*•?\s*Student Fee:\s*₹[\d,]+(?:\.\d+)?\/mo/gi, "")
+    .trim();
+  if (!match) {
+    return {
+      hasOverride: false,
+      customMonthlyFee: null,
+      savedAutoFee: null,
+      cleanRemarks,
+    };
+  }
+  const customFee = Number(match[1]);
+  const savedAuto = match[2] !== undefined ? Number(match[2]) : null;
+  if (!Number.isFinite(customFee) || customFee < 0) {
+    return {
+      hasOverride: false,
+      customMonthlyFee: null,
+      savedAutoFee: null,
+      cleanRemarks,
+    };
+  }
+  return {
+    hasOverride: true,
+    customMonthlyFee: customFee,
+    savedAutoFee: savedAuto !== null && Number.isFinite(savedAuto) ? savedAuto : null,
+    cleanRemarks,
+  };
+};
+
+// Build DB-persisted allocation remarks with individual student fee override (maxLength <= 500)
+const buildAllocationRemarksWithFee = ({
+  existingRemarks = "",
+  sharingType = "",
+  autoFee = 0,
+  customMonthlyFee = null,
+  useAutoDefault = false,
+} = {}) => {
+  const parsed = parseAllocationStudentFeeOverride(existingRemarks);
+  const autoAmount = Number(autoFee) > 0 ? Number(autoFee) : 0;
+  if (!useAutoDefault && customMonthlyFee !== null && customMonthlyFee !== undefined && Number.isFinite(Number(customMonthlyFee)) && Number(customMonthlyFee) >= 0) {
+    const customAmount = Number(customMonthlyFee);
+    const feeTag = `[STUFEE:${customAmount}|AUTO:${autoAmount}]`;
+    const baseNote =
+      parsed.cleanRemarks && !/^[\w\s]+Sharing\s*\(/i.test(parsed.cleanRemarks)
+        ? parsed.cleanRemarks
+        : sharingType || "Hostel allocation";
+    const summaryPart = `${baseNote} • Student Fee: ₹${customAmount.toLocaleString()}/mo ${feeTag}`;
+    if (summaryPart.length <= 490) return summaryPart;
+    const maxNoteLen = Math.max(20, 440 - feeTag.length);
+    return `${baseNote.slice(0, maxNoteLen)} • ₹${customAmount.toLocaleString()}/mo ${feeTag}`;
+  }
+  const cleanLabel = sharingType || "Hostel allocation";
+  return `${cleanLabel} (${autoAmount > 0 ? `₹${autoAmount.toLocaleString()}/mo` : "Hostel allocation"})`;
+};
+
 const resolveHostelSharingFee = ({
   allocation = null,
   room = null,
@@ -1166,6 +1226,8 @@ export default function HostelPage() {
     const matchedBlk = blks.find((b) => Number(b.id) === Number(a.hostelId) || b.name === a.hostelName);
     const resolvedBlockName = (a.hostelName || "").trim() || matchedBlk?.name || a.blockName || (a.hostelId ? `Hostel Block #${a.hostelId}` : "");
     const resolvedBlockCode = (a.hostelCode || "").trim() || matchedBlk?.code || a.blockCode || (a.hostelId ? `BLK-${a.hostelId}` : "");
+    const rawRemarks = a.remarks ?? "";
+    const feeMeta = parseAllocationStudentFeeOverride(rawRemarks);
     return {
       id: a.allocationId ?? a.id ?? "",
       allocationId: a.allocationId ?? a.id ?? "",
@@ -1184,7 +1246,10 @@ export default function HostelPage() {
       roomBadge: a.roomNumber && a.bedNumber ? `Room #${a.roomNumber} (${a.bedNumber})` : (a.roomBadge ?? (a.room ? `${a.room}` : "")),
       joinDate: a.joiningDate ? (typeof a.joiningDate === "string" ? a.joiningDate.split("T")[0] : String(a.joiningDate).split("T")[0]) : (a.joinDate ?? ""),
       status: a.status ?? "Active",
-      monthlyFee: a.monthlyFee ?? a.hostelFeeAmount ?? a.feeAmount ?? a.hostelFee ?? a.fee ?? "",
+      monthlyFee: feeMeta.hasOverride ? feeMeta.customMonthlyFee : (a.monthlyFee ?? a.hostelFeeAmount ?? a.feeAmount ?? a.hostelFee ?? a.fee ?? ""),
+      customMonthlyFee: feeMeta.customMonthlyFee,
+      isFeeOverridden: feeMeta.hasOverride,
+      overriddenAutoFee: feeMeta.savedAutoFee,
       paidAmount: a.paidAmount ?? a.collectedAmount ?? "",
       feeFrequency: a.feeFrequency ?? "",
       securityDeposit: a.securityDeposit ?? "",
@@ -1195,7 +1260,8 @@ export default function HostelPage() {
       bedCapacity: a.bedCapacity ?? a.sharingCapacity ?? null,
       acType: a.acType ?? "",
       contact: a.contact ?? "",
-      remarks: a.remarks ?? "",
+      remarks: rawRemarks,
+      cleanRemarks: feeMeta.cleanRemarks,
       hostelId: a.hostelId,
       roomId: a.roomId,
       bedId: a.bedId,
@@ -2283,6 +2349,96 @@ export default function HostelPage() {
     } catch { /* Intentionally ignored. */ }
   };
 
+  // Persist an individual student's hostel fee directly on that student's DB allocation record
+  // so other students' fees and sharing defaults are never overwritten.
+  const handleSaveStudentAllocationFee = async ({
+    allocation,
+    monthlyFee,
+    autoCalculatedFee = 0,
+    useAutoDefault = false,
+  }) => {
+    if (!allocation?.id) {
+      throw new Error("Allocation record not found for this student.");
+    }
+
+    let customAmount = null;
+    if (!useAutoDefault) {
+      const parsedAmount = Number(monthlyFee);
+      if (monthlyFee === "" || monthlyFee === null || monthlyFee === undefined || !Number.isFinite(parsedAmount) || parsedAmount < 0) {
+        throw new Error("Please enter a valid non-negative monthly hostel fee.");
+      }
+      customAmount = Math.round(parsedAmount);
+    }
+
+    const matchedRoom =
+      rooms.find((r) => Number(r.id) === Number(allocation.roomId)) ||
+      rooms.find((r) => String(r.roomNo || "") === String(allocation.roomNumber || ""));
+    const hostelId = Number(allocation.hostelId || matchedRoom?.hostelId || 0);
+    const roomId = Number(allocation.roomId || matchedRoom?.id || 0);
+    const studentId = Number(allocation.studentId || 0);
+    let bedId = Number(allocation.bedId || 0);
+    if (!bedId && roomId) {
+      const matchedBed = beds.find(
+        (b) => Number(b.roomId) === roomId && String(b.bedNumber || "").toLowerCase() === String(allocation.bedNumber || allocation.bed || "").toLowerCase()
+      );
+      if (matchedBed?.id) bedId = Number(matchedBed.id);
+    }
+
+    if (!studentId || !hostelId || !roomId || !bedId) {
+      throw new Error("Incomplete room/bed allocation details. Please edit the student allocation first.");
+    }
+
+    const warden =
+      wardens.find((w) => String(w.hostelId) === String(hostelId) && String(w.status || "").toLowerCase() === "active") ||
+      wardens.find((w) => String(w.hostelId) === String(hostelId));
+    const wardenAssignmentId = Number(allocation.wardenAssignmentId || warden?.id || 0);
+    const joinDateObj = allocation.joinDate ? new Date(allocation.joinDate) : new Date();
+    const joiningDate = !isNaN(joinDateObj.getTime()) ? joinDateObj.toISOString() : new Date().toISOString();
+
+    const resolvedAuto =
+      Number(autoCalculatedFee) > 0
+        ? Number(autoCalculatedFee)
+        : Number(allocation.autoCalculatedFee) > 0
+          ? Number(allocation.autoCalculatedFee)
+          : 0;
+
+    const remarks = buildAllocationRemarksWithFee({
+      existingRemarks: allocation.remarks || "",
+      sharingType: allocation.sharingType || matchedRoom?.sharingType || matchedRoom?.type || "Hostel allocation",
+      autoFee: resolvedAuto,
+      customMonthlyFee: customAmount,
+      useAutoDefault,
+    });
+
+    const payload = {
+      studentId,
+      hostelId,
+      roomId,
+      bedId,
+      ...(wardenAssignmentId > 0 ? { wardenAssignmentId } : {}),
+      joiningDate,
+      status: allocation.status || "Active",
+      remarks,
+    };
+
+    await hostelApi.updateStudentAllocation(allocation.id, payload, { skipErrorLog: true });
+
+    await Promise.allSettled([
+      refreshAllocations(),
+      refreshBackendFeeAccounts(),
+      refreshDashboard(),
+    ]);
+    try {
+      window.dispatchEvent(new CustomEvent("cms:student-fees-updated"));
+    } catch { /* Intentionally ignored. */ }
+
+    const effectiveFee = useAutoDefault ? resolvedAuto : customAmount;
+    const actionText = useAutoDefault
+      ? `reset to auto-calculated fee (₹${effectiveFee.toLocaleString()}/mo)`
+      : `updated to ₹${effectiveFee.toLocaleString()}/mo`;
+    showToast(`Hostel fee for ${allocation.studentName || "student"} ${actionText}.`);
+  };
+
 
 
 
@@ -2557,23 +2713,35 @@ export default function HostelPage() {
       const reportStudentFee = parseNumericHostelAmount(
         bs?.monthlyFee ?? bs?.hostelFeeAmount ?? bs?.feeAmount ?? bs?.monthlyHostelFee ?? bs?.hostelFee ?? bs?.fee
       );
-      const directAllocFee = parseNumericHostelAmount(
-        a.monthlyFee ?? a.hostelFeeAmount ?? a.feeAmount ?? a.fee
-      );
-      const monthlyFee =
+      const directAllocFee = !a.isFeeOverridden
+        ? parseNumericHostelAmount(a.monthlyFee ?? a.hostelFeeAmount ?? a.feeAmount ?? a.fee)
+        : 0;
+      const autoCalculatedFee =
         feeInfo.monthlyFee > 0
           ? feeInfo.monthlyFee
           : reportStudentFee > 0
           ? reportStudentFee
           : dbAccountFee > 0
           ? dbAccountFee
-          : directAllocFee;
+          : 0;
+      const hasStudentFeeOverride = Boolean(
+        a.isFeeOverridden && a.customMonthlyFee !== null && a.customMonthlyFee !== undefined
+      );
+      const monthlyFee = hasStudentFeeOverride
+        ? Number(a.customMonthlyFee)
+        : autoCalculatedFee > 0
+        ? autoCalculatedFee
+        : directAllocFee;
       const isFeeConfigured = Boolean(
-        feeInfo.isFeeConfigured ||
+        hasStudentFeeOverride ||
+          feeInfo.isFeeConfigured ||
           reportStudentFee > 0 ||
           dbAccountFee > 0 ||
           directAllocFee > 0
       );
+      const feeAdjustment = hasStudentFeeOverride
+        ? Number(monthlyFee) - Number(autoCalculatedFee || 0)
+        : 0;
 
       const backendAllocPaid = parseNumericHostelAmount(a.paidAmount ?? a.collectedAmount);
       const backendReportPaid = parseNumericHostelAmount(bs?.paidAmount ?? bs?.collectedAmount ?? bs?.feePaid);
@@ -2619,6 +2787,10 @@ export default function HostelPage() {
         missingConfigReason: isFeeConfigured ? "" : feeInfo.missingConfigReason,
         feeFrequency: feeInfo.feeFrequency,
         securityDeposit: feeInfo.securityDeposit,
+        autoCalculatedFee,
+        isFeeOverridden: hasStudentFeeOverride,
+        customMonthlyFee: hasStudentFeeOverride ? Number(a.customMonthlyFee) : null,
+        feeAdjustment,
         monthlyFee,
         paidAmount,
         dueAmount,
@@ -4228,6 +4400,28 @@ export default function HostelPage() {
         bedList: beds,
       });
 
+      const hasFormFeeFlag = Object.prototype.hasOwnProperty.call(allocData, "feeOverridden");
+      const shouldUseAutoDefault = hasFormFeeFlag
+        ? !allocData.feeOverridden || Boolean(allocData.useAutoDefault)
+        : !existingAlloc?.isFeeOverridden;
+      const effectiveCustomFee = !shouldUseAutoDefault
+        ? (hasFormFeeFlag ? allocData.customMonthlyFee : existingAlloc?.customMonthlyFee)
+        : null;
+      const effectiveRemarks = buildAllocationRemarksWithFee({
+        existingRemarks: allocData.remarks ?? existingAlloc?.remarks ?? "",
+        sharingType: sharingFeeInfo.sharingType,
+        autoFee: sharingFeeInfo.monthlyFee,
+        customMonthlyFee: effectiveCustomFee,
+        useAutoDefault: shouldUseAutoDefault,
+      });
+      const appliedMonthlyFee =
+        !shouldUseAutoDefault &&
+        effectiveCustomFee !== null &&
+        effectiveCustomFee !== undefined &&
+        Number.isFinite(Number(effectiveCustomFee))
+          ? Number(effectiveCustomFee)
+          : sharingFeeInfo.monthlyFee;
+
       const payload = {
         studentId: Number(studentId),
         hostelId: Number(hostelId),
@@ -4236,12 +4430,12 @@ export default function HostelPage() {
         ...(wardenAssignmentId && Number(wardenAssignmentId) > 0 ? { wardenAssignmentId: Number(wardenAssignmentId) } : {}),
         joiningDate,
         status: allocData.status || "Active",
-        remarks: allocData.remarks || `${sharingFeeInfo.sharingType} (${sharingFeeInfo.monthlyFee > 0 ? `₹${sharingFeeInfo.monthlyFee.toLocaleString()}/mo` : "Hostel allocation"})`,
+        remarks: effectiveRemarks,
       };
 
       const feeSummarySuffix =
-        sharingFeeInfo.monthlyFee > 0
-          ? ` (${sharingFeeInfo.sharingType}: ₹${sharingFeeInfo.monthlyFee.toLocaleString()}/mo)`
+        appliedMonthlyFee > 0
+          ? ` (${sharingFeeInfo.sharingType}: ₹${appliedMonthlyFee.toLocaleString()}/mo${!shouldUseAutoDefault ? " Custom" : ""})`
           : ` (${sharingFeeInfo.sharingType})`;
 
       if (isEditing) {
@@ -7969,13 +8163,16 @@ export default function HostelPage() {
     // Pagination (show up to 25 allocated students per page so all 13 existing students are immediately visible)
     const allocsPerPage = 25;
     const activeFilteredAllocs = filtered.filter((a) => String(a.status || "").toLowerCase() !== "vacated");
-    const totalFilteredHostelFee = activeFilteredAllocs.reduce((sum, a) => sum + (Number(a.monthlyFee) || 0), 0);
+    const totalFilteredHostelFee = activeFilteredAllocs.reduce(
+      (sum, a) => sum + (a.isFeeConfigured !== false ? Number(a.monthlyFee) || 0 : 0),
+      0
+    );
     const totalAllAllocatedHostelFee = enrichedAllocations
       .filter((a) => {
         const st = String(a.status || "").toLowerCase();
         return st === "active" || st === "allocated";
       })
-      .reduce((sum, a) => sum + (Number(a.monthlyFee) || 0), 0);
+      .reduce((sum, a) => sum + (a.isFeeConfigured !== false ? Number(a.monthlyFee) || 0 : 0), 0);
     const activeAllAllocatedCount = enrichedAllocations.filter((a) => {
       const st = String(a.status || "").toLowerCase();
       return st === "active" || st === "allocated";
@@ -8378,12 +8575,39 @@ export default function HostelPage() {
                         </td>
                         <td>
                           {a.isFeeConfigured !== false ? (
-                            <strong style={{ color: a.monthlyFee > 0 ? "var(--cms-primary)" : "var(--cms-muted)" }}>
-                              ₹{Number(a.monthlyFee || 0).toLocaleString()}
-                              <span style={{ fontSize: 10.5, fontWeight: 500, color: "var(--cms-muted)" }}>
-                                {a.feeFrequency ? ` / ${a.feeFrequency}` : ""}
-                              </span>
-                            </strong>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
+                                <strong style={{ color: a.monthlyFee > 0 ? "var(--cms-primary)" : "var(--cms-muted)" }}>
+                                  ₹{Number(a.monthlyFee || 0).toLocaleString()}
+                                  <span style={{ fontSize: 10.5, fontWeight: 500, color: "var(--cms-muted)" }}>
+                                    {a.feeFrequency ? ` / ${a.feeFrequency}` : ""}
+                                  </span>
+                                </strong>
+                                {a.isFeeOverridden && (
+                                  <span
+                                    style={{
+                                      fontSize: 9.5,
+                                      fontWeight: 700,
+                                      padding: "1px 6px",
+                                      borderRadius: 999,
+                                      background: "rgba(107, 70, 193, 0.12)",
+                                      color: "var(--cms-primary)",
+                                      border: "1px solid rgba(107, 70, 193, 0.25)",
+                                    }}
+                                  >
+                                    Custom
+                                  </span>
+                                )}
+                              </div>
+                              {a.isFeeOverridden && Number(a.autoCalculatedFee) > 0 && (
+                                <span style={{ fontSize: 10, color: "var(--cms-muted)" }}>
+                                  Auto: ₹{Number(a.autoCalculatedFee).toLocaleString()}
+                                  {Number(a.feeAdjustment) !== 0
+                                    ? ` (${Number(a.feeAdjustment) > 0 ? "+" : ""}₹${Number(a.feeAdjustment).toLocaleString()})`
+                                    : ""}
+                                </span>
+                              )}
+                            </div>
                           ) : (
                             <span style={{ fontSize: 11, fontWeight: 700, color: "var(--cms-amber)" }}>
                               Fee Not Configured
@@ -8432,35 +8656,32 @@ export default function HostelPage() {
                               >
                                 <Edit3 size={13} />
                               </button>
-                              {a.isFeeConfigured === false && (
-                                <button
-                                  type="button"
-                                  className="cms-btn cms-btn-outline"
-                                  style={{ height: 26, padding: "0 8px", fontSize: 11, fontWeight: 700, borderRadius: 6 }}
-                                  onClick={() =>
-                                    setModal({
-                                      isOpen: true,
-                                      type: "feeConfig",
-                                      mode: "add",
-                                      data: {
-                                        hostelId: a.hostelId || matchedRoomForRow?.hostelId || "",
-                                        blockName: a.blockName || matchedRoomForRow?.blockName || "",
-                                        roomId: a.roomId || matchedRoomForRow?.id || "",
-                                        roomNumber: a.roomNumber || matchedRoomForRow?.roomNo || a.room || "",
-                                        roomTypeId: a.roomTypeId || matchedRoomForRow?.roomTypeId || "",
-                                        roomTypeSpecification: a.roomTypeSpecification || matchedRoomForRow?.type || "",
-                                        acType: a.acType || matchedRoomForRow?.acType || "",
-                                        sharingType: a.sharingType,
-                                        capacity: a.sharingCapacity || matchedRoomForRow?.capacity || "",
-                                        studentId: a.studentId,
-                                        studentName: a.studentName,
-                                      },
-                                    })
-                                  }
-                                >
-                                  Set Fee
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                className="cms-btn cms-btn-outline"
+                                style={{ height: 26, padding: "0 8px", fontSize: 11, fontWeight: 700, borderRadius: 6 }}
+                                onClick={() =>
+                                  setModal({
+                                    isOpen: true,
+                                    type: "studentFee",
+                                    mode: a.isFeeConfigured !== false ? "edit" : "add",
+                                    data: {
+                                      ...a,
+                                      hostelId: a.hostelId || matchedRoomForRow?.hostelId || "",
+                                      blockName: a.blockName || matchedRoomForRow?.blockName || "",
+                                      roomId: a.roomId || matchedRoomForRow?.id || "",
+                                      roomNumber: a.roomNumber || matchedRoomForRow?.roomNo || a.room || "",
+                                      roomTypeId: a.roomTypeId || matchedRoomForRow?.roomTypeId || "",
+                                      roomTypeSpecification: a.roomTypeSpecification || matchedRoomForRow?.type || "",
+                                      acType: a.acType || matchedRoomForRow?.acType || "",
+                                      sharingType: a.sharingType,
+                                      sharingCapacity: a.sharingCapacity || matchedRoomForRow?.capacity || "",
+                                    },
+                                  })
+                                }
+                              >
+                                {a.isFeeConfigured !== false ? "Edit Fee" : "Set Fee"}
+                              </button>
                               <button
                                 type="button"
                                 className="cms-alloc-vacate-btn"
@@ -11644,6 +11865,7 @@ export default function HostelPage() {
             isTenantCollege={isTenantCollege}
             curCampusId={curCampusId}
             handleSaveAllocation={handleSaveAllocation}
+            handleSaveStudentAllocationFee={handleSaveStudentAllocationFee}
             showToast={showToast}
           />
         )}
@@ -11690,6 +11912,16 @@ export default function HostelPage() {
             refreshCategories={refreshCategories}
             handleSaveHostelFeeConfig={handleSaveHostelFeeConfig}
             showToast={showToast}
+          />
+        )}
+        {modal.isOpen && modal.type === "studentFee" && (
+          <StudentHostelFeeModal
+            modal={modal}
+            closeModal={closeModal}
+            rooms={rooms}
+            categories={allCategories.length ? allCategories : categories}
+            feeConfigs={feeConfigs}
+            handleSaveStudentAllocationFee={handleSaveStudentAllocationFee}
           />
         )}
 
@@ -12468,6 +12700,7 @@ function BlockModal({ modal, closeModal, handleSaveBlock, onViewRooms, setFilter
       </Modal>
     );
   }
+
 ;
 
 // ── Room Sharing Config Modal (3-Step Wizard matching Images 3, 4, 5) ──
@@ -13504,6 +13737,7 @@ function CategoryModal({ modal, closeModal, handleSaveCategory }) {
       </Modal>
     );
   }
+
 ;
 
 // Room Modal (Matching Screenshot 2: exactly 5 fields)
@@ -17126,6 +17360,7 @@ function WardenModal({ modal, closeModal, blocks, wardens, candidateStaff, isTen
       </Modal>
     );
   }
+
 ;
 
 // Student Allocation Modal - Matches Screenshot 2 exactly
@@ -17145,11 +17380,41 @@ function AllocationModal({
   isTenantCollege = false,
   curCampusId = null,
   handleSaveAllocation,
+  handleSaveStudentAllocationFee,
   showToast,
 }) {
     const isView = modal.mode === "view";
     const isEdit = modal.mode === "edit";
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isFeeManualOverride, setIsFeeManualOverride] = useState(() => Boolean(modal.data?.isFeeOverridden));
+    const [customFeeInput, setCustomFeeInput] = useState(() => {
+      if (
+        modal.data?.isFeeOverridden &&
+        modal.data?.customMonthlyFee !== null &&
+        modal.data?.customMonthlyFee !== undefined
+      ) {
+        return String(modal.data.customMonthlyFee);
+      }
+      if (
+        modal.data?.isFeeConfigured &&
+        modal.data?.monthlyFee !== "" &&
+        modal.data?.monthlyFee !== null &&
+        modal.data?.monthlyFee !== undefined
+      ) {
+        return String(modal.data.monthlyFee);
+      }
+      return "";
+    });
+    const [feeAdjustmentInput, setFeeAdjustmentInput] = useState(() => {
+      if (modal.data?.isFeeOverridden && Number.isFinite(Number(modal.data?.feeAdjustment))) {
+        return String(Number(modal.data.feeAdjustment));
+      }
+      return "0";
+    });
+    const [feeEditActive, setFeeEditActive] = useState(() => !isView);
+    const [feeSaveError, setFeeSaveError] = useState("");
+    const [feeSaveSuccess, setFeeSaveSuccess] = useState("");
+    const [isSavingFeeOnly, setIsSavingFeeOnly] = useState(false);
     const [form, setForm] = useState(() => {
       if (!modal.data) {
         return {
@@ -17884,6 +18149,15 @@ function AllocationModal({
         return;
       }
 
+      if (isFeeManualOverride) {
+        const parsedFee = Number(customFeeInput);
+        if (customFeeInput === "" || !Number.isFinite(parsedFee) || parsedFee < 0) {
+          setFeeSaveError("Please enter a valid non-negative Monthly Hostel Fee.");
+          showToast("Please enter a valid non-negative Monthly Hostel Fee.", "warning");
+          return;
+        }
+      }
+
       setIsSubmitting(true);
       try {
         await handleSaveAllocation({
@@ -17893,6 +18167,9 @@ function AllocationModal({
           studentId,
           roomId: targetRoomId,
           bedId,
+          feeOverridden: isFeeManualOverride,
+          customMonthlyFee: isFeeManualOverride ? Math.round(Number(customFeeInput)) : null,
+          useAutoDefault: !isFeeManualOverride,
         });
         closeModal();
       } finally {
@@ -18156,7 +18433,7 @@ function AllocationModal({
               </div>
             </div>
 
-            {/* 3b. Auto-Calculated Room Sharing & Hostel Fee Preview */}
+            {/* 3b. Auto-Calculated Room Sharing & Individual Student Hostel Fee */}
             {(() => {
               if (!form.roomId && !form.room) return null;
               const selRoom =
@@ -18175,32 +18452,297 @@ function AllocationModal({
                 categoryList: categories,
                 roomList: rooms,
               });
+              const autoAmount = feeInfo.isFeeConfigured ? Number(feeInfo.monthlyFee || 0) : 0;
+              const effectiveMonthlyStr = isFeeManualOverride
+                ? customFeeInput
+                : autoAmount > 0
+                  ? String(autoAmount)
+                  : customFeeInput;
+              const effectiveAdjStr = isFeeManualOverride
+                ? feeAdjustmentInput
+                : "0";
+              const effectiveAllocationTarget =
+                modal.data?.id
+                  ? modal.data
+                  : allocations.find(
+                      (a) =>
+                        isActiveAllocationStatus(a.status) &&
+                        ((form.studentId && Number(a.studentId) === Number(form.studentId)) ||
+                          (form.admissionNo && String(a.admissionNo || "").trim().toLowerCase() === String(form.admissionNo || "").trim().toLowerCase()))
+                    ) || null;
+              const canSaveFeeDirectly = Boolean(effectiveAllocationTarget?.id && handleSaveStudentAllocationFee);
+
+              const handleMonthlyFeeInputChange = (rawVal) => {
+                setFeeSaveError("");
+                setFeeSaveSuccess("");
+                setIsFeeManualOverride(true);
+                setCustomFeeInput(rawVal);
+                if (rawVal === "") {
+                  setFeeAdjustmentInput("");
+                  return;
+                }
+                const parsed = Number(rawVal);
+                if (Number.isFinite(parsed)) {
+                  setFeeAdjustmentInput(String(Math.round(parsed - autoAmount)));
+                }
+              };
+
+              const handleAdjustmentInputChange = (rawAdj) => {
+                setFeeSaveError("");
+                setFeeSaveSuccess("");
+                setIsFeeManualOverride(true);
+                setFeeAdjustmentInput(rawAdj);
+                if (rawAdj === "" || rawAdj === "-" || rawAdj === "+") return;
+                const parsedAdj = Number(rawAdj);
+                if (Number.isFinite(parsedAdj)) {
+                  const nextMonthly = Math.round(autoAmount + parsedAdj);
+                  setCustomFeeInput(String(nextMonthly));
+                }
+              };
+
+              const handleResetFeeToAuto = () => {
+                setFeeSaveError("");
+                setFeeSaveSuccess("");
+                setIsFeeManualOverride(false);
+                setCustomFeeInput(autoAmount > 0 ? String(autoAmount) : "");
+                setFeeAdjustmentInput("0");
+              };
+
+              const handleDirectSaveStudentFee = async () => {
+                if (isSavingFeeOnly || !effectiveAllocationTarget?.id || !handleSaveStudentAllocationFee) return;
+                const rawAmount = effectiveMonthlyStr;
+                const parsedAmount = Number(rawAmount);
+                if (rawAmount === "" || !Number.isFinite(parsedAmount) || parsedAmount < 0) {
+                  setFeeSaveError("Please enter a valid non-negative monthly hostel fee.");
+                  setFeeSaveSuccess("");
+                  return;
+                }
+                setFeeSaveError("");
+                setFeeSaveSuccess("");
+                setIsSavingFeeOnly(true);
+                try {
+                  await handleSaveStudentAllocationFee({
+                    allocation: {
+                      ...effectiveAllocationTarget,
+                      studentId: form.studentId || effectiveAllocationTarget.studentId,
+                      hostelId: form.hostelId || selRoom.hostelId || effectiveAllocationTarget.hostelId,
+                      roomId: selRoom.id || form.roomId || effectiveAllocationTarget.roomId,
+                      bedId: form.bedId || effectiveAllocationTarget.bedId,
+                      joinDate: form.joinDate || effectiveAllocationTarget.joinDate,
+                      status: form.status || effectiveAllocationTarget.status,
+                      sharingType: feeInfo.sharingType || effectiveAllocationTarget.sharingType,
+                    },
+                    monthlyFee: Math.round(parsedAmount),
+                    autoCalculatedFee: autoAmount,
+                    useAutoDefault: !isFeeManualOverride && autoAmount > 0,
+                  });
+                  setFeeSaveSuccess(
+                    `Saved ₹${Math.round(parsedAmount).toLocaleString()}/mo for ${form.studentName || effectiveAllocationTarget.studentName || "this student"}.`
+                  );
+                  if (isView) setFeeEditActive(false);
+                } catch (err) {
+                  const errMsg =
+                    err?.response?.data?.message ||
+                    err?.response?.data?.title ||
+                    (typeof err?.response?.data === "string" ? err.response.data : "") ||
+                    err?.message ||
+                    "Failed to save student hostel fee.";
+                  setFeeSaveError(errMsg);
+                } finally {
+                  setIsSavingFeeOnly(false);
+                }
+              };
+
               return (
-                <div
-                  style={{
-                    background: "var(--cms-subtle)",
-                    border: "1px solid var(--cms-border)",
-                    borderRadius: 10,
-                    padding: "10px 14px",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    flexWrap: "wrap",
-                    gap: 8,
-                    fontSize: 12.5,
-                  }}
-                >
-                  <div>
-                    <span style={{ color: "var(--cms-muted)" }}>Sharing Configuration: </span>
-                    <strong style={{ color: "var(--cms-text)" }}>
-                      {feeInfo.sharingType} ({feeInfo.capacity} Bed{feeInfo.capacity === 1 ? "" : "s"}{feeInfo.acType ? ` • ${feeInfo.acType}` : ""})
-                    </strong>
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  <div
+                    style={{
+                      background: "var(--cms-subtle)",
+                      border: "1px solid var(--cms-border)",
+                      borderRadius: 10,
+                      padding: "10px 14px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      flexWrap: "wrap",
+                      gap: 8,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    <div>
+                      <span style={{ color: "var(--cms-muted)" }}>Sharing Configuration: </span>
+                      <strong style={{ color: "var(--cms-text)" }}>
+                        {feeInfo.sharingType} ({feeInfo.capacity} Bed{feeInfo.capacity === 1 ? "" : "s"}{feeInfo.acType ? ` • ${feeInfo.acType}` : ""})
+                      </strong>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                      <div>
+                        <span style={{ color: "var(--cms-muted)" }}>Auto-Calculated Hostel Fee: </span>
+                        <strong style={{ color: feeInfo.isFeeConfigured ? "var(--cms-green)" : "var(--cms-amber)", fontSize: 13.5 }}>
+                          {feeInfo.isFeeConfigured ? `₹${autoAmount.toLocaleString()} / ${feeInfo.feeFrequency}` : "Fee Not Configured"}
+                        </strong>
+                      </div>
+                      {isView && effectiveAllocationTarget?.id && !feeEditActive && (
+                        <button
+                          type="button"
+                          className="cms-btn cms-btn-outline"
+                          style={{ height: 26, padding: "0 10px", fontSize: 11, fontWeight: 700, borderRadius: 6 }}
+                          onClick={() => {
+                            setFeeSaveError("");
+                            setFeeSaveSuccess("");
+                            setFeeEditActive(true);
+                          }}
+                        >
+                          Edit Fee
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <span style={{ color: "var(--cms-muted)" }}>Auto-Calculated Hostel Fee: </span>
-                    <strong style={{ color: feeInfo.isFeeConfigured ? "var(--cms-green)" : "var(--cms-amber)", fontSize: 13.5 }}>
-                      {feeInfo.isFeeConfigured ? `₹${feeInfo.monthlyFee.toLocaleString()} / ${feeInfo.feeFrequency}` : "Fee Not Configured"}
-                    </strong>
+
+                  {/* Individual Student Monthly Fee & Adjustment Panel */}
+                  <div
+                    style={{
+                      background: "var(--cms-surface, #fff)",
+                      border: "1px solid var(--cms-border)",
+                      borderRadius: 10,
+                      padding: "12px 14px",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <strong style={{ fontSize: 12.5, color: "var(--cms-text)" }}>
+                          Individual Student Fee Configuration
+                        </strong>
+                        {isFeeManualOverride && (
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 700,
+                              padding: "2px 7px",
+                              borderRadius: 999,
+                              background: "rgba(107, 70, 193, 0.12)",
+                              color: "var(--cms-primary)",
+                            }}
+                          >
+                            Custom Override Active
+                          </span>
+                        )}
+                      </div>
+                      <span style={{ fontSize: 11, color: "var(--cms-muted)" }}>
+                        Auto-Calculated Fee:{" "}
+                        <strong style={{ color: "var(--cms-text)" }}>
+                          {autoAmount > 0 ? `₹${autoAmount.toLocaleString()}/mo` : "Not Configured"}
+                        </strong>
+                      </span>
+                    </div>
+
+                    {feeSaveError && (
+                      <div
+                        style={{
+                          padding: "8px 10px",
+                          borderRadius: 8,
+                          background: "rgba(220, 38, 38, 0.08)",
+                          border: "1px solid rgba(220, 38, 38, 0.25)",
+                          color: "var(--cms-red, #dc2626)",
+                          fontSize: 12,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {feeSaveError}
+                      </div>
+                    )}
+                    {feeSaveSuccess && (
+                      <div
+                        style={{
+                          padding: "8px 10px",
+                          borderRadius: 8,
+                          background: "rgba(22, 163, 74, 0.08)",
+                          border: "1px solid rgba(22, 163, 74, 0.25)",
+                          color: "var(--cms-green, #16a34a)",
+                          fontSize: 12,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {feeSaveSuccess}
+                      </div>
+                    )}
+
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                      <div className="cms-alloc-modal-field" style={{ margin: 0 }}>
+                        <label className="cms-alloc-modal-label" style={{ fontSize: 11.5 }}>
+                          Monthly Hostel Fee (₹)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          disabled={!feeEditActive || isSavingFeeOnly}
+                          placeholder={autoAmount > 0 ? String(autoAmount) : "Enter monthly fee"}
+                          value={effectiveMonthlyStr}
+                          onChange={(e) => handleMonthlyFeeInputChange(e.target.value)}
+                          className="cms-alloc-modal-input"
+                        />
+                      </div>
+
+                      <div className="cms-alloc-modal-field" style={{ margin: 0 }}>
+                        <label className="cms-alloc-modal-label" style={{ fontSize: 11.5 }}>
+                          Fee Adjustment (₹)
+                        </label>
+                        <input
+                          type="number"
+                          step="1"
+                          disabled={!feeEditActive || isSavingFeeOnly}
+                          placeholder="e.g. +1000 or -500"
+                          value={effectiveAdjStr}
+                          onChange={(e) => handleAdjustmentInputChange(e.target.value)}
+                          className="cms-alloc-modal-input"
+                        />
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                      <span style={{ fontSize: 11, color: "var(--cms-muted)" }}>
+                        Applies only to {form.studentName || "this student"}. Other students remain unaffected.
+                      </span>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        {feeEditActive && isFeeManualOverride && autoAmount > 0 && (
+                          <button
+                            type="button"
+                            className="cms-btn cms-btn-outline"
+                            disabled={isSavingFeeOnly}
+                            style={{ height: 28, padding: "0 10px", fontSize: 11.5, fontWeight: 600, borderRadius: 6 }}
+                            onClick={handleResetFeeToAuto}
+                          >
+                            Reset to Auto
+                          </button>
+                        )}
+                        {feeEditActive && canSaveFeeDirectly && (
+                          <button
+                            type="button"
+                            disabled={isSavingFeeOnly}
+                            onClick={handleDirectSaveStudentFee}
+                            className="cms-btn cms-btn-primary"
+                            style={{
+                              height: 28,
+                              padding: "0 12px",
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                              borderRadius: 6,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 5,
+                              opacity: isSavingFeeOnly ? 0.65 : 1,
+                            }}
+                          >
+                            <Save size={12} />
+                            {isSavingFeeOnly ? "Saving..." : "Save Fee"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
               );
@@ -18246,6 +18788,7 @@ function AllocationModal({
       </Modal>
     );
   }
+
 ;
 
 // Vacate Bed Modal
@@ -18700,6 +19243,7 @@ function OutpassModal({ modal, closeModal, allocations, outpasses = [], handleSa
       </Modal>
     );
   }
+
 ;
 
 function TransferModal({
@@ -19117,6 +19661,7 @@ function TransferModal({
       </Modal>
     );
   }
+
 
 
   // ── 12. HostelFeeConfigModal (Configure DB Sharing-Wise Fees via /api/v1/hostel/fees) ──
@@ -19570,5 +20115,265 @@ function TransferModal({
       </Modal>
     );
   }
+
+// Student-Wise Individual Hostel Fee Modal (Set Fee / Edit Fee without touching other students)
+function StudentHostelFeeModal({
+  modal,
+  closeModal,
+  rooms = [],
+  categories = [],
+  feeConfigs = [],
+  handleSaveStudentAllocationFee,
+}) {
+  const alloc = modal.data || {};
+  const matchedRoom =
+    rooms.find((r) => Number(r.id) === Number(alloc.roomId)) ||
+    rooms.find((r) => String(r.roomNo || "") === String(alloc.roomNumber || ""));
+  const resolvedFeeInfo = resolveHostelSharingFee({
+    allocation: alloc,
+    room: matchedRoom,
+    hostelId: alloc.hostelId || matchedRoom?.hostelId,
+    roomTypeId: alloc.roomTypeId || matchedRoom?.roomTypeId,
+    feeConfigList: feeConfigs,
+    categoryList: categories,
+    roomList: rooms,
+  });
+  const autoAmount =
+    Number(alloc.autoCalculatedFee) > 0
+      ? Number(alloc.autoCalculatedFee)
+      : resolvedFeeInfo.isFeeConfigured
+        ? Number(resolvedFeeInfo.monthlyFee || 0)
+        : 0;
+  const initialFee =
+    alloc.isFeeOverridden && alloc.customMonthlyFee !== null && alloc.customMonthlyFee !== undefined
+      ? String(alloc.customMonthlyFee)
+      : alloc.isFeeConfigured && alloc.monthlyFee !== "" && alloc.monthlyFee !== null && alloc.monthlyFee !== undefined
+        ? String(alloc.monthlyFee)
+        : autoAmount > 0
+          ? String(autoAmount)
+          : "";
+  const initialAdj =
+    initialFee !== "" && Number.isFinite(Number(initialFee))
+      ? String(Math.round(Number(initialFee) - autoAmount))
+      : "0";
+
+  const [monthlyFeeInput, setMonthlyFeeInput] = useState(initialFee);
+  const [adjustmentInput, setAdjustmentInput] = useState(initialAdj);
+  const [useAutoDefault, setUseAutoDefault] = useState(false);
+  const [isCustomModified, setIsCustomModified] = useState(Boolean(alloc.isFeeOverridden));
+  const [errorMsg, setErrorMsg] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleMonthlyChange = (val) => {
+    setErrorMsg("");
+    setUseAutoDefault(false);
+    setIsCustomModified(true);
+    setMonthlyFeeInput(val);
+    if (val === "") {
+      setAdjustmentInput("");
+      return;
+    }
+    const parsed = Number(val);
+    if (Number.isFinite(parsed)) {
+      setAdjustmentInput(String(Math.round(parsed - autoAmount)));
+    }
+  };
+
+  const handleAdjustmentChange = (val) => {
+    setErrorMsg("");
+    setUseAutoDefault(false);
+    setIsCustomModified(true);
+    setAdjustmentInput(val);
+    if (val === "" || val === "-" || val === "+") return;
+    const parsedAdj = Number(val);
+    if (Number.isFinite(parsedAdj)) {
+      setMonthlyFeeInput(String(Math.round(autoAmount + parsedAdj)));
+    }
+  };
+
+  const handleResetToAuto = () => {
+    setErrorMsg("");
+    setUseAutoDefault(true);
+    setIsCustomModified(false);
+    setMonthlyFeeInput(autoAmount > 0 ? String(autoAmount) : "");
+    setAdjustmentInput("0");
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+
+    const parsed = Number(monthlyFeeInput);
+    if (monthlyFeeInput === "" || !Number.isFinite(parsed) || parsed < 0) {
+      setErrorMsg("Please enter a valid non-negative Monthly Hostel Fee.");
+      return;
+    }
+
+    setErrorMsg("");
+    setIsSubmitting(true);
+    try {
+      await handleSaveStudentAllocationFee({
+        allocation: alloc,
+        monthlyFee: Math.round(parsed),
+        autoCalculatedFee: autoAmount,
+        useAutoDefault: useAutoDefault && autoAmount > 0,
+      });
+      closeModal();
+    } catch (err) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.response?.data?.title ||
+        (typeof err?.response?.data === "string" ? err.response.data : "") ||
+        err?.message ||
+        "Failed to save student hostel fee.";
+      setErrorMsg(msg);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={alloc.isFeeConfigured !== false ? "Edit Student Hostel Fee" : "Set Student Hostel Fee"}
+      onClose={closeModal}
+      className="cms-hostel-modal-md"
+    >
+      <form onSubmit={handleSubmit}>
+        <div className="cms-alloc-modal-form">
+          {errorMsg && (
+            <div
+              style={{
+                padding: "10px 12px",
+                borderRadius: 10,
+                background: "rgba(220, 38, 38, 0.08)",
+                border: "1px solid rgba(220, 38, 38, 0.25)",
+                color: "var(--cms-red, #dc2626)",
+                fontSize: 12.5,
+                fontWeight: 600,
+              }}
+            >
+              {errorMsg}
+            </div>
+          )}
+
+          {/* Read-only Individual Student Summary */}
+          <div
+            style={{
+              background: "var(--cms-subtle)",
+              border: "1px solid var(--cms-border)",
+              borderRadius: 10,
+              padding: "12px 14px",
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+              fontSize: 12.5,
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <strong style={{ fontSize: 14, color: "var(--cms-text)" }}>
+                {alloc.studentName || "Student"}
+              </strong>
+              <span style={{ fontSize: 11.5, color: "var(--cms-muted)", fontWeight: 600 }}>
+                {alloc.admissionNo || `ID: ${alloc.studentId || "-"}`}
+              </span>
+            </div>
+            <div style={{ color: "var(--cms-muted)", fontSize: 12 }}>
+              {alloc.blockName || "-"} • {alloc.room || (alloc.roomNumber ? `Room #${alloc.roomNumber}` : "-")} •{" "}
+              {alloc.bed || alloc.bedNumber || "-"} •{" "}
+              <strong style={{ color: "var(--cms-text)" }}>
+                {alloc.sharingType || resolvedFeeInfo.sharingType || "Room Allocation"}
+              </strong>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 4, borderTop: "1px dashed var(--cms-border)" }}>
+              <span style={{ color: "var(--cms-muted)" }}>Auto-Calculated Fee:</span>
+              <strong style={{ color: autoAmount > 0 ? "var(--cms-green)" : "var(--cms-amber)" }}>
+                {autoAmount > 0 ? `₹${autoAmount.toLocaleString()} / Monthly` : "Not Configured"}
+              </strong>
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div className="cms-alloc-modal-field">
+              <label className="cms-alloc-modal-label">
+                Monthly Hostel Fee (₹) <span style={{ color: "var(--cms-red)" }}>*</span>
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                required
+                disabled={isSubmitting}
+                placeholder="Enter student fee amount"
+                value={monthlyFeeInput}
+                onChange={(e) => handleMonthlyChange(e.target.value)}
+                className="cms-alloc-modal-input"
+              />
+            </div>
+
+            <div className="cms-alloc-modal-field">
+              <label className="cms-alloc-modal-label">
+                Fee Adjustment (₹)
+              </label>
+              <input
+                type="number"
+                step="1"
+                disabled={isSubmitting}
+                placeholder="e.g. +1000 or -500"
+                value={adjustmentInput}
+                onChange={(e) => handleAdjustmentChange(e.target.value)}
+                className="cms-alloc-modal-input"
+              />
+            </div>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+            <span style={{ fontSize: 11.5, color: "var(--cms-muted)" }}>
+              Changes save for <strong>{alloc.studentName || "this student"}</strong> only.
+            </span>
+            {isCustomModified && autoAmount > 0 && (
+              <button
+                type="button"
+                className="cms-btn cms-btn-outline"
+                disabled={isSubmitting}
+                style={{ height: 28, padding: "0 10px", fontSize: 11.5, fontWeight: 600, borderRadius: 6 }}
+                onClick={handleResetToAuto}
+              >
+                Reset to Auto (₹{autoAmount.toLocaleString()})
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="cms-alloc-modal-footer">
+          <button
+            type="button"
+            className="cms-alloc-modal-cancel-btn"
+            onClick={closeModal}
+            disabled={isSubmitting}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="cms-alloc-modal-submit-btn"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              background: "var(--cms-primary)",
+              color: "#fff",
+              opacity: isSubmitting ? 0.65 : 1,
+            }}
+          >
+            <Save size={14} />
+            {isSubmitting ? "Saving..." : "Save Fee"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 
 

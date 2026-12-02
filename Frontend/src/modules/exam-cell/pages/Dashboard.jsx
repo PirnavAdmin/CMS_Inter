@@ -1,5 +1,5 @@
 import { Skeleton } from "@/shared/components/Skeleton.jsx";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   CalendarDays,
@@ -27,7 +27,7 @@ import reportsImage from "@/assets/sidebar-3d/reports-analytics.png";
 import clockImage from "@/assets/settings-3d/attendance-timing.png";
 import verifyImage from "@/assets/settings-3d/audit-logs.png";
 import "@/modules/admin/AdminDashboard/DashboardPage.css";
-import { enrichExaminations } from "../services/examCellMasterData.js";
+import "./Dashboard.css";
 
 export const payload = (response) => response?.data?.data ?? response?.data ?? response;
 export const records = (response) => {
@@ -137,10 +137,6 @@ function KpiCard({ label, value, icon, tone, loading, error, subtext = "View det
   return content;
 }
 
-// In-memory module cache to prevent flickering / constant reloads when switching tabs
-let examCellDashboardCache = null;
-let examCellLastFetchedAt = 0;
-
 export default function Dashboard() {
   const { selectedCampus, selectedCampusId } = useCampusContext();
   const {
@@ -152,31 +148,66 @@ export default function Dashboard() {
     setSelectedAcademicYear,
   } = useAcademicContext();
 
-  const [data, setData] = useState(() => examCellDashboardCache?.data || {});
-  const [errors, setErrors] = useState(() => examCellDashboardCache?.errors || {});
-  const [loading, setLoading] = useState(() => !examCellDashboardCache);
+  const [data, setData] = useState({});
+  const [errors, setErrors] = useState({});
+  const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
-  const [lastUpdated, setLastUpdated] = useState(() => examCellDashboardCache?.lastUpdated || formattedTimestamp());
+  const [lastUpdated, setLastUpdated] = useState(() => formattedTimestamp());
   const [currentHour, setCurrentHour] = useState(() => new Date().getHours());
+  const dashboardPageRef = useRef(null);
+
+  // Support PageDown/PageUp/Home/End/Space/Arrow scrolling inside .cms-content even before clicking inside main content
+  useEffect(() => {
+    const handleKeyScroll = (e) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (!["PageDown", "PageUp", "Home", "End", "ArrowDown", "ArrowUp", " "].includes(e.key)) return;
+      const active = document.activeElement;
+      const isNeutralFocus =
+        !active ||
+        active === document.body ||
+        active === document.documentElement ||
+        active === dashboardPageRef.current;
+      if (!isNeutralFocus) return;
+      if (document.querySelector(".cms-modal-backdrop")) return;
+      const scrollContainer = dashboardPageRef.current?.closest(".cms-content");
+      if (!scrollContainer || scrollContainer.scrollHeight <= scrollContainer.clientHeight) return;
+
+      e.preventDefault();
+      const pageStep = Math.max(120, Math.round(scrollContainer.clientHeight * 0.85));
+      if (e.key === "PageDown" || (e.key === " " && !e.shiftKey)) {
+        scrollContainer.scrollBy({ top: pageStep, behavior: "smooth" });
+      } else if (e.key === "PageUp" || (e.key === " " && e.shiftKey)) {
+        scrollContainer.scrollBy({ top: -pageStep, behavior: "smooth" });
+      } else if (e.key === "ArrowDown") {
+        scrollContainer.scrollBy({ top: 72, behavior: "auto" });
+      } else if (e.key === "ArrowUp") {
+        scrollContainer.scrollBy({ top: -72, behavior: "auto" });
+      } else if (e.key === "Home") {
+        scrollContainer.scrollTo({ top: 0, behavior: "smooth" });
+      } else if (e.key === "End") {
+        scrollContainer.scrollTo({ top: scrollContainer.scrollHeight, behavior: "smooth" });
+      }
+    };
+    window.addEventListener("keydown", handleKeyScroll);
+    return () => window.removeEventListener("keydown", handleKeyScroll);
+  }, []);
 
   // Resolve matching active academic year for the selected board
   const effectiveAcademicYear = useMemo(() => {
     const boardYears = (academicYears || []).filter((y) => {
       const yBoard = y.boardId ?? y.BoardId;
-      return !yBoard || String(yBoard) === String(selectedBoardId || 1);
+      return !yBoard || !selectedBoardId || String(yBoard) === String(selectedBoardId);
     });
 
     const currentId = String(
       selectedAcademicYearId ?? selectedAcademicYear?.id ?? selectedAcademicYear?.academicYearId ?? ""
     );
 
-    // 1. If currentId is a valid ID in boardYears and not the stale/dummy 1
-    if (currentId && currentId !== "1") {
+    if (currentId) {
       const match = boardYears.find((y) => String(y.id || y.academicYearId) === currentId);
       if (match) return match;
     }
 
-    // 2. Match by year name (e.g. "2026-2027")
     const currentName = String(
       selectedAcademicYear?.name ||
       selectedAcademicYear?.academicYearName ||
@@ -185,24 +216,19 @@ export default function Dashboard() {
       ""
     ).trim().toLowerCase();
 
-    if (currentName && currentName !== "1") {
+    if (currentName) {
       const match = boardYears.find(
         (y) => String(y.name || y.code || "").trim().toLowerCase() === currentName
       );
       if (match) return match;
     }
 
-    // 3. Active year in boardYears (preferring 2026-2027)
-    const active =
-      boardYears.find((y) => y.isActive !== false && String(y.name || y.code || "").includes("2026-2027")) ||
-      boardYears.find((y) => y.isActive !== false);
+    const active = boardYears.find((y) => y.isActive !== false);
     if (active) return active;
 
-    // 4. First board year if available
     if (boardYears.length > 0) return boardYears[0];
 
-    // 5. Default fallback for Board 1 (BIEAP 2026-2027 has ID 9)
-    return { id: 9, academicYearId: 9, name: "2026-2027" };
+    return selectedAcademicYear || null;
   }, [academicYears, selectedBoardId, selectedAcademicYearId, selectedAcademicYear]);
 
   // Synchronize AcademicContext if selectedAcademicYear was unassigned or stale
@@ -221,166 +247,104 @@ export default function Dashboard() {
     return () => clearInterval(timer);
   }, []);
 
-  const effectiveYearId = Number(effectiveAcademicYear?.id || effectiveAcademicYear?.academicYearId || 9);
+  const effectiveYearId = Number(
+    effectiveAcademicYear?.id || effectiveAcademicYear?.academicYearId || selectedAcademicYearId || 0
+  ) || undefined;
 
   useEffect(() => {
     let active = true;
-    const campusKey = Number(selectedCampusId) || 1;
-    const boardKey = Number(selectedBoardId) || 1;
+    const campusKey = Number(selectedCampusId) || undefined;
+    const boardKey = Number(selectedBoardId) || undefined;
     const yearKey = effectiveYearId;
 
-    const isSameContext =
-      examCellDashboardCache &&
-      examCellDashboardCache.campusId === campusKey &&
-      examCellDashboardCache.boardId === boardKey &&
-      examCellDashboardCache.yearId === yearKey;
-
-    const isFresh = isSameContext && Date.now() - examCellLastFetchedAt < 60_000;
-
-    // Only set loading if there is no cached data to avoid flashing/reloading
-    if (!isSameContext || !examCellDashboardCache) {
-      setLoading(true);
-    } else if (isFresh && refresh === 0) {
-      // Data is already fresh for this module - do not re-fetch on tab switches
-      return;
-    }
+    setLoading(true);
 
     const params = {
-      campusId: campusKey,
-      boardId: boardKey,
-      academicYearId: yearKey,
+      ...(campusKey ? { campusId: campusKey } : {}),
+      ...(boardKey ? { boardId: boardKey } : {}),
+      ...(yearKey ? { academicYearId: yearKey } : {}),
       pageNumber: 1,
       pageSize: 1000,
     };
 
     const requests = {
       exams: () => api.get(apiEndpoints.examinations.getAll, { params }),
-      evaluations: async () => {
-        try {
-          return await api.post(apiEndpoints.evaluations.search, params);
-        } catch {
-          try {
-            return await api.get("/api/v1/faculty/evaluations", { params });
-          } catch {
-            return [];
-          }
-        }
-      },
+      evaluations: () => api.post(apiEndpoints.evaluations.search, params),
       results: () => api.get("/api/v1/results/dashboard", { params }),
       attendance: async () => {
         const attParams = {
-          campusId: params.campusId,
-          boardId: params.boardId,
-          academicYearId: params.academicYearId,
+          ...(params.campusId ? { campusId: params.campusId } : {}),
+          ...(params.boardId ? { boardId: params.boardId } : {}),
+          ...(params.academicYearId ? { academicYearId: params.academicYearId } : {}),
           date: today(),
         };
 
-        let attendanceResult = null;
+        const res = await api.get(apiEndpoints.attendance.studentAdminDaily, { params: attParams });
+        const raw = payload(res);
+        const rows = Array.isArray(raw) ? raw : (raw?.items || raw?.$values || []);
 
-        // 1. Primary: Student Attendance module endpoint (/api/v1/attendance/admin/students)
-        try {
-          const res = await api.get(apiEndpoints.attendance.studentAdminDaily, { params: attParams });
-          const raw = payload(res);
-          const rows = Array.isArray(raw) ? raw : (raw?.items || raw?.$values || []);
-
-          if (Array.isArray(rows) && rows.length > 0) {
-            const totalEnrolled = rows.length;
-            let present = 0;
-            let absent = 0;
-            let halfDay = 0;
-            let markedCount = 0;
-
-            rows.forEach((row) => {
-              const morning = normalizeStudentStatus(row.morningStatus ?? row.status);
-              const afternoon = normalizeStudentStatus(row.afternoonStatus ?? row.status);
-              const isMarked =
-                Boolean(row.isAttendanceMarked) ||
-                (morning !== null && morning !== undefined) ||
-                (afternoon !== null && afternoon !== undefined);
-
-              if (isMarked) {
-                markedCount++;
-                if (
-                  morning === "Half Day" ||
-                  afternoon === "Half Day" ||
-                  (morning === "Present" && afternoon === "Absent") ||
-                  (afternoon === "Present" && morning === "Absent") ||
-                  Number(row.status) === 4
-                ) {
-                  halfDay++;
-                } else if (morning === "Present" || afternoon === "Present" || Number(row.status) === 1) {
-                  present++;
-                } else if (morning === "Absent" || afternoon === "Absent" || Number(row.status) === 2) {
-                  absent++;
-                }
-              }
-            });
-
-            const percentage =
-              markedCount > 0 && totalEnrolled > 0
-                ? Number((((present + 0.5 * halfDay) / totalEnrolled) * 100).toFixed(1))
-                : 0;
-
-            attendanceResult = {
-              total: totalEnrolled,
-              totalStudents: totalEnrolled,
-              present,
-              absent,
-              halfDay,
-              marked: markedCount,
-              markedStudents: markedCount,
-              percentage,
-              hasMarked: markedCount > 0,
-            };
-          }
-        } catch {
-          // Fallback below
+        if (!Array.isArray(rows) || rows.length === 0) {
+          return {
+            total: 0,
+            totalStudents: 0,
+            present: 0,
+            absent: 0,
+            halfDay: 0,
+            marked: 0,
+            markedStudents: 0,
+            percentage: 0,
+            hasMarked: false,
+          };
         }
 
-        // 2. Fallback: Dashboard SP endpoint (/api/v1/dashboard/students-attendance-today)
-        if (!attendanceResult) {
-          try {
-            const res = await api.get(apiEndpoints.dashboard.studentAttendance, {
-              params: { ...attParams, viewBy: "Overall" },
-            });
-            const att = payload(res) || {};
-            const total = att.totalStudents ?? att.total ?? 0;
-            const marked = att.markedStudents ?? att.markedCount ?? ((att.present ?? 0) + (att.absent ?? 0) + (att.halfDay ?? 0));
-            const present = att.present ?? att.presentCount ?? 0;
-            const absent = att.absent ?? att.absentCount ?? 0;
-            const halfDay = att.halfDay ?? att.late ?? 0;
-            const percentage =
-              att.attendancePercentage ??
-              att.percentage ??
-              (marked > 0 && total > 0 ? Number((((present + 0.5 * halfDay) / total) * 100).toFixed(1)) : 0);
+        const totalEnrolled = rows.length;
+        let present = 0;
+        let absent = 0;
+        let halfDay = 0;
+        let markedCount = 0;
 
-            attendanceResult = {
-              total,
-              totalStudents: total,
-              present,
-              absent,
-              halfDay,
-              marked,
-              markedStudents: marked,
-              percentage,
-              hasMarked: marked > 0,
-            };
-          } catch {
-            return {
-              total: 0,
-              totalStudents: 0,
-              present: 0,
-              absent: 0,
-              halfDay: 0,
-              marked: 0,
-              markedStudents: 0,
-              percentage: 0,
-              hasMarked: false,
-            };
+        rows.forEach((row) => {
+          const morning = normalizeStudentStatus(row.morningStatus ?? row.status);
+          const afternoon = normalizeStudentStatus(row.afternoonStatus ?? row.status);
+          const isMarked =
+            Boolean(row.isAttendanceMarked) ||
+            (morning !== null && morning !== undefined) ||
+            (afternoon !== null && afternoon !== undefined);
+
+          if (isMarked) {
+            markedCount++;
+            if (
+              morning === "Half Day" ||
+              afternoon === "Half Day" ||
+              (morning === "Present" && afternoon === "Absent") ||
+              (afternoon === "Present" && morning === "Absent") ||
+              Number(row.status) === 4
+            ) {
+              halfDay++;
+            } else if (morning === "Present" || afternoon === "Present" || Number(row.status) === 1) {
+              present++;
+            } else if (morning === "Absent" || afternoon === "Absent" || Number(row.status) === 2) {
+              absent++;
+            }
           }
-        }
+        });
 
-        return attendanceResult;
+        const percentage =
+          markedCount > 0 && totalEnrolled > 0
+            ? Number((((present + 0.5 * halfDay) / totalEnrolled) * 100).toFixed(1))
+            : 0;
+
+        return {
+          total: totalEnrolled,
+          totalStudents: totalEnrolled,
+          present,
+          absent,
+          halfDay,
+          marked: markedCount,
+          markedStudents: markedCount,
+          percentage,
+          hasMarked: markedCount > 0,
+        };
       },
       certificates: () => api.get("/api/v1/certificates", { params: { ...params, status: "Requested" } }),
       certificateStats: () => api.get("/api/v1/certificates/workflow-stats", { params }),
@@ -398,15 +362,7 @@ export default function Dashboard() {
       })
     ).then(async (responses) => {
       const values = Object.fromEntries(responses.map(([key, value]) => [key, value]));
-      values.exams = enrichExaminations(records(values.exams));
-      if (values.exams) {
-        values.exams = enrichExaminations(records(values.exams));
-      }
       const failures = Object.fromEntries(responses.filter(([, , error]) => error).map(([key, , error]) => [key, error]));
-
-      if (failures.evaluations && /format|submitted/i.test(failures.evaluations)) {
-        delete failures.evaluations;
-      }
 
       const completed = records(values.exams).filter((exam) => /completed/i.test(String(exam.status || "")));
       const readiness = await Promise.all(
@@ -435,18 +391,7 @@ export default function Dashboard() {
         setData(values);
         setErrors(failures);
         setLoading(false);
-        const updatedTime = formattedTimestamp();
-        setLastUpdated(updatedTime);
-
-        examCellDashboardCache = {
-          data: values,
-          errors: failures,
-          campusId: campusKey,
-          boardId: boardKey,
-          yearId: yearKey,
-          lastUpdated: updatedTime,
-        };
-        examCellLastFetchedAt = Date.now();
+        setLastUpdated(formattedTimestamp());
       }
     });
 
@@ -526,8 +471,8 @@ export default function Dashboard() {
     },
     {
       label: "Marks Pending",
-      value: pending.length,
-      error: null,
+      value: errors.evaluations ? null : pending.length,
+      error: errors.evaluations,
       icon: marksImage,
       tone: "violet",
       trend: pending.length > 0 ? "Pending" : "Active",
@@ -590,8 +535,8 @@ export default function Dashboard() {
   const greeting = greetingForHour(currentHour);
 
   return (
-    <DashboardLayout title={null} subtitle={null} actions={null} breadcrumb={["Overview"]}>
-      <main className="dashboard-page">
+    <DashboardLayout contentClassName="ec-dashboard-content" title={null} subtitle={null} actions={null} breadcrumb={["Overview"]}>
+      <div ref={dashboardPageRef} tabIndex={-1} className="ec-dashboard-page">
         {/* Top Header Bar & Control Panel (Exact Admin Styling) */}
         <div className="dashboard-header-bar">
           <div className="dashboard-greeting-wrap">
@@ -615,13 +560,26 @@ export default function Dashboard() {
           <Info size={16} className="dashboard-banner-icon" />
           <span>
             You are viewing data for {selectedCampus?.name ? <><strong>{selectedCampus.name}</strong> • </> : null}
-            <strong>{selectedBoard?.name || selectedBoard?.code || "Board of Intermediate Education"}</strong> •{" "}
-            <strong>Academic Year {selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code || "2026–2027"}</strong>. Change Campus, Board or Academic Year to view corresponding records.
+            {selectedBoard?.name || selectedBoard?.code ? <><strong>{selectedBoard.name || selectedBoard.code}</strong> • </> : null}
+            {effectiveAcademicYear?.name || effectiveAcademicYear?.label || effectiveAcademicYear?.code || selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code ? (
+              <strong>
+                Academic Year{" "}
+                {effectiveAcademicYear?.name ||
+                  effectiveAcademicYear?.label ||
+                  effectiveAcademicYear?.code ||
+                  selectedAcademicYear?.name ||
+                  selectedAcademicYear?.label ||
+                  selectedAcademicYear?.code}
+              </strong>
+            ) : (
+              <strong>Current Selection</strong>
+            )}
+            . Change Campus, Board or Academic Year to view corresponding records.
           </span>
         </div>
 
         {/* 6 Exam Cell KPI Metric Cards in Admin Card Dimensions & Styles */}
-        <section className="dashboard-kpi-grid" aria-label="Exam Cell metrics" style={{ gridTemplateColumns: "repeat(6, minmax(0, 1fr))" }}>
+        <section className="dashboard-kpi-grid ec-dashboard-kpi-grid" aria-label="Exam Cell metrics">
           {kpis.map((item) => (
             <KpiCard key={item.label} {...item} loading={loading} />
           ))}
@@ -644,13 +602,7 @@ export default function Dashboard() {
 
         {/* 4 Authentic Exam Cell Data Cards in 2x2 Grid (Exact Admin Card Style) */}
         <section
-          className="dashboard-grid-row"
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-            gap: "14px",
-            alignItems: "stretch",
-          }}
+          className="dashboard-grid-row ec-dashboard-ops-grid"
           aria-label="Operations Overview"
         >
           {/* Card 1: Upcoming Examinations */}
@@ -701,11 +653,11 @@ export default function Dashboard() {
                             <td>{row.groupName || row.group || "—"}</td>
                             <td>{displayDate(row.startDate)}</td>
                             <td>{displayDate(row.endDate)}</td>
-                            <td>
-                              <span className={`exam-type-pill pill-${tone}`}>
-                                {row.status || "Scheduled"}
-                              </span>
-                            </td>
+                              <td>
+                                <span className={`exam-type-pill pill-${tone}`}>
+                                  {row.status || "—"}
+                                </span>
+                              </td>
                           </tr>
                         );
                       })}
@@ -728,7 +680,7 @@ export default function Dashboard() {
               </Link>
             </header>
             <div className="dashboard-card-body" style={{ padding: 0 }}>
-              {errors.evaluations && !/format|submitted/i.test(errors.evaluations) ? (
+              {errors.evaluations ? (
                 <div className="dashboard-card-error">
                   <AlertTriangle size={18} className="dashboard-error-icon" />
                   <span>{errors.evaluations}</span>
@@ -758,7 +710,7 @@ export default function Dashboard() {
                         const tone = statusTone(st);
                         return (
                           <tr key={row.id || row.evaluationId || idx}>
-                            <td className="cms-strong">{row.examName || row.examinationName || "Quarterly Exam"}</td>
+                            <td className="cms-strong">{row.examName || row.examinationName || "—"}</td>
                             <td>{row.subjectName || "—"}</td>
                             <td>{row.sectionName || "—"}</td>
                             <td>
@@ -938,12 +890,12 @@ export default function Dashboard() {
                         const tone = statusTone(row.status);
                         return (
                           <tr key={row.id || row.certificateId || idx}>
-                            <td className="cms-strong">{row.studentName || "Student"}</td>
-                            <td>{row.certificateType || row.type || "Bonafide"}</td>
+                            <td className="cms-strong">{row.studentName || "—"}</td>
+                            <td>{row.certificateType || row.type || "—"}</td>
                             <td>{displayDate(row.requestDate || row.requestedDate)}</td>
                             <td>
                               <span className={`exam-type-pill pill-${tone}`}>
-                                {row.status || "Requested"}
+                                {row.status || "—"}
                               </span>
                             </td>
                           </tr>
@@ -956,7 +908,7 @@ export default function Dashboard() {
             </div>
           </article>
         </section>
-      </main>
+      </div>
     </DashboardLayout>
   );
 }

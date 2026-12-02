@@ -11,7 +11,7 @@ namespace CollegeManagement.API.Dtos.Transport.PickupPoint
         private TimeSpan _pickupTime = new TimeSpan(7, 30, 0);
 
         [JsonPropertyName("routeId")]
-        public long RouteId { get; set; } = 1;
+        public long RouteId { get; set; } = 0;
 
         [JsonPropertyName("campusId")]
         public long? CampusId { get; set; }

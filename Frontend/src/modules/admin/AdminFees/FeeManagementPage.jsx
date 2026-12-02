@@ -5015,7 +5015,7 @@ export default function FeeManagementPage({ initialTab = TABS[0], initialSetupTa
     const routeRows = transportRoutesResult.status === "fulfilled" ? normalizeTransportRouteRows(getCollection(transportRoutesResult.value.data)) : [];
     const pickupResults = routeRows.length
       ? await Promise.allSettled(routeRows.map((route) => (
-        apiClient.get(apiEndpoints.transport.pickupPoints, { params: cleanParams({ PageNumber: 1, PageSize: 1000, routeId: route.id }) })
+        apiClient.get(apiEndpoints.transport.pickupPoints, { params: cleanParams({ PageNumber: 1, PageSize: 100, routeId: route.id }) })
       )))
       : [];
     if (structureRequestRef.current !== requestId || currentStructureScopeRef.current !== scopeKey) return { scopeChanged: currentStructureScopeRef.current !== scopeKey };

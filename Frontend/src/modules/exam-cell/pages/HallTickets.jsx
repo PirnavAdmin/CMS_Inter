@@ -25,7 +25,6 @@ import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import DashboardLayout from "../layout/ExamCellPageLayout.jsx";
 import { getModuleState, saveModuleState } from "../statePersistence.js";
 import { Modal, Toast, Pagination } from "@/shared/components/Ui.jsx";
-import { enrichExaminations } from "../services/examCellMasterData.js";
 import "./HallTickets.css";
 
 const normalizeId = (val) => String(val ?? "").trim();
@@ -102,11 +101,11 @@ const printAdmitCards = (tickets = [], options = {}) => {
             <td class="label">Course / Program:</td>
             <td class="val">${t.academicLevel || "Intermediate"} (${t.sectionName || "General Section"})</td>
             <td class="label">Examination:</td>
-            <td class="val">${t.examName || "Quarterly Examination"}</td>
+            <td class="val">${t.examName || "—"}</td>
           </tr>
           <tr>
             <td class="label">Assigned Hall:</td>
-            <td class="val" style="font-size: 12.5px; font-weight: 700; color: #15803d;">${t.hallNumber || "D-101"}</td>
+            <td class="val" style="font-size: 12.5px; font-weight: 700; color: #15803d;">${t.hallNumber || "—"}</td>
             <td class="label">Status:</td>
             <td class="val">${t.status || "Active / Issued"}</td>
           </tr>
@@ -237,25 +236,10 @@ export default function HallTickets() {
       })
       .then((res) => {
         if (!active) return;
-        let list = enrichExaminations(unwrapRecords(res));
-        if (list.length === 0) {
-          api
-            .get("/api/v1/examinations", { params: { campusId: selectedCampusId, pageSize: 100 } })
-            .then((fb) => {
-              if (active) {
-                const fbList = enrichExaminations(unwrapRecords(fb));
-                setExams(fbList);
-                if (fbList.length > 0 && !examId) {
-                  setExamId(String(fbList[0].examinationId || fbList[0].id));
-                }
-              }
-            })
-            .catch(() => {});
-        } else {
-          setExams(list);
-          if (list.length > 0 && !examId) {
-            setExamId(String(list[0].examinationId || list[0].id));
-          }
+        const list = unwrapRecords(res);
+        setExams(list);
+        if (list.length > 0 && !examId) {
+          setExamId(String(list[0].examinationId || list[0].id));
         }
       })
       .catch((err) => {
@@ -403,20 +387,13 @@ export default function HallTickets() {
           studentName: stu.studentName || stu.fullName || stu.name || "Student",
           fatherName: stu.fatherName || stu.guardianName || "Parent / Guardian",
           sectionName: stu.sectionName || (sectionId ? sections.find((s) => normalizeId(s.sectionId || s.id) === sectionId)?.sectionName : "General Section"),
-          examName: currentExam?.examName || currentExam?.name || "Quarterly Examination 2026",
-          examCode: currentExam?.examCode || currentExam?.code || "EXAM-2026",
-          academicLevel: currentExam?.academicLevelName || currentExam?.academicLevel || stu.academicLevelName || "Intermediate 1st Year",
+          examName: currentExam?.examName || currentExam?.name || "—",
+          examCode: currentExam?.examCode || currentExam?.code || "",
+          academicLevel: currentExam?.academicLevelName || currentExam?.academicLevel || stu.academicLevelName || "—",
           hallNumber: hallNo,
           generatedAt,
           status: "Generated",
-          timetable: schedules.length
-            ? schedules
-            : [
-                { subjectCode: "MAT101", subjectName: "Mathematics - IA", examDate: "2026-10-20", startTime: "09:30", endTime: "12:30", roomNumber: hallNo },
-                { subjectCode: "PHY101", subjectName: "Physics - I", examDate: "2026-10-22", startTime: "09:30", endTime: "12:30", roomNumber: hallNo },
-                { subjectCode: "CHE101", subjectName: "Chemistry - I", examDate: "2026-10-24", startTime: "09:30", endTime: "12:30", roomNumber: hallNo },
-                { subjectCode: "ENG101", subjectName: "English - I", examDate: "2026-10-26", startTime: "09:30", endTime: "12:30", roomNumber: hallNo },
-              ],
+          timetable: schedules.length ? schedules : [],
         };
       });
 

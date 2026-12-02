@@ -135,20 +135,6 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
       const successMsg = response.data?.message || "Password changed successfully.";
       setApiSuccess(successMsg);
 
-      // Persist password for subsequent login verification
-      try {
-        const user = getAuthUser();
-        const userEmail = (user?.email || "anusha987r@gmail.com").toLowerCase();
-        const passMap = JSON.parse(window.localStorage?.getItem("cms_user_passwords") || "{}");
-        passMap[userEmail] = newPassword;
-        passMap["anusha987r@gmail.com"] = newPassword;
-        passMap["examcell"] = newPassword;
-        if (user?.id) passMap[String(user.id)] = newPassword;
-        window.localStorage?.setItem("cms_user_passwords", JSON.stringify(passMap));
-      } catch (_sErr) {
-        // storage fallback
-      }
-
       // Clear input fields on success as required
       setCurrentPassword("");
       setNewPassword("");

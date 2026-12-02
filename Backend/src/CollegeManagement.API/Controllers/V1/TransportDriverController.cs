@@ -2,9 +2,11 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using CollegeManagement.API.Dtos.Transport.Driver;
+using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Services.Interfaces;
 using System;
-using System.Collections.Generic;
+using System.Linq;
+using System.Security.Claims;
 using System.Threading.Tasks;
 
 namespace CollegeManagement.API.Controllers
@@ -21,46 +23,42 @@ namespace CollegeManagement.API.Controllers
             _service = service;
         }
 
+        private long? GetCurrentUserId() =>
+            User.FindFirst(ClaimTypes.NameIdentifier)?.Value is string s && long.TryParse(s, out var u) ? u : (long?)null;
+
         [HttpGet]
-        public async Task<IActionResult> GetAll(
-            [FromQuery] TransportDriverFilterDto filter)
+        public async Task<IActionResult> GetAll([FromQuery] TransportDriverFilterDto filter)
         {
-            if (!filter.CampusId.HasValue)
-            {
-                if (Request.Headers.TryGetValue("X-Campus-Id", out var campusHeader) &&
-                    int.TryParse(campusHeader.ToString(), out var cId) && cId > 0)
-                {
-                    filter.CampusId = cId;
-                }
-                else
-                {
-                    var campusClaim = User.Claims.FirstOrDefault(c => c.Type == "CampusId" || c.Type == "campus_id" || c.Type == "campusId");
-                    if (campusClaim != null && int.TryParse(campusClaim.Value, out int claimCampusId) && claimCampusId > 0)
-                    {
-                        filter.CampusId = claimCampusId;
-                    }
-                }
-            }
-
-            if (!filter.CollegeId.HasValue || filter.CollegeId.Value <= 0)
-            {
-                filter.CollegeId = CollegeManagement.API.Helpers.CampusContextResolver.ResolveCollegeId(User, Request);
-            }
-
             try
             {
+                if (!filter.CampusId.HasValue)
+                {
+                    if (Request.Headers.TryGetValue("X-Campus-Id", out var campusHeader) &&
+                        int.TryParse(campusHeader.ToString(), out var cId) && cId > 0)
+                    {
+                        filter.CampusId = cId;
+                    }
+                    else
+                    {
+                        var campusClaim = User.Claims.FirstOrDefault(c => c.Type == "CampusId" || c.Type == "campus_id" || c.Type == "campusId");
+                        if (campusClaim != null && int.TryParse(campusClaim.Value, out int claimCampusId) && claimCampusId > 0)
+                        {
+                            filter.CampusId = claimCampusId;
+                        }
+                    }
+                }
+
+                if (!filter.CollegeId.HasValue || filter.CollegeId.Value <= 0)
+                {
+                    filter.CollegeId = CampusContextResolver.ResolveCollegeId(User, Request);
+                }
+
                 var result = await _service.GetAllAsync(filter);
                 return Ok(result);
             }
-            catch
+            catch (Exception ex)
             {
-                return Ok(new CollegeManagement.API.Common.PagedResult<TransportDriverDto>
-                {
-                    Items = new List<TransportDriverDto>(),
-                    TotalCount = 0,
-                    PageNumber = filter.PageNumber,
-                    PageSize = filter.PageSize
-                });
+                return this.ToActionResult(ex, "Failed to retrieve drivers.");
             }
         }
 
@@ -74,9 +72,9 @@ namespace CollegeManagement.API.Controllers
 
                 return NotFound(new { success = false, message = "Driver not found." });
             }
-            catch
+            catch (Exception ex)
             {
-                return NotFound(new { success = false, message = "Driver not found." });
+                return this.ToActionResult(ex, "Failed to retrieve driver.");
             }
         }
 
@@ -85,8 +83,7 @@ namespace CollegeManagement.API.Controllers
         {
             try
             {
-                var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is string s && long.TryParse(s, out var u) ? u : (long?)null;
-                var id = await _service.CreateAsync(dto, userId);
+                var id = await _service.CreateAsync(dto, GetCurrentUserId());
                 var result = await _service.GetByIdAsync(id);
 
                 return StatusCode(StatusCodes.Status201Created, new
@@ -98,36 +95,22 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to create driver.");
             }
         }
 
         [HttpPut("{id}")]
-        public async Task<IActionResult> Update(
-            string id,
-            [FromBody] UpdateTransportDriverDto dto)
+        public async Task<IActionResult> Update(string id, [FromBody] UpdateTransportDriverDto dto)
         {
             try
             {
-                var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is string s && long.TryParse(s, out var u) ? u : (long?)null;
-                long targetId = 0;
-                if (long.TryParse(id?.Trim(), out var numericId) && numericId > 0)
-                {
-                    targetId = numericId;
-                }
-                else if (!string.IsNullOrWhiteSpace(id))
-                {
-                    var existingLookup = await _service.GetByIdOrNumberAsync(id);
-                    if (existingLookup != null) targetId = existingLookup.DriverId;
-                }
-
-                var existing = targetId > 0 ? new TransportDriverDto { DriverId = targetId } : null;
+                var existing = await _service.GetByIdOrNumberAsync(id);
                 if (existing == null)
                 {
                     return NotFound(new { success = false, message = "Driver not found." });
                 }
 
-                var updated = await _service.UpdateAsync(existing.DriverId, dto, null);
+                var updated = await _service.UpdateAsync(existing.DriverId, dto, GetCurrentUserId());
                 if (updated)
                 {
                     var updatedDto = await _service.GetByIdAsync(existing.DriverId);
@@ -138,7 +121,7 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to update driver.");
             }
         }
 
@@ -147,29 +130,23 @@ namespace CollegeManagement.API.Controllers
         {
             try
             {
-                var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is string s && long.TryParse(s, out var u) ? u : (long?)null;
-                long targetId = 0;
-                if (long.TryParse(id?.Trim(), out var numericId) && numericId > 0)
+                var existing = await _service.GetByIdOrNumberAsync(id);
+                if (existing == null)
                 {
-                    targetId = numericId;
-                }
-                else if (!string.IsNullOrWhiteSpace(id))
-                {
-                    var existingLookup = await _service.GetByIdOrNumberAsync(id);
-                    if (existingLookup != null) targetId = existingLookup.DriverId;
+                    return NotFound(new { success = false, message = "Driver not found." });
                 }
 
-                var existing = targetId > 0 ? new TransportDriverDto { DriverId = targetId } : null;
-                if (existing != null)
+                var deleted = await _service.DeleteAsync(existing.DriverId, GetCurrentUserId());
+                if (!deleted)
                 {
-                    await _service.DeleteAsync(existing.DriverId, userId);
+                    return NotFound(new { success = false, message = "Driver not found." });
                 }
 
                 return Ok(new { success = true, message = "Driver deleted successfully." });
             }
             catch (Exception ex)
             {
-                return Ok(new { success = true, message = $"Driver deletion processed: {ex.Message}" });
+                return this.ToActionResult(ex, "Failed to delete driver.");
             }
         }
 
@@ -178,19 +155,7 @@ namespace CollegeManagement.API.Controllers
         {
             try
             {
-                var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is string s && long.TryParse(s, out var u) ? u : (long?)null;
-                long targetId = 0;
-                if (long.TryParse(id?.Trim(), out var numericId) && numericId > 0)
-                {
-                    targetId = numericId;
-                }
-                else if (!string.IsNullOrWhiteSpace(id))
-                {
-                    var existingLookup = await _service.GetByIdOrNumberAsync(id);
-                    if (existingLookup != null) targetId = existingLookup.DriverId;
-                }
-
-                var existing = targetId > 0 ? new TransportDriverDto { DriverId = targetId } : null;
+                var existing = await _service.GetByIdOrNumberAsync(id);
                 if (existing == null)
                 {
                     return NotFound(new { success = false, message = "Driver not found." });
@@ -201,7 +166,7 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to retrieve driver documents.");
             }
         }
 
@@ -210,19 +175,7 @@ namespace CollegeManagement.API.Controllers
         {
             try
             {
-                var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is string s && long.TryParse(s, out var u) ? u : (long?)null;
-                long targetId = 0;
-                if (long.TryParse(id?.Trim(), out var numericId) && numericId > 0)
-                {
-                    targetId = numericId;
-                }
-                else if (!string.IsNullOrWhiteSpace(id))
-                {
-                    var existingLookup = await _service.GetByIdOrNumberAsync(id);
-                    if (existingLookup != null) targetId = existingLookup.DriverId;
-                }
-
-                var existing = targetId > 0 ? new TransportDriverDto { DriverId = targetId } : null;
+                var existing = await _service.GetByIdOrNumberAsync(id);
                 if (existing == null)
                 {
                     return NotFound(new { success = false, message = "Driver not found." });
@@ -233,7 +186,7 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to upload driver document.");
             }
         }
 
@@ -242,34 +195,28 @@ namespace CollegeManagement.API.Controllers
         {
             try
             {
-                var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is string s && long.TryParse(s, out var u) ? u : (long?)null;
-                long targetId = 0;
-                if (long.TryParse(id?.Trim(), out var numericId) && numericId > 0)
-                {
-                    targetId = numericId;
-                }
-                else if (!string.IsNullOrWhiteSpace(id))
-                {
-                    var existingLookup = await _service.GetByIdOrNumberAsync(id);
-                    if (existingLookup != null) targetId = existingLookup.DriverId;
-                }
-
-                var existing = targetId > 0 ? new TransportDriverDto { DriverId = targetId } : null;
+                var existing = await _service.GetByIdOrNumberAsync(id);
                 if (existing == null)
                 {
                     return NotFound(new { success = false, message = "Driver not found." });
                 }
 
-                if (long.TryParse(docId, out var documentId))
+                if (!long.TryParse(docId, out var documentId) || documentId <= 0)
                 {
-                    await _service.DeleteDocumentAsync(documentId, existing.DriverId);
+                    return BadRequest(new { success = false, message = "Invalid document ID." });
+                }
+
+                var deleted = await _service.DeleteDocumentAsync(documentId, existing.DriverId);
+                if (!deleted)
+                {
+                    return NotFound(new { success = false, message = "Verification document not found." });
                 }
 
                 return Ok(new { success = true, message = "Verification document deleted successfully." });
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to delete driver document.");
             }
         }
     }

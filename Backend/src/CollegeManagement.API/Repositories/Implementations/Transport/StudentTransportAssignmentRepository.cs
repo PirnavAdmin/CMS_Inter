@@ -7,6 +7,7 @@ using CollegeManagement.API.Common;
 using Dapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using System.Data;
 using System.Collections.Generic;
 using System.Linq;
@@ -26,6 +27,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
         }
 
         private IDbConnection Connection => _context.Database.GetDbConnection();
+        private IDbTransaction? CurrentTx => _context.Database.CurrentTransaction?.GetDbTransaction();
 
         private (int? collegeId, int? campusId) ResolveTenant(int? collegeOverride = null, int? campusOverride = null)
         {
@@ -69,6 +71,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
             return await c.QueryFirstOrDefaultAsync<StudentTransportAssignmentDto>(
                 "sp_GetStudentTransportAssignmentById",
                 new { p_Id = assignmentId, p_CollegeId = collegeId },
+                transaction: CurrentTx,
                 commandType: CommandType.StoredProcedure);
         }
 
@@ -95,6 +98,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
                     p_CampusId = campusId,
                     p_CollegeId = collegeId
                 },
+                transaction: CurrentTx,
                 commandType: CommandType.StoredProcedure);
         }
 
@@ -121,6 +125,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
                     p_UpdatedBy = userId,
                     p_CollegeId = collegeId
                 },
+                transaction: CurrentTx,
                 commandType: CommandType.StoredProcedure);
             return rows > 0;
         }
@@ -132,6 +137,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
             var rows = await c.QueryFirstOrDefaultAsync<int>(
                 "sp_DeleteStudentTransportAssignments",
                 new { p_Id = assignmentId, p_UpdatedBy = userId, p_CollegeId = collegeId },
+                transaction: CurrentTx,
                 commandType: CommandType.StoredProcedure);
             return rows > 0;
         }
@@ -150,6 +156,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
                     p_ExcludeAssignmentId = excludeAssignmentId,
                     p_CollegeId = collegeId
                 },
+                transaction: CurrentTx,
                 commandType: CommandType.StoredProcedure);
             return count > 0;
         }

@@ -1,6 +1,7 @@
 using CollegeManagement.API.Common;
 using CollegeManagement.API.Dtos.Transport;
 using CollegeManagement.API.Exceptions;
+using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Repositories.Interfaces;
 using CollegeManagement.API.Services.Interfaces;
 using Microsoft.Extensions.Caching.Memory;
@@ -33,6 +34,7 @@ namespace CollegeManagement.API.Services.Implementations
         public async Task<PagedResult<TransportRouteDto>>
             GetAllAsync(TransportRouteFilterDto filter)
         {
+            TransportValidationHelper.ValidateFilterPagination(filter.PageNumber, filter.PageSize);
             return await _repository.GetAllAsync(filter);
         }
 
@@ -41,7 +43,8 @@ namespace CollegeManagement.API.Services.Implementations
         {
             if (routeId <= 0)
                 throw new ValidationException(
-                    "Invalid route ID specified.");
+                    "Invalid route ID specified.",
+                    new Dictionary<string, string[]> { ["routeId"] = new[] { "RouteId must be greater than zero." } });
 
             return await _repository.GetByIdAsync(routeId);
         }
@@ -50,29 +53,30 @@ namespace CollegeManagement.API.Services.Implementations
             CreateTransportRouteDto dto,
             long? userId)
         {
+            if (dto == null)
+                throw new ValidationException("Request body is required.");
+
             NormalizeCreateDto(dto);
 
-            if (dto.DistanceKm <= 0 && !string.IsNullOrWhiteSpace(dto.StartLocation) && !string.IsNullOrWhiteSpace(dto.EndLocation))
-            {
-                try
-                {
-                    var calc = await CalculateDistanceAsync(dto.StartLocation, dto.EndLocation, cancellationToken: CancellationToken.None);
-                    if (calc.DistanceKm > 0)
-                    {
-                        dto.DistanceKm = (decimal)calc.DistanceKm;
-                    }
-                }
-                catch
-                {
-                    // Fallback to default
-                }
-            }
-
-            bool codeExists = await _repository.RouteCodeExistsAsync(dto.RouteCode);
-            if (codeExists)
-            {
-                dto.RouteCode = $"{dto.RouteCode}-{Random.Shared.Next(10, 99)}";
-            }
+            await ValidateRouteFieldsAsync(
+                dto.CampusId,
+                dto.RouteCode,
+                dto.RouteName,
+                dto.StartLocation,
+                dto.EndLocation,
+                dto.DistanceKm,
+                dto.EstimatedDurationMinutes,
+                dto.MinRangeKm,
+                dto.NonAcBaseFare,
+                dto.NonAcRatePerKm,
+                dto.AcBaseFare,
+                dto.AcRatePerKm,
+                dto.StartLatitude,
+                dto.StartLongitude,
+                dto.EndLatitude,
+                dto.EndLongitude,
+                dto.Description,
+                excludeRouteId: null);
 
             return await _repository.CreateAsync(dto, userId);
         }
@@ -82,6 +86,9 @@ namespace CollegeManagement.API.Services.Implementations
             UpdateTransportRouteDto dto,
             long? userId)
         {
+            if (dto == null)
+                throw new ValidationException("Request body is required.");
+
             if (routeId <= 0)
                 return false;
 
@@ -91,25 +98,37 @@ namespace CollegeManagement.API.Services.Implementations
 
             NormalizeUpdateDto(dto);
 
-            if (dto.DistanceKm <= 0 && !string.IsNullOrWhiteSpace(dto.StartLocation) && !string.IsNullOrWhiteSpace(dto.EndLocation))
-            {
-                try
-                {
-                    var calc = await CalculateDistanceAsync(dto.StartLocation, dto.EndLocation, cancellationToken: CancellationToken.None);
-                    if (calc.DistanceKm > 0)
-                    {
-                        dto.DistanceKm = (decimal)calc.DistanceKm;
-                    }
-                }
-                catch
-                {
-                    // Fallback to existing
-                }
-            }
-
-            if (!dto.CampusId.HasValue && existingRoute.CampusId.HasValue && existingRoute.CampusId.Value > 0)
+            if ((!dto.CampusId.HasValue || dto.CampusId.Value <= 0) &&
+                existingRoute.CampusId.HasValue && existingRoute.CampusId.Value > 0)
             {
                 dto.CampusId = existingRoute.CampusId.Value;
+            }
+
+            await ValidateRouteFieldsAsync(
+                dto.CampusId,
+                dto.RouteCode,
+                dto.RouteName,
+                dto.StartLocation,
+                dto.EndLocation,
+                dto.DistanceKm,
+                dto.EstimatedDurationMinutes,
+                dto.MinRangeKm,
+                dto.NonAcBaseFare,
+                dto.NonAcRatePerKm,
+                dto.AcBaseFare,
+                dto.AcRatePerKm,
+                dto.StartLatitude,
+                dto.StartLongitude,
+                dto.EndLatitude,
+                dto.EndLongitude,
+                dto.Description,
+                excludeRouteId: routeId);
+
+            if (string.Equals(existingRoute.Status, "Active", StringComparison.OrdinalIgnoreCase) && !dto.Status)
+            {
+                var blocker = await _repository.GetDeleteOrDeactivateBlockerAsync(routeId, isDelete: false);
+                if (!string.IsNullOrEmpty(blocker))
+                    throw new ConflictException(blocker);
             }
 
             return await _repository.UpdateAsync(routeId, dto, userId);
@@ -121,11 +140,131 @@ namespace CollegeManagement.API.Services.Implementations
         {
             if (routeId <= 0)
                 throw new ValidationException(
-                    "Invalid route ID specified.");
+                    "Invalid route ID specified.",
+                    new Dictionary<string, string[]> { ["routeId"] = new[] { "RouteId must be greater than zero." } });
+
+            var existingRoute = await _repository.GetByIdAsync(routeId);
+            if (existingRoute == null)
+                return false;
+
+            var blocker = await _repository.GetDeleteOrDeactivateBlockerAsync(routeId, isDelete: true);
+            if (!string.IsNullOrEmpty(blocker))
+                throw new ConflictException(blocker);
 
             return await _repository.DeleteAsync(
                 routeId,
                 userId);
+        }
+
+        private async Task ValidateRouteFieldsAsync(
+            int? campusId,
+            string routeCode,
+            string routeName,
+            string startLocation,
+            string endLocation,
+            decimal distanceKm,
+            int estimatedDurationMinutes,
+            decimal minRangeKm,
+            decimal nonAcBaseFare,
+            decimal nonAcRatePerKm,
+            decimal acBaseFare,
+            decimal acRatePerKm,
+            decimal? startLat,
+            decimal? startLng,
+            decimal? endLat,
+            decimal? endLng,
+            string? description,
+            long? excludeRouteId)
+        {
+            var errors = new FieldValidationBuilder();
+
+            if (!campusId.HasValue || campusId.Value <= 0)
+                errors.Add("campusId", "CampusId is required and must belong to an active campus.");
+            else if (!await _repository.CampusBelongsToCollegeAsync(campusId.Value, null))
+                errors.Add("campusId", $"Campus {campusId.Value} does not exist, is inactive, or belongs to another college.");
+
+            errors.Required("routeCode", routeCode, "Route code is required.")
+                  .MaxLength("routeCode", routeCode, 50, "Route code cannot exceed 50 characters.")
+                  .Required("routeName", routeName, "Route name is required.")
+                  .MaxLength("routeName", routeName, 150, "Route name cannot exceed 150 characters.")
+                  .Required("startLocation", startLocation, "Start location is required.")
+                  .MaxLength("startLocation", startLocation, 200, "Start location cannot exceed 200 characters.")
+                  .Required("endLocation", endLocation, "End location is required.")
+                  .MaxLength("endLocation", endLocation, 200, "End location cannot exceed 200 characters.")
+                  .MaxLength("description", description, 500, "Description cannot exceed 500 characters.");
+
+            if (!string.IsNullOrWhiteSpace(startLocation) &&
+                !string.IsNullOrWhiteSpace(endLocation) &&
+                string.Equals(startLocation.Trim(), endLocation.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                errors.Add("endLocation", "Start location and end location cannot be the same.");
+            }
+
+            if (distanceKm <= 0)
+                errors.Add("distanceKm", "Distance must be greater than zero.");
+            else if (!TransportValidationHelper.HasMaxDecimalPlaces(distanceKm, 2))
+                errors.Add("distanceKm", "Distance cannot have more than 2 decimal places.");
+
+            if (estimatedDurationMinutes <= 0)
+                errors.Add("estimatedDurationMinutes", "Estimated duration must be greater than zero.");
+
+            ValidateFareField(errors, "minRangeKm", "Minimum range distance", minRangeKm);
+            ValidateFareField(errors, "nonAcBaseFare", "Non-AC base fare", nonAcBaseFare);
+            ValidateFareField(errors, "nonAcRatePerKm", "Non-AC rate per km", nonAcRatePerKm);
+            ValidateFareField(errors, "acBaseFare", "AC base fare", acBaseFare);
+            ValidateFareField(errors, "acRatePerKm", "AC rate per km", acRatePerKm);
+
+            ValidateCoordPair(errors, "startLatitude", "startLongitude", "Start", startLat, startLng);
+            ValidateCoordPair(errors, "endLatitude", "endLongitude", "End", endLat, endLng);
+
+            errors.ThrowIfInvalid();
+
+            if (await _repository.RouteCodeExistsAsync(routeCode, excludeRouteId))
+            {
+                throw new ConflictException(
+                    $"Route code '{routeCode}' already exists.",
+                    new Dictionary<string, string[]> { ["routeCode"] = new[] { $"Route code '{routeCode}' already exists." } });
+            }
+
+            if (await _repository.RouteNameExistsAsync(routeName, excludeRouteId))
+            {
+                throw new ConflictException(
+                    $"Route name '{routeName}' already exists.",
+                    new Dictionary<string, string[]> { ["routeName"] = new[] { $"Route name '{routeName}' already exists." } });
+            }
+        }
+
+        private static void ValidateFareField(FieldValidationBuilder errors, string field, string label, decimal value)
+        {
+            if (value < 0)
+                errors.Add(field, $"{label} cannot be negative.");
+            else if (!TransportValidationHelper.HasMaxDecimalPlaces(value, 2))
+                errors.Add(field, $"{label} cannot have more than 2 decimal places.");
+        }
+
+        private static void ValidateCoordPair(
+            FieldValidationBuilder errors,
+            string latField,
+            string lngField,
+            string prefix,
+            decimal? lat,
+            decimal? lng)
+        {
+            if (!lat.HasValue && !lng.HasValue)
+                return;
+
+            if (lat.HasValue != lng.HasValue)
+            {
+                errors.Add(lat.HasValue ? lngField : latField, $"{prefix} latitude and longitude must both be provided together.");
+                return;
+            }
+
+            if (!TransportValidationHelper.IsValidLatitude((double)lat!.Value))
+                errors.Add(latField, $"{prefix} latitude must be between -90 and 90.");
+            if (!TransportValidationHelper.IsValidLongitude((double)lng!.Value))
+                errors.Add(lngField, $"{prefix} longitude must be between -180 and 180.");
+            if (lat.Value == 0m && lng.Value == 0m)
+                errors.Add(latField, $"{prefix} coordinates cannot be (0, 0).");
         }
 
         public async Task<TransportRouteDto?> GetByIdOrCodeAsync(

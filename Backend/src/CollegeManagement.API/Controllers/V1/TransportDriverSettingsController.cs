@@ -1,5 +1,6 @@
 using Asp.Versioning;
 using CollegeManagement.API.DTOs.Transport;
+using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -62,10 +63,17 @@ namespace CollegeManagement.API.Controllers.V1
             var staffId = GetStaffId();
             if (staffId == null) return Unauthorized(new { success = false, message = "Staff ID not found in token." });
 
-            var success = await _driverDashboardService.UpdateProfileAsync(staffId.Value, request, ct);
-            if (!success) return NotFound(new { success = false, message = "Staff record not found or could not be updated." });
+            try
+            {
+                var success = await _driverDashboardService.UpdateProfileAsync(staffId.Value, request, ct);
+                if (!success) return NotFound(new { success = false, message = "Staff record not found or could not be updated." });
 
-            return Ok(new { success = true, message = "Profile updated successfully." });
+                return Ok(new { success = true, message = "Profile updated successfully." });
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to update driver profile.");
+            }
         }
 
         [HttpPut("preferences")]
@@ -76,9 +84,15 @@ namespace CollegeManagement.API.Controllers.V1
             var staffId = GetStaffId();
             if (staffId == null) return Unauthorized(new { success = false, message = "Staff ID not found in token." });
 
-            await _driverDashboardService.UpdatePreferencesAsync(staffId.Value, request, ct);
-
-            return Ok(new { success = true, message = "Preferences updated successfully." });
+            try
+            {
+                await _driverDashboardService.UpdatePreferencesAsync(staffId.Value, request, ct);
+                return Ok(new { success = true, message = "Preferences updated successfully." });
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to update driver preferences.");
+            }
         }
 
         [HttpPost("change-password")]

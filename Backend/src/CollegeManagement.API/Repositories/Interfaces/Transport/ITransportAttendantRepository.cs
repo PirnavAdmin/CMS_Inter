@@ -12,6 +12,7 @@ namespace CollegeManagement.API.Repositories.Interfaces
         Task<bool> DeleteAsync(long attendantId, long? userId);
         Task<IEnumerable<TransportAttendantLookupDto>> GetLookupAsync();
         Task<TransportAttendantDto?> GetByIdOrNameAsync(string attendantIdOrName);
+        Task<string?> GetDeleteOrDeactivateBlockerAsync(long attendantId, long? staffId, bool isDelete);
     }
 }
 

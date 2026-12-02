@@ -41,6 +41,9 @@ namespace CollegeManagement.API.Dtos.Transport.StudentTransportAssignment
         [JsonPropertyName("vehicleAssignmentId")]
         public long VehicleAssignmentId { get; set; }
 
+        [JsonPropertyName("vehicleId")]
+        public long? VehicleId { get; set; }
+
         [JsonPropertyName("vehicleNumber")]
         public string? VehicleNumber { get; set; }
 
@@ -61,6 +64,12 @@ namespace CollegeManagement.API.Dtos.Transport.StudentTransportAssignment
 
         [JsonPropertyName("status")]
         public bool Status { get; set; }
+
+        [JsonPropertyName("campusId")]
+        public int? CampusId { get; set; }
+
+        [JsonPropertyName("collegeId")]
+        public int? CollegeId { get; set; }
 
         [JsonPropertyName("createdBy")]
         public long? CreatedBy { get; set; }
