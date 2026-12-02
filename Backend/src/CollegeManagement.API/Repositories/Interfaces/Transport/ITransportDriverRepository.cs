@@ -39,5 +39,11 @@ namespace CollegeManagement.API.Repositories.Interfaces
         Task<DriverDocumentDto> CreateDocumentAsync(long driverId, DriverDocumentDto dto);
 
         Task<bool> DeleteDocumentAsync(long documentId, long driverId);
+
+        Task<bool> IsLicenseNumberDuplicateAsync(string licenseNumber, int? collegeId, long? excludeDriverId = null, long? excludeStaffId = null);
+
+        Task<bool> IsActiveVehicleInTenantAsync(long vehicleId, int? collegeId, int? campusId);
+
+        Task<string?> GetDeleteOrDeactivateBlockerAsync(long driverId, long? staffId, bool isDelete);
     }
 }

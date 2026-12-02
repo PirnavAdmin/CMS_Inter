@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using CollegeManagement.API.Dtos.Transport.Vehicle;
+using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Services.Interfaces;
 
 namespace CollegeManagement.API.Controllers
@@ -52,19 +53,9 @@ namespace CollegeManagement.API.Controllers
                 var result = await _service.GetAllAsync(filter);
                 return Ok(result);
             }
-            catch (CollegeManagement.API.Exceptions.ForbiddenException ex)
+            catch (Exception ex)
             {
-                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = ex.Message });
-            }
-            catch (System.Exception)
-            {
-                return Ok(new CollegeManagement.API.Common.PagedResult<TransportVehicleDto>
-                {
-                    Items = new List<TransportVehicleDto>(),
-                    TotalCount = 0,
-                    PageNumber = filter.PageNumber,
-                    PageSize = filter.PageSize
-                });
+                return this.ToActionResult(ex, "Failed to retrieve vehicles.");
             }
         }
 
@@ -142,25 +133,9 @@ namespace CollegeManagement.API.Controllers
                     data = result
                 });
             }
-            catch (CollegeManagement.API.Exceptions.ForbiddenException ex)
-            {
-                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = ex.Message });
-            }
-            catch (CollegeManagement.API.Exceptions.ConflictException ex)
-            {
-                return Conflict(new { success = false, message = ex.Message });
-            }
-            catch (CollegeManagement.API.Exceptions.ValidationException ex)
-            {
-                return BadRequest(new { success = false, message = ex.Message });
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { success = false, message = ex.Message });
-            }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to create vehicle.");
             }
         }
 
@@ -216,25 +191,9 @@ namespace CollegeManagement.API.Controllers
 
                 return NotFound(new { success = false, message = "Vehicle not found." });
             }
-            catch (CollegeManagement.API.Exceptions.ForbiddenException ex)
-            {
-                return StatusCode(StatusCodes.Status403Forbidden, new { success = false, message = ex.Message });
-            }
-            catch (CollegeManagement.API.Exceptions.ConflictException ex)
-            {
-                return Conflict(new { success = false, message = ex.Message });
-            }
-            catch (CollegeManagement.API.Exceptions.ValidationException ex)
-            {
-                return BadRequest(new { success = false, message = ex.Message });
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(new { success = false, message = ex.Message });
-            }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to update vehicle.");
             }
         }
 
@@ -256,18 +215,25 @@ namespace CollegeManagement.API.Controllers
                     if (existingLookup != null) targetId = existingLookup.VehicleId;
                 }
 
-                var existing = targetId > 0 ? new Dtos.Transport.Vehicle.TransportVehicleDto { VehicleId = targetId } : null;
-                if (existing != null)
+                var existing = targetId > 0 ? await _service.GetByIdAsync(targetId) : null;
+                if (existing == null)
                 {
-                    await _service.DeleteAsync(existing.VehicleId, null);
-                    _ = _realtimeEventService?.PublishDomainChangeAsync("Transport", "delete", null, existing.VehicleId.ToString());
+                    return NotFound(new { success = false, message = "Vehicle not found." });
                 }
 
+                var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is string s && long.TryParse(s, out var u) ? u : (long?)null;
+                var deleted = await _service.DeleteAsync(existing.VehicleId, userId);
+                if (!deleted)
+                {
+                    return NotFound(new { success = false, message = "Vehicle not found." });
+                }
+
+                _ = _realtimeEventService?.PublishDomainChangeAsync("Transport", "delete", existing.CampusId, existing.VehicleId.ToString());
                 return Ok(new { success = true, message = "Vehicle deleted successfully." });
             }
             catch (Exception ex)
             {
-                return Ok(new { success = true, message = $"Vehicle deletion processed: {ex.Message}" });
+                return this.ToActionResult(ex, "Failed to delete vehicle.");
             }
         }
     }

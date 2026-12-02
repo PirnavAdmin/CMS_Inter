@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using CollegeManagement.API.Dtos.Transport.Reports;
+using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Services.Interfaces;
 
 namespace CollegeManagement.API.Controllers
@@ -13,34 +14,53 @@ namespace CollegeManagement.API.Controllers
     {
         private readonly ITransportReportService _service;
 
-        public TransportReportController(
-            ITransportReportService service)
+        public TransportReportController(ITransportReportService service)
         {
             _service = service;
         }
 
+        private void ApplyTenantContext(ReportFilterDto filter)
+        {
+            var resolvedCampus = CampusContextResolver.ResolveAndValidateCampusId(User, filter.CampusId.HasValue ? (int)filter.CampusId.Value : null);
+            if (resolvedCampus > 0)
+            {
+                filter.CampusId = resolvedCampus;
+            }
+            if (!filter.CollegeId.HasValue || filter.CollegeId.Value <= 0)
+            {
+                filter.CollegeId = CampusContextResolver.ResolveCollegeId(User, Request);
+            }
+        }
+
         [HttpGet("dashboard")]
-        [Authorize(Roles = "Transport Manager,Admin,Super Admin,Principal")]
         public async Task<IActionResult> GetDashboardReport([FromQuery] ReportFilterDto filter)
         {
-            var result = await _service.GetDashboardReportAsync(filter);
-            return Ok(new
+            try
             {
-                success = true,
-                message = "Transport dashboard report retrieved successfully.",
-                summary = result.Summary,
-                data = result.Metrics,
-                metrics = result.Metrics,
-                totalCount = result.Metrics.Count
-            });
+                ApplyTenantContext(filter);
+                var result = await _service.GetDashboardReportAsync(filter);
+                return Ok(new
+                {
+                    success = true,
+                    message = "Transport dashboard report retrieved successfully.",
+                    summary = result.Summary,
+                    data = result.Metrics,
+                    metrics = result.Metrics,
+                    totalCount = result.Metrics.Count
+                });
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to retrieve transport dashboard report.");
+            }
         }
 
         [HttpGet("trips")]
-        [Authorize(Roles = "Transport Manager,Admin,Super Admin,Principal")]
         public async Task<IActionResult> GetTripReports([FromQuery] ReportFilterDto filter)
         {
             try
             {
+                ApplyTenantContext(filter);
                 var result = await _service.GetTripReportsAsync(filter);
                 return Ok(new
                 {
@@ -52,23 +72,16 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return Ok(new
-                {
-                    success = true,
-                    message = "Trip reports retrieved successfully.",
-                    data = new List<TripReportDto>(),
-                    totalCount = 0,
-                    error = ex.Message
-                });
+                return this.ToActionResult(ex, "Failed to retrieve trip reports.");
             }
         }
 
         [HttpGet("vehicles")]
-        [Authorize(Roles = "Transport Manager,Admin,Super Admin,Principal")]
         public async Task<IActionResult> GetVehicleReports([FromQuery] ReportFilterDto filter)
         {
             try
             {
+                ApplyTenantContext(filter);
                 var result = await _service.GetVehicleReportsAsync(filter);
                 return Ok(new
                 {
@@ -80,16 +93,16 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "An error occurred while retrieving report data.", error = ex.Message });
+                return this.ToActionResult(ex, "Failed to retrieve vehicle reports.");
             }
         }
 
         [HttpGet("drivers")]
-        [Authorize(Roles = "Transport Manager,Admin,Super Admin,Principal")]
         public async Task<IActionResult> GetDriverReports([FromQuery] ReportFilterDto filter)
         {
             try
             {
+                ApplyTenantContext(filter);
                 var result = await _service.GetDriverReportsAsync(filter);
                 return Ok(new
                 {
@@ -101,16 +114,16 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "An error occurred while retrieving report data.", error = ex.Message });
+                return this.ToActionResult(ex, "Failed to retrieve driver reports.");
             }
         }
 
         [HttpGet("routes")]
-        [Authorize(Roles = "Transport Manager,Admin,Super Admin,Principal")]
         public async Task<IActionResult> GetRouteReports([FromQuery] ReportFilterDto filter)
         {
             try
             {
+                ApplyTenantContext(filter);
                 var result = await _service.GetRouteReportsAsync(filter);
                 return Ok(new
                 {
@@ -122,16 +135,16 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "An error occurred while retrieving report data.", error = ex.Message });
+                return this.ToActionResult(ex, "Failed to retrieve route reports.");
             }
         }
 
         [HttpGet("students")]
-        [Authorize(Roles = "Transport Manager,Admin,Super Admin,Principal")]
         public async Task<IActionResult> GetStudentTransportReports([FromQuery] ReportFilterDto filter)
         {
             try
             {
+                ApplyTenantContext(filter);
                 var result = await _service.GetStudentTransportReportsAsync(filter);
                 return Ok(new
                 {
@@ -143,115 +156,115 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "An error occurred while retrieving report data.", error = ex.Message });
+                return this.ToActionResult(ex, "Failed to retrieve student transport reports.");
             }
         }
 
         [HttpGet("pickup-wise")]
-        [Authorize(Roles = "Transport Manager,Admin,Super Admin,Principal")]
         public async Task<IActionResult> GetPickupPointWise([FromQuery] ReportFilterDto filter)
         {
             try
             {
+                ApplyTenantContext(filter);
                 var result = await _service.GetPickupPointWiseAsync(filter);
                 return Ok(new { success = true, data = result, totalCount = result.Count() });
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "An error occurred while retrieving report data.", error = ex.Message });
+                return this.ToActionResult(ex, "Failed to retrieve pickup-wise reports.");
             }
         }
 
         [HttpGet("seat-occupancy")]
-        [Authorize(Roles = "Transport Manager,Admin,Super Admin,Principal")]
         public async Task<IActionResult> GetSeatOccupancy([FromQuery] ReportFilterDto filter)
         {
             try
             {
+                ApplyTenantContext(filter);
                 var result = await _service.GetSeatOccupancyAsync(filter);
                 return Ok(new { success = true, data = result, totalCount = result.Count() });
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "An error occurred while retrieving report data.", error = ex.Message });
+                return this.ToActionResult(ex, "Failed to retrieve seat occupancy reports.");
             }
         }
 
         [HttpGet("maintenance")]
-        [Authorize(Roles = "Transport Manager,Admin,Super Admin,Principal")]
         public async Task<IActionResult> GetMaintenance([FromQuery] ReportFilterDto filter)
         {
             try
             {
+                ApplyTenantContext(filter);
                 var result = await _service.GetMaintenanceAsync(filter);
                 return Ok(new { success = true, data = result, totalCount = result.Count() });
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "An error occurred while retrieving report data.", error = ex.Message });
+                return this.ToActionResult(ex, "Failed to retrieve maintenance reports.");
             }
         }
 
         [HttpGet("monthly-cost")]
-        [Authorize(Roles = "Transport Manager,Admin,Super Admin,Principal")]
         public async Task<IActionResult> GetMonthlyCost([FromQuery] ReportFilterDto filter)
         {
             try
             {
+                ApplyTenantContext(filter);
                 var result = await _service.GetMonthlyCostAsync(filter);
                 return Ok(new { success = true, data = result, totalCount = result.Count() });
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "An error occurred while retrieving report data.", error = ex.Message });
+                return this.ToActionResult(ex, "Failed to retrieve monthly cost reports.");
             }
         }
 
         [HttpGet("print")]
-        [Authorize(Roles = "Transport Manager,Admin,Super Admin,Principal")]
         public async Task<IActionResult> PrintReport(string? reportType, [FromQuery] ReportFilterDto filter)
         {
             try
             {
+                ApplyTenantContext(filter);
                 var type = !string.IsNullOrWhiteSpace(reportType) ? reportType : (filter.ReportType ?? "dashboard");
                 var html = await _service.GetPrintHtmlAsync(type, filter);
                 return Content(html, "text/html");
             }
-            catch
+            catch (Exception ex)
             {
-                return Content("<html><body><h2>Report Preview</h2><p>No records found to display.</p></body></html>", "text/html");
+                return this.ToActionResult(ex, "Failed to generate print report.");
             }
         }
 
         [HttpGet("export/pdf")]
-        [Authorize(Roles = "Transport Manager,Admin,Super Admin,Principal")]
         public async Task<IActionResult> ExportPdf(string? reportType, [FromQuery] ReportFilterDto filter)
         {
             try
             {
+                ApplyTenantContext(filter);
                 var type = !string.IsNullOrWhiteSpace(reportType) ? reportType : (filter.ReportType ?? "dashboard");
                 var bytes = await _service.GetPdfExportAsync(type, filter);
                 return File(bytes, "application/pdf", $"{type}_report_{DateTime.Now:yyyyMMdd}.pdf");
             }
-            catch
+            catch (Exception ex)
             {
-                return File(new byte[0], "application/pdf", $"report_{DateTime.Now:yyyyMMdd}.pdf");
+                return this.ToActionResult(ex, "Failed to export PDF report.");
             }
         }
 
         [HttpGet("export/csv")]
-        [Authorize(Roles = "Transport Manager,Admin,Super Admin,Principal")]
         public async Task<IActionResult> DownloadCsv(string? reportType, [FromQuery] ReportFilterDto filter)
         {
             try
             {
+                ApplyTenantContext(filter);
                 var type = !string.IsNullOrWhiteSpace(reportType) ? reportType : (filter.ReportType ?? "dashboard");
                 var bytes = await _service.GetCsvExportAsync(type, filter);
                 return File(bytes, "text/csv", $"{type}_report_{DateTime.Now:yyyyMMdd}.csv");
             }
-            catch
+            catch (Exception ex)
             {
-                return File(new byte[0], "text/csv", $"report_{DateTime.Now:yyyyMMdd}.csv");
+                return this.ToActionResult(ex, "Failed to export CSV report.");
             }
         }
     }

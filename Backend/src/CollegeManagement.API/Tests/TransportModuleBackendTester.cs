@@ -149,25 +149,24 @@ namespace CollegeManagement.API.Tests
             }
             AssertTrue(connection.State == ConnectionState.Open, "Database Connection: Successfully opened connection to MySQL DB");
 
-            string currentDir = AppDomain.CurrentDomain.BaseDirectory;
-            string spFilePath = Path.Combine(currentDir, "Database", "Updated_Module_SPs", "15_Transport_SPs.sql");
-
-            if (!File.Exists(spFilePath))
+            static string? FindDatabaseScript(string relativePath)
             {
-                string solutionDir = Path.GetFullPath(Path.Combine(currentDir, "..", "..", "..", "Database", "Updated_Module_SPs", "15_Transport_SPs.sql"));
-                if (File.Exists(solutionDir))
+                var dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
+                for (int i = 0; i < 6 && dir != null; i++, dir = dir.Parent)
                 {
-                    spFilePath = solutionDir;
+                    var candidate = Path.Combine(dir.FullName, "Database", relativePath);
+                    if (File.Exists(candidate))
+                        return candidate;
                 }
+                return null;
             }
 
-            AssertTrue(File.Exists(spFilePath), $"SP Script Discovery: Found {Path.GetFileName(spFilePath)}");
-
-            if (File.Exists(spFilePath))
+            static async Task<int> DeploySqlWithDelimiterAsync(IDbConnection conn, string path, string delimiterToken)
             {
-                var sqlScript = await File.ReadAllTextAsync(spFilePath);
+                var sqlScript = await File.ReadAllTextAsync(path);
                 var sqlCleaned = Regex.Replace(sqlScript, @"--[^\r\n]*", "");
-                var statements = sqlCleaned.Split(new[] { "//" }, StringSplitOptions.RemoveEmptyEntries);
+                sqlCleaned = Regex.Replace(sqlCleaned, @"^\s*DELIMITER\s+[^\r\n]*", "", RegexOptions.IgnoreCase | RegexOptions.Multiline);
+                var statements = sqlCleaned.Split(new[] { delimiterToken }, StringSplitOptions.RemoveEmptyEntries);
                 int deployedCount = 0;
 
                 foreach (var rawStatement in statements)
@@ -175,21 +174,41 @@ namespace CollegeManagement.API.Tests
                     var trimmed = rawStatement.Trim();
                     if (string.IsNullOrWhiteSpace(trimmed)) continue;
 
-                    trimmed = Regex.Replace(trimmed, @"DELIMITER\s+[^\r\n]+", "", RegexOptions.IgnoreCase).Trim();
-                    if (string.IsNullOrWhiteSpace(trimmed)) continue;
-
                     try
                     {
-                        await connection.ExecuteAsync(trimmed);
+                        await conn.ExecuteAsync(trimmed);
                         deployedCount++;
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine($"  [WARN] SP deployment notice: {ex.Message}");
+                        Console.WriteLine($"  [WARN] SP deployment notice ({Path.GetFileName(path)}): {ex.Message}");
                     }
                 }
 
+                return deployedCount;
+            }
+
+            string? spFilePath = FindDatabaseScript(Path.Combine("Updated_Module_SPs", "15_Transport_SPs.sql"));
+            AssertTrue(spFilePath != null && File.Exists(spFilePath), $"SP Script Discovery: Found 15_Transport_SPs.sql");
+
+            if (spFilePath != null && File.Exists(spFilePath))
+            {
+                int deployedCount = await DeploySqlWithDelimiterAsync(connection, spFilePath, "//");
                 AssertTrue(deployedCount >= 40, $"SP Deployment: Successfully deployed {deployedCount} statements from 15_Transport_SPs.sql");
+
+                var multiTenantPath = FindDatabaseScript("101_Transport_MultiTenant_Isolation.sql");
+                if (multiTenantPath != null)
+                {
+                    int mtCount = await DeploySqlWithDelimiterAsync(connection, multiTenantPath, "$$");
+                    AssertTrue(mtCount >= 30, $"SP Deployment: Applied multi-tenant isolation SPs ({mtCount} statements) from 101_Transport_MultiTenant_Isolation.sql");
+                }
+
+                var fix36Path = FindDatabaseScript(Path.Combine("Updated_Module_SPs", "36_Transport_Validation_And_SP_Fixes.sql"));
+                if (fix36Path != null)
+                {
+                    int fixCount = await DeploySqlWithDelimiterAsync(connection, fix36Path, "$$");
+                    AssertTrue(fixCount >= 10, $"SP Deployment: Applied validation SP fixes ({fixCount} statements) from 36_Transport_Validation_And_SP_Fixes.sql");
+                }
             }
 
             // -------------------------------------------------------------
@@ -337,10 +356,11 @@ namespace CollegeManagement.API.Tests
 
                 // Test vehicle creation with campus ID
                 var testVehNum = $"TEST-{Random.Shared.Next(10000, 99999)}";
+                var testRegNum = $"TS09TB{Random.Shared.Next(1000, 9999)}";
                 var testCreateDto = new CreateTransportVehicleDto
                 {
                     VehicleNumber = testVehNum,
-                    RegistrationNumber = testVehNum,
+                    RegistrationNumber = testRegNum,
                     VehicleType = "Mini Bus",
                     Capacity = 20,
                     CampusId = 1,

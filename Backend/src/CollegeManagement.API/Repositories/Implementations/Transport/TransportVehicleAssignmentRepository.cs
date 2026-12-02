@@ -7,6 +7,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
     using System.Threading.Tasks;
     using Dapper;
     using Microsoft.EntityFrameworkCore;
+    using Microsoft.EntityFrameworkCore.Storage;
     using CollegeManagement.API.Data;
     using CollegeManagement.API.Dtos.Transport.VehicleAssignment;
     using CollegeManagement.API.Repositories.Interfaces;
@@ -30,6 +31,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
             CollegeManagement.API.Helpers.CampusContextResolver.ResolveCampusId(_httpContextAccessor?.HttpContext?.User, _httpContextAccessor?.HttpContext?.Request);
 
         private IDbConnection Connection => _context.Database.GetDbConnection();
+        private IDbTransaction? CurrentTx => _context.Database.CurrentTransaction?.GetDbTransaction();
 
         public async Task<PagedResult<TransportVehicleAssignmentDto>> GetAllAsync(TransportVehicleAssignmentFilterDto filter)
         {
@@ -62,6 +64,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
             return await c.QueryFirstOrDefaultAsync<TransportVehicleAssignmentDto>(
                 "sp_GetTransportVehicleAssignmentById",
                 new { p_Id = assignmentId, p_CollegeId = ResolveCollegeId() },
+                transaction: CurrentTx,
                 commandType: CommandType.StoredProcedure);
         }
 
@@ -89,6 +92,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
                     p_CampusId = dto.CampusId ?? ResolveCampusId(),
                     p_CollegeId = dto.CollegeId ?? ResolveCollegeId()
                 },
+                transaction: CurrentTx,
                 commandType: CommandType.StoredProcedure);
         }
 
@@ -114,8 +118,9 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
                     p_IsActive = (byte)1,
                     p_CreatedBy = (long?)null,
                     p_UpdatedBy = userId,
-                    p_CollegeId = ResolveCollegeId()
+                    p_CollegeId = dto.CollegeId ?? ResolveCollegeId()
                 },
+                transaction: CurrentTx,
                 commandType: CommandType.StoredProcedure);
             return rows > 0;
         }
@@ -126,6 +131,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
             var rows = await c.QueryFirstOrDefaultAsync<int>(
                 "sp_DeleteTransportVehicleAssignments",
                 new { p_Id = assignmentId, p_UpdatedBy = userId, p_CollegeId = ResolveCollegeId() },
+                transaction: CurrentTx,
                 commandType: CommandType.StoredProcedure);
             return rows > 0;
         }
@@ -136,6 +142,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
             var count = await c.ExecuteScalarAsync<int>(
                 "sp_CheckTransportVehicleAssigned",
                 new { p_VehicleId = vehicleId, p_EffectiveFrom = effectiveFrom, p_EffectiveTo = effectiveTo, p_ExcludeAssignmentId = excludeAssignmentId },
+                transaction: CurrentTx,
                 commandType: CommandType.StoredProcedure);
             return count > 0;
         }
@@ -146,6 +153,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
             var count = await c.ExecuteScalarAsync<int>(
                 "sp_CheckTransportDriverAssigned",
                 new { p_DriverId = driverId, p_EffectiveFrom = effectiveFrom, p_EffectiveTo = effectiveTo, p_ExcludeAssignmentId = excludeAssignmentId },
+                transaction: CurrentTx,
                 commandType: CommandType.StoredProcedure);
             return count > 0;
         }

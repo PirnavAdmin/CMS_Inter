@@ -25,7 +25,7 @@ namespace CollegeManagement.API.Dtos.Transport.Vehicle
         {
             get => !string.IsNullOrWhiteSpace(_registrationNumber) ? _registrationNumber!
                  : !string.IsNullOrWhiteSpace(_regNumber) ? _regNumber!
-                 : _vehicleNumber;
+                 : string.Empty;
             set => _registrationNumber = value?.Trim();
         }
 
@@ -44,14 +44,14 @@ namespace CollegeManagement.API.Dtos.Transport.Vehicle
         }
 
         [JsonPropertyName("vehicleType")]
-        public string VehicleType { get; set; } = "Bus";
+        public string VehicleType { get; set; } = string.Empty;
 
         [JsonPropertyName("capacity")]
         public int Capacity
         {
             get => (_capacity.HasValue && _capacity.Value > 0) ? _capacity.Value
                  : (_seatingCapacity.HasValue && _seatingCapacity.Value > 0) ? _seatingCapacity.Value
-                 : (_capacity ?? _seatingCapacity ?? 40);
+                 : (_capacity ?? _seatingCapacity ?? 0);
             set => _capacity = value;
         }
 

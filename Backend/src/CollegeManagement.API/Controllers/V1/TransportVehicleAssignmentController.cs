@@ -1,9 +1,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using CollegeManagement.API.Dtos.Transport.VehicleAssignment;
+using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Services.Interfaces;
 using System;
-using System.Collections.Generic;
+using System.Security.Claims;
 using System.Threading.Tasks;
 
 namespace CollegeManagement.API.Controllers
@@ -24,33 +25,29 @@ namespace CollegeManagement.API.Controllers
             _notificationService = notificationService;
         }
 
+        private long? GetCurrentUserId() =>
+            User.FindFirst(ClaimTypes.NameIdentifier)?.Value is string s && long.TryParse(s, out var u) ? u : (long?)null;
+
         [HttpGet]
-        public async Task<IActionResult> GetAll(
-            [FromQuery] TransportVehicleAssignmentFilterDto filter)
+        public async Task<IActionResult> GetAll([FromQuery] TransportVehicleAssignmentFilterDto filter)
         {
             try
             {
                 if (!filter.CampusId.HasValue || filter.CampusId.Value <= 0)
                 {
-                    filter.CampusId = CollegeManagement.API.Helpers.CampusContextResolver.ResolveCampusId(User, Request, filter.CampusId);
+                    filter.CampusId = CampusContextResolver.ResolveCampusId(User, Request, filter.CampusId);
                 }
                 if (!filter.CollegeId.HasValue || filter.CollegeId.Value <= 0)
                 {
-                    filter.CollegeId = CollegeManagement.API.Helpers.CampusContextResolver.ResolveCollegeId(User, Request);
+                    filter.CollegeId = CampusContextResolver.ResolveCollegeId(User, Request);
                 }
 
                 var result = await _service.GetAllAsync(filter);
                 return Ok(result);
             }
-            catch
+            catch (Exception ex)
             {
-                return Ok(new CollegeManagement.API.Common.PagedResult<TransportVehicleAssignmentDto>
-                {
-                    Items = new List<TransportVehicleAssignmentDto>(),
-                    TotalCount = 0,
-                    PageNumber = filter.PageNumber,
-                    PageSize = filter.PageSize
-                });
+                return this.ToActionResult(ex, "Failed to retrieve vehicle assignments.");
             }
         }
 
@@ -59,7 +56,7 @@ namespace CollegeManagement.API.Controllers
         {
             try
             {
-                if (long.TryParse(id, out long assignmentId))
+                if (long.TryParse(id, out long assignmentId) && assignmentId > 0)
                 {
                     var result = await _service.GetByIdAsync(assignmentId);
                     if (result != null) return Ok(result);
@@ -67,36 +64,38 @@ namespace CollegeManagement.API.Controllers
 
                 return NotFound(new { success = false, message = "Vehicle assignment not found." });
             }
-            catch
+            catch (Exception ex)
             {
-                return NotFound(new { success = false, message = "Vehicle assignment not found." });
+                return this.ToActionResult(ex, "Failed to retrieve vehicle assignment.");
             }
         }
 
         [HttpPost]
-        public async Task<IActionResult> Create(
-            [FromBody] CreateTransportVehicleAssignmentDto dto)
+        public async Task<IActionResult> Create([FromBody] CreateTransportVehicleAssignmentDto dto)
         {
             try
             {
+                if (dto == null)
+                    return BadRequest(new { success = false, message = "Request body is required." });
+
                 if (!dto.CampusId.HasValue || dto.CampusId.Value <= 0)
                 {
-                    dto.CampusId = CollegeManagement.API.Helpers.CampusContextResolver.ResolveCampusId(User, Request, dto.CampusId);
+                    dto.CampusId = CampusContextResolver.ResolveCampusId(User, Request, dto.CampusId);
                 }
                 if (!dto.CollegeId.HasValue || dto.CollegeId.Value <= 0)
                 {
-                    dto.CollegeId = CollegeManagement.API.Helpers.CampusContextResolver.ResolveCollegeId(User, Request);
+                    dto.CollegeId = CampusContextResolver.ResolveCollegeId(User, Request);
                 }
 
-                var id = await _service.CreateAsync(dto, null);
+                var id = await _service.CreateAsync(dto, GetCurrentUserId());
                 var result = await _service.GetByIdAsync(id);
 
                 if (_notificationService != null && dto.DriverId > 0)
                 {
                     try
                     {
-                        var routeName = result?.RouteName ?? (dto.RouteId > 0 ? $"Route #{dto.RouteId}" : "Assigned Route");
-                        var busNum = result?.VehicleNumber ?? (dto.VehicleId > 0 ? $"Vehicle #{dto.VehicleId}" : "Assigned Vehicle");
+                        var routeName = result?.RouteName ?? $"Route #{dto.RouteId}";
+                        var busNum = result?.VehicleNumber ?? $"Vehicle #{dto.VehicleId}";
                         var shift = dto.Shift ?? "Morning";
                         var effDate = (dto.EffectiveFrom != default ? dto.EffectiveFrom : DateTime.UtcNow).ToString("yyyy-MM-dd");
 
@@ -127,8 +126,8 @@ namespace CollegeManagement.API.Controllers
                     data = result ?? new TransportVehicleAssignmentDto
                     {
                         AssignmentId = id,
-                        RouteId = dto.RouteId > 0 ? dto.RouteId : 0,
-                        VehicleId = dto.VehicleId > 0 ? dto.VehicleId : 0,
+                        RouteId = dto.RouteId,
+                        VehicleId = dto.VehicleId,
                         DriverId = (int)dto.DriverId,
                         Shift = dto.Shift ?? "Morning",
                         Status = dto.Status
@@ -137,67 +136,60 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to create vehicle assignment.");
             }
         }
 
         [HttpPut("{id}")]
-        public async Task<IActionResult> Update(
-            string id,
-            [FromBody] UpdateTransportVehicleAssignmentDto dto)
+        public async Task<IActionResult> Update(string id, [FromBody] UpdateTransportVehicleAssignmentDto dto)
         {
             try
             {
-                if (long.TryParse(id, out long targetId) && targetId > 0)
+                if (dto == null)
+                    return BadRequest(new { success = false, message = "Request body is required." });
+
+                if (!long.TryParse(id, out long targetId) || targetId <= 0)
+                    return BadRequest(new { success = false, message = $"Invalid vehicle assignment ID '{id}'." });
+
+                if (!dto.CampusId.HasValue || dto.CampusId.Value <= 0)
                 {
-                    var updated = await _service.UpdateAsync(targetId, dto, null);
-                    if (updated)
-                    {
-                        var updatedDto = await _service.GetByIdAsync(targetId);
-
-                        if (_notificationService != null && dto.DriverId > 0)
-                        {
-                            try
-                            {
-                                var routeName = updatedDto?.RouteName ?? (dto.RouteId > 0 ? $"Route #{dto.RouteId}" : "Updated Route");
-                                var busNum = updatedDto?.VehicleNumber ?? (dto.VehicleId > 0 ? $"Vehicle #{dto.VehicleId}" : "Assigned Vehicle");
-                                var shift = dto.Shift ?? "Shift";
-
-                                await _notificationService.SendToStaffAsync(
-                                    (int)dto.DriverId,
-                                    "Route Change / Reassignment",
-                                    $"Route assignment modified: You are now re-routed to {routeName} ({busNum}, {shift} Shift).",
-                                    "Transport",
-                                    (int)targetId,
-                                    "/driver/dashboard");
-                            }
-                            catch { }
-                        }
-
-                        return Ok(new { success = true, message = "Assignment updated successfully.", data = updatedDto });
-                    }
+                    dto.CampusId = CampusContextResolver.ResolveCampusId(User, Request, dto.CampusId);
+                }
+                if (!dto.CollegeId.HasValue || dto.CollegeId.Value <= 0)
+                {
+                    dto.CollegeId = CampusContextResolver.ResolveCollegeId(User, Request);
                 }
 
-                var createDto = new CreateTransportVehicleAssignmentDto
-                {
-                    RouteId = dto.RouteId > 0 ? dto.RouteId : 0,
-                    VehicleId = dto.VehicleId > 0 ? dto.VehicleId : 0,
-                    DriverId = (int)dto.DriverId,
-                    AssignmentDate = dto.AssignmentDate != default ? dto.AssignmentDate : DateTime.UtcNow,
-                    EffectiveFrom = dto.EffectiveFrom != default ? dto.EffectiveFrom : DateTime.UtcNow,
-                    EffectiveTo = dto.EffectiveTo,
-                    Shift = dto.Shift ?? "Morning",
-                    Remarks = dto.Remarks ?? "",
-                    Status = dto.Status
-                };
+                var updated = await _service.UpdateAsync(targetId, dto, GetCurrentUserId());
+                if (!updated)
+                    return NotFound(new { success = false, message = $"Vehicle assignment {targetId} not found." });
 
-                var newId = await _service.CreateAsync(createDto, null);
-                var newDto = await _service.GetByIdAsync(newId);
-                return Ok(new { success = true, message = "Assignment updated successfully.", data = newDto });
+                var updatedDto = await _service.GetByIdAsync(targetId);
+
+                if (_notificationService != null && dto.DriverId > 0)
+                {
+                    try
+                    {
+                        var routeName = updatedDto?.RouteName ?? $"Route #{dto.RouteId}";
+                        var busNum = updatedDto?.VehicleNumber ?? $"Vehicle #{dto.VehicleId}";
+                        var shift = dto.Shift ?? "Shift";
+
+                        await _notificationService.SendToStaffAsync(
+                            (int)dto.DriverId,
+                            "Route Change / Reassignment",
+                            $"Route assignment modified: You are now re-routed to {routeName} ({busNum}, {shift} Shift).",
+                            "Transport",
+                            (int)targetId,
+                            "/driver/dashboard");
+                    }
+                    catch { }
+                }
+
+                return Ok(new { success = true, message = "Assignment updated successfully.", data = updatedDto });
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to update vehicle assignment.");
             }
         }
 
@@ -206,23 +198,23 @@ namespace CollegeManagement.API.Controllers
         {
             try
             {
-                if (long.TryParse(id, out long assignmentId) && assignmentId > 0)
-                {
-                    await _service.DeleteAsync(assignmentId, null);
-                }
+                if (!long.TryParse(id, out long assignmentId) || assignmentId <= 0)
+                    return BadRequest(new { success = false, message = $"Invalid vehicle assignment ID '{id}'." });
+
+                var deleted = await _service.DeleteAsync(assignmentId, GetCurrentUserId());
+                if (!deleted)
+                    return NotFound(new { success = false, message = $"Vehicle assignment {assignmentId} not found." });
 
                 return Ok(new { success = true, message = "Assignment deleted successfully." });
             }
             catch (Exception ex)
             {
-                return Ok(new { success = true, message = $"Assignment deletion processed: {ex.Message}" });
+                return this.ToActionResult(ex, "Failed to delete vehicle assignment.");
             }
         }
 
         [HttpPut("{id}/reassign")]
-        public async Task<IActionResult> Reassign(
-            string id,
-            [FromBody] UpdateTransportVehicleAssignmentDto dto)
+        public async Task<IActionResult> Reassign(string id, [FromBody] UpdateTransportVehicleAssignmentDto dto)
         {
             return await Update(id, dto);
         }
