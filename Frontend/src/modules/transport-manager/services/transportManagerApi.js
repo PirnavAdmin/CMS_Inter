@@ -52,7 +52,7 @@ export const getRoutes = async (params = {}) => {
 
 export const getPickupPoints = async (params = {}) => {
   try {
-    const res = await apiClient.get(apiEndpoints.transport.pickupPoints, { params: { PageNumber: 1, PageSize: 1000, ...params } });
+    const res = await apiClient.get(apiEndpoints.transport.pickupPoints, { params: { PageNumber: 1, PageSize: 100, ...params } });
     return extractList(res.data?.data ?? res.data);
   } catch (error) {
     console.warn("Transport pickup points fetch failed:", error);

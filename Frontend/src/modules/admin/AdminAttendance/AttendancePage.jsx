@@ -6,7 +6,7 @@ import Search3DIcon from "@/shared/components/Search3DIcon.jsx";
 import { Modal, SkeletonPage, Toast } from "@/shared/components/Ui.jsx";
 import ErrorBoundary from "@/shared/components/ErrorBoundary.jsx";
 import apiClient, { getApiErrorMessage } from "@/api/apiClient.js";
-import { fetchAdminGroups, fetchAdminLevels } from "@/api/studentApi.js";
+import { admissionSequence, fetchAdminGroups, fetchAdminLevels, hasCompletedPlacement, list as extractStudentList } from "@/api/studentApi.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
 import holidayApi from "@/api/holidayApi.js";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
@@ -26,12 +26,32 @@ function matchesAttendanceScope(row, scope) {
     return actual == null || actual === "" || String(actual) === String(expected);
   });
 }
-function studentAttendanceEmptyMessage({ loading, setupMessage, error, searching, hasStudents }) {
+function isAllocatedStudentRow(row, allocatedIds = null) {
+  if (!row || typeof row !== "object") return false;
+  const studentId = String(get(row, "studentId", "StudentId", "id", "Id") ?? "").trim();
+  if (!studentId) return false;
+  if (allocatedIds instanceof Set && !allocatedIds.has(studentId)) return false;
+
+  const rawRoll = String(get(row, "rollNumber", "RollNumber", "rollNo", "RollNo", "roll", "Roll") ?? "").trim();
+  const hasRoll = Boolean(
+    rawRoll && !["-", "—", "–", "null", "undefined", "n/a", "not assigned", "unassigned", "unallocated", "pending"].includes(rawRoll.toLowerCase()) && !/^0+$/.test(rawRoll),
+  );
+  if (!hasRoll) return false;
+
+  const rawSectionId = get(row, "sectionId", "SectionId");
+  const rawSectionName = String(get(row, "sectionName", "SectionName", "section", "Section") ?? "").trim();
+  const hasSection = Boolean(
+    (rawSectionId != null && rawSectionId !== "" && Number(rawSectionId) > 0)
+    || (rawSectionName && !["-", "—", "–", "null", "undefined"].includes(rawSectionName.toLowerCase())),
+  );
+  return hasSection;
+}
+function attendanceEmptyMessage({ loading, setupMessage, error, searching, hasStudents, personLabel = "students" }) {
   if (setupMessage) return "No attendance records found";
   if (loading) return "Loading attendance records…";
   if (error) return "Attendance records could not be loaded. Please try again.";
-  if (searching) return "No students found matching the selected filters.";
-  if (hasStudents === false) return "No students available";
+  if (searching) return `No ${personLabel} found matching the selected filters.`;
+  if (hasStudents === false) return `No ${personLabel} available`;
   return "No attendance records found";
 }
 
@@ -73,17 +93,36 @@ const VALUE = {
 const asList = (v) => (Array.isArray(v) ? v : Array.isArray(v?.items) ? v.items : Array.isArray(v?.Items) ? v.Items : Array.isArray(v?.records) ? v.records : Array.isArray(v?.data) ? v.data : []).filter((row) => row && typeof row === "object");
 const body = (r) => r?.data?.data ?? r?.data ?? r ?? {};
 const get = (o, ...keys) => keys.map((k) => o?.[k]).find((v) => v !== undefined && v !== null);
-// AdmissionDate is the admission DTO's date, never attendance/record CreatedAt.
+// Sort by most recent admission timestamp first, then latest Admission No sequence / Student ID descending.
 export const getAdmissionTimestamp = (row, admissions = new Map()) => {
-  const raw = get(row, "admissionDate", "AdmissionDate") || admissions.get(String(get(row, "admissionNo", "admissionNumber", "AdmissionNo") ?? "").trim());
-  const key = String(raw || "").slice(0, 10);
+  const admissionNo = String(get(row, "admissionNo", "admissionNumber", "AdmissionNo") ?? "").trim();
+  const studentId = String(get(row, "studentId", "StudentId", "id", "Id") ?? "").trim();
+  const mapped = (admissionNo ? admissions.get(admissionNo) : null) || (studentId ? admissions.get(`id:${studentId}`) : null);
+  const direct = get(row, "admissionDate", "AdmissionDate");
+  const raw = direct || mapped;
+  const str = String(raw || "").trim();
+  const key = str.slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(key) || key.startsWith("0001-")) return null;
+  if (str.length > 10) {
+    const parsed = Date.parse(str);
+    if (Number.isFinite(parsed)) {
+      const isMidnight = /^\d{4}-\d{2}-\d{2}[T ]00:00:00(?:\.0+)?(?:Z)?$/i.test(str);
+      if (isMidnight && mapped && String(mapped).trim().slice(0, 10) === key) {
+        const mappedParsed = Date.parse(String(mapped).trim());
+        if (Number.isFinite(mappedParsed)) return mappedParsed;
+      }
+      return parsed;
+    }
+  }
   const timestamp = Date.parse(`${key}T00:00:00Z`);
   return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === key ? timestamp : null;
 };
 export const compareAdmissionDates = (a, b, admissions = new Map()) => {
   const left = getAdmissionTimestamp(a, admissions), right = getAdmissionTimestamp(b, admissions);
-  const tie = () => String(get(a, "studentId", "StudentId", "id") ?? "").localeCompare(String(get(b, "studentId", "StudentId", "id") ?? ""), undefined, { numeric: true });
+  const seqDiff = admissionSequence(b) - admissionSequence(a);
+  const idA = String(get(a, "studentId", "StudentId", "id", "Id") ?? "").trim();
+  const idB = String(get(b, "studentId", "StudentId", "id", "Id") ?? "").trim();
+  const tie = () => seqDiff || idB.localeCompare(idA, undefined, { numeric: true });
   if (left === null) return right === null ? tie() : 1;
   if (right === null) return -1;
   return right - left || tie();
@@ -587,7 +626,7 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
    request.then((response) => {
      if (!active) return;
      const record = asList(body(response)).find((row) => String(staff ? get(row, "facultyId", "FacultyId", "staffId", "StaffId", "id", "Id") : get(row, "studentId", "StudentId", "id", "Id")) === editId);
-     if (!record) throw new Error("Attendance record is unavailable for this date and campus.");
+     if (!record || (!staff && !isAllocatedStudentRow(record))) throw new Error("Attendance record is unavailable for this date and campus.");
      const status = staffStatus(record.status);
      setEditing(staff ? { record, status: STAFF_STATUSES.includes(status) ? status : "Present", inTime: get(record, "inTime") || "", outTime: get(record, "outTime") || "", remarks: get(record, "remarks", "remark") || "" }
        : { record, morning: studentSessionStatus(record, "morning"), afternoon: studentSessionStatus(record, "afternoon"), remarks: get(record, "remarks", "remark") || "" });
@@ -612,21 +651,6 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
  const [dirty, setDirty] = useState(false);
  const holidaysCacheRef = useRef(new Map());
  const [admissionDates, setAdmissionDates] = useState(new Map());
- useEffect(() => {
-   if (staff || !navbarCampusId || setupMessage) { setAdmissionDates(new Map()); return undefined; }
-   let active = true;
-   setAdmissionDates(new Map());
-   apiClient.get("/api/v1/student-admissions", { params: { campusId: num(navbarCampusId), boardId: num(navbarBoardId), academicYearId: num(navbarAcademicYearId), ...(collegeId ? { collegeId } : {}) } }).then((response) => {
-     if (!active) return;
-     const dates = new Map();
-     asList(body(response)).filter((row) => matchesAttendanceScope(row, attendanceScope)).forEach((row) => {
-       const admissionNo = String(get(row, "admissionNo", "AdmissionNo") ?? "").trim();
-       if (admissionNo) dates.set(admissionNo, get(row, "admissionDate", "AdmissionDate"));
-     });
-     setAdmissionDates(dates);
-   }).catch(() => { if (active) say("Admission dates could not be loaded. Students without an available admission date are shown last.", "error"); });
-   return () => { active = false; };
- }, [staff, navbarCampusId, navbarBoardId, navbarAcademicYearId, collegeId, setupMessage, say]);
  const initialAcademicContext = useRef(`${staff}:${navbarCampusId}:${navbarBoardId}:${navbarAcademicYearId}`);
  const skipInitialPageReset = useRef(true);
  const staffOptions = useOptions(staff, navbarBoardId, num(navbarCampusId)), studentOptions = useStudentOptions(staff || setupMessage ? "" : navbarBoardId, navbarAcademicYearId, f.level, f.group, f.program, navbarCampusId, setF);
@@ -661,17 +685,84 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
      : { month: Number(month), year: Number(year), campusId: num(navbarCampusId), boardId: num(navbarBoardId), academicYearId: num(navbarAcademicYearId), academicLevelId: num(f.level), groupId: num(f.group), sectionId: num(f.section), ...(f.program ? { programId: num(f.program) } : {}) };
  };
 
+ const fetchAllocatedStudentRoster = async () => {
+   const records = [];
+   const fetchSize = 500;
+   let previousPage = "";
+   for (let pageNumber = 1; ; pageNumber += 1) {
+     const response = await apiClient.get(apiEndpoints.students.list, {
+       params: {
+         campusId: num(navbarCampusId),
+         boardId: num(navbarBoardId),
+         academicYearId: num(navbarAcademicYearId),
+         isAllocated: true,
+         ...(f.level ? { academicLevelId: num(f.level) } : {}),
+         ...(f.group ? { groupId: num(f.group) } : {}),
+         ...(f.program ? { programId: num(f.program) } : {}),
+         ...(f.section ? { sectionId: num(f.section) } : {}),
+         pageNumber,
+         pageSize: fetchSize,
+       },
+     });
+     const payload = body(response);
+     const batch = extractStudentList(payload);
+     const fingerprint = JSON.stringify(batch.map((record) => get(record, "studentId", "StudentId", "id", "Id")));
+     if (batch.length && fingerprint === previousPage) break;
+     previousPage = fingerprint;
+     records.push(...batch);
+     const total = get(payload, "totalCount", "TotalCount") ?? get(response?.data, "totalCount", "TotalCount");
+     if (!batch.length || (total != null ? records.length >= Number(total) : Array.isArray(payload) || batch.length < fetchSize)) {
+       break;
+     }
+     if (pageNumber >= 100) break;
+   }
+   const allocatedStudents = records.filter(
+     (record) => matchesAttendanceScope(record, attendanceScope) && hasCompletedPlacement(record),
+   );
+   const allocatedIds = new Set(
+     allocatedStudents
+       .map((record) => String(get(record, "studentId", "StudentId", "id", "Id") ?? "").trim())
+       .filter(Boolean),
+   );
+   const dates = new Map();
+   allocatedStudents.forEach((record) => {
+     const admissionNo = String(get(record, "admissionNo", "AdmissionNo") ?? "").trim();
+     const studentId = String(get(record, "studentId", "StudentId", "id", "Id") ?? "").trim();
+     const admDate = get(record, "admissionDate", "AdmissionDate", "createdAt", "CreatedAt");
+     if (admDate) {
+       if (admissionNo) dates.set(admissionNo, admDate);
+       if (studentId) dates.set(`id:${studentId}`, admDate);
+     }
+   });
+   return { allocatedStudents, allocatedIds, dates };
+ };
+
  const load = async (overrideView) => {
    if (!staff && setupMessage) return;
    const sequence = ++loadSequence.current;
    const scopeKey = requestScope;
    const isCurrent = () => sequence === loadSequence.current && (staff || scopeKey === currentScope.current);
-   const applyRows = (value) => { if (isCurrent()) { setRows(staff ? value : value.filter((row) => matchesAttendanceScope(row, attendanceScope))); setDataScope(scopeKey); } };
-   const applyReport = (value) => {
+   const applyRows = (value, allocatedIds = null) => {
+     if (isCurrent()) {
+       setRows(
+         staff
+           ? value
+           : value.filter((row) => matchesAttendanceScope(row, attendanceScope) && isAllocatedStudentRow(row, allocatedIds)),
+       );
+       setDataScope(scopeKey);
+     }
+   };
+   const applyReport = (value, allocatedIds = null) => {
      if (!isCurrent()) return;
      if (!staff && value && typeof value === "object") {
        value = { ...value };
-       for (const key of ["studentRows", "rows"]) if (Array.isArray(value[key])) value[key] = value[key].filter((row) => matchesAttendanceScope(row, attendanceScope));
+       for (const key of ["studentRows", "rows"]) {
+         if (Array.isArray(value[key])) {
+           value[key] = value[key].filter(
+             (row) => matchesAttendanceScope(row, attendanceScope) && isAllocatedStudentRow(row, allocatedIds),
+           );
+         }
+       }
      }
      setReport(value); setDataScope(scopeKey);
    };
@@ -684,6 +775,7 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
    setPage(1);
    setBusy(true);
    if (!staff) { setRows([]); setReport(null); setHasStudents(null); setLoadError(""); }
+   else setLoadError("");
    setDirty(false);
    try {
      const holidayPromise = (async () => {
@@ -710,27 +802,44 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
        }
      })();
 
+     const rosterPromise = staff ? Promise.resolve(null) : fetchAllocatedStudentRoster().catch(() => null);
+
      const fetchPromise = (async () => {
        if (currentView === "Monthly Report") {
-         const r = await apiClient.get(staff ? apiEndpoints.staffAttendance.monthlyReport : apiEndpoints.attendance.studentMonthlyReport, { params: monthParams() });
+         const [r, roster] = await Promise.all([
+           apiClient.get(staff ? apiEndpoints.staffAttendance.monthlyReport : apiEndpoints.attendance.studentMonthlyReport, { params: monthParams() }),
+           rosterPromise,
+         ]);
+         const allocatedIds = roster?.allocatedIds ?? null;
+         if (!staff && isCurrent() && roster?.dates) setAdmissionDates(roster.dates);
          const monthlyReport = body(r);
          const studentRowsKey = monthlyReport?.studentRows ? "studentRows" : "rows";
          const monthlyStudents = monthlyReport?.[studentRowsKey];
          if (!staff && Array.isArray(monthlyStudents) && monthlyStudents.some((row) => !get(row, "admissionNo", "admissionNumber"))) {
-           try {
-             const daily = await apiClient.get(apiEndpoints.attendance.studentAdminDaily, {
-               params: { date: f.date, campusId: num(navbarCampusId), boardId: num(navbarBoardId), academicYearId: num(navbarAcademicYearId), academicLevelId: num(f.level), groupId: num(f.group), sectionId: num(f.section), ...(f.program ? { programId: num(f.program) } : {}) }
-             });
-             const admissions = new Map(asList(body(daily)).map((row) => [String(get(row, "studentId", "id")), get(row, "admissionNo", "admissionNumber")]));
-             applyReport({ ...monthlyReport, [studentRowsKey]: monthlyStudents.map((row) => ({ ...row, admissionNo: get(row, "admissionNo", "admissionNumber") || admissions.get(String(get(row, "studentId", "id"))) || "" })) });
-           } catch {
-             applyReport(monthlyReport);
-             say("Monthly attendance loaded, but admission numbers could not be retrieved.", "error");
-           }
-         } else applyReport(monthlyReport);
+           const rosterAdm = new Map(
+             (roster?.allocatedStudents || []).map((row) => [String(get(row, "studentId", "StudentId", "id", "Id")), get(row, "admissionNo", "AdmissionNo")]),
+           );
+           applyReport(
+             {
+               ...monthlyReport,
+               [studentRowsKey]: monthlyStudents.map((row) => ({
+                 ...row,
+                 admissionNo: get(row, "admissionNo", "admissionNumber") || rosterAdm.get(String(get(row, "studentId", "id"))) || "",
+               })),
+             },
+             allocatedIds,
+           );
+         } else {
+           applyReport(monthlyReport, allocatedIds);
+         }
        } else if (!staff && currentView === "Defaulters") {
-         const r = await apiClient.get(apiEndpoints.attendance.studentDefaulters, { params: { ...monthParams(), threshold: attendanceThreshold === "" ? 0 : Number(attendanceThreshold) } });
-         applyRows(asList(body(r)));
+         const [r, roster] = await Promise.all([
+           apiClient.get(apiEndpoints.attendance.studentDefaulters, { params: { ...monthParams(), threshold: attendanceThreshold === "" ? 0 : Number(attendanceThreshold) } }),
+           rosterPromise,
+         ]);
+         const allocatedIds = roster?.allocatedIds ?? null;
+         if (isCurrent() && roster?.dates) setAdmissionDates(roster.dates);
+         applyRows(asList(body(r)), allocatedIds);
        } else if (staff) {
          const r = await apiClient.post(apiEndpoints.staffAttendance.load, {
            date: f.date,
@@ -746,28 +855,37 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
            status: Number(row.status) === 0 && row.isAttendanceMarked === false ? "Not Marked" : row.status,
          })));
        } else {
-         const r = await apiClient.get(apiEndpoints.attendance.studentAdminDaily, {
-           params: {
-             date: f.date,
-             campusId: num(navbarCampusId),
-             boardId: num(navbarBoardId),
-             academicYearId: num(navbarAcademicYearId),
-             academicLevelId: num(f.level),
-             groupId: num(f.group),
-             sectionId: num(f.section),
-             ...(f.program ? { programId: num(f.program) } : {})
-           }
-         });
-         const dailyRows = asList(body(r)).filter((row) => matchesAttendanceScope(row, attendanceScope));
+         const [r, roster] = await Promise.all([
+           apiClient.get(apiEndpoints.attendance.studentAdminDaily, {
+             params: {
+               date: f.date,
+               campusId: num(navbarCampusId),
+               boardId: num(navbarBoardId),
+               academicYearId: num(navbarAcademicYearId),
+               academicLevelId: num(f.level),
+               groupId: num(f.group),
+               sectionId: num(f.section),
+               ...(f.program ? { programId: num(f.program) } : {})
+             }
+           }),
+           rosterPromise,
+         ]);
          if (!isCurrent()) return;
-         applyRows(dailyRows);
+         const allocatedIds = roster?.allocatedIds ?? null;
+         if (roster?.dates) setAdmissionDates(roster.dates);
+         const dailyRows = asList(body(r)).filter(
+           (row) => matchesAttendanceScope(row, attendanceScope) && isAllocatedStudentRow(row, allocatedIds),
+         );
+         applyRows(dailyRows, allocatedIds);
          if (dailyRows.length) setHasStudents(true);
-         else {
+         else if (roster && !f.level && !f.group && !f.program && !f.section) {
+           setHasStudents(roster.allocatedStudents.length > 0);
+         } else {
            try {
-             const roster = await apiClient.get(apiEndpoints.students.list, { params: { ...attendanceScope, pageNumber: 1, pageSize: 1 } });
+             const fallbackRoster = await apiClient.get(apiEndpoints.students.list, { params: { ...attendanceScope, isAllocated: true, pageNumber: 1, pageSize: 1 } });
              if (!isCurrent()) return;
-             const data = body(roster);
-             const students = asList(data).filter((row) => matchesAttendanceScope(row, attendanceScope));
+             const data = body(fallbackRoster);
+             const students = asList(data).filter((row) => matchesAttendanceScope(row, attendanceScope) && hasCompletedPlacement(row));
              const total = get(data, "totalCount", "TotalCount");
              setHasStudents(students.length > 0 || (Number(total) > 0 && asList(data).length === 0));
            } catch {
@@ -782,7 +900,10 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
      setLoaded(true);
    } catch (e) {
      if (!isCurrent()) return;
-     if (!staff) { setRows([]); setReport(null); setLoadError(getApiErrorMessage(e) || "Attendance could not be loaded."); setLoaded(true); }
+     setRows([]);
+     setReport(null);
+     setLoadError(getApiErrorMessage(e) || "Attendance could not be loaded.");
+     setLoaded(true);
      say(getApiErrorMessage(e) || `Failed to load ${staff ? "staff" : "student"} attendance.`, "error");
    } finally {
      if (isCurrent()) setBusy(false);
@@ -802,7 +923,7 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
  }, [staff, collegeId, setupMessage, navbarCampusId, navbarBoardId, navbarAcademicYearId, f.date, f.level, f.group, f.program, f.section, f.department, f.type, f.person, f.view, f.view === "Defaulters" ? attendanceThreshold : null]);
 
   useLiveModuleSync({
-    moduleName: "Attendance",
+    moduleName: ["Attendance", "Students"],
     campusId: navbarCampusId,
     onRefresh: () => {
       dailyLoader.current?.();
@@ -1000,7 +1121,7 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
  }).filter((r) => staff ? (!f.status || staffStatus(r.status) === f.status) : (!f.status || [studentSessionStatus(r, "morning"), studentSessionStatus(r, "afternoon")].includes(f.status)));
 
  const normalizedThreshold = attendanceThreshold === "" ? 0 : Number(attendanceThreshold);
- if (!staff && f.view === "Attendance") visible.sort((a, b) => compareAdmissionDates(a, b, admissionDates));
+ if (!staff) visible.sort((a, b) => compareAdmissionDates(a, b, admissionDates));
  const defaulterRows = f.view === "Defaulters"
    ? visible.filter((row) => attendancePercentage(row) < normalizedThreshold)
    : visible;
@@ -1072,7 +1193,7 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
  return (
    <>
      <Filters f={f} update={update} o={options} staff={staff} busy={busy} load={load} exportReport={exportReport} search={search} onSearchChange={setSearch} switchView={switchView} />
-     {!staff && loadError && <p className="att-card att-student-setup-message" role="alert">{loadError}</p>}
+     {loadError && <p className="att-card att-student-setup-message" role="alert">{loadError}</p>}
 
      {staff && f.view === "Regularize" ? (
        <StaffRegularizePanel departments={options.departments} campusId={num(navbarCampusId)} onNotify={say} />
@@ -1102,7 +1223,16 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
              staff={staff}
              holiday={!staff && holidayCheckedKey === holidayKey ? activeHoliday : null}
              disabled={busy || holidayLocked || studentActionsDisabled}
-             emptyMessage={!staff ? studentAttendanceEmptyMessage({ loading: busy || (!loaded && !setupMessage), setupMessage, error: loadError, searching: Boolean(normalizedSearch || f.level || f.group || f.program || f.section || f.status), hasStudents }) : undefined}
+             emptyMessage={attendanceEmptyMessage({
+               loading: busy || (!loaded && !setupMessage),
+               setupMessage: staff ? "" : setupMessage,
+               error: loadError,
+               searching: staff
+                 ? Boolean(normalizedSearch || f.department || f.status || f.type)
+                 : Boolean(normalizedSearch || f.level || f.group || f.program || f.section || f.status),
+               hasStudents: staff ? null : hasStudents,
+               personLabel: staff ? "staff members" : "students",
+             })}
              edit={(record) => {
                if (busy || holidayLocked) return;
                if (staff) {
