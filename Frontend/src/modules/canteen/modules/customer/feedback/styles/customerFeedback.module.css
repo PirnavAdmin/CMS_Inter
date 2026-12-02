@@ -18,8 +18,8 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #2563eb;
-  background-color: #eff6ff;
+  color: var(--color-primary);
+  background-color: var(--color-primary-light);
   padding: 3px 8px;
   border-radius: 6px;
   align-self: flex-start;
@@ -93,8 +93,8 @@
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  background-color: #eff6ff;
-  color: #2563eb;
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -232,8 +232,8 @@
 }
 
 .tagBtnActive {
-  background-color: #2563eb;
-  border-color: #2563eb;
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
   color: #ffffff;
 }
 
@@ -251,12 +251,12 @@
 }
 
 .textarea:focus {
-  border-color: #2563eb;
+  border-color: var(--color-primary);
 }
 
 .submitReviewBtn {
   height: 44px;
-  background-color: #2563eb;
+  background-color: var(--color-primary);
   color: #ffffff;
   border: none;
   border-radius: 10px;
@@ -267,7 +267,7 @@
 }
 
 .submitReviewBtn:hover {
-  background-color: #1d4ed8;
+  background-color: var(--color-primary-hover);
 }
 
 .submitReviewBtn:disabled {
@@ -317,8 +317,8 @@
 .pastCategoryBadge {
   font-size: 10px;
   font-weight: 700;
-  color: #2563eb;
-  background-color: #eff6ff;
+  color: var(--color-primary);
+  background-color: var(--color-primary-light);
   padding: 2px 8px;
   border-radius: 4px;
   align-self: flex-start;
@@ -360,7 +360,7 @@
 }
 
 .privacyShield {
-  color: #2563eb;
+  color: var(--color-primary);
   flex-shrink: 0;
 }
 
@@ -393,7 +393,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #1e3a8a;
+  color: var(--color-primary);
 }
 
 .policyTitleRow h4 {

@@ -1,12 +1,37 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Outlet } from 'react-router-dom';
-import { CustomerHeader } from './CustomerHeader';
 import { CartProvider } from '../../cart/context/CartContext';
+import { useCart } from '../../cart/hooks/useCart';
+import { canteenService } from '../../../admin/outlets/services/canteenService';
 import { CartDrawer } from '../../cart/components/CartDrawer';
 import { FloatingOrderBubble } from '../../orders/components/FloatingOrderBubble';
 import { FoodRatingModal, inMemoryRatedOrderIds } from '../../feedback/components/FoodRatingModal';
 import { subscribeToOrderSync } from '../../../../utils/orderSync';
 import styles from '../styles/customerLayout.module.css';
+
+const CustomerOutletInitializer = () => {
+  const { setSelectedOutlet } = useCart();
+
+  useEffect(() => {
+    let isMounted = true;
+    canteenService.getAll().then((res) => {
+      if (!isMounted) return;
+      const list = Array.isArray(res) ? res : (res?.data || []);
+      const active = list.filter((c) => c && (c.status === 'Active' || !c.status));
+      if (active.length > 0) {
+        setSelectedOutlet((prev) => {
+          if (!prev || prev.id === 'ALL' || !active.some((c) => String(c.id) === String(prev.id))) {
+            return active[0];
+          }
+          return prev;
+        });
+      }
+    }).catch(() => {});
+    return () => { isMounted = false; };
+  }, [setSelectedOutlet]);
+
+  return null;
+};
 
 export const CustomerLayout = () => {
   const [feedbackOrder, setFeedbackOrder] = useState(null);
@@ -55,10 +80,10 @@ export const CustomerLayout = () => {
 
   return (
     <CartProvider>
+      <CustomerOutletInitializer />
       <div className={styles.layoutContainer}>
         <div className={styles.mainWrapper} style={{ marginLeft: 0 }}>
-          <CustomerHeader />
-          <main className={styles.contentArea}>
+          <main className={styles.contentArea} style={{ paddingTop: '8px' }}>
             <Outlet />
           </main>
         </div>

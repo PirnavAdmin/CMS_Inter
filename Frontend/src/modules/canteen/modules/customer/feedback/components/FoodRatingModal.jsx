@@ -352,9 +352,9 @@ export const FoodRatingModal = ({
                       gap: '5px',
                       padding: '4px 10px',
                       borderRadius: '999px',
-                      border: isSelected ? '1.5px solid #2563eb' : '1px solid #cbd5e1',
-                      backgroundColor: isSelected ? '#eff6ff' : isItemRated ? '#f0fdf4' : '#ffffff',
-                      color: isSelected ? '#1d4ed8' : isItemRated ? '#16a34a' : '#475569',
+                      border: isSelected ? '1.5px solid var(--color-primary)' : '1px solid var(--border-color)',
+                      backgroundColor: isSelected ? 'var(--color-primary-light)' : isItemRated ? '#f0fdf4' : 'var(--bg-surface)',
+                      color: isSelected ? 'var(--color-primary)' : isItemRated ? '#16a34a' : 'var(--text-secondary)',
                       fontSize: '11.5px',
                       fontWeight: isSelected ? 700 : 500,
                       cursor: 'pointer',
@@ -399,7 +399,7 @@ export const FoodRatingModal = ({
               onClick={onClose}
               style={{
                 padding: '9px 28px',
-                backgroundColor: '#2563eb',
+                backgroundColor: 'var(--color-primary)',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '10px',
@@ -511,9 +511,9 @@ export const FoodRatingModal = ({
                       style={{
                         padding: '6px 12px',
                         borderRadius: '999px',
-                        border: isSelected ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                        backgroundColor: isSelected ? '#eff6ff' : '#ffffff',
-                        color: isSelected ? '#1d4ed8' : '#475569',
+                        border: isSelected ? '1.5px solid var(--color-primary)' : '1px solid var(--border-color)',
+                        backgroundColor: isSelected ? 'var(--color-primary-light)' : 'var(--bg-surface)',
+                        color: isSelected ? 'var(--color-primary)' : 'var(--text-secondary)',
                         fontSize: '12px',
                         fontWeight: isSelected ? 700 : 500,
                         cursor: 'pointer',
@@ -617,18 +617,18 @@ export const FoodRatingModal = ({
                 style={{
                   width: '100%',
                   padding: '12px',
-                  backgroundColor: rating === 0 ? '#94a3b8' : '#2563eb',
+                  backgroundColor: rating === 0 ? '#94a3b8' : 'var(--color-primary)',
                   color: '#ffffff',
                   border: 'none',
                   borderRadius: '10px',
                   fontSize: '14.5px',
                   fontWeight: 700,
                   cursor: submitting || rating === 0 ? 'not-allowed' : 'pointer',
-                  boxShadow: rating === 0 ? 'none' : '0 4px 12px rgba(37, 99, 235, 0.25)',
+                  boxShadow: rating === 0 ? 'none' : 'var(--shadow-md)',
                   transition: 'all 0.15s ease'
                 }}
-                onMouseEnter={(e) => { if (!submitting && rating > 0) e.currentTarget.style.backgroundColor = '#1d4ed8'; }}
-                onMouseLeave={(e) => { if (!submitting && rating > 0) e.currentTarget.style.backgroundColor = '#2563eb'; }}
+                onMouseEnter={(e) => { if (!submitting && rating > 0) e.currentTarget.style.backgroundColor = 'var(--color-primary-hover)'; }}
+                onMouseLeave={(e) => { if (!submitting && rating > 0) e.currentTarget.style.backgroundColor = 'var(--color-primary)'; }}
               >
                 {submitting
                   ? 'Submitting...'

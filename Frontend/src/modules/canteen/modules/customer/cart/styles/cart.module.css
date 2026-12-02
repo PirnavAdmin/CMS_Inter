@@ -46,7 +46,7 @@
 }
 
 .bagIcon {
-  color: #2563eb;
+  color: var(--color-primary);
 }
 
 .drawerHeaderTitle h3 {
@@ -100,8 +100,8 @@
   width: 80px;
   height: 80px;
   border-radius: 50%;
-  background-color: #eff6ff;
-  color: #2563eb;
+  background-color: var(--color-primary-light);
+  color: var(--color-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -123,7 +123,7 @@
 }
 
 .browseBtn {
-  background-color: #2563eb;
+  background-color: var(--color-primary);
   color: #ffffff;
   border: none;
   border-radius: 8px;
@@ -135,7 +135,7 @@
 }
 
 .browseBtn:hover {
-  background-color: #1d4ed8;
+  background-color: var(--color-primary-hover);
 }
 
 .traySummaryBar {
@@ -275,7 +275,7 @@
 }
 
 .counterBtn:hover {
-  color: #2563eb;
+  color: var(--color-primary);
 }
 
 .qtyNumber {
@@ -324,7 +324,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 12px 18px;
-  background-color: #2563eb;
+  background-color: var(--color-primary);
   color: #ffffff;
   border: none;
   border-radius: 10px;
@@ -335,7 +335,7 @@
 }
 
 .checkoutBtn:hover {
-  background-color: #1d4ed8;
+  background-color: var(--color-primary-hover);
 }
 
 .checkoutBadge {
