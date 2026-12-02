@@ -1,6 +1,7 @@
 import ListPage from "@/modules/admin/AdminCommon/ListPage.jsx";
 import apiClient from "@/api/axios.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
+import { validateAcademicYearForm } from "@/modules/admin/AdminBoards/academicYearValidation.js";
 import "./AcademicYearPage.css";
 
 const STATUS_OPTIONS = ["Active", "Inactive"];
@@ -51,16 +52,35 @@ export const pageConfig = {
     },
     deleteRow: (id) => apiClient.delete(apiEndpoints.academicYears.delete(id)),
     saveRow: async (values, id) => {
+      const check = validateAcademicYearForm(values, { requireBoard: false });
+      if (!check.valid) {
+        throw new Error(check.firstErrorMessage);
+      }
+      const isActive = values.status === "Active" || values.status === true;
       const payload = {
-        academicYearName: values.name,
+        academicYearName: check.canonicalName,
         startDate: values.start,
         endDate: values.end,
-        admissionStartDate: values.admissionStart,
-        admissionEndDate: values.admissionEnd,
-        isActive: values.status === "Active" || values.status === true,
+        admissionStartDate: values.admissionStart || null,
+        admissionEndDate: values.admissionEnd || null,
+        isActive,
       };
-      if (id) return apiClient.put(apiEndpoints.academicYears.getById(id), payload);
-      return apiClient.post(apiEndpoints.academicYears.create, payload);
+      const res = id
+        ? await apiClient.put(apiEndpoints.academicYears.getById(id), payload)
+        : await apiClient.post(apiEndpoints.academicYears.create, payload);
+      const savedRecord = res?.data?.data ?? res?.data;
+      window.dispatchEvent(new CustomEvent("cms_academic_masters_updated", {
+        detail: isActive
+          ? {
+              type: "academic-year",
+              preferredAcademicYear: savedRecord || {
+                academicYearId: id || undefined,
+                academicYearName: check.canonicalName,
+              },
+            }
+          : { type: "academic-year" },
+      }));
+      return res;
     },
   },
 };

@@ -190,17 +190,13 @@ namespace CollegeManagement.API.Controllers.V1
                     ?? User.FindFirstValue(ClaimTypes.Email) 
                     ?? "Staff Member";
 
-                string rawRole = request?.Role 
-                    ?? User.FindFirstValue(ClaimTypes.Role) 
-                    ?? User.FindFirstValue("role") 
-                    ?? User.FindFirstValue("roleName") 
+                string rawRole = request?.Role
+                    ?? User.FindFirstValue(ClaimTypes.Role)
+                    ?? User.FindFirstValue("role")
+                    ?? User.FindFirstValue("roleName")
                     ?? "Staff";
 
-                string role = rawRole;
-                var norm = rawRole.Trim().ToLowerInvariant();
-                if (norm.Contains("admin")) role = "Admin";
-                else if (norm.Contains("principal")) role = "Principal";
-                else if (norm.Contains("reception")) role = "Receptionist";
+                string role = NormalizeEnquiryRole(rawRole);
 
                 var result = await _enquiryService.TakeChargeAsync(id, userId, request?.StaffId, staffName, role);
 
@@ -297,16 +293,16 @@ namespace CollegeManagement.API.Controllers.V1
 
                 if (string.IsNullOrWhiteSpace(request.HandledByRole))
                 {
-                    var rawRole = User.FindFirstValue(ClaimTypes.Role) 
-                        ?? User.FindFirstValue("role") 
-                        ?? User.FindFirstValue("roleName") 
+                    var rawRole = User.FindFirstValue(ClaimTypes.Role)
+                        ?? User.FindFirstValue("role")
+                        ?? User.FindFirstValue("roleName")
                         ?? "Staff";
 
-                    var norm = rawRole.Trim().ToLowerInvariant();
-                    if (norm.Contains("admin")) request.HandledByRole = "Admin";
-                    else if (norm.Contains("principal")) request.HandledByRole = "Principal";
-                    else if (norm.Contains("reception")) request.HandledByRole = "Receptionist";
-                    else request.HandledByRole = rawRole;
+                    request.HandledByRole = NormalizeEnquiryRole(rawRole);
+                }
+                else
+                {
+                    request.HandledByRole = NormalizeEnquiryRole(request.HandledByRole);
                 }
 
                 bool updated = await _enquiryService.UpdateStatusAsync(id, request, userId, request.HandledByStaffName, request.HandledByRole);
@@ -334,6 +330,17 @@ namespace CollegeManagement.API.Controllers.V1
                 _logger.LogError(ex, "Error updating enquiry status {Id}: {Message}", id, ex.Message);
                 return StatusCode(500, new { success = false, message = "Failed to update enquiry status." });
             }
+        }
+
+        private static string NormalizeEnquiryRole(string? rawRole)
+        {
+            var cleaned = (rawRole ?? string.Empty).Trim();
+            var norm = cleaned.ToLowerInvariant().Replace("_", " ").Replace("-", " ");
+            if (norm == "superadmin" || norm.Contains("super admin")) return "Super Admin";
+            if (norm.Contains("admin")) return "Admin";
+            if (norm.Contains("principal")) return "Principal";
+            if (norm.Contains("reception")) return "Receptionist";
+            return string.IsNullOrWhiteSpace(cleaned) ? "Staff" : cleaned;
         }
 
         /// <summary>

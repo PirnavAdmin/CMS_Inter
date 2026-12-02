@@ -200,13 +200,13 @@ namespace CollegeManagement.API.Controllers.V1
                 try
                 {
                     await _notificationService.SendToRolesAsync(
-                        new[] { "Admin", "Super Admin", "Accountant", "Principal" },
+                        new[] { "Admin", "Accountant", "Principal" },
                         request.CampusId,
                         "New Reimbursement Claim",
                         $"New reimbursement claim #{result.Id} ({result.ClaimNumber}) for ₹{request.Amount} submitted by Staff #{request.StaffId}.",
                         "Reimbursement",
                         result.Id,
-                        "/dashboard/reimbursements");
+                        $"/admin-dashboard/reimbursement?tab=review&action=view&claimId={result.Id}");
                 }
                 catch { }
             }

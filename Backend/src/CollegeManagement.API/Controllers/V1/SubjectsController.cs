@@ -74,33 +74,68 @@ namespace CollegeManagement.API.Controllers
             return TenantIsolationActionFilter.NoCampusSentinel;
         }
 
+        private static List<int> ParsePositiveIds(int? singleId, string? csvIds)
+        {
+            var ids = new HashSet<int>();
+            if (singleId.HasValue && singleId.Value > 0)
+            {
+                ids.Add(singleId.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(csvIds))
+            {
+                foreach (var part in csvIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (int.TryParse(part, out int parsed) && parsed > 0)
+                    {
+                        ids.Add(parsed);
+                    }
+                }
+            }
+
+            return new List<int>(ids);
+        }
+
         /// <summary>
-        /// Retrieves all subjects, optionally filtered by BoardId, GroupId, AcademicLevelId, Department, and DepartmentId.
+        /// Retrieves subjects from Subject Management, strictly scoped by College, Campus(es), Board(s), Academic Year, Group, Academic Level, Active Status, and optional Department.
         /// </summary>
         [HttpGet]
         public async Task<IActionResult> GetAllSubjects(
+            [FromQuery] int? collegeId = null,
+            [FromQuery] int? campusId = null,
+            [FromQuery] string? campusIds = null,
             [FromQuery] int? boardId = null,
+            [FromQuery] string? boardIds = null,
+            [FromQuery] int? academicYearId = null,
             [FromQuery] int? groupId = null,
             [FromQuery] int? academicLevelId = null,
+            [FromQuery] bool? isActive = null,
+            [FromQuery] string? search = null,
             [FromQuery] string? department = null,
             [FromQuery] int? departmentId = null,
             CancellationToken cancellationToken = default)
         {
-            var scopedCollegeId = ResolveCollegeId();
+            var scopedCollegeId = ResolveCollegeId(collegeId);
             if (scopedCollegeId == TenantIsolationActionFilter.NoCampusSentinel)
             {
                 return Ok(new List<SubjectDto>());
             }
 
+            var parsedCampusIds = ParsePositiveIds(campusId, campusIds);
+            var parsedBoardIds = ParsePositiveIds(boardId, boardIds);
             string? deptName = await _service.ResolveDepartmentNameAsync(department, departmentId, cancellationToken);
 
-            if ((boardId.HasValue && boardId.Value > 0) || (groupId.HasValue && groupId.Value > 0) || (academicLevelId.HasValue && academicLevelId.Value > 0))
-            {
-                var contextSubjects = await _service.GetByContextAsync(boardId ?? 0, groupId ?? 0, academicLevelId ?? 0, scopedCollegeId, cancellationToken);
-                return Ok(_service.ApplyDepartmentFilter(contextSubjects, deptName));
-            }
+            var subjects = await _service.GetScopedAsync(
+                scopedCollegeId,
+                parsedCampusIds,
+                parsedBoardIds,
+                academicYearId,
+                groupId,
+                academicLevelId,
+                isActive,
+                search,
+                cancellationToken);
 
-            var subjects = await _service.GetAllAsync(null, boardId, groupId, academicLevelId, null, scopedCollegeId, cancellationToken);
             return Ok(_service.ApplyDepartmentFilter(subjects, deptName));
         }
 

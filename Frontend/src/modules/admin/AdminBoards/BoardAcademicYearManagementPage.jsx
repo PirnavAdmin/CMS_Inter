@@ -16,6 +16,7 @@ import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.js
 import Search3DIcon from "@/shared/components/Search3DIcon.jsx";
 import { SkeletonPage, SkeletonRow, Toast, useConfirmDialog } from "@/shared/components/Ui.jsx";
 import { useCampusContext } from "@/context/CampusContext.jsx";
+import { validateAcademicYearForm } from "./academicYearValidation.js";
 import "./BoardAcademicYearManagementPage.css";
 
 const PAGE_SIZE = 5;
@@ -416,7 +417,7 @@ const academicYearPayload = (draft, selectedCampusId) => {
   return payload;
 };
 
-function AcademicYearWorkspace() {
+function AcademicYearWorkspace({ onScreenChange }) {
   const { confirm: confirmDelete, confirmationDialog } = useConfirmDialog();
   const { selectedCampusId, selectedCampus } = useCampusContext();
   const rawCampusId = selectedCampusId || selectedCampus?.campusId || selectedCampus?.id;
@@ -433,6 +434,8 @@ function AcademicYearWorkspace() {
   const [selected, setSelected] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [draft, setDraft] = useState(emptyForm);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [touchedFields, setTouchedFields] = useState({});
   const [formOpen, setFormOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [listLoading, setListLoading] = useState(true);
@@ -440,6 +443,11 @@ function AcademicYearWorkspace() {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const requestSequence = useRef(0);
+  const formRef = useRef(null);
+
+  useEffect(() => {
+    onScreenChange?.(formOpen ? "form" : detailsOpen ? "details" : "list");
+  }, [detailsOpen, formOpen, onScreenChange]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 400);
@@ -447,14 +455,8 @@ function AcademicYearWorkspace() {
   }, [query]);
 
   useLiveModuleSync("AcademicYears", () => {
-    if (activeTab === "years" && !formOpen) {
+    if (!formOpen && !detailsOpen) {
       fetchAcademicYears();
-    }
-  });
-
-  useLiveModuleSync("Boards", () => {
-    if (activeTab === "boards" && !formOpen && !detailsOpen) {
-      fetchBoards();
     }
   });
 
@@ -517,6 +519,7 @@ function AcademicYearWorkspace() {
     setSelected(null);
     setDetailsOpen(true);
     setFormOpen(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
     try {
       const response = await apiClient.get(ACADEMIC_YEAR_API.byId(id), {
         params: { "api-version": API_VERSION },
@@ -525,6 +528,8 @@ function AcademicYearWorkspace() {
       setSelected(record);
       setEditingId(record.id);
       setDraft(record);
+      setFieldErrors({});
+      setTouchedFields({});
       setDetailsOpen(true);
       setFormOpen(false);
       return record;
@@ -540,57 +545,113 @@ function AcademicYearWorkspace() {
   const currentPage = Math.min(page, totalPages);
   const pages = totalPages;
   const visible = academicYears;
+  const closeSubView = () => {
+    setFormOpen(false);
+    setDetailsOpen(false);
+    setEditingId(selected?.id || null);
+    setDraft(selected || emptyForm);
+    setFieldErrors({});
+    setTouchedFields({});
+  };
   const edit = (row) => {
     setEditingId(row.id);
     setDraft({ ...row });
+    setFieldErrors({});
+    setTouchedFields({});
     setDetailsOpen(false);
     setFormOpen(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  const update = (name, value) => setDraft((current) => ({ ...current, [name]: value }));
+  const update = (name, value) => {
+    setDraft((current) => {
+      const next = { ...current, [name]: value };
+      setFieldErrors((prev) => {
+        if (!prev[name] && name !== "start" && name !== "end" && name !== "year") return prev;
+        const copy = { ...prev };
+        delete copy[name];
+        if (name === "year" || name === "start" || name === "end") {
+          const check = validateAcademicYearForm(next, { requireBoard: true });
+          if (!check.errors.year) delete copy.year;
+          if (!check.errors.start) delete copy.start;
+          if (!check.errors.end) delete copy.end;
+        }
+        return copy;
+      });
+      return next;
+    });
+  };
+  const handleFieldBlur = (name) => {
+    setTouchedFields((prev) => ({ ...prev, [name]: true }));
+    const check = validateAcademicYearForm(draft, { requireBoard: true });
+    setFieldErrors((prev) => {
+      const next = { ...prev };
+      if (check.errors[name]) next[name] = check.errors[name];
+      else delete next[name];
+      return next;
+    });
+  };
   const save = async (event) => {
     event.preventDefault();
     if (saving) return;
-    if (!draft.boardId || !draft.year?.trim() || !draft.status) {
-      setToast("Complete all required fields.");
-      return;
-    }
-    if (draft.start && draft.end && draft.start > draft.end) {
-      setToast("Start Date cannot be after End Date.");
-      return;
-    }
-    if (draft.admissionStart && draft.admissionEnd && draft.admissionStart > draft.admissionEnd) {
-      setToast("Admission Start Date cannot be after Admission End Date.");
+    const validation = validateAcademicYearForm(draft, { requireBoard: true });
+    if (!validation.valid) {
+      setFieldErrors(validation.errors);
+      setTouchedFields({
+        boardId: true,
+        year: true,
+        start: true,
+        end: true,
+        admissionStart: true,
+        admissionEnd: true,
+        status: true,
+      });
+      setToast(validation.firstErrorMessage);
+      if (validation.firstInvalidKey && formRef.current) {
+        const el = formRef.current.querySelector(`[data-field="${validation.firstInvalidKey}"]`);
+        el?.focus();
+      }
       return;
     }
     setSaving(true);
     try {
-      const payload = academicYearPayload(draft, currentCampusId);
+      const normalizedDraft = { ...draft, year: validation.canonicalName };
+      const payload = academicYearPayload(normalizedDraft, currentCampusId);
+      let savedRecord = null;
       if (editingId) {
-        const statusChanged = Boolean(selected) && selected.status !== draft.status;
+        const statusChanged = Boolean(selected) && selected.status !== normalizedDraft.status;
         const contentChanged =
           !selected ||
-          selected.year !== draft.year ||
-          selected.start !== draft.start ||
-          selected.end !== draft.end ||
-          selected.admissionStart !== draft.admissionStart ||
-          selected.admissionEnd !== draft.admissionEnd ||
-          selected.description !== draft.description;
+          selected.year !== normalizedDraft.year ||
+          selected.start !== normalizedDraft.start ||
+          selected.end !== normalizedDraft.end ||
+          selected.admissionStart !== normalizedDraft.admissionStart ||
+          selected.admissionEnd !== normalizedDraft.admissionEnd ||
+          selected.description !== normalizedDraft.description ||
+          String(selected.boardId || "") !== String(normalizedDraft.boardId || "");
         if (statusChanged && !contentChanged) {
           const endpoint =
-            draft.status === "Active"
+            normalizedDraft.status === "Active"
               ? ACADEMIC_YEAR_API.activate(editingId)
               : ACADEMIC_YEAR_API.deactivate(editingId);
           await apiClient.patch(endpoint, null, { params: { "api-version": API_VERSION } });
+          savedRecord = {
+            academicYearId: editingId,
+            academicYearName: normalizedDraft.year,
+            boardId: Number(normalizedDraft.boardId),
+            isActive: normalizedDraft.status === "Active",
+          };
         } else {
-          await apiClient.put(ACADEMIC_YEAR_API.byId(editingId), payload, {
+          const response = await apiClient.put(ACADEMIC_YEAR_API.byId(editingId), payload, {
             params: { "api-version": API_VERSION },
           });
+          savedRecord = response?.data?.data ?? response?.data ?? null;
         }
         setToast("Academic Year updated successfully.");
       } else {
-        await apiClient.post(ACADEMIC_YEAR_API.create, payload, {
+        const response = await apiClient.post(ACADEMIC_YEAR_API.create, payload, {
           params: { "api-version": API_VERSION },
         });
+        savedRecord = response?.data?.data ?? response?.data ?? null;
         setToast("Academic Year added successfully.");
       }
       setDetailsOpen(false);
@@ -598,9 +659,23 @@ function AcademicYearWorkspace() {
       setSelected(null);
       setEditingId(null);
       setDraft(emptyForm);
+      setFieldErrors({});
+      setTouchedFields({});
       if (page !== 1) setPage(1);
       else await fetchAcademicYears(1);
-      window.dispatchEvent(new CustomEvent("cms_academic_masters_updated"));
+      window.dispatchEvent(new CustomEvent("cms_academic_masters_updated", {
+        detail: normalizedDraft.status === "Active"
+          ? {
+              type: "academic-year",
+              preferredAcademicYear: savedRecord || {
+                academicYearId: editingId || undefined,
+                academicYearName: normalizedDraft.year,
+                boardId: Number(normalizedDraft.boardId),
+              },
+              preferredBoardId: Number(normalizedDraft.boardId) || undefined,
+            }
+          : { type: "academic-year" },
+      }));
     } catch (error) {
       setToast(getApiErrorMessage(error));
     } finally {
@@ -661,8 +736,11 @@ function AcademicYearWorkspace() {
                 setEditingId(null);
                 setSelected(null);
                 setDraft(emptyForm);
+                setFieldErrors({});
+                setTouchedFields({});
                 setDetailsOpen(false);
                 setFormOpen(true);
+                window.scrollTo({ top: 0, behavior: "smooth" });
               }}
             >
               <Plus size={16} /> Add Academic Year
@@ -766,18 +844,26 @@ function AcademicYearWorkspace() {
         </footer>
       </section>
       {formOpen || detailsOpen ? (
-        <button
-          type="button"
-          className="cms-back-link ay-form-back"
-          onClick={() => {
-            setFormOpen(false);
-            setDetailsOpen(false);
-            setEditingId(selected?.id || null);
-            setDraft(selected || emptyForm);
-          }}
-        >
-          <ArrowLeft size={15} /> Back to Academic Year Management
-        </button>
+        <div className="ay-subnav-bar">
+          <button
+            type="button"
+            className="cms-back-link ay-form-back"
+            onClick={closeSubView}
+          >
+            <ArrowLeft size={16} /> Back to Academic Year Management
+          </button>
+          <nav className="ay-subnav-breadcrumb" aria-label="Academic year screen breadcrumb">
+            <span>Settings</span>
+            <span aria-hidden="true">/</span>
+            <button type="button" onClick={closeSubView}>
+              Academic Year Management
+            </button>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">
+              {detailsOpen ? "Configuration Details" : editingId ? "Edit Academic Year" : "Add Academic Year"}
+            </span>
+          </nav>
+        </div>
       ) : null}
       <div className="ay-lower-grid">
         <article className="bay-card bay-bottom bay-details ay-year-details-card">
@@ -786,14 +872,24 @@ function AcademicYearWorkspace() {
               <Eye size={18} />
               <h2>Configuration Details</h2>
             </div>
-            {selected ? (
+            <div className="bay-details-actions">
               <button
-                className="cms-btn cms-btn-ghost bay-details-edit"
-                onClick={() => edit(selected)}
+                type="button"
+                className="cms-btn cms-btn-ghost bay-details-back"
+                onClick={closeSubView}
               >
-                <Edit3 size={15} /> Edit Configuration
+                <ArrowLeft size={15} /> Back to List
               </button>
-            ) : null}
+              {selected ? (
+                <button
+                  type="button"
+                  className="cms-btn cms-btn-ghost bay-details-edit"
+                  onClick={() => edit(selected)}
+                >
+                  <Edit3 size={15} /> Edit Configuration
+                </button>
+              ) : null}
+            </div>
           </header>
           {detailsLoading ? (
             <SkeletonPage variant="form" rows={6} />
@@ -828,19 +924,36 @@ function AcademicYearWorkspace() {
               <Edit3 size={18} />
               <h2>{editingId ? "Edit Academic Year" : "Add Academic Year"}</h2>
             </div>
+            <button
+              type="button"
+              className="cms-btn cms-btn-ghost bay-details-back"
+              onClick={closeSubView}
+            >
+              <ArrowLeft size={15} /> Back to List
+            </button>
           </header>
-          <form onSubmit={save}>
+          <form ref={formRef} onSubmit={save} noValidate>
             <label>
               <span>
                 Board Name <b>*</b>
               </span>
               <select
+                data-field="boardId"
                 value={draft.boardId || ""}
                 disabled={boardsLoading}
+                aria-invalid={Boolean(fieldErrors.boardId)}
+                aria-describedby={fieldErrors.boardId ? "ay-error-boardId" : undefined}
+                onBlur={() => handleFieldBlur("boardId")}
                 onChange={(event) => {
                   const boardId = event.target.value;
                   const boardName = activeBoards.find((board) => String(board.id) === boardId)?.board || "";
                   setDraft((current) => ({ ...current, boardId, boardName }));
+                  setFieldErrors((prev) => {
+                    if (!prev.boardId) return prev;
+                    const next = { ...prev };
+                    delete next.boardId;
+                    return next;
+                  });
                 }}
                 required
               >
@@ -849,65 +962,116 @@ function AcademicYearWorkspace() {
                   <option key={board.id} value={board.id}>{board.board}</option>
                 ))}
               </select>
+              {fieldErrors.boardId ? (
+                <span id="ay-error-boardId" className="ay-field-error" role="alert">{fieldErrors.boardId}</span>
+              ) : null}
             </label>
             <label>
               <span>
                 Academic Year Name <b>*</b>
               </span>
               <input
+                data-field="year"
                 value={draft.year || ""}
                 onChange={(event) => update("year", event.target.value)}
-                placeholder="2026–2027"
+                onBlur={() => handleFieldBlur("year")}
+                placeholder="2026-2027"
+                aria-invalid={Boolean(fieldErrors.year)}
+                aria-describedby={fieldErrors.year ? "ay-error-year ay-hint-year" : "ay-hint-year"}
+                required
               />
+              <span id="ay-hint-year" className="ay-field-hint">Format: YYYY-YYYY (e.g., 2026-2027)</span>
+              {fieldErrors.year ? (
+                <span id="ay-error-year" className="ay-field-error" role="alert">{fieldErrors.year}</span>
+              ) : null}
             </label>
             <label>
               <span>
-                Start Date
+                Start Date <b>*</b>
               </span>
               <input
+                data-field="start"
                 type="date"
                 value={draft.start || ""}
                 onChange={(event) => update("start", event.target.value)}
+                onBlur={() => handleFieldBlur("start")}
+                aria-invalid={Boolean(fieldErrors.start)}
+                aria-describedby={fieldErrors.start ? "ay-error-start" : undefined}
+                required
               />
+              {fieldErrors.start ? (
+                <span id="ay-error-start" className="ay-field-error" role="alert">{fieldErrors.start}</span>
+              ) : null}
             </label>
             <label>
               <span>
-                End Date
+                End Date <b>*</b>
               </span>
               <input
+                data-field="end"
                 type="date"
                 value={draft.end || ""}
                 onChange={(event) => update("end", event.target.value)}
+                onBlur={() => handleFieldBlur("end")}
+                aria-invalid={Boolean(fieldErrors.end)}
+                aria-describedby={fieldErrors.end ? "ay-error-end ay-hint-dates" : "ay-hint-dates"}
+                required
               />
+              <span id="ay-hint-dates" className="ay-field-hint">Duration must be 9–12 months (minimum 270 days)</span>
+              {fieldErrors.end ? (
+                <span id="ay-error-end" className="ay-field-error" role="alert">{fieldErrors.end}</span>
+              ) : null}
             </label>
             <label>
               <span>Admission Start Date</span>
               <input
+                data-field="admissionStart"
                 type="date"
                 value={draft.admissionStart || ""}
                 onChange={(event) => update("admissionStart", event.target.value)}
+                onBlur={() => handleFieldBlur("admissionStart")}
+                aria-invalid={Boolean(fieldErrors.admissionStart)}
+                aria-describedby={fieldErrors.admissionStart ? "ay-error-admissionStart" : undefined}
               />
+              {fieldErrors.admissionStart ? (
+                <span id="ay-error-admissionStart" className="ay-field-error" role="alert">{fieldErrors.admissionStart}</span>
+              ) : null}
             </label>
             <label>
               <span>Admission End Date</span>
               <input
+                data-field="admissionEnd"
                 type="date"
                 value={draft.admissionEnd || ""}
                 onChange={(event) => update("admissionEnd", event.target.value)}
+                onBlur={() => handleFieldBlur("admissionEnd")}
+                aria-invalid={Boolean(fieldErrors.admissionEnd)}
+                aria-describedby={fieldErrors.admissionEnd ? "ay-error-admissionEnd" : undefined}
               />
+              {fieldErrors.admissionEnd ? (
+                <span id="ay-error-admissionEnd" className="ay-field-error" role="alert">{fieldErrors.admissionEnd}</span>
+              ) : null}
             </label>
             <label className="ay-status-field">
               <span>
                 Status <b>*</b>
               </span>
               <select
+                data-field="status"
                 value={draft.status || ""}
                 onChange={(event) => update("status", event.target.value)}
+                onBlur={() => handleFieldBlur("status")}
+                aria-invalid={Boolean(fieldErrors.status)}
+                aria-describedby={fieldErrors.status ? "ay-error-status" : undefined}
+                required
               >
                 <option value="">Select status</option>
                 <option>Active</option>
                 <option>Inactive</option>
               </select>
+              {fieldErrors.status ? (
+                <span id="ay-error-status" className="ay-field-error" role="alert">{fieldErrors.status}</span>
+              ) : null}
             </label>
             <label className="span-3">
               Description / Notes
@@ -918,18 +1082,13 @@ function AcademicYearWorkspace() {
               />
             </label>
             <div className="ay-form-actions span-3">
-              <button className="cms-btn cms-btn-primary" disabled={saving}>
+              <button type="submit" className="cms-btn cms-btn-primary" disabled={saving}>
                 <Save size={16} /> {saving ? "Saving..." : "Save Academic Year"}
               </button>
               <button
                 type="button"
                 className="cms-btn cms-btn-ghost"
-                onClick={() => {
-                  setFormOpen(false);
-                  setDetailsOpen(false);
-                  setEditingId(selected?.id || null);
-                  setDraft(selected || emptyForm);
-                }}
+                onClick={closeSubView}
               >
                 Cancel
               </button>
@@ -983,6 +1142,7 @@ export default function BoardAcademicYearManagementPage() {
   const [activeTab, setActiveTab] = useState(
     tabParam === "academic-years" || tabParam === "academic-year" ? "academic-years" : "boards",
   );
+  const [ayScreen, setAyScreen] = useState("list");
 
   useEffect(() => {
     if (tabParam === "academic-years" || tabParam === "academic-year") {
@@ -1064,6 +1224,12 @@ export default function BoardAcademicYearManagementPage() {
   useEffect(() => {
     if (activeTab === "boards" && !formOpen && !detailsOpen) fetchBoards();
   }, [activeTab, detailsOpen, fetchBoards, formOpen]);
+
+  useLiveModuleSync("Boards", () => {
+    if (activeTab === "boards" && !formOpen && !detailsOpen) {
+      fetchBoards();
+    }
+  });
 
   const loadFormData = useCallback(async () => {
     if (formData.countries.length) return formData;
@@ -1429,6 +1595,17 @@ export default function BoardAcademicYearManagementPage() {
       setBoardDeletingId(null);
     }
   };
+  const layoutBreadcrumb = useMemo(() => {
+    if (activeTab === "academic-years") {
+      if (ayScreen === "details") return ["Settings", "Academic Year Management", "Configuration Details"];
+      if (ayScreen === "form") return ["Settings", "Academic Year Management", "Academic Year Form"];
+      return ["Settings", "Academic Year Management"];
+    }
+    if (detailsOpen) return ["Settings", "Board Management", "Board Details"];
+    if (formOpen) return ["Settings", "Board Management", "Board Form"];
+    return ["Settings", "Board Management"];
+  }, [activeTab, ayScreen, detailsOpen, formOpen]);
+
   return (
     <DashboardLayout
       title={activeTab === "academic-years" ? "Academic Year Management" : "Board Management"}
@@ -1437,27 +1614,29 @@ export default function BoardAcademicYearManagementPage() {
           ? "Create and manage academic years for boards and academic levels."
           : "Create and manage education boards, academic levels and status."
       }
-      breadcrumb={["Settings"]}
+      breadcrumb={layoutBreadcrumb}
     >
       <main className="bay-page">
-        <div className="cms-back-nav-bar" style={{ marginBottom: "12px" }}>
-          <Link
-            to="/admin-dashboard/settings"
-            className="cms-back-link"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "6px",
-              color: "var(--cms-primary, #355e3b)",
-              fontWeight: 650,
-              fontSize: "13px",
-              textDecoration: "none",
-              cursor: "pointer",
-            }}
-          >
-            <ArrowLeft size={16} /> Back to Settings
-          </Link>
-        </div>
+        {!formOpen && !detailsOpen && !(activeTab === "academic-years" && ayScreen !== "list") ? (
+          <div className="cms-back-nav-bar" style={{ marginBottom: "12px" }}>
+            <Link
+              to="/admin-dashboard/settings"
+              className="cms-back-link"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                color: "var(--cms-primary, #355e3b)",
+                fontWeight: 650,
+                fontSize: "13px",
+                textDecoration: "none",
+                cursor: "pointer",
+              }}
+            >
+              <ArrowLeft size={16} /> Back to Settings
+            </Link>
+          </div>
+        ) : null}
         {!formOpen && !detailsOpen ? (
           <div className="bay-tabs" role="tablist" aria-label="Board and academic year sections">
             <button
@@ -1497,7 +1676,7 @@ export default function BoardAcademicYearManagementPage() {
           </div>
         ) : null}
         {!formOpen && !detailsOpen && activeTab === "academic-years" ? (
-          <AcademicYearWorkspace />
+          <AcademicYearWorkspace onScreenChange={setAyScreen} />
         ) : null}
         {!formOpen && !detailsOpen && activeTab === "boards" ? (
           <section className="bay-card bay-board-list-card">

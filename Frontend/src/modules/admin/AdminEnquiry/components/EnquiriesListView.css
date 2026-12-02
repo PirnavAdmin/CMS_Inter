@@ -485,6 +485,12 @@
   letter-spacing: 0.02em;
 }
 
+.enq-charge-badge.is-super-admin {
+  background: linear-gradient(135deg, #eef2ff, #e0e7ff);
+  color: #3730a3;
+  border: 1px solid #c7d2fe;
+}
+
 .enq-charge-badge.is-admin {
   background: #f3e8ff;
   color: #6b21a8;
@@ -634,18 +640,20 @@
 .enq-actions-cell {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 10px;
 }
 
 .enq-charge-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 7px 12px;
-  border-radius: 8px;
+  gap: 7px;
+  min-width: 152px;
+  padding: 8px 14px;
+  border-radius: 9px;
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   transition: all 0.16s ease;
 }
@@ -655,10 +663,6 @@
   color: #ffffff !important;
   border: 1px solid #078548 !important;
   box-shadow: 0 2px 8px rgba(7, 133, 72, 0.25) !important;
-  border-radius: 9px !important;
-  font-weight: 700 !important;
-  padding: 8px 14px !important;
-  transition: all 0.16s ease !important;
 }
 
 .enq-charge-btn.is-primary:hover {
@@ -666,6 +670,19 @@
   border-color: #005b3b !important;
   transform: translateY(-1px) !important;
   box-shadow: 0 4px 14px rgba(7, 133, 72, 0.35) !important;
+}
+
+.enq-charge-btn.is-super-admin-action {
+  background: linear-gradient(135deg, #4f46e5, #2563eb) !important;
+  color: #ffffff !important;
+  border: 1px solid #4338ca !important;
+  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.24) !important;
+}
+
+.enq-charge-btn.is-super-admin-action:hover {
+  background: linear-gradient(135deg, #4338ca, #1d4ed8) !important;
+  transform: translateY(-1px);
+  box-shadow: 0 5px 14px rgba(79, 70, 229, 0.34) !important;
 }
 
 .enq-charge-btn.is-secondary {
@@ -680,8 +697,13 @@
 }
 
 .enq-quick-dials {
-  display: flex;
-  gap: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
 }
 
 .enq-dial-btn {
@@ -690,11 +712,38 @@
   height: 32px;
   place-items: center;
   border-radius: 8px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
+  border: 1px solid transparent;
+  background: #ffffff;
   color: #475569;
   text-decoration: none;
-  transition: all 0.15s ease;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  transition: all 0.16s ease;
+}
+
+.enq-dial-btn:focus-visible,
+.enq-charge-btn:focus-visible {
+  outline: 2px solid #4f46e5;
+  outline-offset: 2px;
+}
+
+.enq-dial-btn.is-history {
+  color: #4f46e5;
+  background: #eef2ff;
+  border-color: #c7d2fe;
+}
+
+.enq-dial-btn.is-history:hover {
+  background: #4f46e5;
+  color: #ffffff;
+  border-color: #4f46e5;
+  transform: translateY(-2px);
+}
+
+.enq-dial-btn.is-call {
+  color: #059669;
+  background: #ecfdf5;
+  border-color: #a7f3d0;
 }
 
 .enq-dial-btn.is-call:hover {
@@ -704,11 +753,23 @@
   transform: translateY(-2px);
 }
 
+.enq-dial-btn.is-whatsapp {
+  color: #16a34a;
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
 .enq-dial-btn.is-whatsapp:hover {
-  background: #25d366;
+  background: #22c55e;
   color: #ffffff;
-  border-color: #25d366;
+  border-color: #22c55e;
   transform: translateY(-2px);
+}
+
+.enq-dial-btn.is-email {
+  color: #2563eb;
+  background: #eff6ff;
+  border-color: #bfdbfe;
 }
 
 .enq-dial-btn.is-email:hover {

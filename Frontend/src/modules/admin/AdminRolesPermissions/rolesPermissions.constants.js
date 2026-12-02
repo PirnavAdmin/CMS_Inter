@@ -786,18 +786,6 @@ export const MODULE_PERMISSION_CONFIG = Object.freeze([
     screens: [],
   },
   {
-    id: "enquiry-management",
-    name: "Enquiry Management",
-    route: "/admin-dashboard/enquiry-management",
-    section: "Enquiry Management",
-    icon: ClipboardList,
-    availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE, ACTIONS.EXPORT],
-    legacyPermissionKeys: ["enquiries"],
-    screens: [
-      { id: "enquiries", name: "Enquiry Directory & Follow-ups", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE, ACTIONS.EXPORT], description: "Track admission enquiries, counselor follow-ups, and conversions" },
-    ],
-  },
-  {
     id: "settings",
     name: "Settings",
     route: "/admin-dashboard/settings",

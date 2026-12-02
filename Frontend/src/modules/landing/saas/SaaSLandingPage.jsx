@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import WhatsAppIcon from "@/shared/components/WhatsAppIcon.jsx";
 import SaaSNavbar from "./SaaSNavbar.jsx";
-import FindCampusModal from "./FindCampusModal.jsx";
 import SaaSHeroSection from "./SaaSHeroSection.jsx";
 import SaaSApplicationFeasibility from "./SaaSApplicationFeasibility.jsx";
 import SaaSFunctionalitySuite from "./SaaSFunctionalitySuite.jsx";
@@ -15,11 +14,13 @@ import { buildWhatsAppUrl } from "./whatsappUtils.js";
 import "./SaaSLandingPage.css";
 
 const LANDING_CONFIG_CACHE_KEY = "cms_saas_landing_config_v1";
+const LANDING_CONFIG_UPDATED_KEY = "cms_saas_landing_config_updated_at";
 
 const DEFAULT_LANDING_CONFIG = {
   brandName: "CMS Central",
+  brandBadge: "Cloud ERP",
   brandLogoUrl: "",
-  portalButtonText: "Find My Campus",
+  portalButtonText: "Login",
   demoButtonText: "Contact & Request Demo",
   hero: {
     badge: "Complete Intermediate College Management Platform",
@@ -27,6 +28,11 @@ const DEFAULT_LANDING_CONFIG = {
     subtext:
       "Run your entire intermediate college smoothly without paperwork or administrative confusion. CMS Central unifies student admissions, attendance & leave tracking, dynamic UPI QR / Razorpay fee collections, timetable scheduling, and board examination grading into one secure platform.",
     ctaText: "Explore Application Features",
+    trustBullets: [
+      "Instant 3-Sec Parent SMS Alerts",
+      "100% Cashless Fee Collections",
+      "Pre-Built for Intermediate Streams (MPC, BiPC, CEC, MEC, HEC)",
+    ],
   },
   feasibility: {
     timeline: "7 Days Turnkey",
@@ -41,6 +47,7 @@ const DEFAULT_LANDING_CONFIG = {
     whatsappNumber: "+91 9908364909",
     whatsappMessage: "Hello, I am interested in scheduling a 1-on-1 demo of CMS Central for our Intermediate College.",
     address: "Educational Tech District, Hyderabad / Vijayawada",
+    hours: "Monday – Saturday: 9:00 AM – 6:00 PM IST",
   },
   faqs: [],
   customItems: {
@@ -74,15 +81,12 @@ function readCachedLandingConfig() {
 }
 
 export default function SaaSLandingPage() {
-  const [campusModalOpen, setCampusModalOpen] = useState(false);
   const [landingConfig, setLandingConfig] = useState(readCachedLandingConfig);
   const landingRootRef = useRef(null);
 
-  // 1. Fetch Landing Page Configuration on mount/idle without disturbing active animations
+  // 1. Fetch Landing Page Configuration immediately + listen for live Super Admin updates
   useEffect(() => {
     let active = true;
-    let idleHandle = null;
-    let fallbackTimer = null;
 
     async function loadConfig() {
       try {
@@ -99,36 +103,54 @@ export default function SaaSLandingPage() {
         }
 
         setLandingConfig((prev) => {
+          const hasSaasBrandConfig = Boolean(parsedHeaderBrand && typeof parsedHeaderBrand === "object" && Object.keys(parsedHeaderBrand).length > 0);
+          if (!hasSaasBrandConfig) {
+            return prev;
+          }
+
+          const rawPortalText = parsedHeaderBrand.portalButtonText?.trim();
+          const normalizedPortalText =
+            !rawPortalText || /find\s*my\s*campus/i.test(rawPortalText) ? "Login" : rawPortalText;
+
           const nextConfig = {
-            ...prev,
-            brandName: parsedHeaderBrand.brandName?.trim() || data.collegeName?.trim() || prev.brandName,
-            brandLogoUrl: parsedHeaderBrand.brandLogoUrl || data.headerLogo || prev.brandLogoUrl,
-            portalButtonText: parsedHeaderBrand.portalButtonText?.trim() || prev.portalButtonText,
-            demoButtonText: parsedHeaderBrand.demoButtonText?.trim() || prev.demoButtonText,
+            ...DEFAULT_LANDING_CONFIG,
+            brandName: parsedHeaderBrand.brandName?.trim() || data.collegeName?.trim() || DEFAULT_LANDING_CONFIG.brandName,
+            brandBadge: parsedHeaderBrand.brandBadge?.trim() ?? DEFAULT_LANDING_CONFIG.brandBadge,
+            brandLogoUrl: parsedHeaderBrand.brandLogoUrl ?? data.headerLogo ?? DEFAULT_LANDING_CONFIG.brandLogoUrl,
+            portalButtonText: normalizedPortalText,
+            demoButtonText: parsedHeaderBrand.demoButtonText?.trim() || DEFAULT_LANDING_CONFIG.demoButtonText,
             hero: {
-              ...prev.hero,
-              badge: parsedHeaderBrand.hero?.badge || data.landingBadge || prev.hero.badge,
-              headline: parsedHeaderBrand.hero?.headline || data.landingHeadline || prev.hero.headline,
-              subtext: parsedHeaderBrand.hero?.subtext || data.landingDescription || prev.hero.subtext,
-              ctaText: parsedHeaderBrand.hero?.ctaText || prev.hero.ctaText,
+              ...DEFAULT_LANDING_CONFIG.hero,
+              badge: parsedHeaderBrand.hero?.badge?.trim() || data.landingBadge?.trim() || DEFAULT_LANDING_CONFIG.hero.badge,
+              headline: parsedHeaderBrand.hero?.headline?.trim() || data.landingHeadline?.trim() || DEFAULT_LANDING_CONFIG.hero.headline,
+              subtext: parsedHeaderBrand.hero?.subtext?.trim() || data.landingDescription?.trim() || DEFAULT_LANDING_CONFIG.hero.subtext,
+              ctaText: parsedHeaderBrand.hero?.ctaText?.trim() || DEFAULT_LANDING_CONFIG.hero.ctaText,
+              trustBullets:
+                Array.isArray(parsedHeaderBrand.hero?.trustBullets) && parsedHeaderBrand.hero.trustBullets.some(Boolean)
+                  ? parsedHeaderBrand.hero.trustBullets
+                  : DEFAULT_LANDING_CONFIG.hero.trustBullets,
             },
             feasibility: {
-              ...prev.feasibility,
+              ...DEFAULT_LANDING_CONFIG.feasibility,
               ...(parsedHeaderBrand.feasibility || {}),
             },
             modules: {
               ...(parsedHeaderBrand.modules || {}),
             },
             contact: {
-              ...prev.contact,
-              helpline: data.contactPhone?.trim() || parsedHeaderBrand.contact?.helpline?.trim() || prev.contact.helpline,
-              email: data.contactEmail?.trim() || parsedHeaderBrand.contact?.email?.trim() || prev.contact.email,
-              whatsappNumber: parsedHeaderBrand.contact?.whatsappNumber?.trim() || prev.contact.whatsappNumber,
-              whatsappMessage: parsedHeaderBrand.contact?.whatsappMessage?.trim() || prev.contact.whatsappMessage,
-              address: data.contactAddress?.trim() || parsedHeaderBrand.contact?.address?.trim() || prev.contact.address,
+              ...DEFAULT_LANDING_CONFIG.contact,
+              helpline: data.contactPhone?.trim() || parsedHeaderBrand.contact?.helpline?.trim() || DEFAULT_LANDING_CONFIG.contact.helpline,
+              email: data.contactEmail?.trim() || parsedHeaderBrand.contact?.email?.trim() || DEFAULT_LANDING_CONFIG.contact.email,
+              whatsappNumber: parsedHeaderBrand.contact?.whatsappNumber?.trim() || DEFAULT_LANDING_CONFIG.contact.whatsappNumber,
+              whatsappMessage: parsedHeaderBrand.contact?.whatsappMessage?.trim() || DEFAULT_LANDING_CONFIG.contact.whatsappMessage,
+              address: data.contactAddress?.trim() || parsedHeaderBrand.contact?.address?.trim() || DEFAULT_LANDING_CONFIG.contact.address,
+              hours: parsedHeaderBrand.contact?.hours?.trim() || data.officeHours?.trim() || DEFAULT_LANDING_CONFIG.contact.hours,
             },
-            faqs: Array.isArray(parsedHeaderBrand.faqs) && parsedHeaderBrand.faqs.length > 0 ? parsedHeaderBrand.faqs : prev.faqs,
-            customItems: parsedHeaderBrand.customItems || prev.customItems,
+            faqs: Array.isArray(parsedHeaderBrand.faqs) && parsedHeaderBrand.faqs.length > 0 ? parsedHeaderBrand.faqs : DEFAULT_LANDING_CONFIG.faqs,
+            customItems: {
+              ...DEFAULT_LANDING_CONFIG.customItems,
+              ...(parsedHeaderBrand.customItems || {}),
+            },
           };
 
           if (JSON.stringify(prev) === JSON.stringify(nextConfig)) {
@@ -148,23 +170,40 @@ export default function SaaSLandingPage() {
       }
     }
 
-    const hasCache = Boolean(window.sessionStorage?.getItem(LANDING_CONFIG_CACHE_KEY));
-    if (hasCache && typeof window.requestIdleCallback === "function") {
-      idleHandle = window.requestIdleCallback(() => loadConfig(), { timeout: 1200 });
-    } else if (hasCache) {
-      fallbackTimer = window.setTimeout(loadConfig, 250);
-    } else {
-      loadConfig();
+    loadConfig();
+
+    let channel;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        channel = new BroadcastChannel("cms-landing-config");
+        channel.onmessage = (event) => {
+          if (event?.data?.type === "landing-config-updated") {
+            loadConfig();
+          }
+        };
+      }
+    } catch {
+      // Ignore BroadcastChannel errors
     }
+
+    const handleStorage = (e) => {
+      if (e.key === LANDING_CONFIG_UPDATED_KEY) {
+        loadConfig();
+      }
+    };
+    const handleCustomConfigUpdate = () => loadConfig();
+    const handleWindowFocus = () => loadConfig();
+
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener("cms-landing-config-updated", handleCustomConfigUpdate);
+    window.addEventListener("focus", handleWindowFocus);
 
     return () => {
       active = false;
-      if (idleHandle !== null && typeof window.cancelIdleCallback === "function") {
-        window.cancelIdleCallback(idleHandle);
-      }
-      if (fallbackTimer !== null) {
-        window.clearTimeout(fallbackTimer);
-      }
+      if (channel) channel.close();
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener("cms-landing-config-updated", handleCustomConfigUpdate);
+      window.removeEventListener("focus", handleWindowFocus);
     };
   }, []);
 
@@ -260,9 +299,8 @@ export default function SaaSLandingPage() {
     <div className="saas-platform-landing" ref={landingRootRef}>
       {/* 1. Top Fixed Header Navbar (Configurable - defaults to CMS Central) */}
       <SaaSNavbar
-        onOpenFindCampus={() => setCampusModalOpen(true)}
-        onOpenDemo={handleOpenDemo}
         brandName={landingConfig.brandName}
+        brandBadge={landingConfig.brandBadge}
         brandLogoUrl={landingConfig.brandLogoUrl}
         portalButtonText={landingConfig.portalButtonText}
         demoButtonText={landingConfig.demoButtonText}
@@ -274,6 +312,7 @@ export default function SaaSLandingPage() {
         <SaaSHeroSection
           onOpenDemo={handleOpenDemo}
           heroConfig={landingConfig.hero}
+          brandName={landingConfig.brandName}
         />
         {landingConfig.customItems?.hero?.length > 0 && (
           <div className="saas-container">
@@ -323,9 +362,9 @@ export default function SaaSLandingPage() {
 
       {/* 8. Corporate Footer & Pre-Footer Callout */}
       <SaaSFooter
-        onOpenFindCampus={() => setCampusModalOpen(true)}
         brandName={landingConfig.brandName}
         brandLogoUrl={landingConfig.brandLogoUrl}
+        portalButtonText={landingConfig.portalButtonText}
         contactConfig={landingConfig.contact}
       />
 
@@ -353,12 +392,6 @@ export default function SaaSLandingPage() {
           </a>
         );
       })()}
-
-      {/* 10. Client Portal Redirection Gateway Modal */}
-      <FindCampusModal
-        isOpen={campusModalOpen}
-        onClose={() => setCampusModalOpen(false)}
-      />
     </div>
   );
 }

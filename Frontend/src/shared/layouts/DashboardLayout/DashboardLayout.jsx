@@ -261,17 +261,6 @@ export const menu = [
     ],
   },
   {
-    section: "Enquiry Management",
-    items: [
-      {
-        to: "/admin-dashboard/enquiry-management",
-        label: "Enquiry Management",
-        icon: settingsTemplatesIcon,
-        moduleKey: "enquiry-management",
-      },
-    ],
-  },
-  {
     section: "Administration",
     items: [
       {

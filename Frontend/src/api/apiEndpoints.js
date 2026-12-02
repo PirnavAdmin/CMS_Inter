@@ -78,7 +78,6 @@ export const apiEndpoints = {
     lookupBoards: "/api/v1/staff/lookup/boards",
     lookupDepartments: "/api/v1/staff/lookup/departments",
     lookupDesignations: "/api/v1/staff/lookup/designations",
-    availableSubjects: "/api/v1/staff/available-subjects",
     assignSubject: "/api/v1/staff/assign-subject",
     updateSubjectAssignment: (id) => `/api/v1/staff/assign-subject/${id}`,
     deleteSubjectAssignment: (id) => `/api/v1/staff/assign-subject/${id}`,

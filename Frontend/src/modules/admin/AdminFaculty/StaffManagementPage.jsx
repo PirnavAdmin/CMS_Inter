@@ -52,6 +52,7 @@ import { useCampusContext } from "@/context/CampusContext.jsx";
 import apiClient, { getApiErrorMessage } from "@/api/axios.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
 import * as staffApi from "@/api/staffApi.js";
+import { getAuthUser } from "@/modules/auth/authStorage.js";
 import { loadCachedDepartments, loadCachedDesignations } from "../AdminDepartments/DepartmentManagementPage.jsx";
 import * as XLSX from "xlsx";
 import { jsPDF } from "jspdf";
@@ -1201,39 +1202,84 @@ function SearchSelectInput({ label = "", opts = [], value = "", onChange, hasErr
   );
 }
 
-const DEFAULT_SUBJECTS = [
-  "Mathematics 1A",
-  "Mathematics 1B",
-  "Mathematics 2A",
-  "Mathematics 2B",
-  "Physics 1",
-  "Physics 2",
-  "Chemistry 1",
-  "Chemistry 2",
-  "Botany 1",
-  "Botany 2",
-  "Zoology 1",
-  "Zoology 2",
-  "English 1",
-  "English 2",
-  "Sanskrit 1",
-  "Sanskrit 2",
-  "Computer Science",
-  "Economics 1",
-  "Economics 2",
-  "Commerce 1",
-  "Commerce 2",
-  "Civics 1",
-  "Civics 2",
-  "History 1",
-  "History 2",
-];
+function normalizePositiveContextId(value) {
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
 
-function SubjectAllocationInput({ staffId = null, department = "", value = [], onChange }) {
+function resolveUniqueContextIds(singleValue, listValue, lookupList = [], matchKeys = []) {
+  const resolved = new Set();
+
+  const addEntry = (entry) => {
+    if (entry == null || entry === "") return;
+    if (typeof entry === "object") {
+      for (const k of matchKeys) {
+        const direct = normalizePositiveContextId(entry[k]);
+        if (direct) {
+          resolved.add(direct);
+          return;
+        }
+      }
+      const label = String(entry.name || entry.boardName || entry.campusName || entry.code || entry.boardCode || entry.campusCode || entry.label || "").trim().toLowerCase();
+      if (label && Array.isArray(lookupList)) {
+        const match = lookupList.find((item) => {
+          if (!item) return false;
+          return [item.name, item.boardName, item.campusName, item.code, item.boardCode, item.campusCode, item.label]
+            .some((candidate) => candidate && String(candidate).trim().toLowerCase() === label);
+        });
+        const id = match ? normalizePositiveContextId(match.boardId ?? match.campusId ?? match.id) : null;
+        if (id) resolved.add(id);
+      }
+      return;
+    }
+
+    const directNum = normalizePositiveContextId(entry);
+    if (directNum) {
+      resolved.add(directNum);
+      return;
+    }
+
+    const text = String(entry).trim().toLowerCase();
+    if (text && Array.isArray(lookupList)) {
+      const match = lookupList.find((item) => {
+        if (!item) return false;
+        return [item.name, item.boardName, item.campusName, item.code, item.boardCode, item.campusCode, item.label]
+          .some((candidate) => candidate && String(candidate).trim().toLowerCase() === text);
+      });
+      const id = match ? normalizePositiveContextId(match.boardId ?? match.campusId ?? match.id) : null;
+      if (id) resolved.add(id);
+    }
+  };
+
+  if (Array.isArray(listValue) && listValue.length > 0) {
+    listValue.forEach(addEntry);
+  }
+  if (resolved.size === 0 && singleValue != null && singleValue !== "") {
+    addEntry(singleValue);
+  }
+
+  return Array.from(resolved);
+}
+
+function SubjectAllocationInput({
+  staffId = null,
+  department = "",
+  collegeId = null,
+  campusId = null,
+  assignedCampusIds = null,
+  boardId = null,
+  assignedBoardIds = null,
+  academicYearId = null,
+  value = [],
+  onChange,
+}) {
+  const { selectedBoardId, selectedAcademicYearId, boards, allBoards } = useAcademicContext();
+  const { selectedCampusId, campuses, selectedCampus } = useCampusContext();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [highlightIndex, setHighlightIndex] = useState(0);
   const [apiSubjects, setApiSubjects] = useState([]);
+  const [loadingSubjects, setLoadingSubjects] = useState(false);
   const ref = useRef(null);
 
   const selectedSubjects = useMemo(() => {
@@ -1246,41 +1292,99 @@ function SubjectAllocationInput({ staffId = null, department = "", value = [], o
     return [];
   }, [value]);
 
+  const resolvedCollegeId = useMemo(
+    () =>
+      normalizePositiveContextId(collegeId) ||
+      normalizePositiveContextId(selectedCampus?.collegeId) ||
+      normalizePositiveContextId(getAuthUser()?.collegeId),
+    [collegeId, selectedCampus?.collegeId],
+  );
+
+  const resolvedCampusIds = useMemo(() => {
+    const explicit = resolveUniqueContextIds(
+      campusId,
+      assignedCampusIds,
+      campuses,
+      ["campusId", "id"],
+    );
+    if (explicit.length > 0) return explicit;
+    const fallbackCampusId = normalizePositiveContextId(selectedCampusId);
+    return fallbackCampusId ? [fallbackCampusId] : [];
+  }, [campusId, assignedCampusIds, campuses, selectedCampusId]);
+
+  const resolvedBoardIds = useMemo(() => {
+    const boardLookup = Array.isArray(allBoards) && allBoards.length > 0 ? allBoards : boards;
+    const explicit = resolveUniqueContextIds(
+      boardId,
+      assignedBoardIds,
+      boardLookup,
+      ["boardId", "id"],
+    );
+    if (explicit.length > 0) return explicit;
+    const fallbackBoardId = normalizePositiveContextId(selectedBoardId);
+    return fallbackBoardId ? [fallbackBoardId] : [];
+  }, [boardId, assignedBoardIds, allBoards, boards, selectedBoardId]);
+
+  const resolvedAcademicYearId = useMemo(
+    () =>
+      normalizePositiveContextId(academicYearId) ||
+      normalizePositiveContextId(selectedAcademicYearId),
+    [academicYearId, selectedAcademicYearId],
+  );
+
+  const campusKey = resolvedCampusIds.join(",");
+  const boardKey = resolvedBoardIds.join(",");
+
   useEffect(() => {
     let isMounted = true;
     async function fetchSubjects() {
+      setLoadingSubjects(true);
       try {
+        const campusIdsList = campusKey ? campusKey.split(",").map(Number).filter(Boolean) : [];
+        const boardIdsList = boardKey ? boardKey.split(",").map(Number).filter(Boolean) : [];
         const params = {
-          ...(staffId ? { staffId } : {}),
-          ...(department ? { department } : {}),
+          isActive: true,
+          ...(resolvedCollegeId ? { collegeId: resolvedCollegeId } : {}),
+          ...(campusIdsList.length === 1 ? { campusId: campusIdsList[0] } : {}),
+          ...(campusKey ? { campusIds: campusKey } : {}),
+          ...(boardIdsList.length === 1 ? { boardId: boardIdsList[0] } : {}),
+          ...(boardKey ? { boardIds: boardKey } : {}),
+          ...(resolvedAcademicYearId ? { academicYearId: resolvedAcademicYearId } : {}),
+          ...(department && String(department).trim() ? { department: String(department).trim() } : {}),
         };
-        let data = [];
-        try {
-          const res = await apiClient.get(apiEndpoints.faculty.availableSubjects, { params });
-          data = res?.data?.items || res?.data?.data || (Array.isArray(res?.data) ? res.data : []);
-        } catch (e) {
-          const fallbackRes = await apiClient.get(apiEndpoints.subjects.getAll, { params: department ? { department } : {} });
-          data = fallbackRes?.data?.items || fallbackRes?.data?.data || (Array.isArray(fallbackRes?.data) ? fallbackRes.data : []);
-        }
-        if (isMounted && Array.isArray(data)) {
-          const names = data.map((item) => (typeof item === "object" ? item.subjectName || item.name || item.title || item.subjectCode : String(item))).filter(Boolean);
-          if (names.length > 0) {
-            setApiSubjects(names);
-          }
+        const res = await apiClient.get(apiEndpoints.subjects.getAll, { params });
+        const raw = res?.data;
+        const data = raw?.items || raw?.data || (Array.isArray(raw) ? raw : []);
+        if (isMounted) {
+          const names = Array.isArray(data)
+            ? [...new Set(
+                data
+                  .map((item) => (typeof item === "object" ? item.subjectName || item.name || item.title || item.subjectCode : String(item)))
+                  .map((s) => String(s || "").trim())
+                  .filter(Boolean),
+              )]
+            : [];
+          setApiSubjects(names);
         }
       } catch (err) {
-        console.warn("Failed to fetch available subjects:", err);
+        console.warn("Failed to fetch subjects from Subject Management:", err);
+        if (isMounted) {
+          setApiSubjects([]);
+        }
+      } finally {
+        if (isMounted) {
+          setLoadingSubjects(false);
+        }
       }
     }
     fetchSubjects();
     return () => {
       isMounted = false;
     };
-  }, [staffId, department]);
+  }, [resolvedCollegeId, campusKey, boardKey, resolvedAcademicYearId, department]);
 
   const allAvailableSubjects = useMemo(() => {
-    const list = Array.isArray(apiSubjects) && apiSubjects.length > 0 ? apiSubjects : DEFAULT_SUBJECTS;
-    return [...new Set([...list, ...DEFAULT_SUBJECTS])];
+    return Array.isArray(apiSubjects) ? apiSubjects : [];
   }, [apiSubjects]);
 
   const filteredOptions = useMemo(() => {
@@ -1313,7 +1417,7 @@ function SubjectAllocationInput({ staffId = null, department = "", value = [], o
             subjectName: trimmed,
           });
         } catch (err) {
-          console.warn("POST /api/v1/staff/assign-subject API offline");
+          console.warn("POST /api/v1/staff/assign-subject API notice:", err);
         }
       }
     }
@@ -1357,8 +1461,6 @@ function SubjectAllocationInput({ staffId = null, department = "", value = [], o
             ? filteredOptions[highlightIndex]
             : filteredOptions[0];
         addSubject(target);
-      } else if (search.trim()) {
-        addSubject(search.trim());
       }
     } else if (e.key === "Tab") {
       if (open && filteredOptions.length > 0) {
@@ -1374,12 +1476,6 @@ function SubjectAllocationInput({ staffId = null, department = "", value = [], o
       setOpen(false);
     }
   };
-
-  const isExactMatchInFiltered = filteredOptions.some(
-    (opt) => opt.toLowerCase() === (search || "").trim().toLowerCase(),
-  );
-  const showCustomAdd =
-    search.trim().length > 0 && !isExactMatchInFiltered && !selectedSubjects.includes(search.trim());
 
   return (
     <div className="subject-allocation-wrapper" ref={ref}>
@@ -1418,7 +1514,7 @@ function SubjectAllocationInput({ staffId = null, department = "", value = [], o
             setOpen(true);
           }}
           onKeyDown={handleKeyDown}
-          placeholder={selectedSubjects.length === 0 ? "Search or add subjects..." : "Add..."}
+          placeholder={selectedSubjects.length === 0 ? "Search Subject Management subjects..." : "Add..."}
           autoComplete="off"
         />
         <ChevronDown className="subject-dropdown-caret" size={13} />
@@ -1440,18 +1536,6 @@ function SubjectAllocationInput({ staffId = null, department = "", value = [], o
             scrollbarWidth: "thin",
           }}
         >
-          {showCustomAdd ? (
-            <div
-              className="subject-dropdown-item is-custom-add"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                addSubject(search);
-              }}
-            >
-              + Add "{search.trim()}"
-            </div>
-          ) : null}
-
           {filteredOptions.length > 0 ? (
             filteredOptions.map((opt, idx) => {
               const isHighlighted = idx === highlightIndex;
@@ -1475,11 +1559,15 @@ function SubjectAllocationInput({ staffId = null, department = "", value = [], o
                 </div>
               );
             })
-          ) : !showCustomAdd ? (
+          ) : (
             <div className="staff-search-dropdown-empty" style={{ backgroundColor: "#ffffff" }}>
-              {search.trim() ? "Press Enter to add custom subject" : "No subjects available"}
+              {loadingSubjects
+                ? "Loading subjects..."
+                : search.trim()
+                  ? "No matching subjects found in Subject Management"
+                  : "No active subjects configured in Subject Management"}
             </div>
-          ) : null}
+          )}
         </div>
       ) : null}
     </div>
@@ -2655,7 +2743,8 @@ function Field({
   roleOptions = null,
   staffType = null,
 }) {
-  const { boards, selectedBoard, setSelectedBoard } = useAcademicContext();
+  const { boards, selectedBoard, selectedBoardId, selectedAcademicYearId, setSelectedBoard } = useAcademicContext();
+  const { selectedCampusId } = useCampusContext();
   const [previewOpen, setPreviewOpen] = useState(false);
   const [localFile, setLocalFile] = useState(null);
   const [localPreviewUrl, setLocalPreviewUrl] = useState("");
@@ -3033,6 +3122,12 @@ function Field({
         <SubjectAllocationInput
           staffId={safeValues.id || safeValues.staffId}
           department={safeValues.department}
+          collegeId={safeValues.collegeId}
+          campusId={safeValues.campusId || safeValues.campus || selectedCampusId}
+          assignedCampusIds={safeValues.assignedCampusIds}
+          boardId={safeValues.boardId || safeValues.board || selectedBoardId}
+          assignedBoardIds={safeValues.assignedBoardIds}
+          academicYearId={safeValues.academicYearId || selectedAcademicYearId}
           value={val}
           onChange={(v) => change(v)}
         />
@@ -5475,7 +5570,7 @@ function TypeSelect() {
 function TeachingForm({ records, setRecords, existing }) {
   const n = useNavigate();
   const { selectedCampus, campuses } = useCampusContext();
-  const { boards, selectedBoard } = useAcademicContext();
+  const { boards, selectedBoard, selectedAcademicYearId } = useAcademicContext();
   const { departments: apiDepts, designations: apiDesigs } = useStaffTypeOptions("Teaching");
   const { roles: apiRoles, roleObjects: apiRoleObjects } = useStaffRoles("Teaching");
 
@@ -5608,6 +5703,7 @@ function TeachingForm({ records, setRecords, existing }) {
       boardName: values.boardName || activeBoardName,
       boardCode: resolvedCode !== "—" ? resolvedCode : (values.boardCode || activeBoardCode),
       boardId: values.boardId || finalAssignedBoardIds[0] || (activeBoardId ? Number(activeBoardId) || activeBoardId : undefined),
+      academicYearId: values.academicYearId || (selectedAcademicYearId ? Number(selectedAcademicYearId) || selectedAcademicYearId : undefined),
       role: values.role || (isPrincipal ? "Principal" : "Faculty"),
       roleName: values.roleName || values.role || (isPrincipal ? "Principal" : "Faculty"),
       roleId: Number(resolvedRoleId) || (isPrincipal ? 15 : 4),
@@ -9550,8 +9646,8 @@ startxref
 };
 
 function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
-  const { boards, allBoards } = useAcademicContext();
-  const { campuses } = useCampusContext();
+  const { boards, allBoards, selectedBoardId, selectedAcademicYearId } = useAcademicContext();
+  const { campuses, selectedCampusId } = useCampusContext();
   const [editingGroup, setEditingGroup] = useState(null);
   const [formData, setFormData] = useState({});
   const [cardErrors, setCardErrors] = useState({});
@@ -10102,7 +10198,13 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
       return (
         <SubjectAllocationInput
           staffId={record.id}
-          department={formData.department || record.department || ""}
+          department={formData.department ?? record.department ?? ""}
+          collegeId={formData.collegeId ?? record.collegeId}
+          campusId={formData.campusId ?? record.campusId ?? formData.campus ?? record.campus ?? selectedCampusId}
+          assignedCampusIds={formData.assignedCampusIds ?? record.assignedCampusIds}
+          boardId={formData.boardId ?? record.boardId ?? formData.board ?? record.board ?? selectedBoardId}
+          assignedBoardIds={formData.assignedBoardIds ?? record.assignedBoardIds}
+          academicYearId={formData.academicYearId ?? record.academicYearId ?? selectedAcademicYearId}
           value={currentVal}
           onChange={(newSubs) => setFormData((prev) => ({ ...prev, allocatedSubjects: newSubs, subjects: newSubs }))}
         />

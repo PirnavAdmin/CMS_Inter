@@ -94,6 +94,28 @@ export default function CampusConfigurationPage() {
   // Custom In-App Toast State
   const [toast, setToast] = useState(null);
 
+  // Portal Tooltip State for truncated single-line table cells (Address / Email / Phone)
+  const [cellTooltip, setCellTooltip] = useState(null);
+
+  const showCellTooltip = useCallback((event, text) => {
+    if (!text || text === "—") return;
+    const target = event.currentTarget;
+    const textEl = target.querySelector(".campus-cell-ellipsis");
+    const isOverflowing = textEl ? textEl.scrollWidth > textEl.clientWidth + 1 : false;
+    if (!isOverflowing && text.length <= 28) return;
+    const rect = target.getBoundingClientRect();
+    setCellTooltip({
+      text,
+      left: Math.min(Math.max(rect.left + rect.width / 2, 140), window.innerWidth - 140),
+      top: rect.top > 90 ? rect.top - 8 : rect.bottom + 8,
+      placement: rect.top > 90 ? "top" : "bottom",
+    });
+  }, []);
+
+  const hideCellTooltip = useCallback(() => {
+    setCellTooltip(null);
+  }, []);
+
   const showToast = (message, type = "success") => {
     setToast({ message, type });
     setTimeout(() => {
@@ -509,16 +531,22 @@ export default function CampusConfigurationPage() {
         </div>
 
         {/* Campuses Table */}
-        <div className="campus-table-card">
+        <div
+          className="campus-table-card"
+          role="region"
+          aria-label="Campus and branch configuration directory"
+          tabIndex={0}
+          onScroll={hideCellTooltip}
+        >
           <table className="campus-table">
             <thead>
               <tr>
                 <th>Campus / Branch Name</th>
                 <th>Branch Code</th>
                 <th>Affiliated Boards</th>
-                <th>Address</th>
-                <th>Contact Phone</th>
-                <th>Email</th>
+                <th className="campus-col-address">Address</th>
+                <th className="campus-col-phone">Contact Phone</th>
+                <th className="campus-col-email">Email</th>
                 <th>Status</th>
                 <th style={{ textAlign: "right" }}>Actions</th>
               </tr>
@@ -574,23 +602,62 @@ export default function CampusConfigurationPage() {
                           ))}
                         </div>
                       </td>
-                      <td>
-                        <div style={{ display: "flex", alignItems: "center", gap: 5, color: "#475569" }}>
-                          <MapPin size={13} color="#94a3b8" />
-                          <span>{campus.address || "—"}</span>
-                        </div>
+                      <td className="campus-col-address">
+                        {(() => {
+                          const addressText = String(campus.address || "").trim();
+                          return (
+                            <div
+                              className="campus-cell-inline campus-cell-address"
+                              title={addressText || undefined}
+                              tabIndex={addressText ? 0 : undefined}
+                              onMouseEnter={(e) => showCellTooltip(e, addressText)}
+                              onMouseLeave={hideCellTooltip}
+                              onFocus={(e) => showCellTooltip(e, addressText)}
+                              onBlur={hideCellTooltip}
+                            >
+                              <MapPin size={13} color="#94a3b8" className="campus-cell-icon" />
+                              <span className="campus-cell-ellipsis">{addressText || "—"}</span>
+                            </div>
+                          );
+                        })()}
                       </td>
-                      <td>
-                        <div style={{ display: "flex", alignItems: "center", gap: 5, color: "#475569" }}>
-                          <Phone size={13} color="#94a3b8" />
-                          <span>{campus.phone || campus.contactPhone || "—"}</span>
-                        </div>
+                      <td className="campus-col-phone">
+                        {(() => {
+                          const phoneText = String(campus.phone || campus.contactPhone || "").trim();
+                          return (
+                            <div
+                              className="campus-cell-inline campus-cell-phone"
+                              title={phoneText || undefined}
+                              tabIndex={phoneText ? 0 : undefined}
+                              onMouseEnter={(e) => showCellTooltip(e, phoneText)}
+                              onMouseLeave={hideCellTooltip}
+                              onFocus={(e) => showCellTooltip(e, phoneText)}
+                              onBlur={hideCellTooltip}
+                            >
+                              <Phone size={13} color="#94a3b8" className="campus-cell-icon" />
+                              <span className="campus-phone-value campus-cell-ellipsis">{phoneText || "—"}</span>
+                            </div>
+                          );
+                        })()}
                       </td>
-                      <td>
-                        <div style={{ display: "flex", alignItems: "center", gap: 5, color: "#475569" }}>
-                          <Mail size={13} color="#94a3b8" />
-                          <span>{campus.email || "—"}</span>
-                        </div>
+                      <td className="campus-col-email">
+                        {(() => {
+                          const emailText = String(campus.email || "").trim();
+                          return (
+                            <div
+                              className="campus-cell-inline campus-cell-email"
+                              title={emailText || undefined}
+                              tabIndex={emailText ? 0 : undefined}
+                              onMouseEnter={(e) => showCellTooltip(e, emailText)}
+                              onMouseLeave={hideCellTooltip}
+                              onFocus={(e) => showCellTooltip(e, emailText)}
+                              onBlur={hideCellTooltip}
+                            >
+                              <Mail size={13} color="#94a3b8" className="campus-cell-icon" />
+                              <span className="campus-cell-ellipsis">{emailText || "—"}</span>
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td>
                         <button
@@ -943,6 +1010,18 @@ export default function CampusConfigurationPage() {
               </div>
             </div>
           </div>
+        )}
+
+        {/* Portal Tooltip for truncated table cells */}
+        {cellTooltip && createPortal(
+          <div
+            className={`campus-cell-tooltip is-${cellTooltip.placement}`}
+            style={{ left: cellTooltip.left, top: cellTooltip.top }}
+            aria-hidden="true"
+          >
+            {cellTooltip.text}
+          </div>,
+          document.body,
         )}
 
         {/* Custom In-App Toast Notification */}

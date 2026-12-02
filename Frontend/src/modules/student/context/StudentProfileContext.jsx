@@ -250,7 +250,7 @@ export function StudentProfileProvider({ children }) {
               ? `Your ${certType} certificate (${certNo || "Ready"}) has been issued and is available for download!`
               : `Your request for ${certType} has been approved by the administration.`,
             time,
-            to: "/student-dashboard/certificates",
+            to: certId ? `/student-dashboard/certificates?certificateId=${encodeURIComponent(certId)}` : "/student-dashboard/certificates",
           };
         })
         .sort((a, b) => new Date(b.time || 0) - new Date(a.time || 0));
@@ -295,7 +295,7 @@ export function StudentProfileProvider({ children }) {
                 ? `Your ${data.certificateType} certificate (${data.certificateNumber || "Ready"}) has been issued and is available for download!`
                 : `Your request for ${data.certificateType} has been approved by the administration.`,
               time: data.timestamp || new Date().toISOString(),
-              to: "/student-dashboard/certificates",
+              to: data.certificateId ? `/student-dashboard/certificates?certificateId=${encodeURIComponent(data.certificateId)}` : "/student-dashboard/certificates",
             };
 
             setNotifications((current) => [newNotif, ...current.filter((n) => n.id !== notifId)]);

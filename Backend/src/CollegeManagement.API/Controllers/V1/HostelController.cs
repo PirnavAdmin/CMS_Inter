@@ -1187,14 +1187,13 @@ namespace CollegeManagement.API.Controllers.V1
                         id,
                         "/student/hostel");
 
-                    await _notificationService.SendToRolesAsync(
-                        new[] { "Parent" },
-                        null,
+                    await _notificationService.SendToStudentParentsAsync(
+                        result.Data.StudentId,
                         $"Hostel {reqType} {status}",
                         $"Notice: Hostel {reqType.ToLower()} application for {result.Data.StudentName ?? "your ward"} has been {status.ToUpper()}.{remarksText}",
                         "Hostel",
                         id,
-                        "/parent/hostel");
+                        "/parent-dashboard/children");
                 }
                 catch { }
             }

@@ -232,6 +232,17 @@ section[id] {
   letter-spacing: -0.02em;
 }
 
+.brand-badge-pill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: var(--saas-primary-light);
+  color: var(--saas-primary);
+  border: 1px solid rgba(79, 70, 229, 0.2);
+  white-space: nowrap;
+}
+
 .saas-nav-links {
   display: flex;
   align-items: center;
@@ -1702,6 +1713,7 @@ section[id] {
   border: none;
   font-size: 0.9rem;
   font-weight: 700;
+  text-decoration: none;
   cursor: pointer;
   box-shadow: 0 4px 14px rgba(79, 70, 229, 0.3);
   transition: all 0.2s ease;

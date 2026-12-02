@@ -402,14 +402,13 @@ public class FeeController : ControllerBase
                     result.StudentFeeId,
                     "/student/fees");
 
-                await _notificationService.SendToRolesAsync(
-                    new[] { "Parent" },
-                    null,
+                await _notificationService.SendToStudentParentsAsync(
+                    request.StudentId,
                     "Fee Structure Assigned",
                     $"Fee demand generated for student #{request.StudentId}. Total Amount: ₹{result.PayableAmount:N0}.",
                     "Fee",
                     result.StudentFeeId,
-                    "/parent/fees");
+                    "/parent-dashboard/fees");
             }
             catch { }
         }
@@ -742,14 +741,13 @@ public class FeeController : ControllerBase
                     studentId,
                     "/student/fees");
 
-                await _notificationService.SendToRolesAsync(
-                    new[] { "Parent" },
-                    null,
+                await _notificationService.SendToStudentParentsAsync(
+                    studentId,
                     "Fee Payment Reminder",
                     $"Fee Reminder: Pending college fee balance{amountText} for your ward is due{dueText}. Please complete the payment.",
                     "Fee",
                     studentId,
-                    "/parent/fees");
+                    "/parent-dashboard/fees");
 
                 return Ok(new { success = true, message = "Fee payment reminder sent successfully to student and parent." });
             }
@@ -787,14 +785,13 @@ public class FeeController : ControllerBase
                     studentId,
                     "/student/fees");
 
-                await _notificationService.SendToRolesAsync(
-                    new[] { "Parent" },
-                    null,
+                await _notificationService.SendToStudentParentsAsync(
+                    studentId,
                     "Fee Overdue Alert",
                     $"CRITICAL NOTICE: Fee payment{amountText} for your ward is OVERDUE{dueText}. Please clear pending dues immediately.",
                     "Fee",
                     studentId,
-                    "/parent/fees");
+                    "/parent-dashboard/fees");
 
                 return Ok(new { success = true, message = "Fee overdue alert sent successfully to student and parent." });
             }
@@ -830,14 +827,13 @@ public class FeeController : ControllerBase
                         sId,
                         "/student/fees");
 
-                    await _notificationService.SendToRolesAsync(
-                        new[] { "Parent" },
-                        null,
+                    await _notificationService.SendToStudentParentsAsync(
+                        sId,
                         "Fee Payment Reminder",
                         "Fee Reminder: College fee payment is pending for your ward. Please complete payment at the earliest.",
                         "Fee",
                         sId,
-                        "/parent/fees");
+                        "/parent-dashboard/fees");
 
                     sent++;
                 }

@@ -1,10 +1,11 @@
 import React from "react";
-import { Building2, ShieldCheck, Mail, Phone, MapPin, Lock } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Building2, ShieldCheck, Mail, Phone, MapPin, Lock, LogIn } from "lucide-react";
 
 export default function SaaSFooter({
-  onOpenFindCampus,
   brandName = "CMS Central",
   brandLogoUrl = "",
+  portalButtonText = "Login",
   contactConfig = {},
 }) {
   const scrollToSection = (id) => {
@@ -17,6 +18,9 @@ export default function SaaSFooter({
   const helpline = contactConfig.helpline || "+91 9908364909 / +91 9398649798";
   const email = contactConfig.email || "sales@cmscentral.com";
   const address = contactConfig.address || "Educational Tech District, Hyderabad / Vijayawada";
+  const loginButtonLabel = !portalButtonText?.trim() || /find\s*my\s*campus/i.test(portalButtonText)
+    ? "Login"
+    : portalButtonText.trim();
 
   return (
     <footer className="saas-footer-wrap">
@@ -28,9 +32,9 @@ export default function SaaSFooter({
             <p>Join autonomous intermediate institutions that run on {brandName} Cloud ERP.</p>
           </div>
           <div className="pre-footer-actions">
-            <button type="button" className="footer-btn-primary" onClick={onOpenFindCampus}>
-              <Building2 size={16} /> Find My Campus Portal
-            </button>
+            <Link to="/login" className="footer-btn-primary">
+              <LogIn size={16} /> {loginButtonLabel}
+            </Link>
           </div>
         </div>
 
@@ -84,12 +88,8 @@ export default function SaaSFooter({
           <div className="footer-links-col">
             <h4>Client Access</h4>
             <ul>
-              <li>
-                <button type="button" className="footer-link-btn" onClick={onOpenFindCampus}>
-                  Find Your Campus Portal
-                </button>
-              </li>
-              <li><a href="/login">Staff &amp; Student Direct Login</a></li>
+              <li><Link to="/login">Login to Portal</Link></li>
+              <li><Link to="/login">Staff &amp; Student Direct Login</Link></li>
               <li><a href="#contact-demo" onClick={(e) => { e.preventDefault(); scrollToSection("contact-demo"); }}>Contact Sales Team</a></li>
               <li><a href="#feasibility" onClick={(e) => { e.preventDefault(); scrollToSection("feasibility"); }}>Data Sovereignty Guarantee</a></li>
             </ul>

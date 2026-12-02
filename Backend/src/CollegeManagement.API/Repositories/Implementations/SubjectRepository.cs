@@ -209,6 +209,143 @@ p_CollegeId = collegeId
             return results.ToList();
         }
 
+        public async Task<List<SubjectDto>> GetScopedAsync(
+            int? collegeId = null,
+            IReadOnlyCollection<int>? campusIds = null,
+            IReadOnlyCollection<int>? boardIds = null,
+            int? academicYearId = null,
+            int? groupId = null,
+            int? academicLevelId = null,
+            bool? isActive = null,
+            string? search = null,
+            CancellationToken cancellationToken = default)
+        {
+            var connection = await GetOpenConnectionAsync(cancellationToken);
+
+            var validCampusIds = campusIds?.Where(id => id > 0).Distinct().ToArray() ?? Array.Empty<int>();
+            var validBoardIds = boardIds?.Where(id => id > 0).Distinct().ToArray() ?? Array.Empty<int>();
+
+            var parameters = new DynamicParameters();
+            parameters.Add("CollegeId", collegeId);
+
+            var whereClauses = new List<string> { "1 = 1" };
+
+            if (collegeId.HasValue && collegeId.Value > 0)
+            {
+                whereClauses.Add("(CASE WHEN COALESCE(s.`CollegeId`, 0) > 0 THEN s.`CollegeId` ELSE COALESCE(g.`CollegeId`, 0) END) = @CollegeId");
+            }
+
+            if (validCampusIds.Length > 0)
+            {
+                parameters.Add("CampusIds", validCampusIds);
+                whereClauses.Add(@"(
+                    EXISTS (
+                        SELECT 1
+                        FROM `CampusBoards` cb
+                        INNER JOIN `Campuses` c ON c.`CampusId` = cb.`CampusId`
+                        WHERE cb.`CampusId` IN @CampusIds
+                          AND cb.`BoardId` = s.`BoardId`
+                          AND cb.`IsActive` = 1
+                          AND (@CollegeId IS NULL OR @CollegeId <= 0 OR c.`CollegeId` = @CollegeId)
+                    )
+                    OR (
+                        NOT EXISTS (
+                            SELECT 1
+                            FROM `CampusBoards` cbAny
+                            INNER JOIN `Campuses` cAny ON cAny.`CampusId` = cbAny.`CampusId`
+                            WHERE cbAny.`CampusId` IN @CampusIds
+                              AND cbAny.`IsActive` = 1
+                              AND (@CollegeId IS NULL OR @CollegeId <= 0 OR cAny.`CollegeId` = @CollegeId)
+                        )
+                        AND EXISTS (
+                            SELECT 1
+                            FROM `Campuses` cDirect
+                            WHERE cDirect.`CampusId` IN @CampusIds
+                              AND (@CollegeId IS NULL OR @CollegeId <= 0 OR cDirect.`CollegeId` = @CollegeId)
+                              AND (ay.`CampusId` IS NULL OR ay.`CampusId` IN @CampusIds)
+                        )
+                    )
+                )");
+            }
+
+            if (validBoardIds.Length > 0)
+            {
+                parameters.Add("BoardIds", validBoardIds);
+                whereClauses.Add("s.`BoardId` IN @BoardIds");
+            }
+
+            if (academicYearId.HasValue && academicYearId.Value > 0)
+            {
+                parameters.Add("AcademicYearId", academicYearId.Value);
+                whereClauses.Add("COALESCE(s.`AcademicYearId`, g.`AcademicYearId`) = @AcademicYearId");
+            }
+
+            if (groupId.HasValue && groupId.Value > 0)
+            {
+                parameters.Add("GroupId", groupId.Value);
+                whereClauses.Add("s.`GroupId` = @GroupId");
+            }
+
+            if (academicLevelId.HasValue && academicLevelId.Value > 0)
+            {
+                parameters.Add("AcademicLevelId", academicLevelId.Value);
+                whereClauses.Add("s.`AcademicLevelId` = @AcademicLevelId");
+            }
+
+            if (isActive.HasValue)
+            {
+                parameters.Add("IsActive", isActive.Value);
+                whereClauses.Add("s.`IsActive` = @IsActive");
+            }
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                parameters.Add("Search", $"%{search.Trim()}%");
+                whereClauses.Add(@"(
+                    s.`SubjectName` LIKE @Search
+                    OR s.`SubjectCode` LIKE @Search
+                    OR b.`BoardName` LIKE @Search
+                    OR g.`GroupName` LIKE @Search
+                )");
+            }
+
+            var sql = $@"
+                SELECT DISTINCT
+                    s.`SubjectId`,
+                    s.`BoardId`,
+                    COALESCE(b.`BoardName`, '') AS `BoardName`,
+                    s.`GroupId`,
+                    COALESCE(g.`GroupName`, '') AS `GroupName`,
+                    s.`AcademicLevelId`,
+                    COALESCE(al.`LevelName`, '') AS `AcademicLevelName`,
+                    s.`SubjectName`,
+                    s.`SubjectCode`,
+                    s.`SubjectType`,
+                    s.`Theory`,
+                    s.`Practical`,
+                    s.`Language`,
+                    s.`Elective`,
+                    s.`InternalMarks`,
+                    s.`PracticalMarks`,
+                    s.`ExternalMarks`,
+                    s.`TotalMarks`,
+                    s.`PassingMarks`,
+                    s.`IsActive`,
+                    s.`CreatedAt`,
+                    s.`UpdatedAt`
+                FROM `Subjects` s
+                LEFT JOIN `Boards` b ON b.`BoardId` = s.`BoardId`
+                LEFT JOIN `Groups` g ON g.`GroupId` = s.`GroupId`
+                LEFT JOIN `AcademicLevels` al ON al.`AcademicLevelId` = s.`AcademicLevelId`
+                LEFT JOIN `AcademicYears` ay ON ay.`AcademicYearId` = COALESCE(s.`AcademicYearId`, g.`AcademicYearId`)
+                WHERE {string.Join(" AND ", whereClauses)}
+                ORDER BY s.`SubjectName` ASC, s.`SubjectId` DESC;";
+
+            var cmd = new CommandDefinition(sql, parameters, cancellationToken: cancellationToken);
+            var results = await connection.QueryAsync<SubjectDto>(cmd);
+            return results.ToList();
+        }
+
         // =========================================================
         // SUBJECT CODE EXISTS
         // =========================================================

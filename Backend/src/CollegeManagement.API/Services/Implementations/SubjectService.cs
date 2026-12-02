@@ -142,6 +142,29 @@ namespace CollegeManagement.API.Services.Implementations
             return _repository.GetAllAsync(search, boardId, groupId, academicLevelId, isActive, collegeId, cancellationToken);
         }
 
+        public Task<List<SubjectDto>> GetScopedAsync(
+            int? collegeId = null,
+            IReadOnlyCollection<int>? campusIds = null,
+            IReadOnlyCollection<int>? boardIds = null,
+            int? academicYearId = null,
+            int? groupId = null,
+            int? academicLevelId = null,
+            bool? isActive = null,
+            string? search = null,
+            CancellationToken cancellationToken = default)
+        {
+            return _repository.GetScopedAsync(
+                collegeId,
+                campusIds,
+                boardIds,
+                academicYearId,
+                groupId,
+                academicLevelId,
+                isActive,
+                search,
+                cancellationToken);
+        }
+
         public Task<SubjectDto?> GetByIdAsync(int subjectId, CancellationToken cancellationToken = default)
         {
             return _repository.GetByIdAsync(subjectId, cancellationToken);

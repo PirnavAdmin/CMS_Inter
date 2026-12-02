@@ -148,12 +148,12 @@ namespace CollegeManagement.API.Controllers.V1
 
             if (campusId.HasValue && campusId.Value > 0)
             {
-                filtered = filtered.Where(y => !y.CampusId.HasValue || y.CampusId.Value == campusId.Value);
+                filtered = filtered.Where(y => !y.CampusId.HasValue || y.CampusId.Value <= 0 || y.CampusId.Value == campusId.Value);
             }
 
             if (boardId.HasValue && boardId.Value > 0)
             {
-                filtered = filtered.Where(y => !y.BoardId.HasValue || y.BoardId.Value == boardId.Value);
+                filtered = filtered.Where(y => !y.BoardId.HasValue || y.BoardId.Value <= 0 || y.BoardId.Value == boardId.Value);
             }
 
             return Ok(new
