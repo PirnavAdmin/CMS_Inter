@@ -7,9 +7,14 @@ import {
   Calendar,
   Building2,
   CheckCircle2,
-  Sparkles,
   ShieldCheck,
   Zap,
+  Bus,
+  Home,
+  Package,
+  Award,
+  Wallet,
+  UserCheck,
 } from "lucide-react";
 
 export default function SaaSFunctionalitySuite({ modulesConfig = {} }) {
@@ -19,110 +24,149 @@ export default function SaaSFunctionalitySuite({ modulesConfig = {} }) {
     {
       id: "admissions",
       title: modulesConfig.module1Title || "Admissions & SIS",
-      subtitle: "Prospect-to-Alumnus Lifecycle",
+      subtitle: "Enquiries to Promotions",
       icon: Users,
       colorClass: "blue",
-      headline: "Streamline High-Volume Admissions & Student Record Archival",
+      headline: "End-to-End Student Admissions, Roll Number Series & Archives",
       summary:
-        "Digitize your entire enrollment funnel from walk-in inquiries to verified admissions, automated roll number assignments, and permanent digital student archives.",
+        modulesConfig.module1Desc ||
+        "Manage admission enquiries, verified enrollments, automated campus/group/program roll number series, section allocation, promotions, and digital student profiles.",
       features: [
-        "Online and walk-in application intake with instant SMS follow-up alerts",
-        "Pre-configured state board streams (MPC, BiPC, CEC, MEC, HEC)",
-        "Automated merit-based section allocation and roll number generation",
-        "Permanent digital document vault for 10th marks memo, TC, and certificates",
-        "Student 360 profile tracking academic history, parent credentials, and transport",
+        "Admission enquiry intake tracking and direct conversion into verified students",
+        "Pre-configured Intermediate boards, academic years, courses, streams & sections",
+        "Automated pattern-based roll number series and section roll allocation",
+        "Annual student batch promotion workflows and campus-to-campus transfers",
+        "Complete Student 360 records, guardians, documents & printable certificates",
       ],
       badge: "Full SIS Suite",
     },
     {
       id: "attendance",
-      title: modulesConfig.module2Title || "Biometric Attendance",
-      subtitle: "Sub-Second Hardware Sync",
+      title: modulesConfig.module2Title || "Attendance & Leave",
+      subtitle: "Student, Staff & LOP",
       icon: Clock,
       colorClass: "green",
-      headline: "Real-Time Turnstile Synchronization with Instant Guardian Alerts",
+      headline: "Student Registers, Staff Punch Logs, Shifts & Leave Workflows",
       summary:
-        "Directly integrates with hardware turnstiles, RFID gates, and biometric scanners. Daily departure and arrival notifications reach parents via automated SMS within 3 seconds.",
+        modulesConfig.module2Desc ||
+        "Track period-wise and daily student attendance alongside staff punch-in/out logs, regularization requests, configurable shift timings, leaves, and LOP rules.",
       features: [
-        "Direct TCP/IP hardware sync with turnstiles, biometric, and RFID devices",
-        "Automated parent SMS departure/arrival notifications delivered in 3 seconds",
-        "Period-wise and day-wise attendance registers with instant absentee lists",
-        "Faculty biometric punch tracking with automated Loss of Pay (LOP) calculations",
-        "Digital leave application and multi-level approval workflows for teaching staff",
+        "Subject/period-wise and daily student attendance marking with Excel bulk import",
+        "Staff self punch-in/punch-out, shift timing rules & grace-period tracking",
+        "Attendance regularization submissions with principal/admin review approvals",
+        "Automated Loss of Pay (LOP) calculation aligned with campus attendance policies",
+        "Department-wise leave categories, balances & real-time portal notifications",
       ],
-      badge: "Real-Time IoT",
+      badge: "Attendance Suite",
     },
     {
       id: "examinations",
       title: modulesConfig.module3Title || "Exams & Gradebook",
-      subtitle: "Board-Compliant Moderation",
+      subtitle: "Hall Tickets to Results",
       icon: GraduationCap,
       colorClass: "purple",
-      headline: "Autonomous Examination Management & Tamper-Proof Marksheets",
+      headline: "Complete Examination Cycles, Marks Entry & Printable Results",
       summary:
-        "Complete examination cycle automation from timetable scheduling and hall tickets to multi-tier evaluator moderation and instant board-compliant marks memorandums.",
+        modulesConfig.module3Desc ||
+        "Automate exam schedules, downloadable hall ticket PDFs, subject-wise marks entry, result moderation, faculty evaluations, and student study materials.",
       features: [
-        "QR-verified, tamper-proof hall ticket and seating arrangement generation",
-        "Multi-evaluator marks entry with HOD review and Principal sign-off locks",
-        "Configurable grading algorithms for State Board percentages and marks",
-        "1-click batch generation of official printable marks memorandums and transcripts",
-        "Automated pass percentage analytics, subject-wise trends, and toppers lists",
+        "Batch hall ticket generation with direct student PDF download",
+        "Dedicated Exam Cell portal for exam schedules and invigilation workflows",
+        "Structured faculty marks entry with HOD/Principal moderation & locking",
+        "Official printable student results, percentage/grade summaries & analytics",
+        "Integrated assignments, submissions grading & digital study material sharing",
       ],
       badge: "Exam Cell Suite",
     },
     {
       id: "fees",
       title: modulesConfig.module4Title || "Fee Engine & UPI",
-      subtitle: "Zero Cash Leakage",
+      subtitle: "Counter, QR & Razorpay",
       icon: CreditCard,
       colorClass: "emerald",
-      headline: "Dynamic Fee Structures with Automated Bank Ledger Reconciliation",
+      headline: "Flexible Fee Structures, UPI QR / Razorpay & Automated Receipts",
       summary:
-        "Eliminate cash-handling vulnerabilities with automated dynamic fee scheduling, instant UPI QR payments, automated receipt printing, and real-time bank ledger reconciliation.",
+        modulesConfig.module4Desc ||
+        "Manage campus fee heads, late-fee fine rules, dynamic UPI QR codes, Razorpay online checkout, UTR verification queues, PDF receipts, and ledger exports.",
       features: [
-        "Customizable fee heads (Tuition, Lab, Exam, Transport, Hostel, Caution)",
-        "Dynamic UPI QR generation for instant payments with zero transaction errors",
-        "Real-time student fee ledger with automated receipt generation and SMS confirmation",
-        "Automated reminder broadcasts to parents for upcoming fee installments",
-        "Consolidated daily collection cashier reports with multi-branch bank reconciliation",
+        "Head-wise fee plans across tuition, lab, exam, hostel & transport dues",
+        "Counter collections plus dynamic UPI QR generation & Razorpay online payments",
+        "Student UTR payment proof upload with Accountant approval & reversal controls",
+        "Instant downloadable PDF fee receipts & configurable email payment confirmations",
+        "Automated fine rules engine, overdue due tracking & CSV/Excel ledger export",
       ],
       badge: "Financial Engine",
     },
     {
       id: "academics",
-      title: modulesConfig.module5Title || "Timetable & Scheduling",
-      subtitle: "Conflict-Free Class Routing",
+      title: modulesConfig.module5Title || "Timetable & Academics",
+      subtitle: "Periods & Substitutions",
       icon: Calendar,
       colorClass: "amber",
-      headline: "Intelligent Workload Distribution & Smart Substitute Management",
+      headline: "Conflict-Free Timetables, Academic Calendar & Smart Substitutions",
       summary:
-        "Automate complex intermediate class scheduling with conflict-free timetable generation, lab batch partitioning, and one-click faculty substitution routing.",
+        modulesConfig.module5Desc ||
+        "Organize period structures, break schedules, subject-to-faculty allocations, academic calendars, and instant substitute teacher assignments during staff leave.",
       features: [
-        "Interactive weekly timetable grid builder for all streams and sections",
-        "Automatic detection of lecturer double-booking and classroom capacity clashes",
-        "One-click substitution suggestion engine when a faculty member is on leave",
-        "Daily class schedule push notifications to student and lecturer mobile views",
-        "Institutional academic calendar synchronization with exam schedules and holidays",
+        "Flexible period & break templates tailored for morning/afternoon college shifts",
+        "Weekly class timetable builder with faculty subject-allocation enforcement",
+        "Smart leave-driven timetable substitution routing with replacement tracking",
+        "Centralized campus holiday and academic calendar visible across all portals",
+        "Faculty task assignments, workload visibility & personal schedule views",
       ],
       badge: "Academic Scheduler",
     },
     {
       id: "governance",
       title: modulesConfig.module6Title || "Multi-Campus Command",
-      subtitle: "Centralized Supervision",
+      subtitle: "Super Admin & RBAC",
       icon: Building2,
       colorClass: "blue",
-      headline: "Consolidated Central Governance for Educational Trusts",
+      headline: "Multi-Branch Supervision with Granular Roles & Audit Logs",
       summary:
-        "Empowers trust owners, chairmen, and directors to supervise 1 to 20+ college branches from a single unified executive console with strict branch data isolation.",
+        modulesConfig.module6Desc ||
+        "Govern multiple college campuses from one Super Admin platform with strict tenant isolation, custom Role-Based Access Control (RBAC), theme policies, and audit trails.",
       features: [
-        "Single executive Super Admin console supervising all sister campuses",
-        "Cross-campus comparative analytics on admissions, fee collections, and pass rates",
-        "Strict multi-tenant boundary ensuring complete campus data confidentiality",
-        "Granular Role-Based Access Control (RBAC) across 8 institutional roles",
-        "Aggregated trust-wide financial balance sheets and audit trail logs",
+        "Super Admin command console for onboarding, subscriptions & campus analytics",
+        "Strict campus-scoped data isolation across admissions, fees, exams & staff",
+        "Fine-grained Role & Permission matrix covering 10+ institutional user roles",
+        "Built-in credentials generator, support tickets & custom certificate templates",
+        "Immutable action audit logs tracking sensitive administrative updates",
       ],
       badge: "Group Command",
+    },
+  ];
+
+  const includedCampusSuites = [
+    {
+      icon: Home,
+      title: "Hostel Management",
+      desc: "Room allocations, hostel attendance & dedicated hostel fee billing",
+    },
+    {
+      icon: Bus,
+      title: "Transport & Fleet",
+      desc: "Routes, pickup points, vehicles, maintenance, driver & GPS views",
+    },
+    {
+      icon: Wallet,
+      title: "Payroll & Expenses",
+      desc: "Monthly staff salary runs, LOP deductions & expense reimbursements",
+    },
+    {
+      icon: Package,
+      title: "Campus Inventory",
+      desc: "Stock items, asset issues, campus requisitions & inventory audits",
+    },
+    {
+      icon: Award,
+      title: "Certificates & Templates",
+      desc: "Bonafide, TC & custom document templates with instant generation",
+    },
+    {
+      icon: UserCheck,
+      title: "10+ Role Portals",
+      desc: "Dedicated views for Admin, Principal, Faculty, Accountant, Student & Parent",
     },
   ];
 
@@ -167,58 +211,83 @@ export default function SaaSFunctionalitySuite({ modulesConfig = {} }) {
         </div>
 
         {/* Active Functionality Showcase Card */}
-        <div className="func-showcase-card saas-reveal" key={current.id}>
-          <div className="showcase-content-grid">
-            {/* Left: Deep Feature List */}
-            <div className="showcase-info-col">
-              <div className="showcase-badge-row">
-                <span className={`showcase-micro-badge ${current.colorClass}`}>
-                  {current.badge}
-                </span>
-                <span className="showcase-module-title">{current.title}</span>
+        <div className="saas-reveal">
+          <div className="func-showcase-card" key={current.id}>
+            <div className="showcase-content-grid">
+              {/* Left: Deep Feature List */}
+              <div className="showcase-info-col">
+                <div className="showcase-badge-row">
+                  <span className={`showcase-micro-badge ${current.colorClass}`}>
+                    {current.badge}
+                  </span>
+                  <span className="showcase-module-title">{current.title}</span>
+                </div>
+
+                <h3>{current.headline}</h3>
+                <p className="showcase-summary">{current.summary}</p>
+
+                <div className="showcase-feature-list">
+                  {current.features.map((feat, fIdx) => (
+                    <div key={fIdx} className="showcase-feature-item">
+                      <CheckCircle2 size={17} className="feature-check-icon" />
+                      <span>{feat}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
 
-              <h3>{current.headline}</h3>
-              <p className="showcase-summary">{current.summary}</p>
-
-              <div className="showcase-feature-list">
-                {current.features.map((feat, fIdx) => (
-                  <div key={fIdx} className="showcase-feature-item">
-                    <CheckCircle2 size={17} className="feature-check-icon" />
-                    <span>{feat}</span>
+              {/* Right: Operational Metric Visual */}
+              <div className="showcase-visual-col">
+                <div className="showcase-visual-box">
+                  <div className="visual-box-header">
+                    <div className="pulse-dot green" />
+                    <span>Module Status: Active &amp; Synchronized</span>
                   </div>
-                ))}
+
+                  <div className="visual-core-stat">
+                    <div className={`visual-stat-icon-wrap ${current.colorClass}`}>
+                      <current.icon size={36} />
+                    </div>
+                    <h4>{current.title}</h4>
+                    <p>{current.subtitle}</p>
+                  </div>
+
+                  <div className="visual-assurance-pills">
+                    <div className="assurance-pill">
+                      <ShieldCheck size={14} className="text-green" />
+                      <span>Campus-Scoped Security</span>
+                    </div>
+                    <div className="assurance-pill">
+                      <Zap size={14} className="text-blue" />
+                      <span>Unified Real-Time APIs</span>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
+          </div>
+        </div>
 
-            {/* Right: Operational Metric Visual */}
-            <div className="showcase-visual-col">
-              <div className="showcase-visual-box">
-                <div className="visual-box-header">
-                  <div className="pulse-dot green" />
-                  <span>Module Status: Active &amp; Synchronized</span>
-                </div>
-
-                <div className="visual-core-stat">
-                  <div className={`visual-stat-icon-wrap ${current.colorClass}`}>
-                    <current.icon size={36} />
+        {/* Additional Integrated Campus Operations Included */}
+        <div className="included-modules-strip saas-reveal">
+          <div className="included-modules-header">
+            <span>Plus Complete Campus Operations Built In</span>
+          </div>
+          <div className="included-modules-grid">
+            {includedCampusSuites.map((suite, idx) => {
+              const SuiteIcon = suite.icon;
+              return (
+                <div key={idx} className="included-module-chip">
+                  <div className="included-chip-icon">
+                    <SuiteIcon size={16} />
                   </div>
-                  <h4>{current.title}</h4>
-                  <p>{current.subtitle}</p>
-                </div>
-
-                <div className="visual-assurance-pills">
-                  <div className="assurance-pill">
-                    <ShieldCheck size={14} className="text-green" />
-                    <span>Bank-Grade Encryption</span>
-                  </div>
-                  <div className="assurance-pill">
-                    <Zap size={14} className="text-blue" />
-                    <span>Real-Time Cloud Sync</span>
+                  <div className="included-chip-text">
+                    <strong>{suite.title}</strong>
+                    <span>{suite.desc}</span>
                   </div>
                 </div>
-              </div>
-            </div>
+              );
+            })}
           </div>
         </div>
       </div>

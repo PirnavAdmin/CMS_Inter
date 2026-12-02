@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import WhatsAppIcon from "@/shared/components/WhatsAppIcon.jsx";
 import enquiryApi from "@/api/enquiryApi.js";
+import { buildWhatsAppUrl } from "./whatsappUtils.js";
 
 export default function SaaSContactDemoSection({
   contactConfig = {},
@@ -30,11 +31,14 @@ export default function SaaSContactDemoSection({
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState(null);
 
-  const helpline = contactConfig.helpline || "+91 9908364909 / +91 9398649798";
-  const email = contactConfig.email || "sales@cmscentral.com";
-  const address = contactConfig.address || "Educational Tech District, Hyderabad / Vijayawada";
-  const whatsappNumber = contactConfig.whatsappNumber || "+91 9908364909";
-  const whatsappMessage = contactConfig.whatsappMessage || "Hello, I am interested in scheduling a 1-on-1 demo of CMS Central for our Intermediate College.";
+  const helpline = contactConfig.helpline?.trim() || "+91 9908364909 / +91 9398649798";
+  const email = contactConfig.email?.trim() || "sales@cmscentral.com";
+  const address = contactConfig.address?.trim() || "Educational Tech District, Hyderabad / Vijayawada";
+  const whatsappNumber = contactConfig.whatsappNumber?.trim() || "+91 9908364909";
+  const whatsappMessage =
+    contactConfig.whatsappMessage?.trim() ||
+    "Hello, I am interested in scheduling a 1-on-1 demo of CMS Central for our Intermediate College.";
+  const whatsappUrl = buildWhatsAppUrl(whatsappNumber, whatsappMessage);
 
   const validateField = (name, value) => {
     const val = (value || "").trim();
@@ -190,12 +194,14 @@ export default function SaaSContactDemoSection({
                 </div>
               </div>
 
-              {whatsappNumber && (
+              {whatsappUrl && (
                 <a
-                  href={`https://wa.me/${String(whatsappNumber || "").replace(/[^0-9]/g, "")}?text=${encodeURIComponent(String(whatsappMessage || ""))}`}
+                  href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="direct-sales-desk is-whatsapp"
+                  title={`Open WhatsApp chat with ${whatsappNumber}`}
+                  aria-label={`Open WhatsApp chat with ${whatsappNumber}`}
                 >
                   <div className="desk-icon-wrap whatsapp">
                     <WhatsAppIcon size={22} />
