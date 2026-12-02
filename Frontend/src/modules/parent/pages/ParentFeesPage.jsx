@@ -2,7 +2,7 @@ import { SkeletonPage } from "@/shared/components/Skeleton.jsx";
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Wallet, CreditCard, CheckCircle2, Download, Printer, Users, Eye, AlertCircle, Clock } from "lucide-react";
-import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
+import ParentLayout from "../components/ParentLayout.jsx";
 import { useParentPortal } from "../context/ParentPortalContext.jsx";
 import { Modal, Toast } from "@/shared/components/Ui.jsx";
 import ParentPayFeeScreen from "./ParentPayFeeScreen.jsx";
@@ -159,7 +159,7 @@ export default function ParentFeesPage({ initialView }) {
 
   if (loading && !child) {
     return (
-      <DashboardLayout
+      <ParentLayout
         title="Fees & Payments"
         subtitle="Loading fee ledger and installment status..."
         breadcrumb={["Parent Portal", "Fees & Payments"]}
@@ -167,13 +167,13 @@ export default function ParentFeesPage({ initialView }) {
         <div className="parent-dashboard-wrapper">
           <SkeletonPage variant="dashboard" columns={4} />
         </div>
-      </DashboardLayout>
+      </ParentLayout>
     );
   }
 
   if (availableChildren.length === 0 || !child) {
     return (
-      <DashboardLayout
+      <ParentLayout
         title="Fees & Payments"
         subtitle="Fee ledger and installment status"
         breadcrumb={["Parent Portal", "Fees & Payments"]}
@@ -187,24 +187,24 @@ export default function ParentFeesPage({ initialView }) {
             </p>
           </div>
         </div>
-      </DashboardLayout>
+      </ParentLayout>
     );
   }
 
   if (isPayView) {
     return (
-      <DashboardLayout
+      <ParentLayout
         title="Pay Fee"
         subtitle={`Pay fees for your child securely online • ${child.name} (${child.group})`}
         breadcrumb={["Parent Portal", "Fees & Payments", "Pay Fee"]}
       >
         <ParentPayFeeScreen onBack={handleClosePayFee} />
-      </DashboardLayout>
+      </ParentLayout>
     );
   }
 
   return (
-    <DashboardLayout
+    <ParentLayout
       title="Fees & Payments"
       subtitle={`Fee ledger, installment status, and receipts • ${child.name} (${child.group})`}
       breadcrumb={["Parent Portal", "Fees & Payments"]}
@@ -220,18 +220,6 @@ export default function ParentFeesPage({ initialView }) {
               <h2>{child.name} ({child.programme})</h2>
               <p>Fee Account • Admission No: {child.admissionNo} • Level: {child.level}</p>
             </div>
-          </div>
-          <div className="parent-child-switch-buttons">
-            {availableChildren.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className={`parent-child-switch-btn ${String(activeChildId || child?.id) === String(c.id) ? "is-active" : ""}`}
-                onClick={() => handleSelectChild(c.id)}
-              >
-                <Users size={14} /> {c.name}
-              </button>
-            ))}
           </div>
         </div>
 
@@ -521,6 +509,6 @@ export default function ParentFeesPage({ initialView }) {
           }}
         />
       </div>
-    </DashboardLayout>
+    </ParentLayout>
   );
 }

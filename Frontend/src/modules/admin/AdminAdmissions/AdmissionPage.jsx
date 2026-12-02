@@ -81,7 +81,10 @@ const ADMISSION_GENDER_OPTIONS = ["Male", "Female", "Other"];
 const DEFAULT_BLOOD_GROUP_OPTIONS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((group) => ({ value: group, label: group }));
 const newAdmissionValues = (values = {}) => {
   const next = normalizeAdmissionMobileState(values);
-  if (!next.admissionDate) next.admissionDate = todayISO();
+  if (!next.admissionDate && next._admissionDateOrigin !== "manual") {
+    next.admissionDate = localISODate(new Date());
+    next._admissionDateOrigin = "automatic";
+  }
   return next;
 };
 
@@ -1359,7 +1362,25 @@ const readAdmissionDraft = () => {
 
   try {
     const draft = JSON.parse(raw);
-    const values = normalizeAdmissionMobileState(draft?.formData && typeof draft.formData === "object" ? draft.formData : {});
+    let values = normalizeAdmissionMobileState(draft?.formData && typeof draft.formData === "object" ? draft.formData : {});
+    const localToday = localISODate(new Date());
+    if (!draft?.submissionUncertain && values._admissionDateOrigin === "automatic" && values.admissionDate && values.admissionDate !== localToday) {
+      const oldDate = values.admissionDate;
+      values = { ...values, admissionDate: localToday };
+      if (values.paymentPlan === "Installment Payment" && Array.isArray(values.installments) && values.installments.length) {
+        try {
+          const amount = deriveAdmissionFee(values).courseFeePayable;
+          const count = Number(values.installmentCount) || DEFAULT_INSTALLMENT_COUNT;
+          const oldSchedule = buildInstallmentSchedule(amount, count, oldDate);
+          if (oldSchedule.length === values.installments.length && oldSchedule.every((row, index) => row.dueDate === values.installments[index].dueDate && Number(row.amount) === Number(values.installments[index].amount))) {
+            const nextSchedule = buildInstallmentSchedule(amount, count, localToday);
+            values.installments = values.installments.map((row, index) => ({ ...row, dueDate: nextSchedule[index].dueDate }));
+          }
+        } catch {
+          // Preserve an incomplete or customized draft schedule for review.
+        }
+      }
+    }
     const feeSelection = Array.isArray(draft?.feeSelection) ? draft.feeSelection.map(String) : [];
     return {
       values,
@@ -3964,9 +3985,9 @@ export default function AdmissionPage() {
   }, [selectedCampusValue]);
 
   useEffect(() => {
-    if (viewMode !== "form" || editingAdmissionId || values.admissionDate) return;
-    setValues((current) => (current.admissionDate ? current : { ...current, admissionDate: todayISO() }));
-  }, [editingAdmissionId, values.admissionDate, viewMode]);
+    if (viewMode !== "form" || editingAdmissionId || values.admissionDate || values._admissionDateOrigin === "manual") return;
+    setValues((current) => newAdmissionValues(current));
+  }, [editingAdmissionId, values.admissionDate, values._admissionDateOrigin, viewMode]);
 
   useEffect(() => {
     if (viewMode !== "form") return;
@@ -4750,6 +4771,11 @@ export default function AdmissionPage() {
   }, [selectedCampusValue, selectedContextBoardValue, selectedContextYearValue]);
 
   const setValue = (name, val) => {
+    if (name === "admissionDate" && !editingAdmissionId) {
+      setValues((current) => ({ ...current, admissionDate: val, _admissionDateOrigin: "manual" }));
+      setErrors((current) => ({ ...current, admissionDate: undefined }));
+      return;
+    }
     if (name === "pincode") {
       const nextPincode = sanitizeValue(fieldByName.pincode, val);
       if (String(values.pincode || "") !== nextPincode) {
@@ -5641,6 +5667,8 @@ export default function AdmissionPage() {
       setToast("The previous admission submission has an uncertain outcome. Check the admission list and confirm its status with the administrator before clearing this draft and retrying. It has not been submitted again.", "warning");
       return;
     }
+    if (!editingAdmissionId && values.admissionDate && !["automatic", "manual"].includes(values._admissionDateOrigin)
+      && !window.confirm(`This saved draft has an admission date of ${values.admissionDate}. Use this date? Select Cancel to review or change it.`)) return;
     if (!isCrossCampusAdmission && feeStructureLoading) {
       setToast("Fee structure is being prepared. Please wait.", "warning");
       return;

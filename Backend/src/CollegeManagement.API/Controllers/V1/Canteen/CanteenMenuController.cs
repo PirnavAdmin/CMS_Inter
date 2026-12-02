@@ -1,0 +1,198 @@
+﻿using Asp.Versioning;
+using CollegeManagement.API.DTOs.Canteen.Menu;
+using CollegeManagement.API.Helpers.Canteen;
+using CollegeManagement.API.Services.Interfaces.Canteen;
+using CollegeManagement.API.Services.Interfaces.Canteen;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace CollegeManagement.API.Controllers.V1.Canteen
+{
+    [ApiController]
+    [ApiVersion("1.0")]
+    [Route("api/v{version:apiVersion}/canteen-menu")]
+    public class CanteenMenuController : ControllerBase
+    {
+        private readonly ICanteenMenuService _menuService;
+        private readonly ICanteenMediaStorageService _mediaStorageService;
+
+        public CanteenMenuController(ICanteenMenuService menuService, ICanteenMediaStorageService mediaStorageService)
+        {
+            _menuService = menuService;
+            _mediaStorageService = mediaStorageService;
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> GetAll([FromQuery] MenuItemFilterDto filter)
+        {
+            var campusId = User.ResolveCampusId(Request);
+            var items = await _menuService.GetAllAsync(campusId, filter);
+            return Ok(CanteenApiResponse<IEnumerable<MenuItemDto>>.SuccessResponse(items));
+        }
+
+        [HttpGet("{id}")]
+        public async Task<IActionResult> GetById(int id)
+        {
+            var campusId = User.ResolveCampusId(Request);
+            var item = await _menuService.GetByIdAsync(id, campusId);
+            if (item == null)
+            {
+                return NotFound(CanteenApiResponse<string>.ErrorResponse($"Menu item with ID {id} was not found."));
+            }
+            return Ok(CanteenApiResponse<MenuItemDto>.SuccessResponse(item));
+        }
+
+        [HttpPost]
+        [Authorize(Policy = "RequireCanteenAdmin")]
+        public async Task<IActionResult> Create([FromBody] CreateMenuItemDto dto)
+        {
+            if (!ModelState.IsValid)
+            {
+                var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
+                return BadRequest(CanteenApiResponse<string>.ErrorResponse("Validation failed.", errors));
+            }
+
+            try
+            {
+                var campusId = User.ResolveCampusId(Request);
+                var userName = User.ResolveUserName();
+                var created = await _menuService.CreateAsync(dto, campusId, userName);
+                return CreatedAtAction(nameof(GetById), new { id = created.Id }, CanteenApiResponse<MenuItemDto>.SuccessResponse(created, "Menu item created successfully."));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+            }
+        }
+
+        [HttpPut("{id}")]
+        [Authorize(Policy = "RequireCanteenAdmin")]
+        public async Task<IActionResult> Update(int id, [FromBody] UpdateMenuItemDto dto)
+        {
+            if (!ModelState.IsValid)
+            {
+                var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
+                return BadRequest(CanteenApiResponse<string>.ErrorResponse("Validation failed.", errors));
+            }
+
+            try
+            {
+                var campusId = User.ResolveCampusId(Request);
+                var userName = User.ResolveUserName();
+                var updated = await _menuService.UpdateAsync(id, dto, campusId, userName);
+                return Ok(CanteenApiResponse<MenuItemDto>.SuccessResponse(updated, "Menu item updated successfully."));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+            }
+        }
+
+        [HttpPatch("{id}/status")]
+        [Authorize(Policy = "RequireCanteenAdmin")]
+        public async Task<IActionResult> ToggleStatus(int id)
+        {
+            try
+            {
+                var campusId = User.ResolveCampusId(Request);
+                var userName = User.ResolveUserName();
+                var toggled = await _menuService.ToggleStatusAsync(id, campusId, userName);
+                return Ok(CanteenApiResponse<MenuItemDto>.SuccessResponse(toggled, $"Menu item status changed to {toggled.Status}."));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+            }
+        }
+
+        [HttpPatch("{id}/publish")]
+        [Authorize(Policy = "RequireCanteenAdmin")]
+        public async Task<IActionResult> TogglePublish(int id)
+        {
+            try
+            {
+                var campusId = User.ResolveCampusId(Request);
+                var userName = User.ResolveUserName();
+                var toggled = await _menuService.TogglePublishAsync(id, campusId, userName);
+                return Ok(CanteenApiResponse<MenuItemDto>.SuccessResponse(toggled, $"Menu item publication status changed to {toggled.PublicationStatus}."));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+            }
+        }
+
+        [HttpDelete("{id}")]
+        [Authorize(Policy = "RequireCanteenAdmin")]
+        public async Task<IActionResult> Delete(int id)
+        {
+            var campusId = User.ResolveCampusId(Request);
+            var userName = User.ResolveUserName();
+            var (success, blockedByPolicy, message) = await _menuService.DeleteAsync(id, campusId, userName);
+
+            if (blockedByPolicy)
+            {
+                return StatusCode(StatusCodes.Status409Conflict, CanteenApiResponse<string>.ErrorResponse(message!));
+            }
+
+            if (!success)
+            {
+                return NotFound(CanteenApiResponse<string>.ErrorResponse(message ?? $"Menu item with ID {id} was not found."));
+            }
+
+            return Ok(CanteenApiResponse<bool>.SuccessResponse(true, "Menu item deleted successfully."));
+        }
+
+        [HttpPost("reset-capacity")]
+        [Authorize(Policy = "RequireCanteenAdmin")]
+        public async Task<IActionResult> ResetDailyCapacity([FromQuery] bool force = false)
+        {
+            var campusId = User.ResolveCampusId(Request);
+            var userName = User.ResolveUserName();
+            var count = await _menuService.ResetDailyCapacityAsync(campusId, userName, force);
+            return Ok(CanteenApiResponse<int>.SuccessResponse(count, $"Daily capacity reset successfully. {count} items restored to full daily capacity."));
+        }
+
+        [HttpPost("upload-image")]
+        [Consumes("multipart/form-data")]
+        [RequestSizeLimit(10 * 1024 * 1024)]
+        public async Task<IActionResult> UploadImage(IFormFile? file)
+        {
+            var uploadedFile = file;
+            if (uploadedFile == null && Request.HasFormContentType && Request.Form.Files.Count > 0)
+            {
+                uploadedFile = Request.Form.Files["file"]
+                            ?? Request.Form.Files["image"]
+                            ?? Request.Form.Files["photo"]
+                            ?? Request.Form.Files[0];
+            }
+
+            if (uploadedFile == null || uploadedFile.Length == 0)
+            {
+                return BadRequest(CanteenApiResponse<string>.ErrorResponse("No file was uploaded."));
+            }
+
+            try
+            {
+                var relativePath = await _mediaStorageService.SaveImageAsync(uploadedFile, "menu");
+                var result = new
+                {
+                    fileUrl = relativePath,
+                    fileName = Path.GetFileName(relativePath),
+                    fileSizeBytes = uploadedFile.Length
+                };
+                return Ok(CanteenApiResponse<object>.SuccessResponse(result, "Image uploaded successfully."));
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+            }
+        }
+    }
+}
+
+

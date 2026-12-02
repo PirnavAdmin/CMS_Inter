@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import apiClient from "@/api/apiClient.js";
 import { FileText, Download, Printer, Plus, Eye, CheckCircle2, Users, Loader2 } from "lucide-react";
-import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
+import ParentLayout from "../components/ParentLayout.jsx";
 import { useParentPortal, formatDate } from "../context/ParentPortalContext.jsx";
 import { Modal, Toast } from "@/shared/components/Ui.jsx";
 import {
@@ -554,7 +554,7 @@ export default function ParentDocumentsPage() {
 
   if (availableChildren.length === 0 || !child) {
     return (
-      <DashboardLayout
+      <ParentLayout
         title="Documents & Certificates"
         subtitle="Student Documents Repository"
         breadcrumb={["Parent Portal", "Documents"]}
@@ -568,12 +568,12 @@ export default function ParentDocumentsPage() {
             </p>
           </div>
         </div>
-      </DashboardLayout>
+      </ParentLayout>
     );
   }
 
   return (
-    <DashboardLayout
+    <ParentLayout
       title="Documents & Certificates"
       subtitle={`Official certificates, issued documents, and verification records • ${child.name}`}
       breadcrumb={["Parent Portal", "Documents"]}
@@ -594,18 +594,6 @@ export default function ParentDocumentsPage() {
               <h2>{child.name} ({child.group})</h2>
               <p>Student Documents Repository • Admission No: {child.admissionNo} • Level: {child.level}</p>
             </div>
-          </div>
-          <div className="parent-child-switch-buttons">
-            {availableChildren.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className={`parent-child-switch-btn ${String(activeChildId || child?.id) === String(c.id) ? "is-active" : ""}`}
-                onClick={() => handleSelectChild(c.id)}
-              >
-                <Users size={14} /> {c.name}
-              </button>
-            ))}
           </div>
         </div>
 
@@ -829,6 +817,6 @@ export default function ParentDocumentsPage() {
           </Modal>
         )}
       </div>
-    </DashboardLayout>
+    </ParentLayout>
   );
 }

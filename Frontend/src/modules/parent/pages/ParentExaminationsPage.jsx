@@ -2,7 +2,7 @@ import { SkeletonPage } from "@/shared/components/Skeleton.jsx";
 import { useState, useEffect, useMemo } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Calendar, Clock, MapPin, FileText, CheckCircle2, AlertTriangle, Download, Printer, Eye, Users } from "lucide-react";
-import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
+import ParentLayout from "../components/ParentLayout.jsx";
 import { useParentPortal } from "../context/ParentPortalContext.jsx";
 
 import { Modal } from "@/shared/components/Ui.jsx";
@@ -172,7 +172,7 @@ export default function ParentExaminationsPage() {
 
   if (loading && !child) {
     return (
-      <DashboardLayout
+      <ParentLayout
         title="Examinations"
         subtitle="Loading examination schedule and hall tickets..."
         breadcrumb={["Parent Portal", "Examinations"]}
@@ -180,13 +180,13 @@ export default function ParentExaminationsPage() {
         <div className="parent-dashboard-wrapper">
           <SkeletonPage variant="dashboard" columns={4} />
         </div>
-      </DashboardLayout>
+      </ParentLayout>
     );
   }
 
   if (availableChildren.length === 0 || !child) {
     return (
-      <DashboardLayout
+      <ParentLayout
         title="Examinations"
         subtitle="Examination Schedule"
         breadcrumb={["Parent Portal", "Examinations"]}
@@ -200,12 +200,12 @@ export default function ParentExaminationsPage() {
             </p>
           </div>
         </div>
-      </DashboardLayout>
+      </ParentLayout>
     );
   }
 
   return (
-    <DashboardLayout
+    <ParentLayout
       title="Examinations"
       subtitle={`Upcoming Schedule & Hall Tickets • ${child.name} (${child.group}) • Academic Year ${currentAcademicYear}`}
       breadcrumb={["Parent Portal", "Examinations"]}
@@ -219,18 +219,6 @@ export default function ParentExaminationsPage() {
               <h2>{child.name} ({child.group})</h2>
               <p>{examMeta.subtitle}</p>
             </div>
-          </div>
-          <div className="parent-child-switch-buttons">
-            {availableChildren.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                className={`parent-child-switch-btn ${String(activeChildId || child?.id) === String(c.id) ? "is-active" : ""}`}
-                onClick={() => handleSelectChild(c.id)}
-              >
-                <Users size={14} /> {c.name}
-              </button>
-            ))}
           </div>
         </div>
 
@@ -491,6 +479,6 @@ export default function ParentExaminationsPage() {
           </Modal>
         )}
       </div>
-    </DashboardLayout>
+    </ParentLayout>
   );
 }

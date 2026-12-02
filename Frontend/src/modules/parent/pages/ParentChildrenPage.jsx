@@ -2,7 +2,7 @@ import { SkeletonPage } from "@/shared/components/Skeleton.jsx";
 import { useState, useEffect } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Users, GraduationCap, Calendar, CheckCircle2, ChevronRight, Award, BookOpen, Clock, ArrowLeft, Eye } from "lucide-react";
-import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
+import ParentLayout from "../components/ParentLayout.jsx";
 import { useParentPortal } from "../context/ParentPortalContext.jsx";
 import { Modal } from "@/shared/components/Ui.jsx";
 import "../ParentDashboard.css";
@@ -77,7 +77,7 @@ export default function ParentChildrenPage() {
 
   if (loading && availableChildren.length === 0) {
     return (
-      <DashboardLayout
+      <ParentLayout
         title="My Children"
         subtitle="Loading enrolled children profile and academic performance..."
         breadcrumb={["Parent Portal", "My Children"]}
@@ -85,13 +85,13 @@ export default function ParentChildrenPage() {
         <div className="parent-dashboard-wrapper">
           <SkeletonPage variant="dashboard" columns={4} />
         </div>
-      </DashboardLayout>
+      </ParentLayout>
     );
   }
 
   if (availableChildren.length === 0 || !activeChild) {
     return (
-      <DashboardLayout
+      <ParentLayout
         title="My Children"
         subtitle="View enrolled children profile, academic performance, and mentorship details"
         breadcrumb={["Parent Portal", "My Children"]}
@@ -105,12 +105,12 @@ export default function ParentChildrenPage() {
             </p>
           </div>
         </div>
-      </DashboardLayout>
+      </ParentLayout>
     );
   }
 
   return (
-    <DashboardLayout
+    <ParentLayout
       title="My Children"
       subtitle="View enrolled children profile, academic performance, and mentorship details"
       breadcrumb={["Parent Portal", "My Children"]}
@@ -125,23 +125,6 @@ export default function ParentChildrenPage() {
               <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Enrolled Children ({availableChildren.length})</h3>
               <p style={{ margin: 0, fontSize: 13, color: "var(--cms-muted)" }}>Select a student to view full details or manage their records</p>
             </div>
-          </div>
-          <div className="parent-child-switch-buttons">
-            {availableChildren.map((base) => {
-              const c = getChild(base);
-              const isSelected = String(activeChildId || activeChild?.id) === String(c?.id);
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`parent-child-switch-btn ${isSelected ? "is-active" : ""}`}
-                  onClick={() => handleSelectChild(c.id)}
-                >
-                  <GraduationCap size={15} />
-                  {c.name} ({c.group})
-                </button>
-              );
-            })}
           </div>
         </div>
 
@@ -285,7 +268,7 @@ export default function ParentChildrenPage() {
           </Modal>
         )}
       </div>
-    </DashboardLayout>
+    </ParentLayout>
   );
 }
 
@@ -314,7 +297,7 @@ export function ParentChildDetailsRoute() {
 
   if (!child) {
     return (
-      <DashboardLayout
+      <ParentLayout
         title="Student Profile"
         subtitle="Child Record"
         breadcrumb={["Parent Portal", "My Children"]}
@@ -326,12 +309,12 @@ export function ParentChildDetailsRoute() {
             <p style={{ color: "var(--cms-muted)" }}>This child profile is not associated with your parent account.</p>
           </div>
         </div>
-      </DashboardLayout>
+      </ParentLayout>
     );
   }
 
   return (
-    <DashboardLayout
+    <ParentLayout
       title={`Student Profile — ${child.name}`}
       subtitle={`${child.programme} • Roll No: ${child.roll} • Admission No: ${child.admissionNo}`}
       breadcrumb={["Parent Portal", "My Children", child.name]}
@@ -405,6 +388,6 @@ export function ParentChildDetailsRoute() {
           </div>
         </div>
       </div>
-    </DashboardLayout>
+    </ParentLayout>
   );
 }
