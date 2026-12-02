@@ -145,9 +145,10 @@ export async function generateNextNumber(seriesCode, context = {}, campusId, cam
  * 5. GET /api/v1/settings/number-series/{seriesCode}/preview (or /api/v1/number-series/{seriesCode}/preview)
  * Dynamic on-the-fly preview calculation for UI typing without persisting changes.
  */
-export async function previewNumberSeries(seriesCode, { pattern, numberLength, prefix, campusId, campusCode } = {}) {
+export async function previewNumberSeries(seriesCode, options = {}) {
+  const { pattern, numberLength, prefix, campusId, campusCode, ...rest } = options || {};
   if (!seriesCode) throw new Error("seriesCode is required");
-  const params = {};
+  const params = { ...rest };
   if (pattern !== undefined) params.pattern = pattern;
   if (numberLength !== undefined) params.numberLength = Number(numberLength);
   if (prefix !== undefined) params.prefix = prefix;

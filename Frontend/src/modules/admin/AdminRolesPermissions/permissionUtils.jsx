@@ -134,6 +134,12 @@ const MODULE_ALIASES = Object.freeze({
   "non-teaching-enquiries": "enquiry-management",
   "non-teaching-department-portal": "department-designation",
   "non-teaching-help-support": "settings",
+  // Canteen aliases
+  "canteen": "canteen-ordering",
+  "canteen-management": "canteen-management",
+  "canteen-pos": "canteen-pos",
+  "canteen-kitchen": "canteen-kitchen",
+  "canteen-ordering": "canteen-ordering",
 });
 
 export const normalizeModuleKey = (value = "") => {
@@ -579,19 +585,15 @@ export function can(moduleKey, actionKey = ACTIONS.VIEW, permissions, user = get
 
 
 
+  // Enquiry Management has been removed from Admin, Principal, and Receptionist - exclusively managed by Super Admin
+  if (normMod === "enquiry-management" || normMod === "enquiries" || normMod === "receptionist-enquiries" || normMod === "non-teaching-enquiries") {
+    return false;
+  }
+
   // Administrators have full access
   if (hasRole("ADMIN", user)) return true;
 
-  // Enquiry Management accessible to Admin, Principal, Receptionist, Non-Teaching
-  if (normMod === "enquiry-management" || normMod === "enquiries") {
-    if (hasRole("ADMIN", user) || hasRole("PRINCIPAL", user) || hasRole("RECEPTIONIST", user)) {
-      return true;
-    }
-    const roleStr = String(user?.role || user?.roleName || user?.roleCode || "").toLowerCase();
-    if (roleStr.includes("reception") || roleStr.includes("principal") || roleStr.includes("admin") || roleStr.includes("nonteaching") || roleStr.includes("non-teaching")) {
-      return true;
-    }
-  }
+  
 
 
   const rawSource = permissions ?? user?.permissions ?? user?.rolePermissions;

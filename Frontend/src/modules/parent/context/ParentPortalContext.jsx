@@ -2,22 +2,9 @@ import { createContext, useContext, useState, useEffect, useMemo, useCallback, u
 import { useLocation, useNavigate } from "react-router-dom";
 import { getAuthUser } from "@/modules/auth/authStorage.js";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
-
-// Proactively sanitize session storage to prevent stale Sneha H persistence
-if (typeof window !== "undefined") {
-  try {
-    if (window.sessionStorage.getItem("cms-parent-active-child") === "6") {
-      window.sessionStorage.removeItem("cms-parent-active-child");
-    }
-    const cached = window.sessionStorage.getItem("cms-parent-children-cache");
-    if (cached && (cached.includes('"6"') || /sneha/i.test(cached) || cached.includes('"Partial"') || cached.includes("5000"))) {
-      window.sessionStorage.removeItem("cms-parent-children-cache");
-    }
-  } catch {}
-}
 import {
   getMyChildren,
-  getStudentById,
+  fetchStudentProfileWithStatus,
   getStudentFeeDetails,
   getStudentResults,
   getStudentMarks,
@@ -32,7 +19,7 @@ import {
   resolveStudentPhotoUrl,
 } from "@/api/parentApi.js";
 import api from "@/api/axios.js";
-import { getLoggedInParent, initialChildren } from "../parentData.js";
+import { getLoggedInParent } from "../parentData.js";
 import holidayApi from "@/api/holidayApi.js";
 
 
@@ -630,14 +617,12 @@ export function ParentPortalProvider({ children }) {
   const navigate = useNavigate();
 
   const getInitialActiveChildId = () => {
-    if (typeof window === "undefined") return "860";
+    if (typeof window === "undefined") return "";
     try {
       const urlParams = new URLSearchParams(window.location.search);
       const fromUrl = urlParams.get("studentId") || urlParams.get("childId");
-      if (fromUrl && String(fromUrl).trim() !== "6") return String(fromUrl).trim();
-      const fromSession = window.sessionStorage.getItem("cms-parent-active-child");
-      if (fromSession && String(fromSession).trim() !== "6") return String(fromSession).trim();
-    } catch {}
+      if (fromUrl && String(fromUrl).trim()) return String(fromUrl).trim();
+    } catch { /* ignore */ }
     return "";
   };
 
@@ -646,6 +631,16 @@ export function ParentPortalProvider({ children }) {
   const [childrenList, setChildrenList] = useState([]);
   const [activeChildId, setActiveChildIdState] = useState(getInitialActiveChildId);
   const lastManualSelectRef = useRef(null);
+  const detailedStudentRef = useRef({});
+  const fetchSeqRef = useRef({});
+  const inFlightChildFetchesRef = useRef({});
+  const lastChildFetchAtRef = useRef({});
+  const forbiddenChildIdsRef = useRef(new Set());
+  const inFlightChildrenPromiseRef = useRef(null);
+  const inFlightHolidaysPromiseRef = useRef(null);
+  const lastHolidaysFetchAtRef = useRef(0);
+  const rawYearRef = useRef(rawYear);
+  rawYearRef.current = rawYear;
 
   const [detailedStudentMap, setDetailedStudentMap] = useState({});
   const [feeMap, setFeeMap] = useState({});
@@ -663,17 +658,41 @@ export function ParentPortalProvider({ children }) {
   const [calendarEvents, setCalendarEvents] = useState([]);
 
   // 2. Fetch active child detailed record, fees, results, attendance, timetable, examinations & curriculum
-  const fetchActiveChildData = useCallback(async (studentId) => {
-    if (!studentId) return;
-    const isBackendStudent = Boolean(studentId) && Number.isInteger(Number(studentId)) && Number(studentId) > 0 && !String(studentId).startsWith("stu-");
+  const fetchActiveChildData = useCallback(async (rawStudentId, { force = false } = {}) => {
+    if (!rawStudentId) return;
+    const studentId = String(rawStudentId).trim();
+    const isBackendStudent = Boolean(studentId) && Number.isInteger(Number(studentId)) && Number(studentId) > 0 && !studentId.startsWith("stu-");
+    if (!isBackendStudent) return;
 
-    if (isBackendStudent) {
+    if (!force && forbiddenChildIdsRef.current.has(studentId)) {
+      return;
+    }
+    if (!force && inFlightChildFetchesRef.current[studentId]) {
+      return inFlightChildFetchesRef.current[studentId];
+    }
+    if (!force && lastChildFetchAtRef.current[studentId] && Date.now() - lastChildFetchAtRef.current[studentId] < 10000) {
+      return;
+    }
+
+    const seq = (fetchSeqRef.current[studentId] || 0) + 1;
+    fetchSeqRef.current[studentId] = seq;
+
+    const task = (async () => {
       try {
-        // Fetch detailed student profile first or in parallel
-        let studentRecord = detailedStudentMap[studentId];
+        // Fetch detailed student profile first
+        let studentRecord = force ? null : detailedStudentRef.current[studentId];
         if (!studentRecord) {
-          studentRecord = await getStudentById(studentId);
+          const { data: profileData, status } = await fetchStudentProfileWithStatus(studentId);
+          if (fetchSeqRef.current[studentId] !== seq) return;
+          if (status === 401 || status === 403 || status === 404) {
+            forbiddenChildIdsRef.current.add(studentId);
+            lastChildFetchAtRef.current[studentId] = Date.now();
+            return;
+          }
+          forbiddenChildIdsRef.current.delete(studentId);
+          studentRecord = profileData;
           if (studentRecord) {
+            detailedStudentRef.current[studentId] = studentRecord;
             setDetailedStudentMap((prev) => ({
               ...prev,
               [studentId]: studentRecord,
@@ -681,12 +700,12 @@ export function ParentPortalProvider({ children }) {
           }
         }
 
+        const sectionId = studentRecord?.sectionId ?? null;
+        const groupId = studentRecord?.groupId ?? null;
+        const campusId = studentRecord?.campusId ?? null;
+        const academicYearId = studentRecord?.academicYearId ?? rawYearRef.current?.academicYearId ?? rawYearRef.current?.id ?? undefined;
 
-        const sectionId = studentRecord?.sectionId || 30;
-        const groupId = studentRecord?.groupId || 37;
-        const campusId = studentRecord?.campusId || 1;
-
-        // Parallel fetch for speed: student details, fee details, results, marks, attendance, timetable, subject attendance, exams, curriculum
+        // Parallel fetch scoped strictly to this child's own IDs
         const [
           feeRes,
           resultsRes,
@@ -700,98 +719,107 @@ export function ParentPortalProvider({ children }) {
           getStudentFeeDetails(studentId),
           getStudentResults(studentId),
           getStudentMarks(studentId),
-          getStudentAttendanceOverview(studentId, 9),
+          getStudentAttendanceOverview(studentId, academicYearId),
           getStudentTimetable(studentId, sectionId),
           getStudentAttendanceSubjects(studentId),
-          getStudentExaminations(campusId, groupId),
-          getSubjectsByGroup(groupId),
+          campusId || groupId ? getStudentExaminations(campusId, groupId) : Promise.resolve([]),
+          groupId ? getSubjectsByGroup(groupId) : Promise.resolve([]),
         ]);
 
-        if (feeRes.status === "fulfilled" && feeRes.value) {
+        if (fetchSeqRef.current[studentId] !== seq) return;
+        lastChildFetchAtRef.current[studentId] = Date.now();
+
+        if (feeRes.status === "fulfilled") {
           setFeeMap((prev) => ({
             ...prev,
-            [studentId]: feeRes.value,
+            [studentId]: feeRes.value || null,
           }));
-    
         }
 
-        if (resultsRes.status === "fulfilled" && Array.isArray(resultsRes.value)) {
+        if (resultsRes.status === "fulfilled") {
           setResultsMap((prev) => ({
             ...prev,
-            [studentId]: resultsRes.value,
+            [studentId]: Array.isArray(resultsRes.value) ? resultsRes.value : [],
           }));
-    
         }
 
-        if (marksRes.status === "fulfilled" && Array.isArray(marksRes.value)) {
+        if (marksRes.status === "fulfilled") {
           setMarksMap((prev) => ({
             ...prev,
-            [studentId]: marksRes.value,
+            [studentId]: Array.isArray(marksRes.value) ? marksRes.value : [],
           }));
-    
         }
 
-        if (attendanceRes.status === "fulfilled" && attendanceRes.value) {
+        if (attendanceRes.status === "fulfilled") {
           setAttendanceMap((prev) => ({
             ...prev,
-            [studentId]: attendanceRes.value,
+            [studentId]: attendanceRes.value || null,
           }));
-    
         }
 
-        if (subjectAttendanceRes.status === "fulfilled" && Array.isArray(subjectAttendanceRes.value)) {
+        if (subjectAttendanceRes.status === "fulfilled") {
           setSubjectAttendanceMap((prev) => ({
             ...prev,
-            [studentId]: subjectAttendanceRes.value,
+            [studentId]: Array.isArray(subjectAttendanceRes.value) ? subjectAttendanceRes.value : [],
           }));
-    
         }
 
-        if (timetableRes.status === "fulfilled" && Array.isArray(timetableRes.value)) {
+        if (timetableRes.status === "fulfilled") {
           setTimetableMap((prev) => ({
             ...prev,
-            [studentId]: timetableRes.value,
+            [studentId]: Array.isArray(timetableRes.value) ? timetableRes.value : [],
           }));
-    
         }
 
-        if (curriculumRes.status === "fulfilled" && Array.isArray(curriculumRes.value)) {
+        if (curriculumRes.status === "fulfilled") {
           setCurriculumSubjectsMap((prev) => ({
             ...prev,
-            [studentId]: curriculumRes.value,
+            [studentId]: Array.isArray(curriculumRes.value) ? curriculumRes.value : [],
           }));
-    
         }
 
-        if (examsRes.status === "fulfilled" && Array.isArray(examsRes.value) && examsRes.value.length > 0) {
-          const rawExams = examsRes.value;
-          // Retrieve schedules for scheduled or active exams in parallel
-          const examsWithSchedules = await Promise.all(
-            rawExams.slice(0, 10).map(async (exam) => {
-              const examId = exam.examinationId || exam.examId;
-              try {
-                const scheds = await getExaminationSchedules(examId);
-                return {
-                  ...exam,
-                  examinationId: examId,
-                  examId,
-                  schedules: Array.isArray(scheds) ? scheds : [],
-                };
-              } catch {
-                return { ...exam, examinationId: examId, examId, schedules: [] };
-              }
-            })
-          );
-          setExaminationsMap((prev) => ({
-            ...prev,
-            [studentId]: examsWithSchedules,
-          }));
-    
+        if (examsRes.status === "fulfilled") {
+          const rawExams = Array.isArray(examsRes.value) ? examsRes.value : [];
+          if (rawExams.length > 0) {
+            const examsWithSchedules = await Promise.all(
+              rawExams.slice(0, 10).map(async (exam) => {
+                const examId = exam.examinationId || exam.examId;
+                try {
+                  const scheds = await getExaminationSchedules(examId);
+                  return {
+                    ...exam,
+                    examinationId: examId,
+                    examId,
+                    schedules: Array.isArray(scheds) ? scheds : [],
+                  };
+                } catch {
+                  return { ...exam, examinationId: examId, examId, schedules: [] };
+                }
+              })
+            );
+            if (fetchSeqRef.current[studentId] !== seq) return;
+            setExaminationsMap((prev) => ({
+              ...prev,
+              [studentId]: examsWithSchedules,
+            }));
+          } else {
+            setExaminationsMap((prev) => ({
+              ...prev,
+              [studentId]: [],
+            }));
+          }
         }
       } catch {
         // Silent recovery
+      } finally {
+        if (inFlightChildFetchesRef.current[studentId] === task) {
+          delete inFlightChildFetchesRef.current[studentId];
+        }
       }
-    }
+    })();
+
+    inFlightChildFetchesRef.current[studentId] = task;
+    return task;
   }, []);
 
   const setActiveChildId = useCallback((rawId) => {
@@ -801,24 +829,19 @@ export function ParentPortalProvider({ children }) {
     setActiveChildIdState(strId);
     if (typeof window !== "undefined") {
       try {
-        window.sessionStorage.setItem("cms-parent-active-child", strId);
-      } catch {}
-      try {
         const url = new URL(window.location.href);
         if (url.searchParams.get("studentId") !== strId) {
           url.searchParams.set("studentId", strId);
           window.history.replaceState(null, "", url.toString());
         }
-      } catch {}
+      } catch { /* ignore */ }
     }
-    // Immediately fetch active data for selected child
-    fetchActiveChildData(strId);
-  }, [fetchActiveChildData]);
+  }, []);
 
   // Robust refresh hook for active child
   const refreshActiveChild = useCallback(() => {
     if (activeChildId) {
-      return fetchActiveChildData(activeChildId);
+      return fetchActiveChildData(activeChildId, { force: true });
     }
   }, [fetchActiveChildData, activeChildId]);
 
@@ -864,33 +887,29 @@ export function ParentPortalProvider({ children }) {
   }, [refreshActiveChild]);
   // 1. Fetch children enrolled under parent from GET /api/v1/students/my-children
   const fetchChildren = useCallback(async () => {
-    if (typeof window !== "undefined") {
-      try {
-        if (window.sessionStorage.getItem("cms-parent-active-child") === "6") {
-          window.sessionStorage.removeItem("cms-parent-active-child");
-        }
-      } catch {}
+    if (inFlightChildrenPromiseRef.current) {
+      return inFlightChildrenPromiseRef.current;
     }
     setLoading(true);
     setError(null);
-    try {
+    const task = (async () => {
+      try {
       const data = await getMyChildren();
       const listToMap = (Array.isArray(data) && data.length > 0)
         ? data
         : (Array.isArray(data?.data) && data.data.length > 0 ? data.data : []);
       const mapped = listToMap.filter((c) => {
         if (!c) return false;
-        const rawId = String(c.studentId ?? c.StudentId ?? c.id ?? c.Id ?? "");
-        const studentName = String(c.studentName ?? c.StudentName ?? c.name ?? "");
-        return rawId && rawId !== "6" && !/sneha/i.test(studentName);
+        const rawId = String(c.studentId ?? c.StudentId ?? c.id ?? c.Id ?? "").trim();
+        return rawId !== "" && rawId !== "undefined" && rawId !== "null";
       }).map((c) => {
         const rawId = c.studentId ?? c.StudentId ?? c.id ?? c.Id;
-        const strId = String(rawId);
+        const strId = String(rawId).trim();
         const studentName = c.studentName ?? c.StudentName ?? c.name ?? c.Name ?? (c.firstName ? `${c.firstName} ${c.lastName || ""}`.trim() : `Student #${strId}`);
         const rollNo = c.rollNo ?? c.RollNo ?? c.roll ?? "—";
         const admissionNo = c.admissionNo ?? c.AdmissionNo ?? "—";
-        const className = c.className ?? c.ClassName ?? c.group ?? "MPC";
-        const sectionName = c.sectionName ?? c.SectionName ?? c.section ?? "REG-1";
+        const className = c.className ?? c.ClassName ?? c.group ?? "";
+        const sectionName = c.sectionName ?? c.SectionName ?? c.section ?? "";
         const photoUrl = c.photoUrl ?? c.PhotoUrl ?? "";
         const status = c.status ?? c.Status ?? "Active";
         const attPct = typeof c.attendancePercentage === "number" ? Math.round(c.attendancePercentage) : (typeof c.AttendancePercentage === "number" ? Math.round(c.AttendancePercentage) : 0);
@@ -902,16 +921,16 @@ export function ParentPortalProvider({ children }) {
           roll: rollNo,
           admissionNo,
           group: className,
-          programme: `${className} Program`,
-          section: sectionName.startsWith("Section") ? sectionName : `Section ${sectionName}`,
+          programme: className ? `${className} Program` : "—",
+          section: sectionName ? (sectionName.startsWith("Section") ? sectionName : `Section ${sectionName}`) : "—",
           status,
           level: "Intermediate 1st Year",
           semester: "Year 1",
           board: "Board of Intermediate Education",
-          mentor: "Dr. Anitha Rao",
+          mentor: "—",
           mentorDesignation: "Faculty In-Charge",
-          mentorMobile: "+91 98480 12345",
-          mentorEmail: "anitha.rao@college.edu",
+          mentorMobile: "—",
+          mentorEmail: "—",
           avatar: (() => {
             const parts = String(studentName || "").trim().split(/\s+/).filter(Boolean);
             const initials = parts.length >= 2
@@ -949,105 +968,46 @@ export function ParentPortalProvider({ children }) {
       });
 
       if (mapped && mapped.length > 0) {
+        forbiddenChildIdsRef.current.clear();
         setChildrenList(mapped);
-        try {
-          window.sessionStorage.setItem("cms-parent-children-cache", JSON.stringify(mapped));
-        } catch {}
-        mapped.forEach((c) => {
-          if (c?.id) fetchActiveChildData(c.id);
-        });
         setActiveChildIdState((prev) => {
           let candidate = prev;
           if (!candidate && typeof window !== "undefined") {
             try {
               const urlParams = new URLSearchParams(window.location.search);
-              candidate = urlParams.get("studentId") || urlParams.get("childId") || window.sessionStorage.getItem("cms-parent-active-child");
-              if (String(candidate) === "6") { candidate = null; window.sessionStorage.removeItem("cms-parent-active-child"); }
-            } catch {}
+              candidate = urlParams.get("studentId") || urlParams.get("childId");
+            } catch { /* ignore */ }
           }
-          const matched = mapped.find((m) => m && (String(m.id) === String(candidate) || String(m.studentId) === String(candidate)));
-          const chosenId = matched ? matched.id : (mapped[0]?.id || "860");
+          const matched = candidate
+            ? mapped.find((m) => m && (String(m.id) === String(candidate) || String(m.studentId) === String(candidate)))
+            : null;
+          const chosenId = matched ? matched.id : (mapped[0]?.id || "");
           if (typeof window !== "undefined" && chosenId) {
-            try {
-              window.sessionStorage.setItem("cms-parent-active-child", String(chosenId));
-            } catch {}
             try {
               const url = new URL(window.location.href);
               if (url.pathname.startsWith("/parent-dashboard") && !url.pathname.startsWith("/parent-dashboard/children/") && url.searchParams.get("studentId") !== String(chosenId)) {
                 url.searchParams.set("studentId", String(chosenId));
                 window.history.replaceState(null, "", url.toString());
               }
-            } catch {}
+            } catch { /* ignore */ }
           }
           return chosenId;
         });
       } else {
-        const fallback = Array.isArray(initialChildren) && initialChildren.length > 0 ? initialChildren : [];
-        setChildrenList(fallback);
-        fallback.forEach((c) => {
-          if (c?.id) fetchActiveChildData(c.id);
-        });
-        setActiveChildIdState((prev) => {
-          let candidate = prev;
-          if (!candidate && typeof window !== "undefined") {
-            try {
-              const urlParams = new URLSearchParams(window.location.search);
-              candidate = urlParams.get("studentId") || urlParams.get("childId") || window.sessionStorage.getItem("cms-parent-active-child");
-              if (String(candidate) === "6") { candidate = null; window.sessionStorage.removeItem("cms-parent-active-child"); }
-            } catch {}
-          }
-          const matched = fallback.find((m) => m && (String(m.id) === String(candidate) || String(m.studentId) === String(candidate)));
-          const chosenId = matched ? matched.id : (fallback[0]?.id || "860");
-          if (typeof window !== "undefined" && chosenId) {
-            try {
-              window.sessionStorage.setItem("cms-parent-active-child", String(chosenId));
-            } catch {}
-          }
-          return chosenId;
-        });
+        setChildrenList([]);
+        setActiveChildIdState("");
       }
     } catch (err) {
-      console.warn("Could not reach my-children endpoint, restoring verified linked children:", err?.message);
-      let fallbackList = [];
-      try {
-        const cached = window.sessionStorage.getItem("cms-parent-children-cache");
-        if (cached) fallbackList = JSON.parse(cached);
-      } catch {}
-      fallbackList = (fallbackList || []).filter((c) => c && String(c.id || c.studentId) !== "6" && !/sneha/i.test(c.name || ""));
-      if (fallbackList.length === 0) {
-        setError(err?.response?.data?.message || err?.message || "Unable to load student records.");
-      }
-      setChildrenList(fallbackList);
-      fallbackList.forEach((c) => {
-        if (c?.id) fetchActiveChildData(c.id);
-      });
-      setActiveChildIdState((prev) => {
-        if (fallbackList.length === 0) {
-          try {
-            window.sessionStorage.removeItem("cms-parent-active-child");
-          } catch {}
-          return "";
-        }
-        let candidate = prev;
-        if (!candidate && typeof window !== "undefined") {
-          try {
-            const urlParams = new URLSearchParams(window.location.search);
-            candidate = urlParams.get("studentId") || urlParams.get("childId") || window.sessionStorage.getItem("cms-parent-active-child");
-            if (String(candidate) === "6") { candidate = null; window.sessionStorage.removeItem("cms-parent-active-child"); }
-          } catch {}
-        }
-        const matched = fallbackList.find((m) => m && (String(m.id) === String(candidate) || String(m.studentId) === String(candidate)));
-        const chosenId = matched ? matched.id : (fallbackList[0]?.id || "860");
-        try {
-          if (chosenId) {
-            window.sessionStorage.setItem("cms-parent-active-child", String(chosenId));
-          }
-        } catch {}
-        return chosenId;
-      });
+      setError(err?.response?.data?.message || err?.message || "Unable to load student records.");
+      setChildrenList([]);
+      setActiveChildIdState("");
     } finally {
       setLoading(false);
+      inFlightChildrenPromiseRef.current = null;
     }
+    })();
+    inFlightChildrenPromiseRef.current = task;
+    return task;
   }, [fetchActiveChildData]);
 
   useEffect(() => {
@@ -1066,7 +1026,6 @@ export function ParentPortalProvider({ children }) {
           lastManualSelectRef.current = null;
           if (matched && String(matched.id) !== String(activeChildId)) {
             setActiveChildIdState(matched.id);
-            window.sessionStorage.setItem("cms-parent-active-child", matched.id);
           }
         }
       } catch {}
@@ -1091,9 +1050,6 @@ export function ParentPortalProvider({ children }) {
       }
       if (match && String(match.id) !== String(activeChildId)) {
         setActiveChildIdState(match.id);
-        try {
-          window.sessionStorage.setItem("cms-parent-active-child", match.id);
-        } catch {}
       }
     }
   }, [location.search, childrenList, activeChildId]);
@@ -1120,73 +1076,52 @@ export function ParentPortalProvider({ children }) {
     } catch {}
   }, [activeChildId, location.pathname, location.search, navigate]);
 
-  // Fetch holidays from Admin holiday management (real API with fallback to mockStore/mockData)
-  const fetchHolidays = useCallback(async () => {
-    setHolidaysLoading(true);
-    try {
-      const res = await holidayApi.getHolidays({ page: 1, pageSize: 100 });
-      let list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
-
-      if (!list || list.length === 0) {
-        try {
-          const stored = typeof window !== "undefined" ? window.localStorage.getItem("cms_mock_store_v4_holidays") : null;
-          if (stored) {
-            const parsed = JSON.parse(stored);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              list = parsed;
-            }
-          }
-        } catch {}
-      }
-
-      if (!list || list.length === 0) {
-        list = [];
-      }
-
-      setHolidays(list);
-    } catch {
-      try {
-        const stored = typeof window !== "undefined" ? window.localStorage.getItem("cms_mock_store_v4_holidays") : null;
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setHolidays(parsed);
-            return;
-          }
-        }
-      } catch {}
-      setHolidays([]);
-    } finally {
-      setHolidaysLoading(false);
+  // Fetch holidays from Admin holiday management API
+  const fetchHolidays = useCallback(async ({ force = false } = {}) => {
+    if (!force && inFlightHolidaysPromiseRef.current) {
+      return inFlightHolidaysPromiseRef.current;
     }
-    try {
-      const noticesRes = await api.get("/api/v1/dashboard/notices");
-      const nList = noticesRes?.data?.data ?? noticesRes?.data ?? [];
-      if (Array.isArray(nList)) setDashboardNotices(nList);
-    } catch {}
-    try {
-      const calRes = await api.get("/api/v1/academic-calendar");
-      const cList = calRes?.data?.data ?? calRes?.data ?? [];
-      if (Array.isArray(cList)) setCalendarEvents(cList);
-    } catch {}
+    if (!force && lastHolidaysFetchAtRef.current && Date.now() - lastHolidaysFetchAtRef.current < 10000) {
+      return;
+    }
+    setHolidaysLoading(true);
+    const task = (async () => {
+      try {
+        const res = await holidayApi.getHolidays({ page: 1, pageSize: 100 });
+        const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
+        setHolidays(list || []);
+        lastHolidaysFetchAtRef.current = Date.now();
+      } catch {
+        setHolidays([]);
+      } finally {
+        setHolidaysLoading(false);
+      }
+      try {
+        const calRes = await api.get("/api/v1/academic-calendar", { skipErrorLog: true });
+        const cList = calRes?.data?.data ?? calRes?.data ?? [];
+        if (Array.isArray(cList)) setCalendarEvents(cList);
+      } catch { /* ignore */ }
+      setDashboardNotices([]);
+      inFlightHolidaysPromiseRef.current = null;
+    })();
+    inFlightHolidaysPromiseRef.current = task;
+    return task;
   }, []);
 
   useEffect(() => {
     fetchHolidays();
 
     const handleHolidaysChanged = () => {
-      fetchHolidays();
+      fetchHolidays({ force: true });
     };
 
     if (typeof window !== "undefined") {
       window.addEventListener("cms-holidays-changed", handleHolidaysChanged);
-      window.addEventListener("storage", handleHolidaysChanged);
     }
 
     return () => {
       if (typeof window !== "undefined") {
         window.removeEventListener("cms-holidays-changed", handleHolidaysChanged);
-        window.removeEventListener("storage", handleHolidaysChanged);
       }
     };
   }, [fetchHolidays]);
@@ -1267,9 +1202,7 @@ export function ParentPortalProvider({ children }) {
 
   // Active base summary child
   const activeBaseChild = useMemo(() => {
-    const rawList = (childrenList && childrenList.length > 0) ? childrenList : (Array.isArray(initialChildren) ? initialChildren : []);
-    const safeList = rawList.filter((c) => c && String(c.id || c.studentId) !== "6" && !/sneha/i.test(c.name || ""));
-    const list = safeList;
+    const list = (Array.isArray(childrenList) ? childrenList : []).filter(Boolean);
     if (list.length === 0) return null;
     return list.find((c) => c && (String(c.id) === String(activeChildId) || String(c.studentId) === String(activeChildId))) || list[0] || null;
   }, [childrenList, activeChildId]);
@@ -1545,8 +1478,7 @@ export function ParentPortalProvider({ children }) {
   }, [holidays]);
 
   const transformedChildren = useMemo(() => {
-    const rawList = (childrenList && childrenList.length > 0) ? childrenList : (Array.isArray(initialChildren) ? initialChildren : []);
-    const safeList = rawList.filter((c) => c && String(c.id || c.studentId) !== "6" && !/sneha/i.test(c.name || ""));
+    const safeList = (Array.isArray(childrenList) ? childrenList : []).filter(Boolean);
     return safeList.map((c) => {
       if (!c) return null;
       const strId = String(c.id || c.studentId || "");

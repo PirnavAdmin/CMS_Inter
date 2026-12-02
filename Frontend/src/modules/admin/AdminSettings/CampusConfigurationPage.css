@@ -1,8 +1,8 @@
 .campus-config-container {
   padding: 10px 14px 28px;
   width: 100%;
-  max-width: 1300px;
-  margin: 0 auto;
+  max-width: none;
+  margin: 0;
   color: var(--cms-text, #1f2937);
   box-sizing: border-box;
 }

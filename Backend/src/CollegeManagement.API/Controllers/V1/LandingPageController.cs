@@ -162,7 +162,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// Persists changes strictly at the college level and returns the updated configuration.
         /// </summary>
         [HttpPut("config")]
-        [Authorize(Roles = "Admin,Super Admin,College Admin")]
+        [Authorize(Roles = "Super Admin")]
         [ProducesResponseType(typeof(LandingPageConfigDto), StatusCodes.Status200OK)]
         public async Task<IActionResult> SaveConfig([FromBody] SaveLandingPageConfigRequest request, CancellationToken ct = default)
         {
@@ -195,7 +195,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// Uploads a branding logo or hero image and returns the accessible asset URL.
         /// </summary>
         [HttpPost("upload-image")]
-        [Authorize(Roles = "Admin,Super Admin,College Admin")]
+        [Authorize(Roles = "Super Admin")]
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> UploadImage(IFormFile file, [FromQuery] string slot = "asset", [FromQuery] int? collegeId = null, [FromQuery] int? campusId = null, CancellationToken ct = default)
         {

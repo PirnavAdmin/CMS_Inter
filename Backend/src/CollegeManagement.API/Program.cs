@@ -32,6 +32,10 @@ using CollegeManagement.API.Settings;
 using CollegeManagement.API.Services.Implementations.Reimbursement;
 using CollegeManagement.API.Services.Interfaces.Inventory;
 using CollegeManagement.API.Services.Implementations.Inventory;
+using CollegeManagement.API.Repositories.Interfaces.Canteen;
+using CollegeManagement.API.Repositories.Implementations.Canteen;
+using CollegeManagement.API.Services.Interfaces.Canteen;
+using CollegeManagement.API.Services.Implementations.Canteen;
 using CollegeManagement.API.Services.Interfaces.Transport;
 using CollegeManagement.API.Services.Implementations.Transport;
 using CollegeManagement.API.Services.Location;
@@ -309,6 +313,17 @@ builder.Services.AddScoped<IUserPreferencesRepository, UserPreferencesRepository
 builder.Services.AddScoped<INonTeachingRepository, NonTeachingRepository>();
 builder.Services.AddScoped<ISuperAdminRepository, SuperAdminRepository>();
 builder.Services.AddScoped<ISuperAdminService, SuperAdminService>();
+
+// Canteen Management Repositories
+builder.Services.AddScoped<ICanteenOutletRepository, CanteenOutletRepository>();
+builder.Services.AddScoped<ICanteenCategoryRepository, CanteenCategoryRepository>();
+builder.Services.AddScoped<ICanteenMenuRepository, CanteenMenuRepository>();
+builder.Services.AddScoped<ICanteenOrderRepository, CanteenOrderRepository>();
+builder.Services.AddScoped<ICanteenDashboardRepository, CanteenDashboardRepository>();
+builder.Services.AddScoped<ICanteenInventoryRepository, CanteenInventoryRepository>();
+builder.Services.AddScoped<ICanteenFeedbackRepository, CanteenFeedbackRepository>();
+builder.Services.AddScoped<ICanteenReportRepository, CanteenReportRepository>();
+builder.Services.AddScoped<ICanteenSettingsRepository, CanteenSettingsRepository>();
 #endregion
 
 #region Services
@@ -450,6 +465,21 @@ builder.Services.AddHostedService<CollegeManagement.API.Services.Background.Exam
 builder.Services.AddHostedService<CollegeManagement.API.Services.Background.FeeBackgroundHostedService>();
 builder.Services.AddHostedService<CollegeManagement.API.Services.Background.NotificationHistoryCleanupWorker>();
 builder.Services.AddHostedService<CollegeManagement.API.Services.Background.FeePaymentEmailDispatcherWorker>();
+builder.Services.AddHostedService<CollegeManagement.API.Services.Background.DailyCanteenMenuCapacityResetWorker>();
+
+// Canteen Management Services
+builder.Services.AddScoped<ICanteenAuditService, CanteenAuditService>();
+builder.Services.AddScoped<ICanteenNotificationService, CanteenNotificationService>();
+builder.Services.AddScoped<ICanteenMediaStorageService, CanteenMediaStorageService>();
+builder.Services.AddScoped<ICanteenOutletService, CanteenOutletService>();
+builder.Services.AddScoped<ICanteenCategoryService, CanteenCategoryService>();
+builder.Services.AddScoped<ICanteenMenuService, CanteenMenuService>();
+builder.Services.AddScoped<ICanteenOrderService, CanteenOrderService>();
+builder.Services.AddScoped<ICanteenDashboardService, CanteenDashboardService>();
+builder.Services.AddScoped<ICanteenInventoryService, CanteenInventoryService>();
+builder.Services.AddScoped<ICanteenFeedbackService, CanteenFeedbackService>();
+builder.Services.AddScoped<ICanteenReportService, CanteenReportService>();
+builder.Services.AddScoped<ICanteenSettingsService, CanteenSettingsService>();
 #endregion
 
 #region Email Configuration
@@ -554,6 +584,18 @@ builder.Services.AddAuthentication(options =>
             return Task.CompletedTask;
         }
     };
+});
+
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("RequireCanteenAdmin", policy =>
+        policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Admin"));
+    options.AddPolicy("RequireCanteenStaffOrAdmin", policy =>
+        policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Admin", "Canteen Staff", "Cashier", "Staff"));
+    options.AddPolicy("RequireCanteenCashierOrAdmin", policy =>
+        policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Admin", "Cashier"));
+    options.AddPolicy("RequireCanteenReportsAccess", policy =>
+        policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Admin", "Cashier", "Accountant"));
 });
 #endregion
 

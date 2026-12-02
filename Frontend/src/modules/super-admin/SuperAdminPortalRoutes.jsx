@@ -18,6 +18,8 @@ const AuditLogsPage = lazy(() => import("./SuperAdminPlatform/AuditLogsPage.jsx"
 const MyProfilePage = lazy(() => import("./SuperAdminPlatform/MyProfilePage.jsx"));
 const GlobalSettingsPage = lazy(() => import("./SuperAdminPlatform/GlobalSettingsPage.jsx"));
 const PaymentsInvoicesPage = lazy(() => import("./SuperAdminPlatform/PaymentsInvoicesPage.jsx"));
+const SuperAdminLandingConfigPage = lazy(() => import("./SuperAdminPlatform/SuperAdminLandingConfigPage.jsx"));
+const SuperAdminEnquiriesPage = lazy(() => import("./SuperAdminEnquiries/SuperAdminEnquiriesPage.jsx"));
 
 function SuperAdminPageFallback() {
   return <div className="sa-page-loading" role="status" aria-label="Loading Super Admin page">
@@ -75,6 +77,10 @@ export default function SuperAdminPortalRoutes() {
         <Route path="audit-logs" element={<AuditLogsPage/>}/>
         <Route path="profile" element={<MyProfilePage/>}/>
         <Route path="settings" element={<GlobalSettingsPage/>}/>
+        <Route path="landing-config" element={<SuperAdminLandingConfigPage/>}/>
+        <Route path="landing-page" element={<Navigate to="/super-admin/landing-config" replace/>}/>
+        <Route path="enquiries" element={<SuperAdminEnquiriesPage/>}/>
+        <Route path="leads" element={<Navigate to="/super-admin/enquiries" replace/>}/>
         <Route path="global-settings" element={<Navigate to="/super-admin/settings" replace/>}/>
         <Route path="modules" element={<PlatformPage section="modules"/>}/>
         <Route path="notifications" element={<Navigate to="/super-admin/dashboard" replace/>}/>

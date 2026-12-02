@@ -96,17 +96,43 @@ const normalizeGroup = (item) => {
     status: item.isActive ? "Active" : "Inactive",
   };
 };
+export const standardizeGroupCode = (rawCode, rawName = "") => {
+  const base = ((rawCode || "").trim() || (rawName || "").trim()).toUpperCase();
+  if (!base) return "";
+
+  const normalized = base
+    .replace(/[\s_]+/g, "-")
+    .replace(/[^A-Z0-9-]+/g, "")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (!normalized) return "";
+
+  const sepMatch = normalized.match(/^([A-Z0-9]+(?:-[A-Z0-9]+)*)-(\d+)$/);
+  if (sepMatch) {
+    const num = parseInt(sepMatch[2], 10) || 1;
+    return `${sepMatch[1]}-${num}`;
+  }
+
+  const attachedMatch = normalized.match(/^([A-Z0-9-]*?[A-Z])(\d+)$/);
+  if (attachedMatch) {
+    const num = parseInt(attachedMatch[2], 10) || 1;
+    return `${attachedMatch[1]}-${num}`;
+  }
+
+  return `${normalized}-1`;
+};
+
 const groupFormFields = [
   { name: "board", label: "Board", type: "select", options: [], required: true },
-  { name: "name", label: "Group Name", required: true },
-  { name: "code", label: "Group Code", required: true },
+  { name: "name", label: "Group Name", required: true, placeholder: "e.g. MPC, BiPC, CEC" },
+  { name: "code", label: "Group Code", required: true, placeholder: "e.g. MPC-1, BiPC-1, CEC-1" },
   { name: "status", label: "Status", type: "select", options: STATUS_OPTIONS, required: true },
   { name: "description", label: "Description", type: "textarea" },
 ];
 const toPayload = (values, programIds) => ({
   boardId: Number(values.board),
   groupName: values.name.trim(),
-  groupCode: values.code.trim(),
+  groupCode: standardizeGroupCode(values.code, values.name),
   description: values.description?.trim() || null,
   isActive: values.status === "Active",
   programIds: normalizeSelectedProgramIds(programIds).map((id) => {
@@ -509,7 +535,14 @@ function CourseGroupFormPage() {
                       value={values[field.name]}
                       error={errors[field.name]}
                       onChange={(name, value) => {
-                        if (name !== "board") setValue(name, value);
+                        if (name === "board") return;
+                        setValue(name, value);
+                        if (name === "name") {
+                          const autoCode = standardizeGroupCode("", value);
+                          if (!values.code || values.code === standardizeGroupCode("", values.name)) {
+                            setValue("code", autoCode);
+                          }
+                        }
                       }}
                     />
                   ))}

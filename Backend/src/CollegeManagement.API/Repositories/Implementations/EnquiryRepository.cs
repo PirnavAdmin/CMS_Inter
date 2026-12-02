@@ -208,7 +208,9 @@ namespace CollegeManagement.API.Repositories.Implementations
             string? status = null,
             string? search = null,
             int page = 1,
-            int pageSize = 20)
+            int pageSize = 20,
+            string? enquiryType = null,
+            bool isSuperAdmin = false)
         {
             if (campusId.HasValue && campusId.Value == Filters.TenantIsolationActionFilter.NoCampusSentinel)
             {
@@ -222,6 +224,17 @@ namespace CollegeManagement.API.Repositories.Implementations
 
             var whereClauses = new List<string>();
             var p = new DynamicParameters();
+
+            if (!isSuperAdmin)
+            {
+                // Non-superadmins (Admin, Principal, Receptionist) must NEVER see B2B platform leads
+                whereClauses.Add("(e.`EnquiryType` NOT IN ('PlatformLead', 'Demo Request'))");
+            }
+            else if (!string.IsNullOrWhiteSpace(enquiryType) && !enquiryType.Equals("All", StringComparison.OrdinalIgnoreCase))
+            {
+                whereClauses.Add("e.`EnquiryType` = @EnquiryType");
+                p.Add("@EnquiryType", enquiryType);
+            }
 
             if (campusId.HasValue && campusId.Value > 0)
             {
@@ -268,7 +281,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             return (items, totalCount);
         }
 
-        public async Task<EnquiryStatsDto> GetStatsAsync(int? campusId = null)
+        public async Task<EnquiryStatsDto> GetStatsAsync(int? campusId = null, bool isSuperAdmin = false, string? enquiryType = null)
         {
             if (campusId.HasValue && campusId.Value == Filters.TenantIsolationActionFilter.NoCampusSentinel)
             {
@@ -276,7 +289,26 @@ namespace CollegeManagement.API.Repositories.Implementations
             }
 
             var conn = await GetOpenConnectionAsync();
-            string campusFilter = campusId.HasValue && campusId.Value > 0 ? "WHERE `CampusId` = @CampusId" : "";
+            var whereClauses = new List<string>();
+            var p = new DynamicParameters();
+
+            if (!isSuperAdmin)
+            {
+                whereClauses.Add("`EnquiryType` NOT IN ('PlatformLead', 'Demo Request')");
+            }
+            else if (!string.IsNullOrWhiteSpace(enquiryType) && !enquiryType.Equals("All", StringComparison.OrdinalIgnoreCase))
+            {
+                whereClauses.Add("`EnquiryType` = @EnquiryType");
+                p.Add("@EnquiryType", enquiryType);
+            }
+
+            if (campusId.HasValue && campusId.Value > 0)
+            {
+                whereClauses.Add("`CampusId` = @CampusId");
+                p.Add("@CampusId", campusId.Value);
+            }
+
+            string campusFilter = whereClauses.Count > 0 ? "WHERE " + string.Join(" AND ", whereClauses) : "";
 
             string sql = $@"
                 SELECT 
@@ -290,7 +322,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 {campusFilter};
             ";
 
-            return await conn.QueryFirstOrDefaultAsync<EnquiryStatsDto>(sql, new { CampusId = campusId }) ?? new EnquiryStatsDto();
+            return await conn.QueryFirstOrDefaultAsync<EnquiryStatsDto>(sql, p) ?? new EnquiryStatsDto();
         }
 
         public async Task<bool> UpdateStatusAsync(int id, UpdateEnquiryStatusRequest request, int? userId = null, string? staffName = null, string? role = null)
@@ -375,6 +407,22 @@ namespace CollegeManagement.API.Repositories.Implementations
         public async Task<TakeChargeResultDto> TakeChargeAsync(int id, int? userId, int? staffId, string staffName, string role)
         {
             var conn = await GetOpenConnectionAsync();
+
+            var existingRecord = await GetEnquiryByIdAsync(id);
+            if (existingRecord != null && (string.Equals(existingRecord.EnquiryType, "PlatformLead", StringComparison.OrdinalIgnoreCase) || string.Equals(existingRecord.EnquiryType, "Demo Request", StringComparison.OrdinalIgnoreCase)))
+            {
+                bool isCallerSuperAdmin = string.Equals(role, "Super Admin", StringComparison.OrdinalIgnoreCase) || string.Equals(role, "SuperAdmin", StringComparison.OrdinalIgnoreCase);
+                if (!isCallerSuperAdmin)
+                {
+                    return new TakeChargeResultDto
+                    {
+                        Success = false,
+                        AlreadyClaimedByOther = true,
+                        Message = "Access denied: Platform sales leads and demo requests can only be managed by Super Admin.",
+                        Enquiry = existingRecord
+                    };
+                }
+            }
 
             // Atomic conditional update ensuring exclusive ownership concurrency
             const string sqlClaim = @"

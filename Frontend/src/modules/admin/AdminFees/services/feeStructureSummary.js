@@ -1,4 +1,17 @@
 // A summary describes one saved configuration, never the sum of unrelated courses.
+export function resolveIntermediateYearLevels(rows) {
+  if (!Array.isArray(rows)) return null;
+  const find = (name) => rows.map((row, index) => ({
+    id: Number(row.academicLevelId ?? row.AcademicLevelId),
+    name: String(row.levelName ?? row.LevelName ?? row.academicLevelName ?? row.AcademicLevelName ?? "").trim().toLowerCase().replace(/\s+/g, " "),
+    index,
+  })).filter((row) => row.name === name && Number.isSafeInteger(row.id) && row.id > 0);
+  const first = find("intermediate 1st year");
+  const second = find("intermediate 2nd year");
+  if (first.length !== 1 || second.length !== 1 || first[0].id === second[0].id || second[0].index !== first[0].index + 1) return null;
+  return { first: first[0].id, second: second[0].id };
+}
+
 export function savedAcademicLevelLabel(id, name) {
   const level = Number(id);
   if (!Number.isInteger(level) || level <= 0) return "Year not configured";

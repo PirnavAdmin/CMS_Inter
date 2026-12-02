@@ -40,6 +40,7 @@ export function CampusProvider({ children }) {
       console.warn("Failed to load campuses from localStorage", e);
     }
     if (u?.collegeId && Number(u.collegeId) > 1) return [];
+    if (u?.campusId && Number(u.campusId) > 1) return [];
     return DEFAULT_CAMPUSES.map(campusApi.normalizeCampus);
   });
 
@@ -49,11 +50,10 @@ export function CampusProvider({ children }) {
     const u = getAuthUser();
     if (!token || !u) return "";
     const suffix = getTenantKeySuffix();
-    if (u?.collegeId && Number(u.collegeId) > 1 && campuses.length === 0) {
-      return "";
-    }
     try {
-      const savedId = localStorage.getItem(`${STORAGE_KEY_SELECTED_CAMPUS}${suffix}`);
+      const savedId = suffix
+        ? localStorage.getItem(`${STORAGE_KEY_SELECTED_CAMPUS}${suffix}`)
+        : localStorage.getItem(STORAGE_KEY_SELECTED_CAMPUS);
       if (savedId) {
         if (campuses.length === 0 || campuses.some((c) => String(c.id) === String(savedId) || String(c.campusId) === String(savedId))) {
           return savedId;
@@ -62,6 +62,7 @@ export function CampusProvider({ children }) {
     } catch (e) {
       console.warn("Failed to load selected campus id", e);
     }
+    if (u?.campusId) return String(u.campusId);
     if (u?.collegeId && Number(u.collegeId) > 1) return "";
     return DEFAULT_CAMPUSES[0]?.id || "";
   });
@@ -133,23 +134,26 @@ export function CampusProvider({ children }) {
         const roleStr = String(u?.role || "").trim().toLowerCase();
         const isSuperAdmin = roleStr === "superadmin" || roleStr === "super admin";
         const userCollegeId = Number(u?.collegeId || u?.CollegeId || 0);
-        // Backend /api/v1/campuses is already college-scoped for college admins/users.
-        // Match user's collegeId if present on the campus item, or accept campuses returned by scoped backend
+        const hasCollegeIdOnItems = data.some((c) => Number(c?.collegeId ?? c?.CollegeId ?? 0) > 0);
+        // Strictly scope campuses to the logged-in user's collegeId (never fall back to unfiltered other-college campuses)
         const scopedData = (!isSuperAdmin && userCollegeId > 0)
           ? data.filter((c) => {
-              const cColId = Number(c.collegeId ?? c.CollegeId ?? 0);
-              return cColId === 0 || cColId === userCollegeId;
+              const cColId = Number(c?.collegeId ?? c?.CollegeId ?? 0);
+              return hasCollegeIdOnItems ? cColId === userCollegeId : (cColId === 0 || cColId === userCollegeId);
             })
           : data;
-        const finalData = scopedData.length > 0 ? scopedData : data;
+        const finalData = (!isSuperAdmin && userCollegeId > 0) ? scopedData : data;
         setCampuses(finalData);
         setSelectedCampusId((prev) => {
           const exists = finalData.some(
             (c) => String(c.id) === String(prev) || String(c.campusId) === String(prev)
           );
           if (exists) return prev;
-          const first = finalData.find((c) => c.isHQ) || finalData[0] || data[0];
-          return first?.id ? String(first.id) : (first?.campusId ? String(first.campusId) : "");
+          const userCampus = u?.campusId
+            ? finalData.find((c) => String(c.id) === String(u.campusId) || String(c.campusId) === String(u.campusId))
+            : null;
+          const first = userCampus || finalData.find((c) => c.isHQ) || finalData[0];
+          return first?.id ? String(first.id) : (first?.campusId ? String(first.campusId) : (u?.campusId ? String(u.campusId) : ""));
         });
       }
     } catch (err) {
@@ -179,7 +183,7 @@ export function CampusProvider({ children }) {
 
       try {
         const savedId = suffix ? localStorage.getItem(`${STORAGE_KEY_SELECTED_CAMPUS}${suffix}`) : "";
-        setSelectedCampusId(savedId || "");
+        setSelectedCampusId(savedId || (u?.campusId ? String(u.campusId) : ""));
         const savedCampuses = suffix ? localStorage.getItem(`${STORAGE_KEY_CAMPUSES}${suffix}`) : null;
         if (savedCampuses) {
           const parsed = JSON.parse(savedCampuses);
@@ -193,7 +197,7 @@ export function CampusProvider({ children }) {
         }
       } catch {
         setCampuses([]);
-        setSelectedCampusId("");
+        setSelectedCampusId(u?.campusId ? String(u.campusId) : "");
       }
 
       fetchCampuses();
@@ -215,6 +219,7 @@ export function CampusProvider({ children }) {
 
   // Save campuses to tenant-scoped localStorage on update
   useEffect(() => {
+    if (!getAuthToken()) return;
     const suffix = getTenantKeySuffix();
     try {
       if (Array.isArray(campuses)) {
@@ -227,9 +232,8 @@ export function CampusProvider({ children }) {
 
   // Save selected campus id to tenant-scoped localStorage
   useEffect(() => {
+    if (!getAuthToken()) return;
     const suffix = getTenantKeySuffix();
-    const u = getAuthUser();
-    const isTenantCollege = Boolean(u?.collegeId && Number(u.collegeId) > 1);
     try {
       if (selectedCampusId != null && selectedCampusId !== "") {
         localStorage.setItem(`${STORAGE_KEY_SELECTED_CAMPUS}${suffix}`, String(selectedCampusId));
@@ -271,9 +275,10 @@ export function CampusProvider({ children }) {
     // College scoping for college admins and staff
     const userCollegeId = Number(u?.collegeId || u?.CollegeId || 0);
     if (userCollegeId > 0) {
+      const hasCollegeIdsOnList = allActive.some((c) => Number(c.collegeId ?? c.CollegeId ?? 0) > 0);
       const collegeCampuses = allActive.filter((c) => {
         const cColId = Number(c.collegeId ?? c.CollegeId ?? 0);
-        return cColId === 0 || cColId === userCollegeId;
+        return hasCollegeIdsOnList ? cColId === userCollegeId : (cColId === 0 || cColId === userCollegeId);
       });
       const assignedIds = principalAssignedCampusIds || 
         (Array.isArray(u?.assignedCampusIds) && u.assignedCampusIds.length > 0 

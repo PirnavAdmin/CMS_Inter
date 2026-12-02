@@ -404,6 +404,66 @@ const filterNonDeluxeCategories = (catList = []) => {
   });
 };
 
+// Parse individual student hostel fee override stored on allocation remarks in DB
+const parseAllocationStudentFeeOverride = (rawRemarks = "") => {
+  const text = String(rawRemarks || "");
+  const match = text.match(/\[STUFEE:(\d+(?:\.\d+)?)(?:\|AUTO:(\d+(?:\.\d+)?))?\]/);
+  const cleanRemarks = text
+    .replace(/\s*\[STUFEE:[^\]]+\]/g, "")
+    .replace(/\s*•?\s*Student Fee:\s*₹[\d,]+(?:\.\d+)?\/mo/gi, "")
+    .trim();
+  if (!match) {
+    return {
+      hasOverride: false,
+      customMonthlyFee: null,
+      savedAutoFee: null,
+      cleanRemarks,
+    };
+  }
+  const customFee = Number(match[1]);
+  const savedAuto = match[2] !== undefined ? Number(match[2]) : null;
+  if (!Number.isFinite(customFee) || customFee < 0) {
+    return {
+      hasOverride: false,
+      customMonthlyFee: null,
+      savedAutoFee: null,
+      cleanRemarks,
+    };
+  }
+  return {
+    hasOverride: true,
+    customMonthlyFee: customFee,
+    savedAutoFee: savedAuto !== null && Number.isFinite(savedAuto) ? savedAuto : null,
+    cleanRemarks,
+  };
+};
+
+// Build DB-persisted allocation remarks with individual student fee override (maxLength <= 500)
+const buildAllocationRemarksWithFee = ({
+  existingRemarks = "",
+  sharingType = "",
+  autoFee = 0,
+  customMonthlyFee = null,
+  useAutoDefault = false,
+} = {}) => {
+  const parsed = parseAllocationStudentFeeOverride(existingRemarks);
+  const autoAmount = Number(autoFee) > 0 ? Number(autoFee) : 0;
+  if (!useAutoDefault && customMonthlyFee !== null && customMonthlyFee !== undefined && Number.isFinite(Number(customMonthlyFee)) && Number(customMonthlyFee) >= 0) {
+    const customAmount = Number(customMonthlyFee);
+    const feeTag = `[STUFEE:${customAmount}|AUTO:${autoAmount}]`;
+    const baseNote =
+      parsed.cleanRemarks && !/^[\w\s]+Sharing\s*\(/i.test(parsed.cleanRemarks)
+        ? parsed.cleanRemarks
+        : sharingType || "Hostel allocation";
+    const summaryPart = `${baseNote} • Student Fee: ₹${customAmount.toLocaleString()}/mo ${feeTag}`;
+    if (summaryPart.length <= 490) return summaryPart;
+    const maxNoteLen = Math.max(20, 440 - feeTag.length);
+    return `${baseNote.slice(0, maxNoteLen)} • ₹${customAmount.toLocaleString()}/mo ${feeTag}`;
+  }
+  const cleanLabel = sharingType || "Hostel allocation";
+  return `${cleanLabel} (${autoAmount > 0 ? `₹${autoAmount.toLocaleString()}/mo` : "Hostel allocation"})`;
+};
+
 const resolveHostelSharingFee = ({
   allocation = null,
   room = null,
@@ -683,8 +743,9 @@ const getCurrentMonthStr = () => {
 
 // Canonical floor label normalizer
 const normalizeFloorName = (val) => {
-  if (!val) return "";
+  if (val === undefined || val === null || val === "") return "";
   const s = String(val).trim();
+  if (!s) return "";
   if (/^ground/i.test(s) || s === "0") return "Ground Floor";
   const numMatch = s.match(/\d+/);
   if (numMatch) {
@@ -696,6 +757,19 @@ const normalizeFloorName = (val) => {
     return `${n}th Floor`;
   }
   return s;
+};
+
+// Backend stored procedure uses INT for p_FloorLevel while DTO validates string
+const toApiFloorLevel = (val, fallback = 1) => {
+  if (typeof val === "number" && Number.isFinite(val)) {
+    return String(Math.max(0, Math.trunc(val)));
+  }
+  const s = String(val ?? "").trim();
+  if (!s) return String(Math.max(0, Number(fallback) || 1));
+  if (/^ground/i.test(s) || s === "0") return "0";
+  const numMatch = s.match(/\d+/);
+  if (numMatch) return String(parseInt(numMatch[0], 10));
+  return String(Math.max(0, Number(fallback) || 1));
 };
 
 // Floor matching helper supporting canonical and variations
@@ -812,7 +886,13 @@ export default function HostelPage() {
     rawCampusId !== undefined && rawCampusId !== null && String(rawCampusId).trim() !== "" && !Number.isNaN(Number(rawCampusId))
       ? Number(rawCampusId)
       : null;
-  const isTenantCollege = Boolean(user?.collegeId && Number(user.collegeId) > 1);
+  const rawCollegeId =
+    user?.collegeId ?? user?.CollegeId ?? selectedCampus?.collegeId ?? selectedCampus?.CollegeId;
+  const curCollegeId =
+    rawCollegeId !== undefined && rawCollegeId !== null && String(rawCollegeId).trim() !== "" && !Number.isNaN(Number(rawCollegeId)) && Number(rawCollegeId) > 0
+      ? Number(rawCollegeId)
+      : null;
+  const isTenantCollege = Boolean(curCollegeId && curCollegeId > 1);
   const adminView = useMemo(() => resolveHostelView(location.pathname, location.search), [location.pathname, location.search]);
   const isAdminHostelRoute = Boolean(adminView);
   const isWardenRoute = /^\/warden(?:-|\/|$)/i.test(location.pathname);
@@ -931,6 +1011,45 @@ export default function HostelPage() {
     allocationsRef.current = allocations;
   }, [allocations]);
 
+  const isCurrentTenantRecord = useCallback(
+    (record, allowedBlockIds = null, { allowMissingBlock = false, strictBlockHostelId = false } = {}) => {
+      if (!record || typeof record !== "object") return false;
+      const recCollegeId = record.collegeId ?? record.CollegeId;
+      if (
+        curCollegeId &&
+        recCollegeId !== undefined &&
+        recCollegeId !== null &&
+        String(recCollegeId).trim() !== "" &&
+        Number(recCollegeId) > 0 &&
+        Number(recCollegeId) !== curCollegeId
+      ) {
+        return false;
+      }
+      const recCampusId = record.campusId ?? record.CampusId;
+      if (
+        curCampusId &&
+        recCampusId !== undefined &&
+        recCampusId !== null &&
+        String(recCampusId).trim() !== "" &&
+        Number(recCampusId) > 0 &&
+        Number(recCampusId) !== curCampusId
+      ) {
+        return false;
+      }
+      if (allowedBlockIds instanceof Set) {
+        const recHostelId =
+          record.hostelId ?? record.HostelId ?? record.blockId ?? record.BlockId ?? record.fromHostelId;
+        if (recHostelId !== undefined && recHostelId !== null && String(recHostelId).trim() !== "") {
+          if (!allowedBlockIds.has(String(recHostelId))) return false;
+        } else if (strictBlockHostelId && !allowMissingBlock) {
+          return false;
+        }
+      }
+      return true;
+    },
+    [curCollegeId, curCampusId]
+  );
+
   // ── API Response Mappers ────────────────────────────────────────────
   const mapBlock = useCallback((b) => {
     if (!b) return {};
@@ -941,6 +1060,8 @@ export default function HostelPage() {
       id: bId,
       name: bName,
       code: bCode,
+      collegeId: b.collegeId ?? b.CollegeId ?? null,
+      campusId: b.campusId ?? b.CampusId ?? null,
       type: b.hostelType ?? b.type ?? "",
       floors: Math.max(0, Number(b.totalFloors ?? b.floors ?? 0)),
       totalRooms: b.totalRooms ?? 0,
@@ -977,6 +1098,8 @@ export default function HostelPage() {
 
     return {
       id: c.roomTypeId ?? c.RoomTypeId ?? c.id ?? c.Id ?? "",
+      collegeId: c.collegeId ?? c.CollegeId ?? null,
+      campusId: c.campusId ?? c.CampusId ?? null,
       name: specName,
       specification: c.roomTypeSpecification ?? c.RoomTypeSpecification ?? c.specification ?? specName,
       type: resolvedAc === "AC" ? "AC Accommodation" : "Non-AC Standard",
@@ -1037,6 +1160,8 @@ export default function HostelPage() {
       status: r.status ?? r.Status ?? "Active",
       hostelId: r.hostelId ?? r.HostelId ?? matchedBlk?.id,
       roomTypeId: r.roomTypeId ?? r.RoomTypeId ?? matchedCat?.id,
+      collegeId: r.collegeId ?? r.CollegeId ?? matchedBlk?.collegeId ?? null,
+      campusId: r.campusId ?? r.CampusId ?? matchedBlk?.campusId ?? null,
     };
   }, []);
 
@@ -1101,6 +1226,8 @@ export default function HostelPage() {
     const matchedBlk = blks.find((b) => Number(b.id) === Number(a.hostelId) || b.name === a.hostelName);
     const resolvedBlockName = (a.hostelName || "").trim() || matchedBlk?.name || a.blockName || (a.hostelId ? `Hostel Block #${a.hostelId}` : "");
     const resolvedBlockCode = (a.hostelCode || "").trim() || matchedBlk?.code || a.blockCode || (a.hostelId ? `BLK-${a.hostelId}` : "");
+    const rawRemarks = a.remarks ?? "";
+    const feeMeta = parseAllocationStudentFeeOverride(rawRemarks);
     return {
       id: a.allocationId ?? a.id ?? "",
       allocationId: a.allocationId ?? a.id ?? "",
@@ -1119,7 +1246,10 @@ export default function HostelPage() {
       roomBadge: a.roomNumber && a.bedNumber ? `Room #${a.roomNumber} (${a.bedNumber})` : (a.roomBadge ?? (a.room ? `${a.room}` : "")),
       joinDate: a.joiningDate ? (typeof a.joiningDate === "string" ? a.joiningDate.split("T")[0] : String(a.joiningDate).split("T")[0]) : (a.joinDate ?? ""),
       status: a.status ?? "Active",
-      monthlyFee: a.monthlyFee ?? a.hostelFeeAmount ?? a.feeAmount ?? a.hostelFee ?? a.fee ?? "",
+      monthlyFee: feeMeta.hasOverride ? feeMeta.customMonthlyFee : (a.monthlyFee ?? a.hostelFeeAmount ?? a.feeAmount ?? a.hostelFee ?? a.fee ?? ""),
+      customMonthlyFee: feeMeta.customMonthlyFee,
+      isFeeOverridden: feeMeta.hasOverride,
+      overriddenAutoFee: feeMeta.savedAutoFee,
       paidAmount: a.paidAmount ?? a.collectedAmount ?? "",
       feeFrequency: a.feeFrequency ?? "",
       securityDeposit: a.securityDeposit ?? "",
@@ -1130,7 +1260,8 @@ export default function HostelPage() {
       bedCapacity: a.bedCapacity ?? a.sharingCapacity ?? null,
       acType: a.acType ?? "",
       contact: a.contact ?? "",
-      remarks: a.remarks ?? "",
+      remarks: rawRemarks,
+      cleanRemarks: feeMeta.cleanRemarks,
       hostelId: a.hostelId,
       roomId: a.roomId,
       bedId: a.bedId,
@@ -1313,7 +1444,7 @@ export default function HostelPage() {
 
       const [blocksRes, catsRes, roomsRes, bedsRes, wardensRes, allocsRes, outpassRes, transferRes, dashRes, hostelStaffRes, staffRes, staffDropRes, admRes, certStudentsRes, allStudentsRes, attRes, feeConfigsRes, feeCollectionRes, studentsReportRes] = await Promise.allSettled([
         hostelApi.getHostelBlocks(campusParams),
-        hostelApi.getRoomTypes(),
+        hostelApi.getRoomTypes(campusParams),
         hostelApi.getRooms(campusParams),
         hostelApi.getBeds(campusParams),
         hostelApi.getWardens({ ...(campusParams || {}), ...(isWarden ? { staffId: wardenStaffId, status: "Active" } : {}) }),
@@ -1333,14 +1464,16 @@ export default function HostelPage() {
         shouldFetchAllStudents ? apiClient.get("/api/v1/students/active", { params: campusParams, skipGlobalLoader: true, skipErrorLog: true })
           .catch((e) => (isAuthFailureErr(e) ? null : apiClient.get("/api/v1/students?pageSize=500", { params: campusParams, skipGlobalLoader: true, optionalAuth: true, skipErrorLog: true }).catch(() => null))) : Promise.resolve(null),
         hostelApi.getAttendance(campusParams),
-        hostelApi.getHostelFeeConfigs(),
+        hostelApi.getHostelFeeConfigs(campusParams),
         canAccessAdminEndpoints
           ? apiClient.get(apiEndpoints.fee.collection, { params: campusParams, skipGlobalLoader: true, skipErrorLog: true })
           : Promise.resolve(null),
         hostelApi.getStudentsReport(campusParams, { skipErrorLog: true }).catch(() => null),
       ]);
 
-      const rawWardenAssignments = wardensRes.status === "fulfilled" ? extractCollection(wardensRes.value?.data) : [];
+      const rawWardenAssignments = wardensRes.status === "fulfilled"
+        ? extractCollection(wardensRes.value?.data).filter((assignment) => isCurrentTenantRecord(assignment))
+        : [];
       const activeAssignments = isWarden
         ? rawWardenAssignments.filter((assignment) =>
           String(assignment?.staffId ?? assignment?.StaffId ?? "") === String(wardenStaffId) &&
@@ -1369,13 +1502,27 @@ export default function HostelPage() {
 
       let uniqueBlocks = [];
       if (blocksRes.status === "fulfilled") {
-        const rawBlocks = extractCollection(blocksRes.value?.data).filter(isAssignedBlockRecord);
+        const rawBlocks = extractCollection(blocksRes.value?.data)
+          .filter((b) => isAssignedBlockRecord(b) && isCurrentTenantRecord(b));
         const mappedBlocks = Array.isArray(rawBlocks) ? rawBlocks.map(mapBlock) : [];
         uniqueBlocks = Array.from(new Map(mappedBlocks.map((b) => [String(b.id || b.code), b])).values());
       }
 
-      const rawRoomsList = roomsRes.status === "fulfilled" ? extractCollection(roomsRes.value?.data).filter(isAssignedBlockRecord) : [];
-      const rawAllocsList = allocsRes.status === "fulfilled" ? extractCollection(allocsRes.value?.data).filter(isAssignedBlockRecord) : [];
+      const enforceScopedBlockFilter = Boolean(curCollegeId || curCampusId) && (blocksRes.status === "fulfilled" || uniqueBlocks.length > 0);
+      const scopedBlockIds = enforceScopedBlockFilter
+        ? new Set(uniqueBlocks.map((b) => String(b.id)).filter(Boolean))
+        : null;
+
+      const rawRoomsList = roomsRes.status === "fulfilled"
+        ? extractCollection(roomsRes.value?.data).filter(
+            (r) => isAssignedBlockRecord(r) && isCurrentTenantRecord(r, scopedBlockIds)
+          )
+        : [];
+      const rawAllocsList = allocsRes.status === "fulfilled"
+        ? extractCollection(allocsRes.value?.data).filter(
+            (a) => isAssignedBlockRecord(a) && isCurrentTenantRecord(a, scopedBlockIds)
+          )
+        : [];
 
       const formatEndpointFailure = (reason) => {
         const status = reason?.response?.status;
@@ -1403,12 +1550,16 @@ export default function HostelPage() {
       blocksRef.current = uniqueBlocks;
       setBlocks(uniqueBlocks);
       if (uniqueBlocks.length > 0) {
-        setDashSelectedBlockId((prev) => (prev && prev !== "blk-1" ? prev : uniqueBlocks[0].id));
+        setDashSelectedBlockId((prev) =>
+          prev && uniqueBlocks.some((b) => String(b.id) === String(prev)) ? prev : uniqueBlocks[0].id
+        );
+      } else {
+        setDashSelectedBlockId("");
       }
       let allMappedCats = [];
       let uniqueCats = [];
       if (catsRes.status === "fulfilled") {
-        const rawCats = extractCollection(catsRes.value?.data);
+        const rawCats = extractCollection(catsRes.value?.data).filter((c) => isCurrentTenantRecord(c));
         allMappedCats = Array.isArray(rawCats) ? rawCats.map(mapCategory) : [];
         allCategoriesRef.current = allMappedCats;
         setAllCategories(allMappedCats);
@@ -1419,18 +1570,24 @@ export default function HostelPage() {
       if (roomsRes.status === "fulfilled") {
         const rawRooms = rawRoomsList;
         const mappedRooms = Array.isArray(rawRooms) ? rawRooms.map((r) => mapRoom(r, uniqueBlocks, allMappedCats)) : [];
-        const uniqueRooms = Array.from(new Map(mappedRooms.map((r) => [String(r.id || `${r.hostelId}-${r.floor || ''}-${r.roomNo}`), r])).values());
+        const uniqueRooms = Array.from(new Map(mappedRooms.map((r) => [String(r.id || `${r.hostelId || r.block}-${r.floor || ''}-${r.roomNo}`), r])).values());
         setRooms(uniqueRooms);
       }
       if (bedsRes.status === "fulfilled") {
         const assignedRoomIds = new Set(rawRoomsList.map((room) => room?.roomId ?? room?.RoomId ?? room?.id).filter(Boolean).map(String));
-        const rawBeds = extractCollection(bedsRes.value?.data).filter((bed) => isAssignedBlockRecord(bed) || assignedRoomIds.has(String(bed?.roomId ?? bed?.RoomId ?? "")));
+        const rawBeds = extractCollection(bedsRes.value?.data).filter((bed) => {
+          if (!isCurrentTenantRecord(bed, scopedBlockIds)) return false;
+          if (isWarden || scopedBlockIds instanceof Set) {
+            return isAssignedBlockRecord(bed) || assignedRoomIds.has(String(bed?.roomId ?? bed?.RoomId ?? ""));
+          }
+          return true;
+        });
         const mappedBeds = Array.isArray(rawBeds) ? rawBeds.map(mapBed) : [];
         const uniqueBeds = Array.from(new Map(mappedBeds.map((bd) => [String(bd.id || `${bd.roomId}-${bd.bedNumber}`), bd])).values());
         setBeds(uniqueBeds);
       }
       if (wardensRes.status === "fulfilled") {
-        const rawWardens = activeAssignments;
+        const rawWardens = activeAssignments.filter((w) => isCurrentTenantRecord(w, scopedBlockIds));
         const mappedWardens = Array.isArray(rawWardens) ? rawWardens.map((w) => mapWarden(w, uniqueBlocks)) : [];
         const uniqueWardens = Array.from(new Map(mappedWardens.map((w) => [String(w.id || `${w.hostelId}-${w.staffId}`), w])).values());
         setWardens(uniqueWardens);
@@ -1483,14 +1640,22 @@ export default function HostelPage() {
       }
       if (outpassRes.status === "fulfilled") {
         const assignedStudentIds = new Set(rawAllocsList.map((allocation) => allocation?.studentId ?? allocation?.StudentId).filter(Boolean).map(String));
-        const rawOutpass = extractCollection(outpassRes.value?.data).filter((record) => isAssignedBlockRecord(record) || assignedStudentIds.has(String(record?.studentId ?? record?.StudentId ?? "")));
+        const rawOutpass = extractCollection(outpassRes.value?.data).filter(
+          (record) =>
+            isCurrentTenantRecord(record, scopedBlockIds) &&
+            (isAssignedBlockRecord(record) || assignedStudentIds.has(String(record?.studentId ?? record?.StudentId ?? "")))
+        );
         const mappedOutpass = Array.isArray(rawOutpass) ? rawOutpass.map(mapOutpass) : [];
         const uniqueOutpass = Array.from(new Map(mappedOutpass.map((o) => [String(o.id), o])).values());
         setOutpasses(uniqueOutpass);
       }
       if (transferRes.status === "fulfilled") {
         const assignedStudentIds = new Set(rawAllocsList.map((allocation) => allocation?.studentId ?? allocation?.StudentId).filter(Boolean).map(String));
-        const rawTransfer = extractCollection(transferRes.value?.data).filter((record) => isAssignedBlockRecord(record) || assignedStudentIds.has(String(record?.studentId ?? record?.StudentId ?? "")));
+        const rawTransfer = extractCollection(transferRes.value?.data).filter(
+          (record) =>
+            isCurrentTenantRecord(record, scopedBlockIds) &&
+            (isAssignedBlockRecord(record) || assignedStudentIds.has(String(record?.studentId ?? record?.StudentId ?? "")))
+        );
         const mappedTransfer = Array.isArray(rawTransfer) ? rawTransfer.map(mapTransfer) : [];
         const uniqueTransfer = Array.from(new Map(mappedTransfer.map((t) => [String(t.id), t])).values());
         setTransfers(uniqueTransfer);
@@ -1586,19 +1751,20 @@ export default function HostelPage() {
       if (loadedStudents.length > 0) setCandidateStudents(loadedStudents);
       if (attRes?.status === "fulfilled" && attRes.value?.data) {
         const assignedStudentIds = new Set(rawAllocsList.map((allocation) => allocation?.studentId ?? allocation?.StudentId).filter(Boolean).map(String));
-        const rawAtt = extractCollection(attRes.value.data).filter((record) => isAssignedBlockRecord(record) || assignedStudentIds.has(String(record?.studentId ?? record?.StudentId ?? "")));
+        const rawAtt = extractCollection(attRes.value.data).filter(
+          (record) =>
+            isCurrentTenantRecord(record, scopedBlockIds) &&
+            (isAssignedBlockRecord(record) || assignedStudentIds.has(String(record?.studentId ?? record?.StudentId ?? "")))
+        );
         const mappedAtt = Array.isArray(rawAtt) ? rawAtt.map(mapAttendanceRecord).filter(Boolean) : [];
         setAttendanceRecords(mappedAtt);
       }
       if (feeConfigsRes?.status === "fulfilled" && feeConfigsRes.value?.data) {
-        const campusBlockIds = new Set(uniqueBlocks.map((b) => String(b.id)).filter(Boolean));
-        const rawFees = extractCollection(feeConfigsRes.value.data).filter((fc) => {
-          if (!isAssignedBlockRecord(fc)) return false;
-          if (isTenantCollege && curCampusId && campusBlockIds.size > 0 && fc?.hostelId) {
-            return campusBlockIds.has(String(fc.hostelId));
-          }
-          return true;
-        });
+        const rawFees = extractCollection(feeConfigsRes.value.data).filter(
+          (fc) =>
+            isAssignedBlockRecord(fc) &&
+            isCurrentTenantRecord(fc, scopedBlockIds, { strictBlockHostelId: Boolean(scopedBlockIds) })
+        );
         const uniqueFees = normalizeFeeConfigRecords(rawFees);
         feeConfigsRef.current = uniqueFees;
         setFeeConfigs(uniqueFees);
@@ -1607,12 +1773,16 @@ export default function HostelPage() {
         setFeeConfigs([]);
       }
       if (feeCollectionRes?.status === "fulfilled" && feeCollectionRes.value?.data) {
-        setBackendFeeAccounts(extractCollection(feeCollectionRes.value.data));
+        setBackendFeeAccounts(
+          extractCollection(feeCollectionRes.value.data).filter((acc) => isCurrentTenantRecord(acc))
+        );
       } else {
         setBackendFeeAccounts([]);
       }
       if (studentsReportRes?.status === "fulfilled" && studentsReportRes.value?.data) {
-        const stuRep = extractCollection(studentsReportRes.value.data).filter(isAssignedBlockRecord);
+        const stuRep = extractCollection(studentsReportRes.value.data).filter(
+          (record) => isAssignedBlockRecord(record) && isCurrentTenantRecord(record, scopedBlockIds)
+        );
         setBackendReports((prev) => ({ ...prev, students: stuRep }));
       }
     } catch (err) {
@@ -1624,7 +1794,7 @@ export default function HostelPage() {
         setIsLoading(false);
       }
     }
-  }, [canAccessAdminEndpoints, isWarden, mapBlock, mapCategory, mapRoom, mapBed, mapWarden, mapAllocation, mapOutpass, mapTransfer, mapAttendanceRecord, wardenStaffId, curCampusId, isTenantCollege]);
+  }, [canAccessAdminEndpoints, isWarden, isCurrentTenantRecord, mapBlock, mapCategory, mapRoom, mapBed, mapWarden, mapAllocation, mapOutpass, mapTransfer, mapAttendanceRecord, wardenStaffId, curCampusId, curCollegeId, isTenantCollege]);
 
   useEffect(() => {
     fetchHostelData();
@@ -1638,12 +1808,17 @@ export default function HostelPage() {
     }
   });
 
-  // Helper to refresh a specific entity list after mutation (always scoped to curCampusId)
+  const getScopedBlockIdSet = useCallback(() => {
+    if (!curCollegeId && !curCampusId) return null;
+    return new Set((blocksRef.current || []).map((b) => String(b.id)).filter(Boolean));
+  }, [curCollegeId, curCampusId]);
+
+  // Helper to refresh a specific entity list after mutation (always scoped to curCollegeId & curCampusId)
   const refreshBlocks = useCallback(async () => {
     if (isTenantCollege && !curCampusId) return;
     try {
       const res = await hostelApi.getHostelBlocks(curCampusId ? { campusId: curCampusId } : undefined);
-      const raw = extractCollection(res?.data);
+      const raw = extractCollection(res?.data).filter((b) => isCurrentTenantRecord(b));
       if (Array.isArray(raw)) {
         const serverBlocks = raw.map(mapBlock);
         const uniqueBlocks = Array.from(new Map(serverBlocks.map((b) => [String(b.id || b.code).toLowerCase(), b])).values());
@@ -1651,13 +1826,13 @@ export default function HostelPage() {
         setBlocks(uniqueBlocks);
       }
     } catch (_) { /* Intentionally ignored. */ }
-  }, [mapBlock, curCampusId, isTenantCollege]);
+  }, [mapBlock, isCurrentTenantRecord, curCampusId, isTenantCollege]);
 
   const refreshCategories = useCallback(async () => {
     if (isTenantCollege && !curCampusId) return;
     try {
-      const res = await hostelApi.getRoomTypes();
-      const raw = extractCollection(res?.data);
+      const res = await hostelApi.getRoomTypes(curCampusId ? { campusId: curCampusId } : undefined);
+      const raw = extractCollection(res?.data).filter((c) => isCurrentTenantRecord(c));
       if (Array.isArray(raw)) {
         const allMappedCats = raw.map(mapCategory);
         allCategoriesRef.current = allMappedCats;
@@ -1667,13 +1842,14 @@ export default function HostelPage() {
         setCategories(uniqueCats);
       }
     } catch (_) { /* Intentionally ignored. */ }
-  }, [mapCategory, curCampusId, isTenantCollege]);
+  }, [mapCategory, isCurrentTenantRecord, curCampusId, isTenantCollege]);
 
   const refreshRooms = useCallback(async () => {
     if (isTenantCollege && !curCampusId) return;
     try {
       const res = await hostelApi.getRooms(curCampusId ? { campusId: curCampusId } : undefined);
-      const raw = extractCollection(res?.data);
+      const scopedBlockIds = getScopedBlockIdSet();
+      const raw = extractCollection(res?.data).filter((r) => isCurrentTenantRecord(r, scopedBlockIds));
       if (Array.isArray(raw)) {
         const lookupCats = allCategoriesRef.current.length ? allCategoriesRef.current : categoriesRef.current;
         const serverRooms = raw.map((r) => mapRoom(r, blocksRef.current, lookupCats));
@@ -1681,20 +1857,21 @@ export default function HostelPage() {
         setRooms(uniqueRooms);
       }
     } catch (_) { /* Intentionally ignored. */ }
-  }, [mapRoom, curCampusId, isTenantCollege]);
+  }, [mapRoom, isCurrentTenantRecord, getScopedBlockIdSet, curCampusId, isTenantCollege]);
 
   const refreshBeds = useCallback(async () => {
     if (isTenantCollege && !curCampusId) return;
     try {
       const res = await hostelApi.getBeds(curCampusId ? { campusId: curCampusId } : undefined);
-      const raw = extractCollection(res?.data);
+      const scopedBlockIds = getScopedBlockIdSet();
+      const raw = extractCollection(res?.data).filter((bd) => isCurrentTenantRecord(bd, scopedBlockIds));
       if (Array.isArray(raw)) {
         const serverBeds = raw.map(mapBed);
         const uniqueBeds = Array.from(new Map(serverBeds.map((bd) => [String(bd.id || `${bd.roomId}-${bd.bedNumber}`), bd])).values());
         setBeds(uniqueBeds);
       }
     } catch (_) { /* Intentionally ignored. */ }
-  }, [mapBed, curCampusId, isTenantCollege]);
+  }, [mapBed, isCurrentTenantRecord, getScopedBlockIdSet, curCampusId, isTenantCollege]);
 
   const refreshWardens = useCallback(async () => {
     if (isTenantCollege && !curCampusId) return;
@@ -1704,19 +1881,21 @@ export default function HostelPage() {
         ...(isWarden && wardenStaffId ? { staffId: wardenStaffId, status: "Active" } : {}),
       };
       const res = await hostelApi.getWardens(Object.keys(params).length > 0 ? params : undefined);
-      const raw = extractCollection(res?.data);
+      const scopedBlockIds = getScopedBlockIdSet();
+      const raw = extractCollection(res?.data).filter((w) => isCurrentTenantRecord(w, scopedBlockIds));
       if (Array.isArray(raw)) {
         const uniqueWardens = Array.from(new Map(raw.map(mapWarden).map((w) => [String(w.id || `${w.hostelId}-${w.staffId}`), w])).values());
         setWardens(uniqueWardens);
       }
     } catch (_) { /* Intentionally ignored. */ }
-  }, [mapWarden, curCampusId, isTenantCollege, isWarden, wardenStaffId]);
+  }, [mapWarden, isCurrentTenantRecord, getScopedBlockIdSet, curCampusId, isTenantCollege, isWarden, wardenStaffId]);
 
   const refreshAllocations = useCallback(async () => {
     if (isTenantCollege && !curCampusId) return;
     try {
       const res = await hostelApi.getStudentAllocations(curCampusId ? { campusId: curCampusId } : undefined);
-      const raw = extractCollection(res?.data);
+      const scopedBlockIds = getScopedBlockIdSet();
+      const raw = extractCollection(res?.data).filter((a) => isCurrentTenantRecord(a, scopedBlockIds));
       if (Array.isArray(raw)) {
         const mapped = raw.map(mapAllocation);
         const uniqueAllocs = Array.from(new Map(mapped.map((a) => [String(a.id || `${a.studentId}-${a.bedId}`), a])).values());
@@ -1748,25 +1927,27 @@ export default function HostelPage() {
         setAttendanceStudents(uniqueAttStudents);
       }
     } catch (_) { /* Intentionally ignored. */ }
-  }, [mapAllocation, curCampusId, isTenantCollege]);
+  }, [mapAllocation, isCurrentTenantRecord, getScopedBlockIdSet, curCampusId, isTenantCollege]);
 
   const refreshOutpasses = useCallback(async () => {
     if (isTenantCollege && !curCampusId) return;
     try {
       const res = await hostelApi.getOutpassLeave(curCampusId ? { campusId: curCampusId } : undefined);
-      const raw = res?.data?.data ?? res?.data?.items ?? (Array.isArray(res?.data) ? res.data : []);
+      const scopedBlockIds = getScopedBlockIdSet();
+      const raw = extractCollection(res?.data).filter((o) => isCurrentTenantRecord(o, scopedBlockIds));
       if (Array.isArray(raw)) {
         const uniqueOutpass = Array.from(new Map(raw.map(mapOutpass).map((o) => [String(o.id), o])).values());
         setOutpasses(uniqueOutpass);
       }
     } catch (_) { /* Intentionally ignored. */ }
-  }, [mapOutpass, curCampusId, isTenantCollege]);
+  }, [mapOutpass, isCurrentTenantRecord, getScopedBlockIdSet, curCampusId, isTenantCollege]);
 
   const refreshTransfers = useCallback(async () => {
     if (isTenantCollege && !curCampusId) return;
     try {
       const res = await hostelApi.getTransferVacate(curCampusId ? { campusId: curCampusId } : undefined);
-      const raw = res?.data?.data ?? res?.data?.items ?? (Array.isArray(res?.data) ? res.data : []);
+      const scopedBlockIds = getScopedBlockIdSet();
+      const raw = extractCollection(res?.data).filter((t) => isCurrentTenantRecord(t, scopedBlockIds));
       if (Array.isArray(raw)) {
         const uniqueTransfer = Array.from(new Map(raw.map(mapTransfer).map((t) => [String(t.id), t])).values());
         setTransfers(uniqueTransfer);
@@ -1774,7 +1955,7 @@ export default function HostelPage() {
     } catch (err) {
       console.error("Failed to refresh transfers:", err);
     }
-  }, [mapTransfer, curCampusId, isTenantCollege]);
+  }, [mapTransfer, isCurrentTenantRecord, getScopedBlockIdSet, curCampusId, isTenantCollege]);
 
   const refreshDashboard = useCallback(async () => {
     if ((isTenantCollege && !curCampusId) || isWarden) return;
@@ -1787,21 +1968,19 @@ export default function HostelPage() {
   const refreshFeeConfigs = useCallback(async () => {
     if (isTenantCollege && !curCampusId) return;
     try {
-      const res = await hostelApi.getHostelFeeConfigs();
+      const res = await hostelApi.getHostelFeeConfigs(curCampusId ? { campusId: curCampusId } : undefined);
       const raw = extractCollection(res?.data);
       if (Array.isArray(raw)) {
-        const curBlocks = blocksRef.current || [];
-        const campusBlockIds = new Set(curBlocks.map((b) => String(b.id)).filter(Boolean));
-        const scopedRaw =
-          isTenantCollege && curCampusId && campusBlockIds.size > 0
-            ? raw.filter((fc) => !fc?.hostelId || campusBlockIds.has(String(fc.hostelId)))
-            : raw;
+        const scopedBlockIds = getScopedBlockIdSet();
+        const scopedRaw = raw.filter((fc) =>
+          isCurrentTenantRecord(fc, scopedBlockIds, { strictBlockHostelId: Boolean(scopedBlockIds) })
+        );
         const uniqueFees = normalizeFeeConfigRecords(scopedRaw);
         feeConfigsRef.current = uniqueFees;
         setFeeConfigs(uniqueFees);
       }
     } catch (_) { /* Intentionally ignored. */ }
-  }, [curCampusId, isTenantCollege]);
+  }, [isCurrentTenantRecord, getScopedBlockIdSet, curCampusId, isTenantCollege]);
 
   const refreshBackendFeeAccounts = useCallback(async () => {
     if (!canAccessAdminEndpoints || (isTenantCollege && !curCampusId)) return;
@@ -1812,19 +1991,20 @@ export default function HostelPage() {
         skipErrorLog: true,
       });
       if (res?.data) {
-        setBackendFeeAccounts(extractCollection(res.data));
+        setBackendFeeAccounts(extractCollection(res.data).filter((acc) => isCurrentTenantRecord(acc)));
       }
     } catch (_) { /* Intentionally ignored. */ }
-  }, [canAccessAdminEndpoints, curCampusId, isTenantCollege]);
+  }, [canAccessAdminEndpoints, isCurrentTenantRecord, curCampusId, isTenantCollege]);
 
   const refreshAttendance = useCallback(async () => {
     if (isTenantCollege && !curCampusId) return;
     try {
       const res = await hostelApi.getAttendance(curCampusId ? { campusId: curCampusId } : undefined);
-      const raw = res?.data?.data ?? res?.data?.items ?? (Array.isArray(res?.data) ? res.data : []);
+      const scopedBlockIds = getScopedBlockIdSet();
+      const raw = extractCollection(res?.data).filter((r) => isCurrentTenantRecord(r, scopedBlockIds));
       if (Array.isArray(raw)) setAttendanceRecords(raw.map(mapAttendanceRecord).filter(Boolean));
     } catch (_) { /* Intentionally ignored. */ }
-  }, [mapAttendanceRecord, curCampusId, isTenantCollege]);
+  }, [mapAttendanceRecord, isCurrentTenantRecord, getScopedBlockIdSet, curCampusId, isTenantCollege]);
 
   // ── Synchronize route location with initial tab ──────────────────────
   useEffect(() => {
@@ -2074,21 +2254,22 @@ export default function HostelPage() {
         ) {
           const [stuRes, feeRes] = await Promise.all([
             hostelApi.getStudentsReport(baseParams, { skipErrorLog: true }).catch(() => null),
-            hostelApi.getHostelFeeConfigs(undefined, { skipErrorLog: true }).catch(() => null),
+            hostelApi.getHostelFeeConfigs(curCampusId ? { campusId: curCampusId } : undefined, { skipErrorLog: true }).catch(() => null),
           ]);
+          const scopedBlockIds = getScopedBlockIdSet();
           if (!cancelled) {
             if (stuRes?.data) {
-              setBackendReports((prev) => ({ ...prev, students: extractCollection(stuRes.data) }));
+              setBackendReports((prev) => ({
+                ...prev,
+                students: extractCollection(stuRes.data).filter((r) => isCurrentTenantRecord(r, scopedBlockIds)),
+              }));
             }
             if (feeRes?.data) {
               const rawFees = extractCollection(feeRes.data);
               if (Array.isArray(rawFees) && rawFees.length > 0) {
-                const curBlocks = blocksRef.current || [];
-                const campusBlockIds = new Set(curBlocks.map((b) => String(b.id)).filter(Boolean));
-                const scopedRaw =
-                  isTenantCollege && curCampusId && campusBlockIds.size > 0
-                    ? rawFees.filter((fc) => !fc?.hostelId || campusBlockIds.has(String(fc.hostelId)))
-                    : rawFees;
+                const scopedRaw = rawFees.filter((fc) =>
+                  isCurrentTenantRecord(fc, scopedBlockIds, { strictBlockHostelId: Boolean(scopedBlockIds) })
+                );
                 const uniqueFees = normalizeFeeConfigRecords(scopedRaw);
                 feeConfigsRef.current = uniqueFees;
                 setFeeConfigs(uniqueFees);
@@ -2097,18 +2278,30 @@ export default function HostelPage() {
           }
         } else if (reportCategory === "Attendance Report") {
           const res = await hostelApi.getAttendanceReport(baseParams, { skipErrorLog: true }).catch(() => null);
+          const scopedBlockIds = getScopedBlockIdSet();
           if (!cancelled && res?.data) {
-            setBackendReports((prev) => ({ ...prev, attendance: extractCollection(res.data) }));
+            setBackendReports((prev) => ({
+              ...prev,
+              attendance: extractCollection(res.data).filter((r) => isCurrentTenantRecord(r, scopedBlockIds)),
+            }));
           }
         } else if (reportCategory === "Outpass & Leave Report") {
           const res = await hostelApi.getOutpassLeaveReport(baseParams, { skipErrorLog: true }).catch(() => null);
+          const scopedBlockIds = getScopedBlockIdSet();
           if (!cancelled && res?.data) {
-            setBackendReports((prev) => ({ ...prev, outpass: extractCollection(res.data) }));
+            setBackendReports((prev) => ({
+              ...prev,
+              outpass: extractCollection(res.data).filter((r) => isCurrentTenantRecord(r, scopedBlockIds)),
+            }));
           }
         } else if (reportCategory === "Transfer & Vacate Report") {
           const res = await hostelApi.getTransferVacateReport(curCampusId ? { campusId: curCampusId } : undefined, { skipErrorLog: true }).catch(() => null);
+          const scopedBlockIds = getScopedBlockIdSet();
           if (!cancelled && res?.data) {
-            setBackendReports((prev) => ({ ...prev, transfer: extractCollection(res.data) }));
+            setBackendReports((prev) => ({
+              ...prev,
+              transfer: extractCollection(res.data).filter((r) => isCurrentTenantRecord(r, scopedBlockIds)),
+            }));
           }
         }
       } finally {
@@ -2143,10 +2336,107 @@ export default function HostelPage() {
       await hostelApi.createHostelFeeConfig(body);
       showToast("Hostel sharing fee configuration saved to database.", "success");
     }
-    await Promise.allSettled([refreshFeeConfigs(), refreshCategories(), refreshDashboard()]);
+    await Promise.allSettled([
+      refreshFeeConfigs(),
+      refreshCategories(),
+      refreshRooms(),
+      refreshAllocations(),
+      refreshBackendFeeAccounts(),
+      refreshDashboard(),
+    ]);
     try {
       window.dispatchEvent(new CustomEvent("cms:student-fees-updated"));
     } catch { /* Intentionally ignored. */ }
+  };
+
+  // Persist an individual student's hostel fee directly on that student's DB allocation record
+  // so other students' fees and sharing defaults are never overwritten.
+  const handleSaveStudentAllocationFee = async ({
+    allocation,
+    monthlyFee,
+    autoCalculatedFee = 0,
+    useAutoDefault = false,
+  }) => {
+    if (!allocation?.id) {
+      throw new Error("Allocation record not found for this student.");
+    }
+
+    let customAmount = null;
+    if (!useAutoDefault) {
+      const parsedAmount = Number(monthlyFee);
+      if (monthlyFee === "" || monthlyFee === null || monthlyFee === undefined || !Number.isFinite(parsedAmount) || parsedAmount < 0) {
+        throw new Error("Please enter a valid non-negative monthly hostel fee.");
+      }
+      customAmount = Math.round(parsedAmount);
+    }
+
+    const matchedRoom =
+      rooms.find((r) => Number(r.id) === Number(allocation.roomId)) ||
+      rooms.find((r) => String(r.roomNo || "") === String(allocation.roomNumber || ""));
+    const hostelId = Number(allocation.hostelId || matchedRoom?.hostelId || 0);
+    const roomId = Number(allocation.roomId || matchedRoom?.id || 0);
+    const studentId = Number(allocation.studentId || 0);
+    let bedId = Number(allocation.bedId || 0);
+    if (!bedId && roomId) {
+      const matchedBed = beds.find(
+        (b) => Number(b.roomId) === roomId && String(b.bedNumber || "").toLowerCase() === String(allocation.bedNumber || allocation.bed || "").toLowerCase()
+      );
+      if (matchedBed?.id) bedId = Number(matchedBed.id);
+    }
+
+    if (!studentId || !hostelId || !roomId || !bedId) {
+      throw new Error("Incomplete room/bed allocation details. Please edit the student allocation first.");
+    }
+
+    const warden =
+      wardens.find((w) => String(w.hostelId) === String(hostelId) && String(w.status || "").toLowerCase() === "active") ||
+      wardens.find((w) => String(w.hostelId) === String(hostelId));
+    const wardenAssignmentId = Number(allocation.wardenAssignmentId || warden?.id || 0);
+    const joinDateObj = allocation.joinDate ? new Date(allocation.joinDate) : new Date();
+    const joiningDate = !isNaN(joinDateObj.getTime()) ? joinDateObj.toISOString() : new Date().toISOString();
+
+    const resolvedAuto =
+      Number(autoCalculatedFee) > 0
+        ? Number(autoCalculatedFee)
+        : Number(allocation.autoCalculatedFee) > 0
+          ? Number(allocation.autoCalculatedFee)
+          : 0;
+
+    const remarks = buildAllocationRemarksWithFee({
+      existingRemarks: allocation.remarks || "",
+      sharingType: allocation.sharingType || matchedRoom?.sharingType || matchedRoom?.type || "Hostel allocation",
+      autoFee: resolvedAuto,
+      customMonthlyFee: customAmount,
+      useAutoDefault,
+    });
+
+    const payload = {
+      studentId,
+      hostelId,
+      roomId,
+      bedId,
+      ...(wardenAssignmentId > 0 ? { wardenAssignmentId } : {}),
+      joiningDate,
+      status: allocation.status || "Active",
+      remarks,
+    };
+
+    await hostelApi.updateStudentAllocation(allocation.id, payload, { skipErrorLog: true });
+
+    await Promise.allSettled([
+      refreshAllocations(),
+      refreshBackendFeeAccounts(),
+      refreshDashboard(),
+    ]);
+    try {
+      window.dispatchEvent(new CustomEvent("cms:student-fees-updated"));
+    } catch { /* Intentionally ignored. */ }
+
+    const effectiveFee = useAutoDefault ? resolvedAuto : customAmount;
+    const actionText = useAutoDefault
+      ? `reset to auto-calculated fee (₹${effectiveFee.toLocaleString()}/mo)`
+      : `updated to ₹${effectiveFee.toLocaleString()}/mo`;
+    showToast(`Hostel fee for ${allocation.studentName || "student"} ${actionText}.`);
   };
 
 
@@ -2423,23 +2713,35 @@ export default function HostelPage() {
       const reportStudentFee = parseNumericHostelAmount(
         bs?.monthlyFee ?? bs?.hostelFeeAmount ?? bs?.feeAmount ?? bs?.monthlyHostelFee ?? bs?.hostelFee ?? bs?.fee
       );
-      const directAllocFee = parseNumericHostelAmount(
-        a.monthlyFee ?? a.hostelFeeAmount ?? a.feeAmount ?? a.fee
-      );
-      const monthlyFee =
+      const directAllocFee = !a.isFeeOverridden
+        ? parseNumericHostelAmount(a.monthlyFee ?? a.hostelFeeAmount ?? a.feeAmount ?? a.fee)
+        : 0;
+      const autoCalculatedFee =
         feeInfo.monthlyFee > 0
           ? feeInfo.monthlyFee
           : reportStudentFee > 0
           ? reportStudentFee
           : dbAccountFee > 0
           ? dbAccountFee
-          : directAllocFee;
+          : 0;
+      const hasStudentFeeOverride = Boolean(
+        a.isFeeOverridden && a.customMonthlyFee !== null && a.customMonthlyFee !== undefined
+      );
+      const monthlyFee = hasStudentFeeOverride
+        ? Number(a.customMonthlyFee)
+        : autoCalculatedFee > 0
+        ? autoCalculatedFee
+        : directAllocFee;
       const isFeeConfigured = Boolean(
-        feeInfo.isFeeConfigured ||
+        hasStudentFeeOverride ||
+          feeInfo.isFeeConfigured ||
           reportStudentFee > 0 ||
           dbAccountFee > 0 ||
           directAllocFee > 0
       );
+      const feeAdjustment = hasStudentFeeOverride
+        ? Number(monthlyFee) - Number(autoCalculatedFee || 0)
+        : 0;
 
       const backendAllocPaid = parseNumericHostelAmount(a.paidAmount ?? a.collectedAmount);
       const backendReportPaid = parseNumericHostelAmount(bs?.paidAmount ?? bs?.collectedAmount ?? bs?.feePaid);
@@ -2485,6 +2787,10 @@ export default function HostelPage() {
         missingConfigReason: isFeeConfigured ? "" : feeInfo.missingConfigReason,
         feeFrequency: feeInfo.feeFrequency,
         securityDeposit: feeInfo.securityDeposit,
+        autoCalculatedFee,
+        isFeeOverridden: hasStudentFeeOverride,
+        customMonthlyFee: hasStudentFeeOverride ? Number(a.customMonthlyFee) : null,
+        feeAdjustment,
         monthlyFee,
         paidAmount,
         dueAmount,
@@ -2914,20 +3220,10 @@ export default function HostelPage() {
     });
   };
 
-  // ── Persist Sharing-Wise Monthly Tariff to Backend (/api/v1/hostel/fees + /api/v1/hostel/room-types) ──
-  const persistHostelSharingTariff = async ({ hostelId, acType = "Non-AC", capacity = 2, tariff, roomTypeId = null }) => {
-    const raw = String(tariff ?? "").trim();
-    const hId = Number(hostelId);
+  // ── Resolve or Create Real DB RoomType for Current Admin/College ──
+  const ensureHostelRoomType = async ({ acType = "Non-AC", capacity = 2, preferredRoomTypeId = null } = {}) => {
     const cap = Math.max(1, Number(capacity) || 1);
     const normAc = String(acType || "").trim().toLowerCase() === "ac" ? "AC" : "Non-AC";
-    if (!raw || raw === "-" || raw === "—") {
-      return roomTypeId ? Number(roomTypeId) : null;
-    }
-    const feeAmount = parseNumericHostelAmount(raw);
-    if (!hId || isNaN(hId)) {
-      return roomTypeId ? Number(roomTypeId) : null;
-    }
-
     const isCatAc = (c) => {
       const cAc = String(c.acType || "").trim().toLowerCase();
       if (cAc === "ac") return true;
@@ -2938,13 +3234,13 @@ export default function HostelPage() {
 
     const currentCats = filterNonDeluxeCategories(
       allCategoriesRef.current.length ? allCategoriesRef.current : categoriesRef.current
-    );
+    ).filter((c) => isCurrentTenantRecord(c));
 
     let targetCat =
-      (roomTypeId &&
+      (preferredRoomTypeId &&
         currentCats.find(
           (c) =>
-            Number(c.id) === Number(roomTypeId) &&
+            Number(c.id) === Number(preferredRoomTypeId) &&
             Number(c.capacity) === cap &&
             (isCatAc(c) ? "AC" : "Non-AC") === normAc
         )) ||
@@ -2974,13 +3270,36 @@ export default function HostelPage() {
           acType: normAc,
         });
         allCategoriesRef.current = [...allCategoriesRef.current, targetCat];
+        setAllCategories(allCategoriesRef.current);
         const nextCats = filterNonDeluxeCategories(allCategoriesRef.current);
         categoriesRef.current = nextCats;
         setCategories(nextCats);
       }
     }
 
-    const targetRoomTypeId = Number(targetCat?.id || roomTypeId || 0);
+    const resolvedId = Number(targetCat?.id || preferredRoomTypeId || 0) || null;
+    return { id: resolvedId, cat: targetCat };
+  };
+
+  // ── Persist Sharing-Wise Monthly Tariff to Backend (/api/v1/hostel/fees + /api/v1/hostel/room-types) ──
+  const persistHostelSharingTariff = async ({ hostelId, acType = "Non-AC", capacity = 2, tariff, roomTypeId = null }) => {
+    const raw = String(tariff ?? "").trim();
+    const hId = Number(hostelId);
+    const cap = Math.max(1, Number(capacity) || 1);
+    const normAc = String(acType || "").trim().toLowerCase() === "ac" ? "AC" : "Non-AC";
+    if (!raw || raw === "-" || raw === "—") {
+      return roomTypeId ? Number(roomTypeId) : null;
+    }
+    const feeAmount = parseNumericHostelAmount(raw);
+    if (!hId || isNaN(hId)) {
+      return roomTypeId ? Number(roomTypeId) : null;
+    }
+
+    const { id: targetRoomTypeId, cat: targetCat } = await ensureHostelRoomType({
+      acType: normAc,
+      capacity: cap,
+      preferredRoomTypeId: roomTypeId,
+    });
     if (!targetRoomTypeId) return null;
 
     const existingFc = (feeConfigsRef.current || []).find(
@@ -3118,9 +3437,18 @@ export default function HostelPage() {
                 Number(c.capacity) === finalBedCapacity &&
                 (c.acType || "").toLowerCase() === (finalAcMode || "").toLowerCase()
               ) ||
-              currentCats.find((c) => Number(c.capacity) === finalBedCapacity) ||
               null;
-            const matchCat = matchCatObj?.id || defaultRoomType;
+            let matchCat = matchCatObj?.id || null;
+            if (!matchCat) {
+              const ensured = await ensureHostelRoomType({ acType: finalAcMode, capacity: finalBedCapacity });
+              if (ensured?.id) matchCat = ensured.id;
+            }
+            if (!matchCat) {
+              matchCat = defaultRoomType;
+            }
+            if (!matchCat) {
+              throw new Error("Could not resolve or create a valid Room Sharing Type for this room.");
+            }
 
             let newRoomId = null;
             const existingRoom = rooms.find(
@@ -3136,7 +3464,7 @@ export default function HostelPage() {
               await hostelApi.updateRoom(existingRoom.id, {
                 hostelId: targetHostelId,
                 roomTypeId: Number(matchCat),
-                floorLevel: fc.floorLabel || `Floor ${fc.floorIndex || 1}`,
+                floorLevel: toApiFloorLevel(fc.floorLabel, fc.floorIndex),
                 roomNumber: roomNum,
                 acType: finalAcMode,
                 bedCapacity: bedsToGen,
@@ -3147,7 +3475,7 @@ export default function HostelPage() {
               const roomRes = await hostelApi.createRoom({
                 hostelId: targetHostelId,
                 roomTypeId: Number(matchCat),
-                floorLevel: fc.floorLabel || `Floor ${fc.floorIndex || 1}`,
+                floorLevel: toApiFloorLevel(fc.floorLabel, fc.floorIndex),
                 roomNumber: roomNum,
                 acType: finalAcMode,
                 bedCapacity: bedsToGen,
@@ -3473,19 +3801,16 @@ export default function HostelPage() {
           return false;
         };
         const exact = catList.find((c) => isCatAc(c) === isAc && Number(c.capacity) === Number(cap));
-        if (exact) return exact;
-        const acMatch = catList.find((c) => isCatAc(c) === isAc);
-        if (acMatch) return acMatch;
-        return catList[0] || null;
+        return exact || null;
       };
 
       if (modal.mode === "edit") {
         const singleNumber = roomNumbers[0];
         const targetAc = roomData.acType || "AC";
         const targetCap = Number(roomData.capacity) || 2;
-        const rCat = resolveCategoryForRoom(categories, targetAc, targetCap) || cat;
-        const fallbackRoomTypeId = rCat ? Number(rCat.id) : Number(roomTypeId);
-        const persistedRoomTypeId =
+        const rCat = resolveCategoryForRoom(categories, targetAc, targetCap);
+        const fallbackRoomTypeId = rCat ? Number(rCat.id) : null;
+        let persistedRoomTypeId =
           (await persistHostelSharingTariff({
             hostelId,
             acType: targetAc,
@@ -3493,10 +3818,22 @@ export default function HostelPage() {
             tariff: roomData.fee,
             roomTypeId: fallbackRoomTypeId,
           })) || fallbackRoomTypeId;
+        if (!persistedRoomTypeId || persistedRoomTypeId <= 0) {
+          const ensured = await ensureHostelRoomType({
+            acType: targetAc,
+            capacity: targetCap,
+            preferredRoomTypeId: fallbackRoomTypeId,
+          });
+          persistedRoomTypeId = ensured?.id || null;
+        }
+        if (!persistedRoomTypeId || persistedRoomTypeId <= 0) {
+          showToast("Unable to resolve or create a valid Room Sharing Type.", "warning");
+          return;
+        }
         const payload = {
           hostelId: Number(hostelId),
           roomTypeId: Number(persistedRoomTypeId),
-          floorLevel: roomData.floor || "Floor 1",
+          floorLevel: toApiFloorLevel(roomData.floor, 1),
           roomNumber: singleNumber,
           status: roomData.status || "Active",
           acType: targetAc,
@@ -3529,8 +3866,8 @@ export default function HostelPage() {
           const targetAc = roomData.roomAcMap?.[rNum] || roomData.acType || "Non-AC";
           const targetCap = Number(roomData.roomCapMap?.[rNum] || roomData.capacity || 2);
           const rCat = (roomData.roomCatMap?.[rNum] && categories.find((c) => String(c.id) === String(roomData.roomCatMap[rNum]))) ||
-            resolveCategoryForRoom(categories, targetAc, targetCap) || cat;
-          let targetRoomTypeId = rCat ? Number(rCat.id) : Number(roomTypeId);
+            resolveCategoryForRoom(categories, targetAc, targetCap);
+          let targetRoomTypeId = rCat ? Number(rCat.id) : null;
           const tKey = `${hostelId}-${targetAc}-${targetCap}`;
           if (savedRoomTariffKeys.has(tKey)) {
             targetRoomTypeId = savedRoomTariffKeys.get(tKey);
@@ -3547,6 +3884,20 @@ export default function HostelPage() {
               savedRoomTariffKeys.set(tKey, targetRoomTypeId);
             }
           }
+          if (!targetRoomTypeId || targetRoomTypeId <= 0) {
+            const ensured = await ensureHostelRoomType({
+              acType: targetAc,
+              capacity: targetCap,
+              preferredRoomTypeId: targetRoomTypeId,
+            });
+            if (ensured?.id) {
+              targetRoomTypeId = Number(ensured.id);
+              savedRoomTariffKeys.set(tKey, targetRoomTypeId);
+            }
+          }
+          if (!targetRoomTypeId || targetRoomTypeId <= 0) {
+            throw new Error(`No valid room sharing type could be resolved for Room ${rNum}.`);
+          }
 
           if (existingRoom) {
             // Update existing room's AC classification and bed capacity
@@ -3554,7 +3905,7 @@ export default function HostelPage() {
               await hostelApi.updateRoom(existingRoom.id, {
                 hostelId: Number(hostelId),
                 roomTypeId: targetRoomTypeId,
-                floorLevel: roomData.floor || existingRoom.floor || "Floor 1",
+                floorLevel: toApiFloorLevel(roomData.floor || existingRoom.floor, 1),
                 roomNumber: rNum,
                 status: existingRoom.status || "Active",
                 acType: targetAc,
@@ -3589,7 +3940,7 @@ export default function HostelPage() {
           const payload = {
             hostelId: Number(hostelId),
             roomTypeId: targetRoomTypeId,
-            floorLevel: roomData.floor || "Floor 1",
+            floorLevel: toApiFloorLevel(roomData.floor, 1),
             roomNumber: rNum,
             status: roomData.status || "Active",
             acType: targetAc,
@@ -3653,13 +4004,17 @@ export default function HostelPage() {
           const targetAc = roomData.roomAcMap?.[rNum] || er?.acType || "Non-AC";
           const targetCap = Number(roomData.roomCapMap?.[rNum] || er?.capacity || er?.bedCapacity || 2);
           if (er && (er.acType !== targetAc || Number(er.capacity) !== targetCap)) {
-            const rCat = (roomData.roomCatMap?.[rNum] && categories.find((c) => String(c.id) === String(roomData.roomCatMap[rNum]))) ||
-              resolveCategoryForRoom(categories, targetAc, targetCap) || cat;
+            let rCat = (roomData.roomCatMap?.[rNum] && categories.find((c) => String(c.id) === String(roomData.roomCatMap[rNum]))) ||
+              resolveCategoryForRoom(categories, targetAc, targetCap);
+            if (!rCat?.id) {
+              const ensured = await ensureHostelRoomType({ acType: targetAc, capacity: targetCap });
+              if (ensured?.cat) rCat = ensured.cat;
+            }
             try {
               await hostelApi.updateRoom(er.id, {
                 hostelId: Number(hostelId),
-                roomTypeId: rCat ? Number(rCat.id) : Number(roomTypeId),
-                floorLevel: er.floor || roomData.floor || "Floor 1",
+                roomTypeId: Number(rCat?.id || er.roomTypeId || roomTypeId || 0),
+                floorLevel: toApiFloorLevel(er.floor || roomData.floor, 1),
                 roomNumber: er.roomNo || er.roomNumber || rNum,
                 status: er.status || "Active",
                 acType: targetAc,
@@ -3918,36 +4273,63 @@ export default function HostelPage() {
         return;
       }
 
-      const rm = rooms.find((r) => (String(r.id) === String(allocData.roomId) || r.roomNo === allocData.room || `Room #${r.roomNo}` === allocData.room) && String(r.hostelId) === String(hostelId))
-        || rooms.find((r) => r.roomNo === allocData.room || `Room #${r.roomNo}` === allocData.room || String(r.id) === String(allocData.roomId));
+      const rm =
+        rooms.find((r) => String(r.hostelId) === String(hostelId) && allocData.roomId && String(r.id) === String(allocData.roomId)) ||
+        rooms.find((r) => String(r.hostelId) === String(hostelId) && (r.roomNo === allocData.room || `Room #${r.roomNo}` === allocData.room || cleanRoomNumber(r.roomNo) === cleanRoomNumber(allocData.room))) ||
+        rooms.find((r) => (allocData.roomId && String(r.id) === String(allocData.roomId)) || r.roomNo === allocData.room || `Room #${r.roomNo}` === allocData.room);
       const roomId = rm ? Number(rm.id) : (Number(allocData.roomId) || Number(rooms[0]?.id));
       if (!roomId || isNaN(roomId) || roomId <= 0) {
         showToast("Please select a valid room.", "warning");
         return;
       }
 
-      // Resolve actual database bed ID for this specific room
+      // Resolve actual database bed ID strictly belonging to this specific roomId
       const cleanBed = (s) => String(s || "").replace(/[^0-9a-zA-Z]/g, "").toLowerCase();
+      let roomBedsInDb = [
+        ...beds.filter((b) => Number(b.roomId) === Number(roomId)),
+        ...(Array.isArray(rm?.beds)
+          ? rm.beds
+              .filter((b) => !b.roomId || Number(b.roomId) === Number(roomId))
+              .map((b) => ({ ...b, id: b.id ?? b.bedId, roomId: b.roomId ?? roomId }))
+          : []),
+      ];
       let actualBedId = null;
 
-      // 1. Direct ID match
+      // 1. Direct ID match ONLY if that bed belongs to the selected roomId
       if (allocData.bedId && !isNaN(Number(allocData.bedId)) && Number(allocData.bedId) > 0) {
-        const bedMatch = beds.find((b) => Number(b.id) === Number(allocData.bedId));
+        const bedMatch = roomBedsInDb.find((b) => Number(b.id) === Number(allocData.bedId));
         if (bedMatch) actualBedId = Number(bedMatch.id);
       }
 
       // 2. Room + BedNumber match (normalized: "bed1", "bed-1", "bed 1")
       if (!actualBedId && allocData.bed) {
         const targetBedNorm = cleanBed(allocData.bed);
-        const matchingBed = beds.find(
-          (b) => Number(b.roomId) === Number(roomId) &&
-                 (cleanBed(b.bedNumber) === targetBedNorm || String(b.id) === String(allocData.bed))
+        const matchingBed = roomBedsInDb.find(
+          (b) => cleanBed(b.bedNumber) === targetBedNorm || String(b.id) === String(allocData.bed)
         );
         if (matchingBed) actualBedId = Number(matchingBed.id);
       }
 
-      // 3. Fallback to existing beds in this room in DB
-      const roomBedsInDb = beds.filter((b) => Number(b.roomId) === Number(roomId));
+      // 2b. Refresh beds from backend if local state was stale for this roomId
+      if (!actualBedId) {
+        try {
+          const freshRes = await hostelApi.getBeds(curCampusId ? { campusId: curCampusId } : undefined);
+          const freshForRoom = extractCollection(freshRes?.data)
+            .map(mapBed)
+            .filter((b) => Number(b.roomId) === Number(roomId));
+          if (freshForRoom.length > 0) {
+            roomBedsInDb = freshForRoom;
+            const targetBedNorm = cleanBed(allocData.bed);
+            const matchedFresh =
+              (allocData.bedId && freshForRoom.find((b) => Number(b.id) === Number(allocData.bedId))) ||
+              (targetBedNorm && freshForRoom.find((b) => cleanBed(b.bedNumber) === targetBedNorm)) ||
+              null;
+            if (matchedFresh) actualBedId = Number(matchedFresh.id);
+          }
+        } catch (_) { /* Intentionally ignored. */ }
+      }
+
+      // 3. Fallback to available beds in this room in DB
       if (!actualBedId && roomBedsInDb.length > 0) {
         const availableRoomBed = roomBedsInDb.find((b) => (b.bedStatus || "").toLowerCase() === "available");
         actualBedId = availableRoomBed ? Number(availableRoomBed.id) : Number(roomBedsInDb[0].id);
@@ -4018,6 +4400,28 @@ export default function HostelPage() {
         bedList: beds,
       });
 
+      const hasFormFeeFlag = Object.prototype.hasOwnProperty.call(allocData, "feeOverridden");
+      const shouldUseAutoDefault = hasFormFeeFlag
+        ? !allocData.feeOverridden || Boolean(allocData.useAutoDefault)
+        : !existingAlloc?.isFeeOverridden;
+      const effectiveCustomFee = !shouldUseAutoDefault
+        ? (hasFormFeeFlag ? allocData.customMonthlyFee : existingAlloc?.customMonthlyFee)
+        : null;
+      const effectiveRemarks = buildAllocationRemarksWithFee({
+        existingRemarks: allocData.remarks ?? existingAlloc?.remarks ?? "",
+        sharingType: sharingFeeInfo.sharingType,
+        autoFee: sharingFeeInfo.monthlyFee,
+        customMonthlyFee: effectiveCustomFee,
+        useAutoDefault: shouldUseAutoDefault,
+      });
+      const appliedMonthlyFee =
+        !shouldUseAutoDefault &&
+        effectiveCustomFee !== null &&
+        effectiveCustomFee !== undefined &&
+        Number.isFinite(Number(effectiveCustomFee))
+          ? Number(effectiveCustomFee)
+          : sharingFeeInfo.monthlyFee;
+
       const payload = {
         studentId: Number(studentId),
         hostelId: Number(hostelId),
@@ -4026,12 +4430,12 @@ export default function HostelPage() {
         ...(wardenAssignmentId && Number(wardenAssignmentId) > 0 ? { wardenAssignmentId: Number(wardenAssignmentId) } : {}),
         joiningDate,
         status: allocData.status || "Active",
-        remarks: allocData.remarks || `${sharingFeeInfo.sharingType} (${sharingFeeInfo.monthlyFee > 0 ? `₹${sharingFeeInfo.monthlyFee.toLocaleString()}/mo` : "Hostel allocation"})`,
+        remarks: effectiveRemarks,
       };
 
       const feeSummarySuffix =
-        sharingFeeInfo.monthlyFee > 0
-          ? ` (${sharingFeeInfo.sharingType}: ₹${sharingFeeInfo.monthlyFee.toLocaleString()}/mo)`
+        appliedMonthlyFee > 0
+          ? ` (${sharingFeeInfo.sharingType}: ₹${appliedMonthlyFee.toLocaleString()}/mo${!shouldUseAutoDefault ? " Custom" : ""})`
           : ` (${sharingFeeInfo.sharingType})`;
 
       if (isEditing) {
@@ -7759,13 +8163,16 @@ export default function HostelPage() {
     // Pagination (show up to 25 allocated students per page so all 13 existing students are immediately visible)
     const allocsPerPage = 25;
     const activeFilteredAllocs = filtered.filter((a) => String(a.status || "").toLowerCase() !== "vacated");
-    const totalFilteredHostelFee = activeFilteredAllocs.reduce((sum, a) => sum + (Number(a.monthlyFee) || 0), 0);
+    const totalFilteredHostelFee = activeFilteredAllocs.reduce(
+      (sum, a) => sum + (a.isFeeConfigured !== false ? Number(a.monthlyFee) || 0 : 0),
+      0
+    );
     const totalAllAllocatedHostelFee = enrichedAllocations
       .filter((a) => {
         const st = String(a.status || "").toLowerCase();
         return st === "active" || st === "allocated";
       })
-      .reduce((sum, a) => sum + (Number(a.monthlyFee) || 0), 0);
+      .reduce((sum, a) => sum + (a.isFeeConfigured !== false ? Number(a.monthlyFee) || 0 : 0), 0);
     const activeAllAllocatedCount = enrichedAllocations.filter((a) => {
       const st = String(a.status || "").toLowerCase();
       return st === "active" || st === "allocated";
@@ -8168,12 +8575,39 @@ export default function HostelPage() {
                         </td>
                         <td>
                           {a.isFeeConfigured !== false ? (
-                            <strong style={{ color: a.monthlyFee > 0 ? "var(--cms-primary)" : "var(--cms-muted)" }}>
-                              ₹{Number(a.monthlyFee || 0).toLocaleString()}
-                              <span style={{ fontSize: 10.5, fontWeight: 500, color: "var(--cms-muted)" }}>
-                                {a.feeFrequency ? ` / ${a.feeFrequency}` : ""}
-                              </span>
-                            </strong>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                              <div style={{ display: "flex", alignItems: "center", gap: 5, flexWrap: "wrap" }}>
+                                <strong style={{ color: a.monthlyFee > 0 ? "var(--cms-primary)" : "var(--cms-muted)" }}>
+                                  ₹{Number(a.monthlyFee || 0).toLocaleString()}
+                                  <span style={{ fontSize: 10.5, fontWeight: 500, color: "var(--cms-muted)" }}>
+                                    {a.feeFrequency ? ` / ${a.feeFrequency}` : ""}
+                                  </span>
+                                </strong>
+                                {a.isFeeOverridden && (
+                                  <span
+                                    style={{
+                                      fontSize: 9.5,
+                                      fontWeight: 700,
+                                      padding: "1px 6px",
+                                      borderRadius: 999,
+                                      background: "rgba(107, 70, 193, 0.12)",
+                                      color: "var(--cms-primary)",
+                                      border: "1px solid rgba(107, 70, 193, 0.25)",
+                                    }}
+                                  >
+                                    Custom
+                                  </span>
+                                )}
+                              </div>
+                              {a.isFeeOverridden && Number(a.autoCalculatedFee) > 0 && (
+                                <span style={{ fontSize: 10, color: "var(--cms-muted)" }}>
+                                  Auto: ₹{Number(a.autoCalculatedFee).toLocaleString()}
+                                  {Number(a.feeAdjustment) !== 0
+                                    ? ` (${Number(a.feeAdjustment) > 0 ? "+" : ""}₹${Number(a.feeAdjustment).toLocaleString()})`
+                                    : ""}
+                                </span>
+                              )}
+                            </div>
                           ) : (
                             <span style={{ fontSize: 11, fontWeight: 700, color: "var(--cms-amber)" }}>
                               Fee Not Configured
@@ -8222,16 +8656,32 @@ export default function HostelPage() {
                               >
                                 <Edit3 size={13} />
                               </button>
-                              {a.isFeeConfigured === false && (
-                                <button
-                                  type="button"
-                                  className="cms-btn cms-btn-outline"
-                                  style={{ height: 26, padding: "0 8px", fontSize: 11, fontWeight: 700, borderRadius: 6 }}
-                                  onClick={() => setModal({ isOpen: true, type: "feeConfig", mode: "add", data: { hostelId: a.hostelId, roomTypeId: a.roomTypeId, acType: a.acType, sharingType: a.sharingType, capacity: a.sharingCapacity } })}
-                                >
-                                  Set Fee
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                className="cms-btn cms-btn-outline"
+                                style={{ height: 26, padding: "0 8px", fontSize: 11, fontWeight: 700, borderRadius: 6 }}
+                                onClick={() =>
+                                  setModal({
+                                    isOpen: true,
+                                    type: "studentFee",
+                                    mode: a.isFeeConfigured !== false ? "edit" : "add",
+                                    data: {
+                                      ...a,
+                                      hostelId: a.hostelId || matchedRoomForRow?.hostelId || "",
+                                      blockName: a.blockName || matchedRoomForRow?.blockName || "",
+                                      roomId: a.roomId || matchedRoomForRow?.id || "",
+                                      roomNumber: a.roomNumber || matchedRoomForRow?.roomNo || a.room || "",
+                                      roomTypeId: a.roomTypeId || matchedRoomForRow?.roomTypeId || "",
+                                      roomTypeSpecification: a.roomTypeSpecification || matchedRoomForRow?.type || "",
+                                      acType: a.acType || matchedRoomForRow?.acType || "",
+                                      sharingType: a.sharingType,
+                                      sharingCapacity: a.sharingCapacity || matchedRoomForRow?.capacity || "",
+                                    },
+                                  })
+                                }
+                              >
+                                {a.isFeeConfigured !== false ? "Edit Fee" : "Set Fee"}
+                              </button>
                               <button
                                 type="button"
                                 className="cms-alloc-vacate-btn"
@@ -10924,7 +11374,26 @@ export default function HostelPage() {
                               type="button"
                               className="cms-btn cms-btn-outline"
                               style={{ height: 28, padding: "0 10px", fontSize: 11, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 5, borderRadius: 6 }}
-                              onClick={() => setModal({ isOpen: true, type: "feeConfig", mode: "add", data: { hostelId: item.hostelId, roomTypeId: item.roomTypeId, acType: item.acType, sharingType: item.sharingType, capacity: item.sharingCapacity } })}
+                              onClick={() =>
+                                setModal({
+                                  isOpen: true,
+                                  type: "feeConfig",
+                                  mode: "add",
+                                  data: {
+                                    hostelId: item.hostelId,
+                                    blockName: item.blockName,
+                                    roomId: item.roomId,
+                                    roomNumber: item.roomNumber || item.room,
+                                    roomTypeId: item.roomTypeId,
+                                    roomTypeSpecification: item.roomTypeSpecification,
+                                    acType: item.acType,
+                                    sharingType: item.sharingType,
+                                    capacity: item.sharingCapacity,
+                                    studentId: item.studentId,
+                                    studentName: item.studentName,
+                                  },
+                                })
+                              }
                               title="Configure sharing-wise fee rate for this room tier"
                             >
                               <IndianRupee size={12} />
@@ -11396,6 +11865,7 @@ export default function HostelPage() {
             isTenantCollege={isTenantCollege}
             curCampusId={curCampusId}
             handleSaveAllocation={handleSaveAllocation}
+            handleSaveStudentAllocationFee={handleSaveStudentAllocationFee}
             showToast={showToast}
           />
         )}
@@ -11436,9 +11906,22 @@ export default function HostelPage() {
             closeModal={closeModal}
             blocks={blocks}
             categories={allCategories.length ? allCategories : categories}
+            rooms={rooms}
+            allocations={allocations}
             feeConfigs={feeConfigs}
+            refreshCategories={refreshCategories}
             handleSaveHostelFeeConfig={handleSaveHostelFeeConfig}
             showToast={showToast}
+          />
+        )}
+        {modal.isOpen && modal.type === "studentFee" && (
+          <StudentHostelFeeModal
+            modal={modal}
+            closeModal={closeModal}
+            rooms={rooms}
+            categories={allCategories.length ? allCategories : categories}
+            feeConfigs={feeConfigs}
+            handleSaveStudentAllocationFee={handleSaveStudentAllocationFee}
           />
         )}
 
@@ -12217,6 +12700,7 @@ function BlockModal({ modal, closeModal, handleSaveBlock, onViewRooms, setFilter
       </Modal>
     );
   }
+
 ;
 
 // ── Room Sharing Config Modal (3-Step Wizard matching Images 3, 4, 5) ──
@@ -13253,6 +13737,7 @@ function CategoryModal({ modal, closeModal, handleSaveCategory }) {
       </Modal>
     );
   }
+
 ;
 
 // Room Modal (Matching Screenshot 2: exactly 5 fields)
@@ -13624,10 +14109,7 @@ function RoomModal({
     };
 
     const exact = validCats.find((c) => isCatAc(c) === isAc && Number(c.capacity) === Number(cap));
-    if (exact) return exact;
-    const acMatch = validCats.find((c) => isCatAc(c) === isAc);
-    if (acMatch) return acMatch;
-    return validCats[0] || null;
+    return exact || null;
   };
 
   // Deduplicated aggregated list of all hostel blocks across blocks prop, rooms, and allocations
@@ -13697,13 +14179,13 @@ function RoomModal({
       const cap = Number(modal.data.capacity || modal.data.bedCapacity || 2);
       const acStr = isAc ? "AC" : "Non-AC";
       const matchedCat = resolveBestCategory(categories, acStr, cap);
-      const targetHostelId = foundBlock ? foundBlock.id : (modal.data.hostelId || availableBlocks[0]?.id || 1);
+      const targetHostelId = foundBlock ? foundBlock.id : (modal.data.hostelId || availableBlocks[0]?.id || "");
       const configuredFee = getConfiguredTariff(targetHostelId, acStr, cap);
       const existingFee = modal.data.fee && !["-", "—", "0", "Fee Not Configured"].includes(String(modal.data.fee).trim()) ? modal.data.fee : "";
 
       return {
         ...modal.data,
-        block: foundBlock ? String(foundBlock.id) : (modal.data.block || (availableBlocks[0]?.id ? String(availableBlocks[0].id) : "1")),
+        block: foundBlock ? String(foundBlock.id) : (modal.data.block || (availableBlocks[0]?.id ? String(availableBlocks[0].id) : "")),
         hostelId: targetHostelId,
         blockName: foundBlock ? foundBlock.name : (modal.data.blockName || modal.data.block || availableBlocks[0]?.name || ""),
         acType: acStr,
@@ -13722,8 +14204,8 @@ function RoomModal({
     const matchedCat = resolveBestCategory(categories, initialAc, initialCap);
     return {
       roomNo: "",
-      block: firstBlock ? String(firstBlock.id) : "1",
-      hostelId: firstBlock ? firstBlock.id : 1,
+      block: firstBlock ? String(firstBlock.id) : "",
+      hostelId: firstBlock ? firstBlock.id : "",
       blockName: firstBlock ? firstBlock.name : "",
       floor: "Ground Floor",
       acType: initialAc,
@@ -16878,6 +17360,7 @@ function WardenModal({ modal, closeModal, blocks, wardens, candidateStaff, isTen
       </Modal>
     );
   }
+
 ;
 
 // Student Allocation Modal - Matches Screenshot 2 exactly
@@ -16897,11 +17380,41 @@ function AllocationModal({
   isTenantCollege = false,
   curCampusId = null,
   handleSaveAllocation,
+  handleSaveStudentAllocationFee,
   showToast,
 }) {
     const isView = modal.mode === "view";
     const isEdit = modal.mode === "edit";
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isFeeManualOverride, setIsFeeManualOverride] = useState(() => Boolean(modal.data?.isFeeOverridden));
+    const [customFeeInput, setCustomFeeInput] = useState(() => {
+      if (
+        modal.data?.isFeeOverridden &&
+        modal.data?.customMonthlyFee !== null &&
+        modal.data?.customMonthlyFee !== undefined
+      ) {
+        return String(modal.data.customMonthlyFee);
+      }
+      if (
+        modal.data?.isFeeConfigured &&
+        modal.data?.monthlyFee !== "" &&
+        modal.data?.monthlyFee !== null &&
+        modal.data?.monthlyFee !== undefined
+      ) {
+        return String(modal.data.monthlyFee);
+      }
+      return "";
+    });
+    const [feeAdjustmentInput, setFeeAdjustmentInput] = useState(() => {
+      if (modal.data?.isFeeOverridden && Number.isFinite(Number(modal.data?.feeAdjustment))) {
+        return String(Number(modal.data.feeAdjustment));
+      }
+      return "0";
+    });
+    const [feeEditActive, setFeeEditActive] = useState(() => !isView);
+    const [feeSaveError, setFeeSaveError] = useState("");
+    const [feeSaveSuccess, setFeeSaveSuccess] = useState("");
+    const [isSavingFeeOnly, setIsSavingFeeOnly] = useState(false);
     const [form, setForm] = useState(() => {
       if (!modal.data) {
         return {
@@ -17436,7 +17949,7 @@ function AllocationModal({
         admissionNo: st.admissionNo || "",
         ...(nextBlock ? { blockName: nextBlock, blockCode: nextBlockCode, hostelId: nextHostelId } : {}),
         ...(nextFloor ? { floor: nextFloor } : {}),
-        ...(nextRoom ? { room: nextRoom, roomId: nextRoomId } : {}),
+        ...(nextRoom ? { room: nextRoom, roomId: nextRoomId, bed: "", bedId: null } : {}),
       });
       setStudentSearch(st.name);
     };
@@ -17491,15 +18004,43 @@ function AllocationModal({
     // All beds for selected room strictly deduplicated with occupancy status
     const availableBeds = useMemo(() => {
       if (!form.roomId && !form.room) return [];
-      const selRoom = rooms.find(
-        (r) => String(r.id) === String(form.roomId) || r.roomNo === form.room || `Room #${r.roomNo}` === form.room || cleanRoomNumber(r.roomNo) === cleanRoomNumber(form.room)
+      const blockRooms = rooms.filter(
+        (r) =>
+          (form.hostelId && String(r.hostelId) === String(form.hostelId)) ||
+          (form.blockName && (r.blockName === form.blockName || r.block === form.blockName))
       );
+      const selRoom =
+        availableRooms.find(
+          (r) =>
+            (form.roomId && String(r.id) === String(form.roomId)) ||
+            r.roomNo === form.room ||
+            `Room #${r.roomNo}` === form.room ||
+            cleanRoomNumber(r.roomNo) === cleanRoomNumber(form.room)
+        ) ||
+        blockRooms.find(
+          (r) =>
+            (form.roomId && String(r.id) === String(form.roomId)) ||
+            r.roomNo === form.room ||
+            `Room #${r.roomNo}` === form.room ||
+            cleanRoomNumber(r.roomNo) === cleanRoomNumber(form.room)
+        ) ||
+        rooms.find(
+          (r) =>
+            (form.roomId && String(r.id) === String(form.roomId)) ||
+            r.roomNo === form.room ||
+            `Room #${r.roomNo}` === form.room ||
+            cleanRoomNumber(r.roomNo) === cleanRoomNumber(form.room)
+        );
       const rId = selRoom ? selRoom.id : form.roomId;
       if (!rId) return [];
 
       const rawBeds = [
         ...beds.filter((b) => String(b.roomId) === String(rId)),
-        ...(Array.isArray(selRoom?.beds) ? selRoom.beds : []),
+        ...(Array.isArray(selRoom?.beds)
+          ? selRoom.beds
+              .filter((b) => !b.roomId || String(b.roomId) === String(rId))
+              .map((b) => ({ ...b, id: b.id ?? b.bedId, roomId: b.roomId ?? rId }))
+          : []),
       ];
 
       const uniqueBeds = [];
@@ -17542,7 +18083,7 @@ function AllocationModal({
         }
       }
       return uniqueBeds;
-    }, [beds, form.roomId, form.room, rooms, allocations, modal.mode, modal.data?.id]);
+    }, [beds, availableRooms, form.hostelId, form.blockName, form.roomId, form.room, rooms, allocations, modal.mode, modal.data?.id]);
 
     const handleSubmit = async (e) => {
       e.preventDefault();
@@ -17587,12 +18128,34 @@ function AllocationModal({
         return;
       }
 
-      const selBed = availableBeds.find((b) => b.bedNumber === form.bed || String(b.id) === String(form.bedId));
-      let bedId = selBed && !isNaN(Number(selBed.id)) ? Number(selBed.id) : (Number(form.bedId) || null);
+      const resolvedRoom =
+        availableRooms.find(
+          (r) =>
+            (form.roomId && String(r.id) === String(form.roomId)) ||
+            r.roomNo === form.room ||
+            `Room #${r.roomNo}` === form.room ||
+            cleanRoomNumber(r.roomNo) === cleanRoomNumber(form.room)
+        ) || null;
+      const targetRoomId = resolvedRoom?.id || form.roomId || null;
+      const selBed =
+        availableBeds.find((b) => b.bedNumber === form.bed) ||
+        availableBeds.find((b) => form.bedId && String(b.id) === String(form.bedId));
+      const matchedBedValidForRoom =
+        selBed && (!targetRoomId || !selBed.roomId || Number(selBed.roomId) === Number(targetRoomId));
+      let bedId = matchedBedValidForRoom && !isNaN(Number(selBed.id)) ? Number(selBed.id) : null;
       const isKeepingPrevBed = Boolean(existingAlloc && bedId && Number(existingAlloc.bedId) === Number(bedId));
       if (selBed && selBed.isOccupied && !isKeepingPrevBed) {
         showToast("The selected bed is already occupied by another student. Please select an available bed.", "warning");
         return;
+      }
+
+      if (isFeeManualOverride) {
+        const parsedFee = Number(customFeeInput);
+        if (customFeeInput === "" || !Number.isFinite(parsedFee) || parsedFee < 0) {
+          setFeeSaveError("Please enter a valid non-negative Monthly Hostel Fee.");
+          showToast("Please enter a valid non-negative Monthly Hostel Fee.", "warning");
+          return;
+        }
       }
 
       setIsSubmitting(true);
@@ -17602,7 +18165,11 @@ function AllocationModal({
           id: form.id || existingAlloc?.id,
           prevBedId: form.prevBedId || existingAlloc?.bedId || modal.data?.bedId || null,
           studentId,
+          roomId: targetRoomId,
           bedId,
+          feeOverridden: isFeeManualOverride,
+          customMonthlyFee: isFeeManualOverride ? Math.round(Number(customFeeInput)) : null,
+          useAutoDefault: !isFeeManualOverride,
         });
         closeModal();
       } finally {
@@ -17767,7 +18334,7 @@ function AllocationModal({
                       setForm({
                         ...form,
                         room: selRoom ? selRoom.roomNo : selRoomNo,
-                        roomId: selRoom ? selRoom.id : form.roomId,
+                        roomId: selRoom ? selRoom.id : null,
                         floor: selRoom?.floor ? normalizeFloorName(selRoom.floor) : form.floor,
                         bed: "",
                         bedId: null,
@@ -17866,7 +18433,7 @@ function AllocationModal({
               </div>
             </div>
 
-            {/* 3b. Auto-Calculated Room Sharing & Hostel Fee Preview */}
+            {/* 3b. Auto-Calculated Room Sharing & Individual Student Hostel Fee */}
             {(() => {
               if (!form.roomId && !form.room) return null;
               const selRoom =
@@ -17885,32 +18452,297 @@ function AllocationModal({
                 categoryList: categories,
                 roomList: rooms,
               });
+              const autoAmount = feeInfo.isFeeConfigured ? Number(feeInfo.monthlyFee || 0) : 0;
+              const effectiveMonthlyStr = isFeeManualOverride
+                ? customFeeInput
+                : autoAmount > 0
+                  ? String(autoAmount)
+                  : customFeeInput;
+              const effectiveAdjStr = isFeeManualOverride
+                ? feeAdjustmentInput
+                : "0";
+              const effectiveAllocationTarget =
+                modal.data?.id
+                  ? modal.data
+                  : allocations.find(
+                      (a) =>
+                        isActiveAllocationStatus(a.status) &&
+                        ((form.studentId && Number(a.studentId) === Number(form.studentId)) ||
+                          (form.admissionNo && String(a.admissionNo || "").trim().toLowerCase() === String(form.admissionNo || "").trim().toLowerCase()))
+                    ) || null;
+              const canSaveFeeDirectly = Boolean(effectiveAllocationTarget?.id && handleSaveStudentAllocationFee);
+
+              const handleMonthlyFeeInputChange = (rawVal) => {
+                setFeeSaveError("");
+                setFeeSaveSuccess("");
+                setIsFeeManualOverride(true);
+                setCustomFeeInput(rawVal);
+                if (rawVal === "") {
+                  setFeeAdjustmentInput("");
+                  return;
+                }
+                const parsed = Number(rawVal);
+                if (Number.isFinite(parsed)) {
+                  setFeeAdjustmentInput(String(Math.round(parsed - autoAmount)));
+                }
+              };
+
+              const handleAdjustmentInputChange = (rawAdj) => {
+                setFeeSaveError("");
+                setFeeSaveSuccess("");
+                setIsFeeManualOverride(true);
+                setFeeAdjustmentInput(rawAdj);
+                if (rawAdj === "" || rawAdj === "-" || rawAdj === "+") return;
+                const parsedAdj = Number(rawAdj);
+                if (Number.isFinite(parsedAdj)) {
+                  const nextMonthly = Math.round(autoAmount + parsedAdj);
+                  setCustomFeeInput(String(nextMonthly));
+                }
+              };
+
+              const handleResetFeeToAuto = () => {
+                setFeeSaveError("");
+                setFeeSaveSuccess("");
+                setIsFeeManualOverride(false);
+                setCustomFeeInput(autoAmount > 0 ? String(autoAmount) : "");
+                setFeeAdjustmentInput("0");
+              };
+
+              const handleDirectSaveStudentFee = async () => {
+                if (isSavingFeeOnly || !effectiveAllocationTarget?.id || !handleSaveStudentAllocationFee) return;
+                const rawAmount = effectiveMonthlyStr;
+                const parsedAmount = Number(rawAmount);
+                if (rawAmount === "" || !Number.isFinite(parsedAmount) || parsedAmount < 0) {
+                  setFeeSaveError("Please enter a valid non-negative monthly hostel fee.");
+                  setFeeSaveSuccess("");
+                  return;
+                }
+                setFeeSaveError("");
+                setFeeSaveSuccess("");
+                setIsSavingFeeOnly(true);
+                try {
+                  await handleSaveStudentAllocationFee({
+                    allocation: {
+                      ...effectiveAllocationTarget,
+                      studentId: form.studentId || effectiveAllocationTarget.studentId,
+                      hostelId: form.hostelId || selRoom.hostelId || effectiveAllocationTarget.hostelId,
+                      roomId: selRoom.id || form.roomId || effectiveAllocationTarget.roomId,
+                      bedId: form.bedId || effectiveAllocationTarget.bedId,
+                      joinDate: form.joinDate || effectiveAllocationTarget.joinDate,
+                      status: form.status || effectiveAllocationTarget.status,
+                      sharingType: feeInfo.sharingType || effectiveAllocationTarget.sharingType,
+                    },
+                    monthlyFee: Math.round(parsedAmount),
+                    autoCalculatedFee: autoAmount,
+                    useAutoDefault: !isFeeManualOverride && autoAmount > 0,
+                  });
+                  setFeeSaveSuccess(
+                    `Saved ₹${Math.round(parsedAmount).toLocaleString()}/mo for ${form.studentName || effectiveAllocationTarget.studentName || "this student"}.`
+                  );
+                  if (isView) setFeeEditActive(false);
+                } catch (err) {
+                  const errMsg =
+                    err?.response?.data?.message ||
+                    err?.response?.data?.title ||
+                    (typeof err?.response?.data === "string" ? err.response.data : "") ||
+                    err?.message ||
+                    "Failed to save student hostel fee.";
+                  setFeeSaveError(errMsg);
+                } finally {
+                  setIsSavingFeeOnly(false);
+                }
+              };
+
               return (
-                <div
-                  style={{
-                    background: "var(--cms-subtle)",
-                    border: "1px solid var(--cms-border)",
-                    borderRadius: 10,
-                    padding: "10px 14px",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    flexWrap: "wrap",
-                    gap: 8,
-                    fontSize: 12.5,
-                  }}
-                >
-                  <div>
-                    <span style={{ color: "var(--cms-muted)" }}>Sharing Configuration: </span>
-                    <strong style={{ color: "var(--cms-text)" }}>
-                      {feeInfo.sharingType} ({feeInfo.capacity} Bed{feeInfo.capacity === 1 ? "" : "s"}{feeInfo.acType ? ` • ${feeInfo.acType}` : ""})
-                    </strong>
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  <div
+                    style={{
+                      background: "var(--cms-subtle)",
+                      border: "1px solid var(--cms-border)",
+                      borderRadius: 10,
+                      padding: "10px 14px",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      flexWrap: "wrap",
+                      gap: 8,
+                      fontSize: 12.5,
+                    }}
+                  >
+                    <div>
+                      <span style={{ color: "var(--cms-muted)" }}>Sharing Configuration: </span>
+                      <strong style={{ color: "var(--cms-text)" }}>
+                        {feeInfo.sharingType} ({feeInfo.capacity} Bed{feeInfo.capacity === 1 ? "" : "s"}{feeInfo.acType ? ` • ${feeInfo.acType}` : ""})
+                      </strong>
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                      <div>
+                        <span style={{ color: "var(--cms-muted)" }}>Auto-Calculated Hostel Fee: </span>
+                        <strong style={{ color: feeInfo.isFeeConfigured ? "var(--cms-green)" : "var(--cms-amber)", fontSize: 13.5 }}>
+                          {feeInfo.isFeeConfigured ? `₹${autoAmount.toLocaleString()} / ${feeInfo.feeFrequency}` : "Fee Not Configured"}
+                        </strong>
+                      </div>
+                      {isView && effectiveAllocationTarget?.id && !feeEditActive && (
+                        <button
+                          type="button"
+                          className="cms-btn cms-btn-outline"
+                          style={{ height: 26, padding: "0 10px", fontSize: 11, fontWeight: 700, borderRadius: 6 }}
+                          onClick={() => {
+                            setFeeSaveError("");
+                            setFeeSaveSuccess("");
+                            setFeeEditActive(true);
+                          }}
+                        >
+                          Edit Fee
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <span style={{ color: "var(--cms-muted)" }}>Auto-Calculated Hostel Fee: </span>
-                    <strong style={{ color: feeInfo.isFeeConfigured ? "var(--cms-green)" : "var(--cms-amber)", fontSize: 13.5 }}>
-                      {feeInfo.isFeeConfigured ? `₹${feeInfo.monthlyFee.toLocaleString()} / ${feeInfo.feeFrequency}` : "Fee Not Configured"}
-                    </strong>
+
+                  {/* Individual Student Monthly Fee & Adjustment Panel */}
+                  <div
+                    style={{
+                      background: "var(--cms-surface, #fff)",
+                      border: "1px solid var(--cms-border)",
+                      borderRadius: 10,
+                      padding: "12px 14px",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 10,
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                        <strong style={{ fontSize: 12.5, color: "var(--cms-text)" }}>
+                          Individual Student Fee Configuration
+                        </strong>
+                        {isFeeManualOverride && (
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 700,
+                              padding: "2px 7px",
+                              borderRadius: 999,
+                              background: "rgba(107, 70, 193, 0.12)",
+                              color: "var(--cms-primary)",
+                            }}
+                          >
+                            Custom Override Active
+                          </span>
+                        )}
+                      </div>
+                      <span style={{ fontSize: 11, color: "var(--cms-muted)" }}>
+                        Auto-Calculated Fee:{" "}
+                        <strong style={{ color: "var(--cms-text)" }}>
+                          {autoAmount > 0 ? `₹${autoAmount.toLocaleString()}/mo` : "Not Configured"}
+                        </strong>
+                      </span>
+                    </div>
+
+                    {feeSaveError && (
+                      <div
+                        style={{
+                          padding: "8px 10px",
+                          borderRadius: 8,
+                          background: "rgba(220, 38, 38, 0.08)",
+                          border: "1px solid rgba(220, 38, 38, 0.25)",
+                          color: "var(--cms-red, #dc2626)",
+                          fontSize: 12,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {feeSaveError}
+                      </div>
+                    )}
+                    {feeSaveSuccess && (
+                      <div
+                        style={{
+                          padding: "8px 10px",
+                          borderRadius: 8,
+                          background: "rgba(22, 163, 74, 0.08)",
+                          border: "1px solid rgba(22, 163, 74, 0.25)",
+                          color: "var(--cms-green, #16a34a)",
+                          fontSize: 12,
+                          fontWeight: 600,
+                        }}
+                      >
+                        {feeSaveSuccess}
+                      </div>
+                    )}
+
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                      <div className="cms-alloc-modal-field" style={{ margin: 0 }}>
+                        <label className="cms-alloc-modal-label" style={{ fontSize: 11.5 }}>
+                          Monthly Hostel Fee (₹)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="1"
+                          disabled={!feeEditActive || isSavingFeeOnly}
+                          placeholder={autoAmount > 0 ? String(autoAmount) : "Enter monthly fee"}
+                          value={effectiveMonthlyStr}
+                          onChange={(e) => handleMonthlyFeeInputChange(e.target.value)}
+                          className="cms-alloc-modal-input"
+                        />
+                      </div>
+
+                      <div className="cms-alloc-modal-field" style={{ margin: 0 }}>
+                        <label className="cms-alloc-modal-label" style={{ fontSize: 11.5 }}>
+                          Fee Adjustment (₹)
+                        </label>
+                        <input
+                          type="number"
+                          step="1"
+                          disabled={!feeEditActive || isSavingFeeOnly}
+                          placeholder="e.g. +1000 or -500"
+                          value={effectiveAdjStr}
+                          onChange={(e) => handleAdjustmentInputChange(e.target.value)}
+                          className="cms-alloc-modal-input"
+                        />
+                      </div>
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                      <span style={{ fontSize: 11, color: "var(--cms-muted)" }}>
+                        Applies only to {form.studentName || "this student"}. Other students remain unaffected.
+                      </span>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        {feeEditActive && isFeeManualOverride && autoAmount > 0 && (
+                          <button
+                            type="button"
+                            className="cms-btn cms-btn-outline"
+                            disabled={isSavingFeeOnly}
+                            style={{ height: 28, padding: "0 10px", fontSize: 11.5, fontWeight: 600, borderRadius: 6 }}
+                            onClick={handleResetFeeToAuto}
+                          >
+                            Reset to Auto
+                          </button>
+                        )}
+                        {feeEditActive && canSaveFeeDirectly && (
+                          <button
+                            type="button"
+                            disabled={isSavingFeeOnly}
+                            onClick={handleDirectSaveStudentFee}
+                            className="cms-btn cms-btn-primary"
+                            style={{
+                              height: 28,
+                              padding: "0 12px",
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                              borderRadius: 6,
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 5,
+                              opacity: isSavingFeeOnly ? 0.65 : 1,
+                            }}
+                          >
+                            <Save size={12} />
+                            {isSavingFeeOnly ? "Saving..." : "Save Fee"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
               );
@@ -17956,6 +18788,7 @@ function AllocationModal({
       </Modal>
     );
   }
+
 ;
 
 // Vacate Bed Modal
@@ -18410,6 +19243,7 @@ function OutpassModal({ modal, closeModal, allocations, outpasses = [], handleSa
       </Modal>
     );
   }
+
 ;
 
 function TransferModal({
@@ -18829,43 +19663,188 @@ function TransferModal({
   }
 
 
+
   // ── 12. HostelFeeConfigModal (Configure DB Sharing-Wise Fees via /api/v1/hostel/fees) ──
   function HostelFeeConfigModal({
     modal,
     closeModal,
     blocks = [],
     categories = [],
+    rooms = [],
+    allocations = [],
     feeConfigs = [],
+    refreshCategories,
     handleSaveHostelFeeConfig,
     showToast,
   }) {
     const init = modal.data || {};
-    const activeCategories = categories.filter((c) => !isDeluxeCategory(c));
-    const lookupCategories = activeCategories.length ? activeCategories : categories;
-    const defaultBlockId = init.hostelId || blocks[0]?.id || "";
-    const initAcNorm = String(init.acType || "").trim().toLowerCase();
-    const matchingCat =
-      lookupCategories.find((c) => init.roomTypeId && Number(c.id) === Number(init.roomTypeId)) ||
-      lookupCategories.find(
+    const matchedInitRoom =
+      (Array.isArray(rooms) ? rooms : []).find(
+        (r) =>
+          (init.roomId && Number(r.id) === Number(init.roomId)) ||
+          (init.hostelId &&
+            init.roomNumber &&
+            Number(r.hostelId) === Number(init.hostelId) &&
+            cleanRoomNumber(r.roomNo || r.roomNumber) === cleanRoomNumber(init.roomNumber))
+      ) || null;
+    const matchedInitBlock =
+      (init.hostelId && blocks.find((b) => Number(b.id) === Number(init.hostelId))) ||
+      (matchedInitRoom?.hostelId && blocks.find((b) => Number(b.id) === Number(matchedInitRoom.hostelId))) ||
+      (init.blockName && blocks.find((b) => String(b.name || "").trim().toLowerCase() === String(init.blockName).trim().toLowerCase())) ||
+      blocks[0] ||
+      null;
+    const defaultBlockId = init.hostelId || matchedInitRoom?.hostelId || matchedInitBlock?.id || "";
+
+    const normAcVal = (val = "", extra = "") => {
+      const text = `${val || ""} ${extra || ""}`.trim().toLowerCase();
+      if (!text) return "";
+      if (/non[-\s]?ac/.test(text)) return "non-ac";
+      if (/\bac\b/.test(text)) return "ac";
+      return "";
+    };
+
+    const buildBlockAwareCategories = (targetBlockId) => {
+      const byId = new Map();
+      const nonDeluxeMaster = (Array.isArray(categories) ? categories : []).filter(
+        (c) => c && c.id !== undefined && c.id !== null && String(c.id).trim() !== "" && !isDeluxeCategory(c)
+      );
+      nonDeluxeMaster.forEach((c) => {
+        const cap =
+          inferHostelSharingCapacity(c.name || c.specification || c.roomTypeSpecification, c.capacity || c.bedCapacity || 0) || 1;
+        const acLabel = c.acType || (normAcVal(c.name || c.specification || c.type) === "ac" ? "AC" : "Non-AC");
+        byId.set(String(c.id), {
+          ...c,
+          capacity: cap,
+          acType: acLabel,
+          name: sanitizeNonDeluxeLabel(c.name || c.specification, acLabel, cap),
+        });
+      });
+
+      const blockRooms = (Array.isArray(rooms) ? rooms : []).filter(
+        (r) => !targetBlockId || Number(r.hostelId) === Number(targetBlockId)
+      );
+      const blockAllocs = (Array.isArray(allocations) ? allocations : []).filter(
+        (a) => !targetBlockId || Number(a.hostelId) === Number(targetBlockId)
+      );
+
+      const blockRoomTypeIds = new Set();
+      const blockTierKeys = new Set();
+      const registerBlockTier = (capVal, acVal) => {
+        if (capVal) blockTierKeys.add(`${Number(capVal)}|${normAcVal(acVal)}`);
+      };
+
+      const addDerivedRoomType = (rtId, rawSpec, rawCap, rawAc) => {
+        if (rtId === undefined || rtId === null || String(rtId).trim() === "") return;
+        const key = String(rtId);
+        blockRoomTypeIds.add(key);
+        const origCat = (Array.isArray(categories) ? categories : []).find((c) => Number(c.id) === Number(rtId));
+        const specCandidate =
+          rawSpec || origCat?.roomTypeSpecification || origCat?.name || origCat?.specification || "";
+        const cap =
+          inferHostelSharingCapacity(specCandidate, rawCap || origCat?.capacity || origCat?.bedCapacity || 0) || 1;
+        const acNorm = normAcVal(rawAc || origCat?.acType, specCandidate);
+        const acLabel = acNorm === "ac" ? "AC" : "Non-AC";
+        registerBlockTier(cap, acLabel);
+        if (!byId.has(key)) {
+          byId.set(key, {
+            id: rtId,
+            name: sanitizeNonDeluxeLabel(specCandidate, acLabel, cap),
+            specification: sanitizeNonDeluxeLabel(specCandidate, acLabel, cap),
+            capacity: cap,
+            acType: acLabel,
+            status: origCat?.status || "Active",
+          });
+        }
+      };
+
+      blockRooms.forEach((r) => {
+        const cap = inferHostelSharingCapacity(r.type || r.roomTypeSpecification, r.capacity || r.bedCapacity || 0);
+        registerBlockTier(cap, r.acType || r.type);
+        if (r.roomTypeId) {
+          addDerivedRoomType(r.roomTypeId, r.type || r.roomTypeSpecification, cap, r.acType);
+        }
+      });
+
+      blockAllocs.forEach((a) => {
+        const cap = inferHostelSharingCapacity(
+          a.roomTypeSpecification || a.sharingType,
+          a.sharingCapacity || a.bedCapacity || 0
+        );
+        registerBlockTier(cap, a.acType || a.roomTypeSpecification);
+        if (a.roomTypeId) {
+          addDerivedRoomType(a.roomTypeId, a.roomTypeSpecification || a.sharingType, cap, a.acType);
+        }
+      });
+
+      if (matchedInitRoom?.roomTypeId && (!targetBlockId || Number(matchedInitRoom.hostelId) === Number(targetBlockId))) {
+        addDerivedRoomType(
+          matchedInitRoom.roomTypeId,
+          matchedInitRoom.type || init.roomTypeSpecification || init.sharingType,
+          matchedInitRoom.capacity || init.capacity,
+          matchedInitRoom.acType || init.acType
+        );
+      }
+
+      if (init.roomTypeId && (!targetBlockId || !init.hostelId || Number(init.hostelId) === Number(targetBlockId))) {
+        addDerivedRoomType(
+          init.roomTypeId,
+          init.roomTypeSpecification || init.sharingType,
+          init.capacity,
+          init.acType
+        );
+      }
+
+      const list = Array.from(byId.values());
+      if (targetBlockId && (blockRoomTypeIds.size > 0 || blockTierKeys.size > 0)) {
+        list.sort((a, b) => {
+          const aBlockHit =
+            blockRoomTypeIds.has(String(a.id)) ||
+            blockTierKeys.has(`${Number(a.capacity || 0)}|${normAcVal(a.acType, a.name)}`)
+              ? 0
+              : 1;
+          const bBlockHit =
+            blockRoomTypeIds.has(String(b.id)) ||
+            blockTierKeys.has(`${Number(b.capacity || 0)}|${normAcVal(b.acType, b.name)}`)
+              ? 0
+              : 1;
+          if (aBlockHit !== bBlockHit) return aBlockHit - bBlockHit;
+          return Number(a.capacity || 0) - Number(b.capacity || 0);
+        });
+      }
+      return list;
+    };
+
+    const resolveBestCategoryId = (optionList, preferredRtId = "") => {
+      if (!Array.isArray(optionList) || optionList.length === 0) return "";
+      const targetRtId = preferredRtId || init.roomTypeId || matchedInitRoom?.roomTypeId || "";
+      if (targetRtId && optionList.some((c) => Number(c.id) === Number(targetRtId))) {
+        return String(targetRtId);
+      }
+      const targetCap =
+        inferHostelSharingCapacity(
+          init.sharingType || init.roomTypeSpecification || matchedInitRoom?.type,
+          init.capacity || matchedInitRoom?.capacity || 0
+        ) || null;
+      const targetAcNorm = normAcVal(init.acType || matchedInitRoom?.acType, init.roomTypeSpecification || matchedInitRoom?.type);
+      const exactCapAndAc = optionList.find(
         (c) =>
-          init.capacity &&
-          Number(c.capacity) === Number(init.capacity) &&
-          (!initAcNorm || String(c.acType || "").trim().toLowerCase() === initAcNorm)
-      ) ||
-      lookupCategories.find(
+          targetCap &&
+          Number(c.capacity) === Number(targetCap) &&
+          (!targetAcNorm || normAcVal(c.acType, c.name) === targetAcNorm)
+      );
+      if (exactCapAndAc) return String(exactCapAndAc.id);
+      const capOrLabelMatch = optionList.find(
         (c) =>
-          (init.capacity && Number(c.capacity) === Number(init.capacity)) ||
+          (targetCap && Number(c.capacity) === Number(targetCap)) ||
           (init.sharingType &&
             getSharingTypeLabel(c.capacity, c.name || c.specification).toLowerCase() ===
               String(init.sharingType).toLowerCase())
       );
-    const defaultRoomTypeId =
-      (init.roomTypeId && lookupCategories.some((c) => Number(c.id) === Number(init.roomTypeId))
-        ? init.roomTypeId
-        : "") ||
-      matchingCat?.id ||
-      lookupCategories[0]?.id ||
-      "";
+      return String((capOrLabelMatch || optionList[0])?.id || "");
+    };
+
+    const initialCategories = buildBlockAwareCategories(defaultBlockId);
+    const defaultRoomTypeId = resolveBestCategoryId(initialCategories);
 
     const existingConfig = feeConfigs.find(
       (f) =>
@@ -18886,6 +19865,14 @@ function TransferModal({
     const [submitError, setSubmitError] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
 
+    const activeCategories = buildBlockAwareCategories(hostelId);
+
+    useEffect(() => {
+      if (categories.length === 0 && typeof refreshCategories === "function") {
+        refreshCategories();
+      }
+    }, [categories.length, refreshCategories]);
+
     const syncMatchedConfig = (nextHostelId, nextRoomTypeId) => {
       const match = feeConfigs.find(
         (f) =>
@@ -18901,6 +19888,19 @@ function TransferModal({
         setSecurityDeposit("0");
       }
     };
+
+    useEffect(() => {
+      if (activeCategories.length === 0) return;
+      const isCurrentValid =
+        roomTypeId && activeCategories.some((c) => String(c.id) === String(roomTypeId));
+      if (!isCurrentValid) {
+        const nextRtId = resolveBestCategoryId(activeCategories);
+        if (nextRtId && nextRtId !== String(roomTypeId)) {
+          setRoomTypeId(nextRtId);
+          syncMatchedConfig(hostelId, nextRtId);
+        }
+      }
+    }, [hostelId, categories, rooms]);
 
     const currentMatchedConfig = feeConfigs.find(
       (f) =>
@@ -18980,8 +19980,12 @@ function TransferModal({
                   className="cms-alloc-modal-select"
                   value={hostelId}
                   onChange={(e) => {
-                    setHostelId(e.target.value);
-                    syncMatchedConfig(e.target.value, roomTypeId);
+                    const nextHostelId = e.target.value;
+                    setHostelId(nextHostelId);
+                    const nextOpts = buildBlockAwareCategories(nextHostelId);
+                    const nextRtId = resolveBestCategoryId(nextOpts, roomTypeId);
+                    setRoomTypeId(nextRtId);
+                    syncMatchedConfig(nextHostelId, nextRtId);
                   }}
                 >
                   <option value="">Select Hostel Block...</option>
@@ -19111,5 +20115,265 @@ function TransferModal({
       </Modal>
     );
   }
+
+// Student-Wise Individual Hostel Fee Modal (Set Fee / Edit Fee without touching other students)
+function StudentHostelFeeModal({
+  modal,
+  closeModal,
+  rooms = [],
+  categories = [],
+  feeConfigs = [],
+  handleSaveStudentAllocationFee,
+}) {
+  const alloc = modal.data || {};
+  const matchedRoom =
+    rooms.find((r) => Number(r.id) === Number(alloc.roomId)) ||
+    rooms.find((r) => String(r.roomNo || "") === String(alloc.roomNumber || ""));
+  const resolvedFeeInfo = resolveHostelSharingFee({
+    allocation: alloc,
+    room: matchedRoom,
+    hostelId: alloc.hostelId || matchedRoom?.hostelId,
+    roomTypeId: alloc.roomTypeId || matchedRoom?.roomTypeId,
+    feeConfigList: feeConfigs,
+    categoryList: categories,
+    roomList: rooms,
+  });
+  const autoAmount =
+    Number(alloc.autoCalculatedFee) > 0
+      ? Number(alloc.autoCalculatedFee)
+      : resolvedFeeInfo.isFeeConfigured
+        ? Number(resolvedFeeInfo.monthlyFee || 0)
+        : 0;
+  const initialFee =
+    alloc.isFeeOverridden && alloc.customMonthlyFee !== null && alloc.customMonthlyFee !== undefined
+      ? String(alloc.customMonthlyFee)
+      : alloc.isFeeConfigured && alloc.monthlyFee !== "" && alloc.monthlyFee !== null && alloc.monthlyFee !== undefined
+        ? String(alloc.monthlyFee)
+        : autoAmount > 0
+          ? String(autoAmount)
+          : "";
+  const initialAdj =
+    initialFee !== "" && Number.isFinite(Number(initialFee))
+      ? String(Math.round(Number(initialFee) - autoAmount))
+      : "0";
+
+  const [monthlyFeeInput, setMonthlyFeeInput] = useState(initialFee);
+  const [adjustmentInput, setAdjustmentInput] = useState(initialAdj);
+  const [useAutoDefault, setUseAutoDefault] = useState(false);
+  const [isCustomModified, setIsCustomModified] = useState(Boolean(alloc.isFeeOverridden));
+  const [errorMsg, setErrorMsg] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleMonthlyChange = (val) => {
+    setErrorMsg("");
+    setUseAutoDefault(false);
+    setIsCustomModified(true);
+    setMonthlyFeeInput(val);
+    if (val === "") {
+      setAdjustmentInput("");
+      return;
+    }
+    const parsed = Number(val);
+    if (Number.isFinite(parsed)) {
+      setAdjustmentInput(String(Math.round(parsed - autoAmount)));
+    }
+  };
+
+  const handleAdjustmentChange = (val) => {
+    setErrorMsg("");
+    setUseAutoDefault(false);
+    setIsCustomModified(true);
+    setAdjustmentInput(val);
+    if (val === "" || val === "-" || val === "+") return;
+    const parsedAdj = Number(val);
+    if (Number.isFinite(parsedAdj)) {
+      setMonthlyFeeInput(String(Math.round(autoAmount + parsedAdj)));
+    }
+  };
+
+  const handleResetToAuto = () => {
+    setErrorMsg("");
+    setUseAutoDefault(true);
+    setIsCustomModified(false);
+    setMonthlyFeeInput(autoAmount > 0 ? String(autoAmount) : "");
+    setAdjustmentInput("0");
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (isSubmitting) return;
+
+    const parsed = Number(monthlyFeeInput);
+    if (monthlyFeeInput === "" || !Number.isFinite(parsed) || parsed < 0) {
+      setErrorMsg("Please enter a valid non-negative Monthly Hostel Fee.");
+      return;
+    }
+
+    setErrorMsg("");
+    setIsSubmitting(true);
+    try {
+      await handleSaveStudentAllocationFee({
+        allocation: alloc,
+        monthlyFee: Math.round(parsed),
+        autoCalculatedFee: autoAmount,
+        useAutoDefault: useAutoDefault && autoAmount > 0,
+      });
+      closeModal();
+    } catch (err) {
+      const msg =
+        err?.response?.data?.message ||
+        err?.response?.data?.title ||
+        (typeof err?.response?.data === "string" ? err.response.data : "") ||
+        err?.message ||
+        "Failed to save student hostel fee.";
+      setErrorMsg(msg);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal
+      title={alloc.isFeeConfigured !== false ? "Edit Student Hostel Fee" : "Set Student Hostel Fee"}
+      onClose={closeModal}
+      className="cms-hostel-modal-md"
+    >
+      <form onSubmit={handleSubmit}>
+        <div className="cms-alloc-modal-form">
+          {errorMsg && (
+            <div
+              style={{
+                padding: "10px 12px",
+                borderRadius: 10,
+                background: "rgba(220, 38, 38, 0.08)",
+                border: "1px solid rgba(220, 38, 38, 0.25)",
+                color: "var(--cms-red, #dc2626)",
+                fontSize: 12.5,
+                fontWeight: 600,
+              }}
+            >
+              {errorMsg}
+            </div>
+          )}
+
+          {/* Read-only Individual Student Summary */}
+          <div
+            style={{
+              background: "var(--cms-subtle)",
+              border: "1px solid var(--cms-border)",
+              borderRadius: 10,
+              padding: "12px 14px",
+              display: "flex",
+              flexDirection: "column",
+              gap: 6,
+              fontSize: 12.5,
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <strong style={{ fontSize: 14, color: "var(--cms-text)" }}>
+                {alloc.studentName || "Student"}
+              </strong>
+              <span style={{ fontSize: 11.5, color: "var(--cms-muted)", fontWeight: 600 }}>
+                {alloc.admissionNo || `ID: ${alloc.studentId || "-"}`}
+              </span>
+            </div>
+            <div style={{ color: "var(--cms-muted)", fontSize: 12 }}>
+              {alloc.blockName || "-"} • {alloc.room || (alloc.roomNumber ? `Room #${alloc.roomNumber}` : "-")} •{" "}
+              {alloc.bed || alloc.bedNumber || "-"} •{" "}
+              <strong style={{ color: "var(--cms-text)" }}>
+                {alloc.sharingType || resolvedFeeInfo.sharingType || "Room Allocation"}
+              </strong>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 4, borderTop: "1px dashed var(--cms-border)" }}>
+              <span style={{ color: "var(--cms-muted)" }}>Auto-Calculated Fee:</span>
+              <strong style={{ color: autoAmount > 0 ? "var(--cms-green)" : "var(--cms-amber)" }}>
+                {autoAmount > 0 ? `₹${autoAmount.toLocaleString()} / Monthly` : "Not Configured"}
+              </strong>
+            </div>
+          </div>
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <div className="cms-alloc-modal-field">
+              <label className="cms-alloc-modal-label">
+                Monthly Hostel Fee (₹) <span style={{ color: "var(--cms-red)" }}>*</span>
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                required
+                disabled={isSubmitting}
+                placeholder="Enter student fee amount"
+                value={monthlyFeeInput}
+                onChange={(e) => handleMonthlyChange(e.target.value)}
+                className="cms-alloc-modal-input"
+              />
+            </div>
+
+            <div className="cms-alloc-modal-field">
+              <label className="cms-alloc-modal-label">
+                Fee Adjustment (₹)
+              </label>
+              <input
+                type="number"
+                step="1"
+                disabled={isSubmitting}
+                placeholder="e.g. +1000 or -500"
+                value={adjustmentInput}
+                onChange={(e) => handleAdjustmentChange(e.target.value)}
+                className="cms-alloc-modal-input"
+              />
+            </div>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+            <span style={{ fontSize: 11.5, color: "var(--cms-muted)" }}>
+              Changes save for <strong>{alloc.studentName || "this student"}</strong> only.
+            </span>
+            {isCustomModified && autoAmount > 0 && (
+              <button
+                type="button"
+                className="cms-btn cms-btn-outline"
+                disabled={isSubmitting}
+                style={{ height: 28, padding: "0 10px", fontSize: 11.5, fontWeight: 600, borderRadius: 6 }}
+                onClick={handleResetToAuto}
+              >
+                Reset to Auto (₹{autoAmount.toLocaleString()})
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="cms-alloc-modal-footer">
+          <button
+            type="button"
+            className="cms-alloc-modal-cancel-btn"
+            onClick={closeModal}
+            disabled={isSubmitting}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="cms-alloc-modal-submit-btn"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              background: "var(--cms-primary)",
+              color: "#fff",
+              opacity: isSubmitting ? 0.65 : 1,
+            }}
+          >
+            <Save size={14} />
+            {isSubmitting ? "Saving..." : "Save Fee"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 
 

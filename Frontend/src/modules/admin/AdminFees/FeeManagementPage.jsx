@@ -33,7 +33,7 @@ import { apiEndpoints, uniqueAcademicYearsByName } from "@/api/apiEndpoints.js";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import GatewayPaymentPanel from "./components/GatewayPaymentPanel.jsx";
 import PaymentConfirmation from "./components/PaymentConfirmation.jsx";
-import { savedAcademicLevelLabel, savedStructureSummary, savedStructureTotal } from "./services/feeStructureSummary.js";
+import { resolveIntermediateYearLevels, savedAcademicLevelLabel, savedStructureSummary, savedStructureTotal } from "./services/feeStructureSummary.js";
 import { assertFeeDetailIdentity, feeDetailWarnings, normalizeFeeBreakdown, normalizeFeeDetails, sumFeeValues } from "@/features/fees/feeDetails.js";
 import OfflineUtrQueueTab from "./components/OfflineUtrQueueTab.jsx";
 import PaymentReversalModal from "./components/PaymentReversalModal.jsx";
@@ -2677,7 +2677,7 @@ const structureDropdownRows = (payload) => {
   return rows;
 };
 
-function StructureFormModal({ initial, structures = [], onClose, onSaved, onPersistenceError, feeTypes, masters, masterErrors = {}, masterLoading = false, authorize, yearFeeMode = "same", yearIncrementType = "percentage", yearIncrementValue = "", onDraftTotalChange }) {
+function StructureFormModal({ initial, structures = [], onClose, onSaved, onPersistenceError, feeTypes, masters, masterErrors = {}, masterLoading = false, authorize, yearFeeMode = "same", yearIncrementType = "percentage", yearIncrementValue = "", onDraftTotalChange, embedded = false }) {
   const { selectedCampus, selectedCampusId } = useCampusContext();
   const campusId = selectedCampusId ?? selectedCampus?.campusId ?? selectedCampus?.id ?? "";
   const [bothYearMode, setBothYearMode] = useState(String(initial?.yearFeeMode || "").toLowerCase());
@@ -2721,6 +2721,21 @@ function StructureFormModal({ initial, structures = [], onClose, onSaved, onPers
   const groupOptions = groupLookup.boardId === String(values.boardId) ? groupLookup.options : [];
   const groupLoading = Boolean(values.boardId) && (groupLookup.boardId !== String(values.boardId) || groupLookup.loading);
   const groupError = groupLookup.boardId === String(values.boardId) ? groupLookup.error : "";
+  const [levelLookup, setLevelLookup] = useState({ boardId: "", levels: null, loading: false, error: "" });
+  useEffect(() => {
+    if (initial || embedded) return undefined;
+    const boardId = String(values.boardId || "");
+    let active = true;
+    setLevelLookup({ boardId, levels: null, loading: Boolean(boardId), error: "" });
+    if (boardId) apiClient.get(apiEndpoints.boards.getAcademicLevels, { requireRealBackend: true, params: { boardId: Number(boardId) } })
+      .then((response) => {
+        const levels = resolveIntermediateYearLevels(structureDropdownRows(response.data));
+        if (active) setLevelLookup({ boardId, levels, loading: false, error: levels ? "" : "The selected board does not have an unambiguous first-year and second-year academic-level mapping. Contact support." });
+      })
+      .catch(() => { if (active) setLevelLookup({ boardId, levels: null, loading: false, error: "Unable to load academic levels for the selected board. Please try again or contact support." }); });
+    return () => { active = false; };
+  }, [initial, embedded, values.boardId]);
+  const resolvedLevelId = !initial && !embedded && levelLookup.boardId === String(values.boardId) ? levelLookup.levels?.first : values.academicLevelId;
 
   useEffect(() => {
     let active = true;
@@ -2763,6 +2778,7 @@ function StructureFormModal({ initial, structures = [], onClose, onSaved, onPers
         academicYear: nextAcademicYear,
         group: "",
         groupId: "",
+        academicLevelId: "",
         programId: "",
         program: "",
       };
@@ -2896,7 +2912,7 @@ function StructureFormModal({ initial, structures = [], onClose, onSaved, onPers
       campusId: Number(campusId),
       boardId: Number(values.boardId || values.board || 0),
       academicYearId: Number(values.academicYearId || values.academicYear || 0),
-      academicLevelId: Number(values.academicLevelId),
+      academicLevelId: Number(resolvedLevelId),
       groupId: Number(values.groupId || values.group || 0),
       ...(programId ? { programId } : {}),
       yearFeeMode: yearFeeMode || "same",
@@ -2916,12 +2932,23 @@ function StructureFormModal({ initial, structures = [], onClose, onSaved, onPers
     if (initial?.editBoth && (String(campusId) !== String(initial.campusId) || String(masters.selectedBoardId) !== String(initial.boardId) || String(masters.selectedAcademicYearId) !== String(initial.academicYearId))) return setError("The selected campus, board or academic year changed. Close this form and reopen the paired structure.");
     if (initial?.editBoth && (!['same', 'different'].includes(bothYearMode) || (bothYearMode === 'different' && (!['percentage', 'fixed'].includes(bothIncrementType) || bothIncrementValue === '' || !Number.isFinite(Number(bothIncrementValue)) || Number(bothIncrementValue) < 0)))) return setError("Select a valid year fee mode and non-negative increment.");
     if (!initial && !values.academicYearId) return setError("Select an academic year in the top navbar before adding a fee structure.");
+    if (!initial && !embedded && (!Number.isSafeInteger(Number(campusId)) || Number(campusId) <= 0)) return setError("Select a valid campus before saving.");
+    if (!initial && !embedded && (!Number.isSafeInteger(Number(values.boardId)) || Number(values.boardId) <= 0)) return setError("Select a valid board before saving.");
+    if (!initial && !embedded && (!Number.isSafeInteger(Number(values.academicYearId)) || Number(values.academicYearId) <= 0)) return setError("Select a valid academic year before saving.");
     if (!initial && (!values.boardId || groupLoading || groupError || !groupOptions.some((item) => String(item.value) === String(values.groupId))))
       return setError(groupError || "Select an available group for the current board.");
-    if (!initial && ![campusId, values.boardId, values.academicYearId, values.groupId, values.programId, values.academicLevelId].every((id) => Number.isInteger(Number(id)) && Number(id) > 0))
+    if (!initial && embedded && ![campusId, values.boardId, values.academicYearId, values.groupId, values.programId, values.academicLevelId].every((id) => Number.isInteger(Number(id)) && Number(id) > 0))
       return setError("Select a campus, board, academic year, group and program with a valid academic level before saving.");
+    if (!initial && !embedded) {
+      const invalid = [["campus", campusId], ["board", values.boardId], ["academic year", values.academicYearId], ["group", values.groupId], ["program", values.programId]].find(([, id]) => !Number.isSafeInteger(Number(id)) || Number(id) <= 0);
+      if (invalid) return setError(`Select a valid ${invalid[0]} before saving.`);
+      if (programLoading || programError) return setError(programError || "Wait for programs to finish loading.");
+      if (!programOptions.some((item) => String(item.value) === String(values.programId))) return setError("Select an available program for the selected group.");
+      if (levelLookup.boardId !== String(values.boardId) || levelLookup.loading) return setError("Wait for academic levels for the selected board to load.");
+      if (!levelLookup.levels) return setError(levelLookup.error || "First-year and second-year academic-level mappings are unavailable for the selected board. Contact support.");
+    }
     if (!initial && (String(values.boardId) !== String(masters.selectedBoardId) || String(values.academicYearId) !== String(masters.selectedAcademicYearId)
-      || String(groupOptions.find((item) => String(item.value) === String(values.groupId))?.academicLevelId || "") !== String(values.academicLevelId)))
+      || (embedded && String(groupOptions.find((item) => String(item.value) === String(values.groupId))?.academicLevelId || "") !== String(values.academicLevelId))))
       return setError("The selected academic context changed. Select the group and program again before saving.");
     if (programLoading || programError) return setError(programError || "Wait for programs to finish loading.");
     if (!values.academicYear && !values.academicYearId) return setError("Academic Year is required");
@@ -3663,7 +3690,7 @@ function FineTab({ authorize = () => true, fineRules, feeTypes, loading, error, 
   );
 }
 
-function StructureTab({ authorize = () => true, structures, onToast, onRefresh, loading, error, feeTypes, masters, masterErrors }) {
+function StructureTab({ authorize = () => true, structures, onToast, onRefresh, loading, error, feeTypes, masters, masterErrors, embedded = false }) {
   const [editing, setEditing] = useState(null);
   const [actionTarget, setActionTarget] = useState(null);
   const [yearFeeMode, setYearFeeMode] = useState("");
@@ -3952,6 +3979,7 @@ function StructureTab({ authorize = () => true, structures, onToast, onRefresh, 
       </div>
       {editing ? (
         <StructureFormModal
+          embedded={embedded}
           authorize={authorize}
           initial={Object.keys(editing).length ? editing : null}
           onClose={() => { setEditing(null); setIsAdding(false); setFirstYearTotal(0); }}
@@ -4392,7 +4420,7 @@ function TransportFeesTab({ authorize = () => true, routes, pickupPoints, loadin
   );
 }
 
-function FeeSetupTab({ authorize, setupTab, onSetupTabChange, feeTypes, onFeeTypesChange, scholarships, onScholarshipsChange, hostelFees, transportFees, fineRules, structures, onToast, onRefresh, loading, error, masters, masterErrors }) {
+function FeeSetupTab({ authorize, setupTab, onSetupTabChange, feeTypes, onFeeTypesChange, scholarships, onScholarshipsChange, hostelFees, transportFees, fineRules, structures, onToast, onRefresh, loading, error, masters, masterErrors, embedded = false }) {
   const allow = useCallback((action) => !authorize || authorize(action, setupTab), [authorize, setupTab]);
   return (
     <div className="cms-fee-stack">
@@ -4413,7 +4441,7 @@ function FeeSetupTab({ authorize, setupTab, onSetupTabChange, feeTypes, onFeeTyp
       {!allow("view") ? <div className="cms-alert cms-alert-error" role="alert">This fee setup section is unavailable with your current permissions or live API configuration.</div> : <>
       {setupTab === "Fee Types" ? <FeeTypesTab authorize={allow} feeTypes={feeTypes} onChange={onFeeTypesChange} onToast={onToast} onRefresh={onRefresh} /> : null}
       {setupTab === "Fee Structure" ? (
-        <StructureTab authorize={allow}
+        <StructureTab authorize={allow} embedded={embedded}
           structures={structures}
           onToast={onToast}
           onRefresh={onRefresh}
@@ -4987,7 +5015,7 @@ export default function FeeManagementPage({ initialTab = TABS[0], initialSetupTa
     const routeRows = transportRoutesResult.status === "fulfilled" ? normalizeTransportRouteRows(getCollection(transportRoutesResult.value.data)) : [];
     const pickupResults = routeRows.length
       ? await Promise.allSettled(routeRows.map((route) => (
-        apiClient.get(apiEndpoints.transport.pickupPoints, { params: cleanParams({ PageNumber: 1, PageSize: 1000, routeId: route.id }) })
+        apiClient.get(apiEndpoints.transport.pickupPoints, { params: cleanParams({ PageNumber: 1, PageSize: 100, routeId: route.id }) })
       )))
       : [];
     if (structureRequestRef.current !== requestId || currentStructureScopeRef.current !== scopeKey) return { scopeChanged: currentStructureScopeRef.current !== scopeKey };
@@ -5358,6 +5386,7 @@ export default function FeeManagementPage({ initialTab = TABS[0], initialSetupTa
       {tab === "Overview" ? <OverviewTab overviewTab={overviewTab} setOverviewTab={setOverviewTab} accounts={overviewAccounts} dashboard={dashboardData} dueRows={dueRows} dashboardLoaded={dashboardLoaded} /> : null}
       {tab === "Fee Setup" ? (
         <FeeSetupTab
+          embedded={embedded}
           authorize={authorize}
           setupTab={setupTab}
           onSetupTabChange={setSetupTab}

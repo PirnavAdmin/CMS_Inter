@@ -2389,29 +2389,29 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .cms-field textarea,
 .cms-search,
 .cms-search-top,
-input,
-select,
-textarea {
+input:not(.canteen-portal-root input),
+select:not(.canteen-portal-root select),
+textarea:not(.canteen-portal-root textarea) {
   background-color: var(--cms-surface);
   color: var(--cms-text);
   border-color: var(--cms-border) !important;
 }
 .cms-field input::placeholder,
 .cms-field textarea::placeholder,
-input::placeholder,
-textarea::placeholder { color: var(--cms-muted); opacity: 0.9; }
+input:not(.canteen-portal-root input)::placeholder,
+textarea:not(.canteen-portal-root textarea)::placeholder { color: var(--cms-muted); opacity: 0.9; }
 .cms-field input:hover,
 .cms-field select:hover,
 .cms-field textarea:hover,
-input:hover,
-select:hover,
-textarea:hover { border-color: var(--cms-border-strong) !important; }
+input:not(.canteen-portal-root input):hover,
+select:not(.canteen-portal-root select):hover,
+textarea:not(.canteen-portal-root textarea):hover { border-color: var(--cms-border-strong) !important; }
 .cms-field input:focus,
 .cms-field select:focus,
 .cms-field textarea:focus,
-input:focus,
-select:focus,
-textarea:focus {
+input:not(.canteen-portal-root input):focus,
+select:not(.canteen-portal-root select):focus,
+textarea:not(.canteen-portal-root textarea):focus {
   border-color: var(--cms-primary) !important;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--cms-primary) 14%, transparent);
 }
@@ -2560,11 +2560,11 @@ textarea:focus {
 
 
 /* Keep buttons flat across every module and interaction state. */
-button,
-[role="button"],
-input[type="button"],
-input[type="submit"],
-input[type="reset"] {
+button:not(.canteen-portal-root button),
+[role="button"]:not(.canteen-portal-root [role="button"]),
+input[type="button"]:not(.canteen-portal-root input[type="button"]),
+input[type="submit"]:not(.canteen-portal-root input[type="submit"]),
+input[type="reset"]:not(.canteen-portal-root input[type="reset"]) {
   box-shadow: none !important;
 }
 
@@ -2819,9 +2819,9 @@ body,
   background: #171d15 !important;
 }
 
-input,
-select,
-textarea {
+input:not(.canteen-portal-root input),
+select:not(.canteen-portal-root select),
+textarea:not(.canteen-portal-root textarea) {
   background-color: var(--cms-surface);
   -webkit-backdrop-filter: blur(10px) saturate(110%);
   backdrop-filter: blur(10px) saturate(110%);

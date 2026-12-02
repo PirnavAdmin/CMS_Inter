@@ -32,12 +32,12 @@ import {
   X,
 } from "lucide-react";
 import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
-import { ConfirmDialog, FormModal, Modal, SkeletonTable, StatusBadge, Toast } from "@/shared/components/Ui.jsx";
+import { ConfirmDialog, Field, Modal, SkeletonTable, StatusBadge, Toast } from "@/shared/components/Ui.jsx";
 import apiClient, { getApiErrorMessage } from "@/api/apiClient.js";
 import apiEndpoints from "@/api/apiEndpoints.js";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import { useCampusContext } from "@/context/CampusContext.jsx";
-import { getAllTransportPages, scopeTransportRecords, scopeTransportReport, transportValue } from "./transportContext.js";
+import { getAllTransportPages, scopeTransportRecords, scopeTransportReport, transportBackendFieldErrors, transportValue, validateTransportForm } from "./transportContext.js";
 import { normalizeDriver } from "@/modules/transport-manager/data/transportManagerModel.js";
 import "./TransportPage.css";
 import useLiveModuleSync from "@/hooks/useLiveModuleSync.js";
@@ -470,28 +470,47 @@ function TableSection({
   );
 }
 
-function AddPickupPointsModal({ routes, pickupPoints, isSaving, onCancel, onSave }) {
+function AddPickupPointsModal({ routes, pickupPoints, records = {}, isSaving, onCancel, onSave }) {
   const nextKey = useRef(1);
   const [routeId, setRouteId] = useState("");
   const [savedCount, setSavedCount] = useState(0);
   const [savedPoints, setSavedPoints] = useState([]);
   const [error, setError] = useState("");
+  const [pointErrors, setPointErrors] = useState({});
   const blankPoint = () => ({ key: nextKey.current++, pickupName: "", distanceKm: "", monthlyFee: "", pickupTime: "", dropTime: "", status: "Active" });
   const [points, setPoints] = useState(() => [blankPoint()]);
   const routeHistory = pickupPoints.filter((point) => routeId && String(point.routeId) === String(routeId));
   const history = [...routeHistory, ...savedPoints].sort((a, b) => Number(a.sequenceNumber) - Number(b.sequenceNumber));
   const firstSequence = Math.max(0, ...routeHistory.map((point) => Number(point.sequenceNumber) || 0)) + 1;
-  const updatePoint = (key, name, value) => setPoints((current) => current.map((point) => point.key === key ? { ...point, [name]: value } : point));
-  const submit = (event) => {
+  const updatePoint = (key, name, value) => {
+    setPoints((current) => current.map((point) => point.key === key ? { ...point, [name]: value } : point));
+    setPointErrors((current) => ({ ...current, [key]: { ...(current[key] || {}), [name]: undefined } }));
+    setError("");
+  };
+  const validatePoint = (point, index) => {
+    const next = validateTransportForm("pickupPoints", {
+      ...point,
+      routeId,
+      sequenceNumber: firstSequence + savedCount + index,
+    }, { records });
+    setPointErrors((current) => ({ ...current, [point.key]: next }));
+    return next;
+  };
+  const submit = async (event) => {
     event.preventDefault();
     if (isSaving || !points.length) return;
+    const validations = points.map(validatePoint);
+    if (!routeId || validations.some((item) => Object.keys(item).length)) {
+      setError(!routeId ? "Select a route before adding pickup points." : "Fix the highlighted pickup point fields before saving.");
+      return;
+    }
     const names = points.map((point) => point.pickupName.trim().toLowerCase());
     if (names.some((name) => !name) || new Set(names).size !== names.length) {
       setError("Enter a unique pickup point name for each stop.");
       return;
     }
     setError("");
-    onSave({
+    const result = await onSave({
       pickupRows: points.map((point, index) => ({ ...point, pickupName: point.pickupName.trim(), routeId, sequenceNumber: firstSequence + savedCount + index })),
       onPickupSaved: (key) => {
         const index = points.findIndex((point) => point.key === key);
@@ -500,6 +519,18 @@ function AddPickupPointsModal({ routes, pickupPoints, isSaving, onCancel, onSave
         setSavedCount((count) => count + 1);
       },
     });
+    if (result?.fieldErrors && Object.keys(result.fieldErrors).length) {
+      setPointErrors((current) => {
+        const next = { ...current };
+        Object.entries(result.fieldErrors).forEach(([fieldKey, message]) => {
+          const [field, rowKey] = fieldKey.split("-");
+          const targetKey = points.some((point) => String(point.key) === rowKey) ? Number(rowKey) : points[0]?.key;
+          if (targetKey != null) next[targetKey] = { ...(next[targetKey] || {}), [field]: message };
+        });
+        return next;
+      });
+      setError("Fix the highlighted pickup point fields before saving.");
+    }
   };
   return (
     <Modal title="Add Pickup Points" className="cms-transport-form-modal cms-transport-multi-pickup-modal" onClose={() => { if (!isSaving) onCancel(savedCount > 0); }}>
@@ -538,7 +569,8 @@ function AddPickupPointsModal({ routes, pickupPoints, isSaving, onCancel, onSave
                   <label className="transport-pickup-label" htmlFor={`pickup-name-${point.key}`}>Pickup Point Name #{firstSequence + savedCount + index} <span>*</span></label>
                   {points.length > 1 && <button type="button" className="cms-action-btn" aria-label={`Remove pickup point ${index + 1}`} onClick={() => setPoints((current) => current.filter((item) => item.key !== point.key))}><Trash2 size={15} /></button>}
                 </div>
-                <input id={`pickup-name-${point.key}`} required value={point.pickupName} placeholder="Enter pickup point name..." onChange={(event) => updatePoint(point.key, "pickupName", event.target.value)} />
+                <input id={`pickup-name-${point.key}`} required maxLength={150} aria-invalid={Boolean(pointErrors[point.key]?.pickupName)} value={point.pickupName} placeholder="Enter pickup point name..." onChange={(event) => updatePoint(point.key, "pickupName", event.target.value)} onBlur={() => validatePoint(point, index)} />
+                {pointErrors[point.key]?.pickupName && <span className="cms-error">{pointErrors[point.key].pickupName}</span>}
                 <div className="transport-pickup-entry-grid">
                   {[
                     { name: "distanceKm", label: "Distance (KM)", type: "number", required: true, placeholder: "e.g. 5.0" },
@@ -547,7 +579,8 @@ function AddPickupPointsModal({ routes, pickupPoints, isSaving, onCancel, onSave
                     { name: "monthlyFee", label: "Monthly Fare", type: "number", required: true, placeholder: "e.g. 1500" },
                   ].map((field) => <div key={field.name}>
                     <label className="transport-pickup-label" htmlFor={`${field.name}-${point.key}`}>{field.label} {field.required && <span>*</span>}</label>
-                    <input id={`${field.name}-${point.key}`} type={field.type} required={field.required} min={field.type === "number" ? 0 : undefined} step={field.type === "number" ? "any" : undefined} placeholder={field.placeholder} value={point[field.name]} onChange={(event) => updatePoint(point.key, field.name, event.target.value)} />
+                    <input id={`${field.name}-${point.key}`} type={field.type} required={field.required} min={field.name === "distanceKm" ? 0.01 : field.type === "number" ? 0 : undefined} step={field.type === "number" ? "0.01" : undefined} aria-invalid={Boolean(pointErrors[point.key]?.[field.name])} placeholder={field.placeholder} value={point[field.name]} onChange={(event) => updatePoint(point.key, field.name, event.target.value)} onBlur={() => validatePoint(point, index)} />
+                    {pointErrors[point.key]?.[field.name] && <span className="cms-error">{pointErrors[point.key][field.name]}</span>}
                   </div>)}
                   <div>
                     <label className="transport-pickup-label" htmlFor={`pickup-status-${point.key}`}>Status <span>*</span></label>
@@ -667,7 +700,7 @@ const createCustomPinIcon = (color, symbol) => {
   });
 };
 
-function RouteFormModal({ title, initial = {}, isSaving, onCancel, onSave }) {
+function RouteFormModal({ title, initial = {}, records = {}, isSaving, onCancel, onSave }) {
   const [values, setValues] = useState({
     routeCode: initial.routeCode || "",
     status: initial.status || "Active",
@@ -933,23 +966,33 @@ function RouteFormModal({ title, initial = {}, isSaving, onCancel, onSave }) {
   }, []);
 
   const handleChange = (field, val) => {
-    setValues((prev) => ({ ...prev, [field]: val }));
+    const normalized = field === "routeCode" ? String(val).toUpperCase().slice(0, 50) : val;
+    setValues((prev) => ({ ...prev, [field]: normalized }));
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: undefined }));
     }
   };
 
+  const validateField = (field) => {
+    const nextErrors = validateTransportForm("routes", {
+      ...values,
+      startLatitude: startCoords?.[0] ?? values.startLatitude,
+      startLongitude: startCoords?.[1] ?? values.startLongitude,
+      endLatitude: endCoords?.[0] ?? values.endLatitude,
+      endLongitude: endCoords?.[1] ?? values.endLongitude,
+    }, { records, currentId: initial.id }, field);
+    setErrors((current) => ({ ...current, [field]: nextErrors[field] }));
+  };
+
   const validate = () => {
-    const nextErrors = {};
-    if (!String(values.routeCode || "").trim()) nextErrors.routeCode = "Route Code is required";
-    if (!String(values.status || "").trim()) nextErrors.status = "Status is required";
-    if (!String(values.routeName || "").trim()) nextErrors.routeName = "Route Name is required";
-    if (values.totalDistanceKm !== "" && values.totalDistanceKm !== undefined && Number(values.totalDistanceKm) < 0) {
-      nextErrors.totalDistanceKm = "Total Distance must be at least 0";
-    }
-    if (values.estimatedTimeMinutes !== "" && values.estimatedTimeMinutes !== undefined && Number(values.estimatedTimeMinutes) < 0) {
-      nextErrors.estimatedTimeMinutes = "Est Time must be at least 0";
-    }
+    const nextErrors = validateTransportForm("routes", {
+      ...values,
+      startLatitude: startCoords?.[0] ?? values.startLatitude,
+      startLongitude: startCoords?.[1] ?? values.startLongitude,
+      endLatitude: endCoords?.[0] ?? values.endLatitude,
+      endLongitude: endCoords?.[1] ?? values.endLongitude,
+    }, { records, currentId: initial.id });
+    if (!String(values.status || "").trim()) nextErrors.status = "Status is required.";
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
@@ -957,7 +1000,14 @@ function RouteFormModal({ title, initial = {}, isSaving, onCancel, onSave }) {
   const submit = async (e) => {
     if (e) e.preventDefault();
     if (isSaving || !validate()) return;
-    await onSave(values);
+    const result = await onSave({
+      ...values,
+      startLatitude: startCoords?.[0] ?? values.startLatitude,
+      startLongitude: startCoords?.[1] ?? values.startLongitude,
+      endLatitude: endCoords?.[0] ?? values.endLatitude,
+      endLongitude: endCoords?.[1] ?? values.endLongitude,
+    });
+    if (result?.fieldErrors) setErrors((current) => ({ ...current, ...result.fieldErrors }));
   };
 
   return (
@@ -989,6 +1039,9 @@ function RouteFormModal({ title, initial = {}, isSaving, onCancel, onSave }) {
                 placeholder="e.g. R-NORTH-101"
                 value={values.routeCode}
                 onChange={(e) => handleChange("routeCode", e.target.value)}
+                onBlur={() => validateField("routeCode")}
+                maxLength={50}
+                aria-invalid={Boolean(errors.routeCode)}
                 disabled={isSaving}
               />
             </label>
@@ -1018,6 +1071,9 @@ function RouteFormModal({ title, initial = {}, isSaving, onCancel, onSave }) {
                 placeholder="Enter route name..."
                 value={values.routeName}
                 onChange={(e) => handleChange("routeName", e.target.value)}
+                onBlur={() => validateField("routeName")}
+                maxLength={150}
+                aria-invalid={Boolean(errors.routeName)}
                 disabled={isSaving}
               />
             </label>
@@ -1084,9 +1140,13 @@ function RouteFormModal({ title, initial = {}, isSaving, onCancel, onSave }) {
                 placeholder="Click map or type start location..."
                 value={values.routeStart}
                 onChange={(e) => handleChange("routeStart", e.target.value)}
+                onBlur={() => validateField("routeStart")}
+                maxLength={150}
+                aria-invalid={Boolean(errors.routeStart)}
                 disabled={isSaving}
               />
             </label>
+            {errors.routeStart && <span className="cms-error">{errors.routeStart}</span>}
           </div>
 
           <div className="cms-field">
@@ -1097,9 +1157,13 @@ function RouteFormModal({ title, initial = {}, isSaving, onCancel, onSave }) {
                 placeholder="Click map or type end location..."
                 value={values.routeEnd}
                 onChange={(e) => handleChange("routeEnd", e.target.value)}
+                onBlur={() => validateField("routeEnd")}
+                maxLength={150}
+                aria-invalid={Boolean(errors.routeEnd)}
                 disabled={isSaving}
               />
             </label>
+            {errors.routeEnd && <span className="cms-error">{errors.routeEnd}</span>}
           </div>
 
           <div className="cms-field">
@@ -1143,6 +1207,8 @@ function RouteFormModal({ title, initial = {}, isSaving, onCancel, onSave }) {
                 placeholder="e.g. 18.5"
                 value={values.totalDistanceKm}
                 onChange={(e) => handleChange("totalDistanceKm", e.target.value)}
+                onBlur={() => validateField("totalDistanceKm")}
+                aria-invalid={Boolean(errors.totalDistanceKm)}
                 disabled={isSaving}
               />
             </label>
@@ -1168,6 +1234,10 @@ function RouteFormModal({ title, initial = {}, isSaving, onCancel, onSave }) {
                 placeholder="e.g. 45"
                 value={values.estimatedTimeMinutes}
                 onChange={(e) => handleChange("estimatedTimeMinutes", e.target.value)}
+                onBlur={() => validateField("estimatedTimeMinutes")}
+                min={1}
+                step={1}
+                aria-invalid={Boolean(errors.estimatedTimeMinutes)}
                 disabled={isSaving}
               />
             </label>
@@ -1261,6 +1331,72 @@ function RouteFormModal({ title, initial = {}, isSaving, onCancel, onSave }) {
       </form>
     </Modal>
   );
+}
+
+function TransportRecordFormModal({ title, fields, initial = {}, recordKey, records, isSaving, onCancel, onSave, onFieldChange, className = "", savingLabel = "Saving..." }) {
+  const [values, setValues] = useState(() => ({ ...initial }));
+  const [errors, setErrors] = useState({});
+  const flatFields = fields.flatMap((field) => field?.type === "group" ? field.fields || [] : [field]);
+  const validateAll = (candidate) => {
+    const next = validateTransportForm(recordKey, candidate, { records, currentId: initial.id });
+    flatFields.forEach((field) => {
+      const value = candidate[field.name];
+      if (field.required && (value === undefined || value === null || String(value).trim() === "")) next[field.name] ||= `${field.label} is required.`;
+      else if (field.type === "email" && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value))) next[field.name] ||= "Enter a valid email address.";
+      else if (field.type === "tel" && value && !/^(?:\+91[- ]?)?[6-9]\d{9}$/.test(String(value).trim())) next[field.name] ||= "Enter a valid Indian mobile number.";
+      else if (field.type === "number" && value !== "" && value != null && !Number.isFinite(Number(value))) next[field.name] ||= "Enter a valid number.";
+      else if (field.type === "number" && value !== "" && field.min !== undefined && Number(value) < Number(field.min)) next[field.name] ||= `${field.label} must be at least ${field.min}.`;
+      else if (field.type === "number" && value !== "" && field.max !== undefined && Number(value) > Number(field.max)) next[field.name] ||= `${field.label} must be no more than ${field.max}.`;
+      else if (field.type === "number" && value !== "" && field.step === 1 && !Number.isInteger(Number(value))) next[field.name] ||= `${field.label} must be a whole number.`;
+      else if (field.maxLength && String(value ?? "").length > field.maxLength) next[field.name] ||= `${field.label} cannot exceed ${field.maxLength} characters.`;
+    });
+    return next;
+  };
+  const validateField = (name, candidate = values) => {
+    const next = validateAll(candidate);
+    setErrors((current) => ({ ...current, [name]: next[name] }));
+    return next[name];
+  };
+  const changeField = (name, value) => {
+    const field = flatFields.find((item) => item.name === name);
+    let nextValue = value;
+    if (typeof nextValue === "string" && field?.maxLength) nextValue = nextValue.slice(0, field.maxLength);
+    if (typeof nextValue === "string" && ["vehicleNumber", "registrationNumber", "routeCode", "licenseNumber"].includes(name)) nextValue = nextValue.toUpperCase();
+    const next = { ...values, [name]: nextValue };
+    setValues(next);
+    if (errors[name]) validateField(name, next);
+    onFieldChange?.(name, nextValue, next, (fieldName, fieldValue) => setValues((current) => ({ ...current, [fieldName]: fieldValue })), setValues);
+  };
+  const submit = async (event) => {
+    event.preventDefault();
+    if (isSaving) return;
+    const normalized = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, typeof value === "string" ? value.trim() : value]));
+    const nextErrors = validateAll(normalized);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
+    const result = await onSave(normalized);
+    if (result?.fieldErrors && Object.keys(result.fieldErrors).length) setErrors(result.fieldErrors);
+  };
+  const renderField = (field) => <Field
+    key={field.name}
+    field={{ ...field, disabled: isSaving || field.disabled }}
+    value={values[field.name]}
+    error={errors[field.name]}
+    onChange={changeField}
+    onBlur={validateField}
+  />;
+  return <Modal title={title} className={className} onClose={isSaving ? () => {} : onCancel} footer={<>
+    <button type="button" className="cms-btn cms-btn-ghost" disabled={isSaving} onClick={onCancel}>Cancel</button>
+    <button type="submit" form="admin-transport-record-form" className="cms-btn cms-btn-primary" disabled={isSaving}>{isSaving ? savingLabel : "Save"}</button>
+  </>}>
+    <form id="admin-transport-record-form" onSubmit={submit} noValidate>
+      <div className="cms-form-grid cols-3">
+        {fields.map((field) => field.type === "group" ? <section key={field.name || field.title} className={`cms-field-group ${field.className || ""}`}>
+          {field.title ? <h4>{field.title}</h4> : null}<div className={`cms-form-grid ${field.columns === 3 ? "cols-3" : ""}`}>{(field.fields || []).map(renderField)}</div>
+        </section> : renderField(field))}
+      </div>
+    </form>
+  </Modal>;
 }
 
 function AddAttendantModal({ staff, isSaving, onCancel, onSave }) {
@@ -1827,7 +1963,12 @@ function TransportContextPage({ navigation, onNavigate }) {
         getAllTransportPages(apiClient, apiEndpoints.transport.maintenance, {}, signal),
         getAllTransportPages(apiClient, apiEndpoints.transport.studentAssignments, {}, signal),
         Promise.resolve({ data: null }), // Dashboard controller has no scope contract; derive counts below.
-        Promise.resolve({ data: [] }), // Student transport relies strictly on student-assignments API without redundant bulk queries.
+        getAllTransportPages(apiClient, apiEndpoints.students.list, {
+          CampusId: Number(selectedCampusId),
+          BoardId: Number(selectedBoardId) || undefined,
+          AcademicYearId: Number(selectedAcademicYearId) || undefined,
+          PageSize: 100,
+        }, signal),
       ]);
 
       if (!current()) return;
@@ -2348,15 +2489,22 @@ function TransportContextPage({ navigation, onNavigate }) {
     showErrorToast,
   ]);
 
-  const routeOptions = routes.map((route) => ({
+  const optionIsActive = (row) => row?.status === true || row?.status === 1 || ["active", "assigned", "running"].includes(String(row?.status || "").trim().toLowerCase());
+  const routeOptions = routes.filter(optionIsActive).map((route) => ({
     value: route.id != null ? (Number(route.id) || route.id) : "",
     label: route.routeName || "Route",
   }));
+  const occupiedSeatsByVehicle = new Map();
+  studentAssignments.filter(optionIsActive).forEach((assignment) => {
+    const vehicleId = String(assignment.vehicleId ?? "");
+    occupiedSeatsByVehicle.set(vehicleId, (occupiedSeatsByVehicle.get(vehicleId) || 0) + 1);
+  });
   const vehicleOptions = vehicles.map((vehicle) => ({
     value: vehicle.id != null ? (Number(vehicle.id) || vehicle.id) : "",
-    label: vehicle.vehicleNumber || "Vehicle",
+    label: `${vehicle.vehicleNumber || "Vehicle"} — ${occupiedSeatsByVehicle.get(String(vehicle.id)) || 0}/${Number(vehicle.capacity) || 0} seats used, ${Math.max(0, (Number(vehicle.capacity) || 0) - (occupiedSeatsByVehicle.get(String(vehicle.id)) || 0))} available${optionIsActive(vehicle) ? "" : ` (${vehicle.status || "Inactive"})`}`,
   }));
   const driverOptions = drivers
+    .filter(optionIsActive)
     .map((driver) => {
       const val = driver.staffId ?? driver.driverId ?? driver.transportDriverId ?? driver.id;
       return {
@@ -2365,7 +2513,7 @@ function TransportContextPage({ navigation, onNavigate }) {
       };
     })
     .filter((opt) => Boolean(opt.value));
-  const attendantOptions = attendants.map((attendant) => ({
+  const attendantOptions = attendants.filter(optionIsActive).map((attendant) => ({
     value: attendant.id != null ? (Number(attendant.id) || attendant.id) : "",
     label: attendant.attendantName || "Attendant",
   }));
@@ -2732,6 +2880,16 @@ function TransportContextPage({ navigation, onNavigate }) {
     const isEdit = Boolean(record?.id);
     const numericId = isEdit ? Number(String(record.id).replace(/[^\d]/g, "")) || record.id : null;
 
+    const validationRecords = { ...(scopedRecords.current || {}), vehicleAssignments, studentAssignments, pickupPoints, routes, vehicles, drivers, attendants };
+    const localErrors = key === "pickupPoints" && Array.isArray(values.pickupRows)
+      ? values.pickupRows.reduce((all, point, index) => {
+          const pointErrors = validateTransportForm("pickupPoints", { ...point, routeId: values.pickupRows[0]?.routeId || point.routeId }, { records: validationRecords });
+          Object.entries(pointErrors).forEach(([field, message]) => { all[`${field}-${point.key || index}`] = message; });
+          return all;
+        }, {})
+      : validateTransportForm(key, values, { records: validationRecords, currentId: record?.id });
+    if (Object.keys(localErrors).length) return { fieldErrors: localErrors };
+
     setIsFormSubmitting(true);
     try {
       if (!alive.current || !selectedCampusId) throw new Error('Select a campus before saving transport records.');
@@ -2770,6 +2928,10 @@ function TransportContextPage({ navigation, onNavigate }) {
           routeName: values.routeName || "Route",
           startLocation: values.routeStart || "Campus North",
           endLocation: values.routeEnd || "City Center",
+          startLatitude: values.startLatitude ?? null,
+          startLongitude: values.startLongitude ?? null,
+          endLatitude: values.endLatitude ?? null,
+          endLongitude: values.endLongitude ?? null,
           distanceKm: Number(values.totalDistanceKm) || 0,
           estimatedDurationMinutes: Number(values.estimatedTimeMinutes) || 30,
           nonAcBaseFare: Number(values.minBaseFare) || 1000,
@@ -2833,10 +2995,10 @@ function TransportContextPage({ navigation, onNavigate }) {
         };
         const payload = {
           campusId: Number(selectedCampusId) || null,
-          vehicleNumber: String(values.vehicleNumber || "").trim(),
-          registrationNumber: String(values.registrationNumber || "").trim(),
-          regNumber: String(values.registrationNumber || "").trim(),
-          vehicleName: String(values.vehicleNumber || "").trim(),
+          vehicleNumber: String(values.vehicleNumber || "").trim().toUpperCase(),
+          registrationNumber: String(values.registrationNumber || "").trim().toUpperCase(),
+          regNumber: String(values.registrationNumber || "").trim().toUpperCase(),
+          vehicleName: String(values.vehicleNumber || "").trim().toUpperCase(),
           vehicleType: values.vehicleType || "Bus",
           capacity: Number(values.capacity) || 40,
           seatingCapacity: Number(values.capacity) || 40,
@@ -2972,6 +3134,7 @@ function TransportContextPage({ navigation, onNavigate }) {
           morningTripTime: values.morningTripTime || "07:00 AM",
           eveningTripTime: values.eveningTripTime || "03:45 PM",
           effectiveFrom: effectiveFromDate,
+          effectiveTo: values.effectiveTo ? `${values.effectiveTo}T23:59:59` : null,
           shift: "Morning",
           academicYear: selectedAcademicYear?.name || selectedAcademicYear?.academicYearName || null,
           status: values.status === "Active" ? "Active" : "Inactive",
@@ -3009,7 +3172,9 @@ function TransportContextPage({ navigation, onNavigate }) {
           pickupPointName: values.pickupPointName || "",
           vehicleId: Number(values.vehicleId),
           ...(values.vehicleAssignmentId ? { vehicleAssignmentId: Number(values.vehicleAssignmentId) } : {}),
-          monthlyFee: Number(values.monthlyFee) || 1200,
+          monthlyFee: values.monthlyFee === "" || values.monthlyFee == null ? 1200 : Number(values.monthlyFee),
+          effectiveFrom: values.effectiveFrom || null,
+          effectiveTo: values.effectiveTo || null,
           status: values.status === "Active",
         };
         if (isEdit) {
@@ -3094,8 +3259,11 @@ function TransportContextPage({ navigation, onNavigate }) {
       showToast(isEdit ? "Transport record updated successfully." : "Transport record added successfully.");
     } catch (err) {
       console.error("API error saving transport record:", err);
+      const fieldErrors = transportBackendFieldErrors(err);
+      if (Object.keys(fieldErrors).length) return { fieldErrors };
       const backendDetails = err?.response?.data?.details ?? err?.response?.data?.Details;
       showErrorToast(`Error saving record: ${backendDetails || getApiErrorMessage(err)}`);
+      return { fieldErrors: {} };
     } finally {
       setIsFormSubmitting(false);
     }
@@ -3282,10 +3450,10 @@ function TransportContextPage({ navigation, onNavigate }) {
     { name: "routeCode", label: "Route Code (Unique)", required: true, placeholder: "e.g. R-NORTH-101" },
     { name: "status", label: "Status", type: "select", options: ["Active", "Inactive"], required: true },
     { name: "routeName", label: "Route Name", required: true, placeholder: "Enter route name..." },
-    { name: "routeStart", label: "Route Start", placeholder: "Enter route start location..." },
-    { name: "routeEnd", label: "Route End", placeholder: "Enter route end location..." },
-    { name: "totalDistanceKm", label: "Total Distance (KM)", type: "number", min: 0, placeholder: "e.g. 18.5" },
-    { name: "estimatedTimeMinutes", label: "Est Time (Minutes)", type: "number", min: 0, placeholder: "e.g. 45" },
+    { name: "routeStart", label: "Route Start", required: true, maxLength: 150, placeholder: "Enter route start location..." },
+    { name: "routeEnd", label: "Route End", required: true, maxLength: 150, placeholder: "Enter route end location..." },
+    { name: "totalDistanceKm", label: "Total Distance (KM)", type: "number", min: 0.1, required: true, placeholder: "e.g. 18.5" },
+    { name: "estimatedTimeMinutes", label: "Est Time (Minutes)", type: "number", min: 1, required: true, placeholder: "e.g. 45" },
     {
       type: "group",
       name: "routeFareSlab",
@@ -3300,14 +3468,14 @@ function TransportContextPage({ navigation, onNavigate }) {
         { name: "acRatePerKm", label: "AC Rate/Addl KM (\u20b9)", type: "number", min: 0, placeholder: "e.g. 150" },
       ],
     },
-    { name: "description", label: "Description", full: true, placeholder: "Enter route description..." },
+    { name: "description", label: "Description", maxLength: 500, full: true, placeholder: "Enter route description..." },
   ];
 
   const pickupFields = [
     { name: "routeId", label: "Select Route", type: "select", options: routeOptions, required: true },
-    { name: "pickupName", label: "Pickup Point Name", required: true, placeholder: "Enter pickup point name..." },
-    { name: "sequenceNumber", label: "Sequence Number", type: "number", min: 1, required: true, placeholder: "e.g. 1" },
-    { name: "distanceKm", label: "Distance from School (KM)", type: "number", min: 0, required: true, placeholder: "e.g. 10.0" },
+    { name: "pickupName", label: "Pickup Point Name", required: true, maxLength: 150, placeholder: "Enter pickup point name..." },
+    { name: "sequenceNumber", label: "Sequence Number", type: "number", min: 1, step: 1, required: true, placeholder: "e.g. 1" },
+    { name: "distanceKm", label: "Distance from School (KM)", type: "number", min: 0.01, required: true, placeholder: "e.g. 10.0" },
     { name: "monthlyFee", label: "Monthly Fare (Auto-Calculated)", type: "number", min: 0, required: true, placeholder: "e.g. 1500" },
     { name: "pickupTime", label: "Morning Pickup Time", type: "time" },
     { name: "dropTime", label: "Evening Drop Time", type: "time" },
@@ -3315,11 +3483,11 @@ function TransportContextPage({ navigation, onNavigate }) {
   ];
 
   const vehicleFields = [
-    { name: "vehicleNumber", label: "Vehicle Number", required: true, placeholder: "e.g. AP05DC0527" },
-    { name: "registrationNumber", label: "Reg Number", required: true, placeholder: "e.g. REG-SC-2026-213243" },
+    { name: "vehicleNumber", label: "Vehicle Number", required: true, maxLength: 50, placeholder: "e.g. TG09AB1234" },
+    { name: "registrationNumber", label: "Registration Number", required: true, maxLength: 50, placeholder: "e.g. TG09AB1234" },
     { name: "vehicleType", label: "Vehicle Type", type: "select", options: ["Bus", "Mini Bus", "Van"], required: true },
     { name: "isAC", label: "AC Specification", type: "checkbox", placeholder: "AC Vehicle" },
-    { name: "capacity", label: "Seating Capacity", type: "number", min: 1, required: true, placeholder: "e.g. 40" },
+    { name: "capacity", label: "Seating Capacity", type: "number", min: 1, max: 120, step: 1, required: true, placeholder: "e.g. 40" },
     { name: "status", label: "Status", type: "select", options: ["Active", "Maintenance", "Inactive"], required: true },
     { name: "chassisNumber", label: "Chassis Number", placeholder: "e.g. CH-88219-Z3" },
     { name: "engineNumber", label: "Engine Number", placeholder: "e.g. ENG-44102-M" },
@@ -3356,6 +3524,7 @@ function TransportContextPage({ navigation, onNavigate }) {
     { name: "morningTripTime", label: "Morning Trip Time", type: "time" },
     { name: "eveningTripTime", label: "Evening Trip Time", type: "time" },
     { name: "effectiveFrom", label: "Effective From Date", type: "date", required: true },
+    { name: "effectiveTo", label: "Effective To Date", type: "date" },
     { name: "status", label: "Status", type: "select", options: ["Active", "Inactive"], required: true },
   ];
 
@@ -3393,11 +3562,13 @@ function TransportContextPage({ navigation, onNavigate }) {
   ];
 
   const studentAssignmentFields = [
-    { name: "studentName", label: "Student Full Name", required: true, placeholder: "Enter student name..." },
-    { name: "admissionNo", label: "Admission Number", required: true, placeholder: "e.g. ADM-2026-001" },
+    { name: "studentName", label: "Student Full Name", required: true, disabled: true, placeholder: "Select an active student..." },
+    { name: "admissionNo", label: "Admission Number", type: "select", options: (scopedRecords.current?.students || []).map((student) => ({ value: transportValue(student, "admissionNo", "admissionNumber"), label: `${transportValue(student, "admissionNo", "admissionNumber")} — ${transportValue(student, "studentName", "fullName", "name") || "Student"}` })), required: true },
     { name: "routeId", label: "Select Route", type: "select", options: routeOptions, required: true },
     { name: "vehicleId", label: "Select Vehicle", type: "select", options: vehicleOptions, required: true },
     { name: "pickupPointName", label: "Pickup Point Name", placeholder: "e.g. Clock Tower Circle" },
+    { name: "effectiveFrom", label: "Effective From Date", type: "date" },
+    { name: "effectiveTo", label: "Effective To Date", type: "date" },
     { name: "monthlyFee", label: "Monthly Fare (\u20b9)", type: "number", min: 0, placeholder: "e.g. 1500" },
     { name: "status", label: "Status", type: "select", options: ["Active", "Inactive"], required: true },
   ];
@@ -3496,6 +3667,7 @@ function TransportContextPage({ navigation, onNavigate }) {
         { key: "attendantName", label: "Bus Attendant" },
         { key: "capacity", label: "Capacity", value: (row) => findVehicle(row.vehicleId)?.capacity || "-" },
         { key: "students", label: "Students", value: (row) => studentAssignments.filter((student) => student.vehicleId === row.vehicleId).length },
+        { key: "availableSeats", label: "Available Seats", value: (row) => Math.max(0, (Number(findVehicle(row.vehicleId)?.capacity) || 0) - studentAssignments.filter((student) => optionIsActive(student) && String(student.vehicleId) === String(row.vehicleId)).length) },
         { key: "morningTripTime", label: "Morning Trip", value: (row) => row.morningTripTime || "-" },
         { key: "eveningTripTime", label: "Evening Trip", value: (row) => row.eveningTripTime || "-" },
         { key: "status", label: "Status", badge: true },
@@ -4786,34 +4958,48 @@ function TransportContextPage({ navigation, onNavigate }) {
         <AddPickupPointsModal
           routes={routes}
           pickupPoints={pickupPoints}
+          records={{ ...(scopedRecords.current || {}), routes, pickupPoints }}
           isSaving={isFormSubmitting}
           onCancel={(hasSaved) => { if (!isFormSubmitting) { setFormConfig(null); if (hasSaved) fetchTransportData(); } }}
           onSave={saveForm}
         />
       ) : formConfig?.key === "routes" ? (
         <RouteFormModal
+          key={`route-${formConfig.record?.id || "new"}`}
           title={formConfig.title}
           initial={formConfig.record || {}}
+          records={{ ...(scopedRecords.current || {}), routes, pickupPoints, vehicles, drivers, attendants, vehicleAssignments, studentAssignments }}
           isSaving={isFormSubmitting}
           onCancel={() => { if (!isFormSubmitting) setFormConfig(null); }}
           onSave={saveForm}
         />
       ) : formConfig ? (
-        <FormModal
+        <TransportRecordFormModal
+          key={`${formConfig.key}-${formConfig.record?.id || "new"}`}
           title={formConfig.title}
           fields={formConfig.fields}
           initial={formConfig.record || {}}
-          columns={3}
+          recordKey={formConfig.key}
+          records={{ ...(scopedRecords.current || {}), routes, pickupPoints, vehicles, drivers, attendants, vehicleAssignments, studentAssignments }}
           className={formConfig.key === "pickupPoints"
             ? "cms-transport-form-modal cms-transport-pickup-modal"
             : formConfig.key === "vehicles"
               ? "cms-transport-form-modal cms-transport-vehicle-modal"
               : "cms-transport-form-modal"}
+          isSaving={isFormSubmitting}
           onCancel={() => { if (!isFormSubmitting) setFormConfig(null); }}
           onSave={saveForm}
-          awaitSave
           savingLabel={<span className="cms-transport-action-loading"><i aria-hidden="true" />{formConfig.record?.id ? "Updating..." : "Adding..."}</span>}
-          onFieldChange={handleRouteFieldChange}
+          onFieldChange={(name, value, nextValues, setValue, setValues) => {
+            handleRouteFieldChange(name, value, nextValues, setValue);
+            if (formConfig.key === "studentAssignments" && name === "admissionNo") {
+              const selected = (scopedRecords.current?.students || []).find((student) => String(transportValue(student, "admissionNo", "admissionNumber")) === String(value));
+              setValues((current) => ({ ...current,
+                studentName: selected ? transportValue(selected, "studentName", "fullName", "name") || [transportValue(selected, "firstName"), transportValue(selected, "lastName")].filter(Boolean).join(" ") : "",
+                studentId: selected ? transportValue(selected, "studentId", "id") : "",
+              }));
+            }
+          }}
         />
       ) : null}
 

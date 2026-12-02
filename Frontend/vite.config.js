@@ -116,7 +116,6 @@ function examCellShieldPlugin(apiBaseUrl) {
         const isReports = urlStr.startsWith("/api/v1/reports");
         const isTimetableGenerate = urlStr.startsWith("/api/v1/timetable/generate");
         const isHostel = urlStr.startsWith("/api/v1/hostel");
-        const isMyChildren = urlStr.startsWith("/api/v1/students/my-children");
         const isUndefinedOrNull = urlStr.includes("/undefined") || urlStr.includes("/null");
 
         if (
@@ -150,13 +149,12 @@ function examCellShieldPlugin(apiBaseUrl) {
           !isReports &&
           !isTimetableGenerate &&
           !isHostel &&
-          !isMyChildren &&
           !isUndefinedOrNull
         ) {
           return next();
         }
 
-                try {
+        try {
           if (isThemePolicy) {
             if (req.method === "OPTIONS") {
               res.writeHead(200, {
@@ -389,18 +387,7 @@ function examCellShieldPlugin(apiBaseUrl) {
                 shouldPopulateCertStudents = true;
               }
             }
-            let shouldPopulateMyChildren = false;
-            if (isMyChildren) {
-              try {
-                const parsed = JSON.parse(text);
-                const list = Array.isArray(parsed) ? parsed : (parsed.items || parsed.data || []);
-                if (!list.length) shouldPopulateMyChildren = true;
-              } catch {
-                shouldPopulateMyChildren = true;
-              }
-            }
-
-            if (!shouldPopulateCertStudents && !shouldPopulateMyChildren) {
+            if (!shouldPopulateCertStudents) {
               const contentType = upstreamRes.headers.get("content-type") || "application/json";
               res.writeHead(upstreamRes.status, { "Content-Type": contentType });
               return res.end(text);
@@ -409,7 +396,7 @@ function examCellShieldPlugin(apiBaseUrl) {
 
           // If this was a mutation (POST, PUT, PATCH, DELETE) or a Hostel API response,
           // NEVER mask real backend errors (400/403/500) as empty 200 OK!
-          if ((req.method !== "GET" && req.method !== "HEAD") || isHostel) {
+          if (!isHubNegotiate && ((req.method !== "GET" && req.method !== "HEAD") || isHostel)) {
             if (upstreamRes) {
               const text = await upstreamRes.text();
               const contentType = upstreamRes.headers.get("content-type") || "application/json";
@@ -873,36 +860,6 @@ function examCellShieldPlugin(apiBaseUrl) {
             return res.end(JSON.stringify([]));
           }
 
-          if (isMyChildren) {
-            return res.end(JSON.stringify({
-              success: true,
-              data: [
-                {
-                  studentId: 860,
-                  studentName: "niharika",
-                  rollNo: "2",
-                  admissionNo: "ADM-57",
-                  className: "MPC",
-                  sectionName: "REG-1",
-                  photoUrl: "",
-                  status: "Active",
-                  attendancePercentage: 92,
-                },
-                {
-                  studentId: 863,
-                  studentName: "Neha K",
-                  rollNo: "1",
-                  admissionNo: "ADM-58",
-                  className: "MPC",
-                  sectionName: "REG-1",
-                  photoUrl: "",
-                  status: "Active",
-                  attendancePercentage: 88,
-                }
-              ]
-            }));
-          }
-
           // 14. /api/v1/attendance-timing-config/effective
           if (isAttendanceTimingEffective) {
             return res.end(JSON.stringify({
@@ -1250,7 +1207,7 @@ function examCellShieldPlugin(apiBaseUrl) {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  const apiBaseUrl = (env.VITE_API_BASE_URL || " https://armoire-vastly-sworn.ngrok-free.dev").trim().replace(/\/+$/, "");
+  const apiBaseUrl = (env.VITE_API_BASE_URL || "https://preset-handshake-lyricism.ngrok-free.dev").trim().replace(/\/+$/, "");
   const isHttpsApi = apiBaseUrl.startsWith("https://");
 
   return {

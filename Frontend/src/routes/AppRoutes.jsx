@@ -1,6 +1,7 @@
 import React, { lazy, Suspense } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useParams, useSearchParams } from "react-router-dom";
 import LandingPage from "@/modules/landing/LandingPage.jsx";
+import { SkeletonPage } from "@/shared/components/Skeleton.jsx";
 import { PublicRouteFallback, PublicWebsitePage } from "@/modules/landing/PublicWebsitePages.jsx";
 import ExamCellPortalRoutes from "@/modules/exam-cell/ExamCellPortalRoutes.jsx";
 import DashboardPage from "@/modules/admin/AdminDashboard/DashboardPage.jsx";
@@ -12,6 +13,7 @@ import AcademicYearPage, { pageConfig as academicYearConfig } from "@/modules/ad
 import BoardAcademicYearManagementPage from "@/modules/admin/AdminBoards/BoardAcademicYearManagementPage.jsx";
 import CourseGroupPage, { CourseGroupFormRoute, pageConfig as courseGroupConfig } from "@/modules/admin/AdminCourses/CourseGroupPage.jsx";
 import SubjectManagementPage from "@/modules/admin/AdminSubjects/SubjectManagementPage.jsx";
+import SyllabusManagementPage from "@/modules/admin/AdminSyllabus/SyllabusManagementPage.jsx";
 import SectionManagementPage, { pageConfig as sectionManagementConfig } from "@/modules/admin/AdminSections/SectionManagementPage.jsx";
 import StaffManagementPage from "@/modules/admin/AdminFaculty/StaffManagementPage.jsx";
 import DepartmentManagementPage, { DepartmentDetailsPage, DesignationDetailsPage, MasterFormPage, MasterImportPage } from "@/modules/admin/AdminDepartments/DepartmentManagementPage.jsx";
@@ -55,11 +57,8 @@ const AuditLogsPage = lazy(() => import("@/modules/admin/AdminAuditLogs/AuditLog
 const EnquiryManagementPage = lazy(() => import("@/modules/admin/AdminEnquiry/EnquiryManagementPage.jsx"));
 
 const SettingsFallback = () => (
-  <div className="p-8 text-sm text-slate-500 flex items-center justify-center min-h-[300px]">
-    <div className="flex flex-col items-center gap-2">
-      <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-      <span>Loading settings module...</span>
-    </div>
+  <div className="cms-page-content" aria-label="Loading settings">
+    <SkeletonPage variant="dashboard" columns={4} />
   </div>
 );
 import Login from "@/modules/auth/pages/Login.jsx";
@@ -72,6 +71,9 @@ import StudentPortalRoutes from "@/modules/student/StudentPortalRoutes.jsx";
 import AccountantPortalRoutes from "@/modules/accountant/AccountantPortalRoutes.jsx";
 import FacultyPortalRoutes from "@/modules/faculty/FacultyPortalRoutes.jsx";
 import NonTeachingPortalRoutes from "@/modules/non-teaching/NonTeachingPortalRoutes.jsx";
+const AdminCanteenRoutes = lazy(() => import("@/modules/canteen/portals/AdminCanteenRoutes.jsx"));
+const CashierPortalRoutes = lazy(() => import("@/modules/canteen/portals/CashierPortalRoutes.jsx"));
+const StaffPortalRoutes = lazy(() => import("@/modules/canteen/portals/StaffPortalRoutes.jsx"));
 import DriverDashboard from "@/modules/driver/DriverDashboard.jsx";
 import TransportManagerRoutes from "@/modules/transport-manager/TransportManagerRoutes.jsx";
 import InventoryDashboard from "@/modules/inventory/InventoryDashboard.jsx";
@@ -164,6 +166,11 @@ export default function AppRoutes() {
     <Routes>
       <Route path="/super-admin/*" element={<Suspense fallback={<SettingsFallback/>}><SuperAdminPortalRoutes/></Suspense>} />
       <Route path="/" element={<LandingPage />} />
+      <Route path="/portal/:collegeSlug" element={<PublicWebsitePage page="home" />} />
+      <Route path="/portal/:collegeSlug/about" element={<PublicWebsitePage page="about" />} />
+      <Route path="/portal/:collegeSlug/academics" element={<PublicWebsitePage page="academics" />} />
+      <Route path="/portal/:collegeSlug/admissions" element={<PublicWebsitePage page="admissions" />} />
+      <Route path="/portal/:collegeSlug/contact" element={<PublicWebsitePage page="contact" />} />
       <Route path="/about" element={<PublicWebsitePage page="about" />} />
       <Route path="/academics" element={<PublicWebsitePage page="academics" />} />
       <Route path="/features" element={<PublicWebsitePage page="features" />} />
@@ -231,8 +238,8 @@ export default function AppRoutes() {
 
       <Route element={<ProtectedRoute requirePrincipal />}>
         <Route path="/principal-dashboard" element={<PrincipalDashboard />} />
-        <Route path="/principal-dashboard/enquiry-management" element={<Suspense fallback={<SettingsFallback />}><EnquiryManagementPage /></Suspense>} />
-        <Route path="/principal-dashboard/enquiries" element={<Navigate to="/principal-dashboard/enquiry-management" replace />} />
+        <Route path="/principal-dashboard/enquiry-management" element={<Navigate to="/principal-dashboard" replace />} />
+        <Route path="/principal-dashboard/enquiries" element={<Navigate to="/principal-dashboard" replace />} />
       </Route>
 
       <Route element={<ProtectedRoute requiredModule="settings" requiredScreen="payment-gateway" />}>
@@ -264,6 +271,7 @@ export default function AppRoutes() {
           <Route path="/admin-dashboard/subjects" element={<SubjectManagementPage />} />
           <Route path="/admin-dashboard/subjects/add" element={<SubjectManagementPage screen="assign" />} />
           <Route path="/admin-dashboard/subjects/assign" element={<SubjectManagementPage screen="assign" />} />
+          <Route path="/admin-dashboard/syllabus" element={<SyllabusManagementPage />} />
         </Route>
 
         {/* Section & Room */}
@@ -343,6 +351,11 @@ export default function AppRoutes() {
           <Route path="/admin-dashboard/inventory" element={<Navigate to="/dashboard/inventory-management" replace />} />
         </Route>
 
+        {/* Canteen Management */}
+        <Route element={<ProtectedRoute requiredModule="canteen-management" />}>
+          <Route path="/admin-dashboard/canteen/*" element={<Suspense fallback={<SettingsFallback />}><AdminCanteenRoutes /></Suspense>} />
+        </Route>
+
         {/* Attendance (Student & Staff) */}
         <Route path="/admin-dashboard/attendance" element={<Navigate to="/dashboard/attendance/student" replace />} />
         <Route element={<ProtectedRoute requiredModule="attendance" />}>
@@ -411,8 +424,8 @@ export default function AppRoutes() {
         </Route>
         {/* Enquiry Management Module */}
         <Route element={<ProtectedRoute requiredModule="enquiry-management" />}>
-          <Route path="/admin-dashboard/enquiry-management" element={<Suspense fallback={<SettingsFallback />}><EnquiryManagementPage /></Suspense>} />
-          <Route path="/admin-dashboard/enquiries" element={<Navigate to="/dashboard/enquiry-management" replace />} />
+          <Route path="/admin-dashboard/enquiry-management" element={<Navigate to="/admin-dashboard" replace />} />
+          <Route path="/admin-dashboard/enquiries" element={<Navigate to="/admin-dashboard" replace />} />
         </Route>
 
         {/* Settings General & Admin Profile */}
@@ -431,7 +444,7 @@ export default function AppRoutes() {
 
         <Route element={<ProtectedRoute requiredModule="settings" requiredScreen="campus-images" />}>
           <Route path="/admin-dashboard/settings/campus-images" element={<Suspense fallback={<SettingsFallback />}><CampusImagesConfigurationPage /></Suspense>} />
-          <Route path="/admin-dashboard/settings/landing-page" element={<Suspense fallback={<SettingsFallback />}><CampusImagesConfigurationPage page="landing" /></Suspense>} />
+          
           <Route path="/admin-dashboard/settings/login-page" element={<Suspense fallback={<SettingsFallback />}><CampusImagesConfigurationPage page="login" /></Suspense>} />
         </Route>
 
@@ -651,6 +664,21 @@ export default function AppRoutes() {
       {/* Inventory Portal Protected with Authentication */}
       <Route element={<ProtectedRoute />}>
         <Route path="/inventory-dashboard/*" element={<InventoryDashboard />} />
+      </Route>
+
+      {/* Canteen Cashier POS Portal */}
+      <Route element={<ProtectedRoute requireCashier />}>
+        <Route path="/cashier-dashboard/*" element={<Suspense fallback={<SettingsFallback />}><CashierPortalRoutes /></Suspense>} />
+        <Route path="/cashier" element={<Navigate to="/cashier-dashboard" replace />} />
+        <Route path="/cashier/orders" element={<Navigate to="/cashier-dashboard/orders" replace />} />
+        <Route path="/cashier/reports" element={<Navigate to="/cashier-dashboard/reports" replace />} />
+        <Route path="/cashier/*" element={<Navigate to="/cashier-dashboard" replace />} />
+      </Route>
+
+      {/* Canteen Kitchen & Counter Staff Portal */}
+      <Route element={<ProtectedRoute requireCanteenStaff />}>
+        <Route path="/canteen-staff-dashboard/*" element={<Suspense fallback={<SettingsFallback />}><StaffPortalRoutes /></Suspense>} />
+        <Route path="/staff/*" element={<Navigate to="/canteen-staff-dashboard" replace />} />
       </Route>
       <Route path="/staff/onboarding/:id" element={<StaffManagementPage />} />
       <Route path="/staff/onboarding/:id/complete-profile" element={<StaffManagementPage />} />
