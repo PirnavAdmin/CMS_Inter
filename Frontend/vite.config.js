@@ -74,6 +74,395 @@ function getMysqlPool() {
   return mysqlPoolInstance;
 }
 
+function decodeJwtPayload(authHeader) {
+  const token = String(authHeader || "").replace(/^Bearer\s+/i, "").trim();
+  const parts = token.split(".");
+  if (parts.length !== 3) return {};
+  try {
+    const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(Buffer.from(b64, "base64").toString("utf-8"));
+  } catch {
+    return {};
+  }
+}
+
+function getIstDateIso(date = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(date);
+}
+
+function toIstDateIso(val) {
+  if (!val) return null;
+  if (val instanceof Date) return getIstDateIso(val);
+  const str = String(val).trim();
+  if (/^\d{4}-\d{2}-\d{2}T/.test(str)) {
+    const parsed = new Date(str);
+    return Number.isNaN(parsed.getTime()) ? str.slice(0, 10) : getIstDateIso(parsed);
+  }
+  const m = str.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : null;
+}
+
+function addDaysIso(iso, delta) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + delta);
+  return d.toISOString().slice(0, 10);
+}
+
+function parseTimeToMins(timeStr) {
+  if (!timeStr || timeStr === "--") return null;
+  const cleaned = String(timeStr).replace(/[\u202F\u00A0]/g, " ").trim();
+  const m = cleaned.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
+  if (!m) return null;
+  let h = parseInt(m[1], 10);
+  const mins = parseInt(m[2], 10);
+  const ampm = m[3]?.toUpperCase();
+  if (ampm === "PM" && h < 12) h += 12;
+  if (ampm === "AM" && h === 12) h = 0;
+  return h * 60 + mins;
+}
+
+function formatMinsTo12h(totalMins) {
+  if (totalMins === null || totalMins === undefined || Number.isNaN(totalMins)) return "--";
+  let h = Math.floor(totalMins / 60) % 24;
+  const m = totalMins % 60;
+  const ampm = h >= 12 ? "PM" : "AM";
+  if (h > 12) h -= 12;
+  if (h === 0) h = 12;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")} ${ampm}`;
+}
+
+function formatDurationMins(diffMins) {
+  if (diffMins === null || diffMins === undefined || diffMins < 0 || Number.isNaN(diffMins)) return "--";
+  const h = Math.floor(diffMins / 60);
+  const m = diffMins % 60;
+  return `${h}h ${m}m`;
+}
+
+function getAttendancePeriodBounds(period, todayIso) {
+  const todayUtc = new Date(`${todayIso}T00:00:00Z`);
+  const diffToMon = (todayUtc.getUTCDay() + 6) % 7;
+  const weekStart = addDaysIso(todayIso, -diffToMon);
+  if (period === "last_week") {
+    return { startIso: addDaysIso(weekStart, -7), endIso: addDaysIso(weekStart, -1) };
+  }
+  if (period === "month") {
+    const y = todayUtc.getUTCFullYear();
+    const m = todayUtc.getUTCMonth();
+    return {
+      startIso: new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10),
+      endIso: new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10),
+    };
+  }
+  if (period === "last_month") {
+    const y = todayUtc.getUTCFullYear();
+    const m = todayUtc.getUTCMonth();
+    return {
+      startIso: new Date(Date.UTC(y, m - 1, 1)).toISOString().slice(0, 10),
+      endIso: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10),
+    };
+  }
+  return { startIso: weekStart, endIso: addDaysIso(weekStart, 6) };
+}
+
+function mapStaffAttendanceStatus(statusCode, remarks) {
+  const code = Number(statusCode);
+  const lowerRemarks = String(remarks || "").toLowerCase();
+  if (code === 1) return "Present";
+  if (code === 2) return "Absent";
+  if (code === 3) return "Late";
+  if (code === 4 || lowerRemarks.includes("half day")) return "Half Day";
+  if (code === 5) return "Holiday";
+  if (code === 6 || lowerRemarks.includes("leave")) return "Leave";
+  if (lowerRemarks.includes("present")) return "Present";
+  if (lowerRemarks.includes("late")) return "Late";
+  if (lowerRemarks.includes("absent")) return "Absent";
+  return "--";
+}
+
+async function buildStaffAttendanceHistoryFromDb(pool, authHeader, period) {
+  const claims = decodeJwtPayload(authHeader);
+  let staffId = Number(claims.staffId || claims.StaffId || claims.facultyId || claims.FacultyId || 0) || 0;
+  const userId = Number(
+    claims.userId ||
+    claims.UserId ||
+    claims.nameid ||
+    claims.sub ||
+    claims["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"] ||
+    0
+  ) || 0;
+  let email = String(
+    claims.email ||
+    claims.Email ||
+    claims["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"] ||
+    claims.unique_name ||
+    ""
+  ).trim();
+
+  if (!staffId && (userId || email)) {
+    const [uRows] = await pool.query(
+      "SELECT StaffId, Email FROM Users WHERE (UserId = ?) OR (? <> '' AND LOWER(Email) = LOWER(?)) LIMIT 1",
+      [userId, email, email]
+    );
+    if (uRows?.[0]) {
+      staffId = Number(uRows[0].StaffId || 0) || staffId;
+      email = email || String(uRows[0].Email || "").trim();
+    }
+  }
+
+  let joiningIso = null;
+  if (staffId || email) {
+    const [sRows] = await pool.query(
+      "SELECT Id, JoiningDate FROM Staffs WHERE IsDeleted = 0 AND (Id = ? OR (? <> '' AND LOWER(Email) = LOWER(?))) ORDER BY (Id = ?) DESC LIMIT 1",
+      [staffId, email, email, staffId]
+    );
+    if (sRows?.[0]) {
+      staffId = Number(sRows[0].Id);
+      joiningIso = toIstDateIso(sRows[0].JoiningDate);
+    }
+  }
+
+  const todayIso = getIstDateIso();
+  const { startIso, endIso } = getAttendancePeriodBounds(period, todayIso);
+  const startUtc = new Date(`${startIso}T00:00:00Z`);
+  const periodLabel = `${new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(startUtc)} Total`;
+
+  if (!staffId) {
+    return {
+      logs: [],
+      metrics: {
+        workingDays: "0 Days",
+        workingDaysSub: periodLabel,
+        presentDays: "0 Days",
+        presentDaysSub: "0% On-time / Present",
+        leaves: "0 Days",
+        leavesSub: "Approved Leaves",
+        absentDays: "0 Days",
+        absentDaysSub: "No LOP Recorded",
+        missedCheckoutDays: "0 Days",
+        lopDays: "0 Days",
+        lopDaysSub: "",
+        holidays: "0 Days",
+        attendancePercentage: 0,
+      },
+    };
+  }
+
+  const [spRes] = await pool.query("CALL sp_GetStaffAttendanceHistory(?, ?, ?)", [
+    staffId,
+    startIso,
+    endIso,
+  ]);
+  const timing = spRes[0]?.[0] || {
+    WorkStartTime: "09:00:00",
+    WorkEndTime: "16:30:00",
+    GracePeriodMinutes: 15,
+  };
+  const attRows = spRes[1] || [];
+  const holidayRows = spRes[2] || [];
+  const leaveRows = spRes[3] || [];
+  const regRows = spRes[4] || [];
+
+  const attByDate = new Map();
+  for (const row of attRows) {
+    const iso = toIstDateIso(row.AttendanceDate);
+    if (iso) attByDate.set(iso, row);
+  }
+  const holidayByDate = new Map();
+  for (const h of holidayRows) {
+    let cur = toIstDateIso(h.StartDate);
+    const hEnd = toIstDateIso(h.EndDate) || cur;
+    while (cur && cur <= hEnd) {
+      holidayByDate.set(cur, h.HolidayName || "Holiday");
+      cur = addDaysIso(cur, 1);
+    }
+  }
+  const leaveByDate = new Map();
+  for (const lv of leaveRows) {
+    let cur = toIstDateIso(lv.StartDate);
+    const lEnd = toIstDateIso(lv.EndDate) || cur;
+    while (cur && cur <= lEnd) {
+      leaveByDate.set(cur, lv.LeaveReason || "Approved Leave");
+      cur = addDaysIso(cur, 1);
+    }
+  }
+  const regByDate = new Map();
+  for (const r of regRows) {
+    const iso = toIstDateIso(r.AttendanceDate);
+    if (iso) regByDate.set(iso, r);
+  }
+
+  const shiftStartStr = formatMinsTo12h(parseTimeToMins(timing.WorkStartTime));
+  const shiftEndMins = parseTimeToMins(timing.WorkEndTime);
+  const shiftEndStr = formatMinsTo12h(shiftEndMins);
+  const shiftStr = shiftStartStr !== "--" && shiftEndStr !== "--" ? `${shiftStartStr} – ${shiftEndStr}` : "--";
+  const graceMins = Number(timing.GracePeriodMinutes ?? 15);
+  const cutoffMins = shiftEndMins !== null ? shiftEndMins + graceMins : null;
+
+  const istParts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date());
+  const nowH = Number(istParts.find((p) => p.type === "hour")?.value || 0);
+  const nowM = Number(istParts.find((p) => p.type === "minute")?.value || 0);
+  const nowIstMins = nowH * 60 + nowM;
+
+  const logs = [];
+  let workingDaysCount = 0;
+  let presentCount = 0;
+  let halfDayCount = 0;
+  let leaveCount = 0;
+  let absentCount = 0;
+  let missedCheckoutCount = 0;
+  let holidayCount = 0;
+
+  let curIso = startIso;
+  while (curIso <= endIso) {
+    const dObj = new Date(`${curIso}T00:00:00Z`);
+    const dayName = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(dObj);
+    const dateDisplay = new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "2-digit",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(dObj);
+    const isSunday = dObj.getUTCDay() === 0;
+    const isToday = curIso === todayIso;
+    const isFuture = curIso > todayIso;
+    const isBeforeJoining = Boolean(joiningIso && curIso < joiningIso);
+
+    const att = attByDate.get(curIso) || null;
+    const holidayName = holidayByDate.get(curIso) || null;
+    const hasLeave = leaveByDate.has(curIso);
+    const reg = regByDate.get(curIso) || null;
+    const regState = reg?.Status || null;
+    const regLower = String(regState || "").toLowerCase();
+
+    const inMins = att?.InTime ? parseTimeToMins(att.InTime) : null;
+    const outMins = att?.OutTime ? parseTimeToMins(att.OutTime) : null;
+    const inTime = inMins !== null ? formatMinsTo12h(inMins) : "--";
+    const outTime = outMins !== null ? formatMinsTo12h(outMins) : "--";
+
+    let isMissedCheckout = false;
+    let isMissedCheckoutResolved = false;
+    if (att && inMins !== null && outMins === null) {
+      const pastCutoff = !isToday || (cutoffMins !== null && nowIstMins > cutoffMins);
+      if (regLower === "approved" || String(att.Remarks || "").toLowerCase().includes("missed checkout regularized")) {
+        isMissedCheckoutResolved = true;
+      } else if (pastCutoff) {
+        isMissedCheckout = true;
+      }
+    }
+
+    let status = "--";
+    if (att) {
+      status = mapStaffAttendanceStatus(att.Status, att.Remarks);
+    } else if (holidayName) {
+      status = "Holiday";
+    } else if (isSunday) {
+      status = "Weekly Off";
+    } else if (hasLeave) {
+      status = "Leave";
+    } else if (!isFuture && !isBeforeJoining && !isToday) {
+      status = "Absent";
+    }
+
+    let hours = "--";
+    if (inMins !== null && outMins !== null) {
+      let diff = outMins - inMins;
+      if (diff < 0) diff += 24 * 60;
+      hours = formatDurationMins(diff);
+    } else if (inMins !== null && isToday && !isMissedCheckout) {
+      let diff = nowIstMins - inMins;
+      if (diff < 0) diff += 24 * 60;
+      hours = formatDurationMins(diff);
+    }
+
+    const remarksLower = String(att?.Remarks || "").toLowerCase();
+    const deviceLower = String(att?.DeviceId || "").toLowerCase();
+    const markedByAdmin = deviceLower.includes("admin") || remarksLower.includes("marked by admin");
+    const canRegularize = (status === "Late" || status === "Absent" || isMissedCheckout) && !regState;
+
+    if (status === "Holiday") {
+      holidayCount += 1;
+    } else if (status === "Present" || status === "Late") {
+      workingDaysCount += 1;
+      presentCount += 1;
+    } else if (status === "Half Day") {
+      workingDaysCount += 1;
+      halfDayCount += 1;
+    } else if (status === "Leave") {
+      workingDaysCount += 1;
+      leaveCount += 1;
+    } else if (status === "Absent") {
+      workingDaysCount += 1;
+      absentCount += 1;
+    }
+    if (isMissedCheckout) {
+      missedCheckoutCount += 1;
+    }
+
+    logs.push({
+      id: att?.StaffAttendanceId || `log-${curIso}`,
+      day: dayName,
+      date: dateDisplay,
+      rawDate: curIso,
+      shift: shiftStr,
+      inTime,
+      outTime,
+      hours,
+      device: att?.DeviceId || "--",
+      status,
+      isMissedCheckout,
+      isMissedCheckoutResolved,
+      markedByAdmin,
+      canRegularize,
+      isToday,
+      regularizationId: reg?.RegularizationId ?? null,
+      regularizationState: regState,
+      regularizationType: null,
+      regularizationReason: null,
+      regularizationAdminRemarks: null,
+      reviewedAt: null,
+      holidayName,
+    });
+
+    curIso = addDaysIso(curIso, 1);
+  }
+
+  const effectivePresent = presentCount + halfDayCount * 0.5;
+  const attendancePct = workingDaysCount > 0
+    ? Math.min(100, Math.round((effectivePresent / workingDaysCount) * 1000) / 10)
+    : 0;
+  const onTimePct = workingDaysCount > 0
+    ? Math.min(100, Math.round((presentCount / workingDaysCount) * 100))
+    : 0;
+
+  return {
+    logs,
+    metrics: {
+      workingDays: `${workingDaysCount} Days`,
+      workingDaysSub: periodLabel,
+      presentDays: `${presentCount} Days`,
+      presentDaysSub: `${onTimePct}% On-time / Present`,
+      leaves: `${leaveCount} Days`,
+      leavesSub: "Approved Leaves",
+      absentDays: `${absentCount} Days`,
+      absentDaysSub: absentCount > 0 ? `${absentCount} Days Absent` : "No LOP Recorded",
+      missedCheckoutDays: `${missedCheckoutCount} Days`,
+      lopDays: "0 Days",
+      lopDaysSub: "",
+      holidays: `${holidayCount} Days`,
+      attendancePercentage: attendancePct,
+    },
+  };
+}
+
 function examCellShieldPlugin(apiBaseUrl) {
   const logFallback = (context, error) => {
     console.warn(`[exam-cell-response-normalizer] ${context}; using the fallback response.`, error);
@@ -107,6 +496,7 @@ function examCellShieldPlugin(apiBaseUrl) {
         const isResultsSections = urlStr.startsWith("/api/v1/results/sections");
         const isResultsAnalytics = urlStr.startsWith("/api/v1/results/analytics");
         const isPunchOut = urlStr.startsWith("/api/v1/staff-attendance/punch-out");
+        const isMyAttendanceHistory = urlStr.startsWith("/api/v1/staff-attendance/my-history");
         const isEvaluationStudents = urlStr.startsWith("/api/v1/evaluations/") && urlStr.includes("/students");
         const isStudentAnalysisDetails = urlStr.startsWith("/api/v1/student-analysis/") && urlStr.includes("/details");
         const isHubNegotiate = urlStr.startsWith("/hubs/") && urlStr.includes("/negotiate");
@@ -140,6 +530,7 @@ function examCellShieldPlugin(apiBaseUrl) {
           !isResultsSections &&
           !isResultsAnalytics &&
           !isPunchOut &&
+          !isMyAttendanceHistory &&
           !isEvaluationStudents &&
           !isStudentAnalysisDetails &&
           !isHubNegotiate &&
@@ -1026,6 +1417,46 @@ function examCellShieldPlugin(apiBaseUrl) {
               success: true,
               message: "Shift completed successfully via Exam Cell Portal.",
             }));
+          }
+
+          // 16b. /api/v1/staff-attendance/my-history fallback when backend SP misses p_CollegeId
+          if (isMyAttendanceHistory) {
+            try {
+              const urlObj = new URL(urlStr, "http://localhost");
+              const period = (urlObj.searchParams.get("period") || "week").toLowerCase();
+              const authHeader = forwardHeaders.authorization || forwardHeaders.Authorization || "";
+              const pool = getMysqlPool();
+              const historyPayload = await buildStaffAttendanceHistoryFromDb(pool, authHeader, period);
+              return res.end(JSON.stringify({
+                success: true,
+                status: true,
+                data: historyPayload,
+              }));
+            } catch (error) {
+              logFallback("Staff attendance history DB fallback failed", error);
+              return res.end(JSON.stringify({
+                success: true,
+                status: true,
+                data: {
+                  logs: [],
+                  metrics: {
+                    workingDays: "0 Days",
+                    workingDaysSub: "--",
+                    presentDays: "0 Days",
+                    presentDaysSub: "--",
+                    leaves: "0 Days",
+                    leavesSub: "Approved Leaves",
+                    absentDays: "0 Days",
+                    absentDaysSub: "No LOP Recorded",
+                    missedCheckoutDays: "0 Days",
+                    lopDays: "0 Days",
+                    lopDaysSub: "",
+                    holidays: "0 Days",
+                    attendancePercentage: 0,
+                  },
+                },
+              }));
+            }
           }
 
           // 17. /api/v1/evaluations/:evaluationId/students

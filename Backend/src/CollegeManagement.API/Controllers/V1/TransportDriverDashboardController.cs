@@ -90,7 +90,7 @@ namespace CollegeManagement.API.Controllers.V1
             var staffId = _jwtTokenHelper.GetStaffId(User);
             if (staffId == null) return Unauthorized();
 
-            var campusId = CollegeManagement.API.Helpers.CampusContextResolver.ResolveCampusId(User, Request) ?? 0;
+            var campusId = CampusContextResolver.ResolveCampusId(User, Request) ?? 0;
             var data = await _driverDashboardService.GetDashboardDataAsync(staffId.Value, campusId, ct);
             if (data == null)
             {
@@ -121,8 +121,15 @@ namespace CollegeManagement.API.Controllers.V1
             var staffId = _jwtTokenHelper.GetStaffId(User);
             if (staffId == null) return Unauthorized();
 
-            var data = await _driverDashboardService.GetTripsAsync(staffId.Value, tripDate, ct);
-            return Ok(new { success = true, message = "Trips retrieved.", data = data });
+            try
+            {
+                var data = await _driverDashboardService.GetTripsAsync(staffId.Value, tripDate, ct);
+                return Ok(new { success = true, message = "Trips retrieved.", data = data });
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to retrieve driver trips.");
+            }
         }
 
         [HttpPost("trips/{tripId}/start")]
@@ -131,25 +138,32 @@ namespace CollegeManagement.API.Controllers.V1
             var staffId = _jwtTokenHelper.GetStaffId(User);
             if (staffId == null) return Unauthorized();
 
-            var success = await _driverDashboardService.StartTripAsync(tripId, staffId.Value, ct);
-
-            if (success && _notificationService != null)
+            try
             {
-                try
-                {
-                    await _notificationService.SendToRolesAsync(
-                        new[] { "Transport Manager", "Parent", "Student" },
-                        null,
-                        "Bus Trip Started",
-                        $"Bus trip #{tripId} has started. Track live location in app.",
-                        "Transport",
-                        (int)tripId,
-                        "/transport/live-track");
-                }
-                catch { }
-            }
+                var success = await _driverDashboardService.StartTripAsync(tripId, staffId.Value, ct);
 
-            return Ok(new { success = success, message = $"Trip {tripId} started." });
+                if (success && _notificationService != null)
+                {
+                    try
+                    {
+                        await _notificationService.SendToRolesAsync(
+                            new[] { "Transport Manager", "Parent", "Student" },
+                            null,
+                            "Bus Trip Started",
+                            $"Bus trip #{tripId} has started. Track live location in app.",
+                            "Transport",
+                            (int)tripId,
+                            "/transport/live-track");
+                    }
+                    catch { }
+                }
+
+                return Ok(new { success = success, message = $"Trip {tripId} started." });
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to start trip.");
+            }
         }
 
         [HttpPost("trips/{tripId}/end")]
@@ -158,25 +172,32 @@ namespace CollegeManagement.API.Controllers.V1
             var staffId = _jwtTokenHelper.GetStaffId(User);
             if (staffId == null) return Unauthorized();
 
-            var success = await _driverDashboardService.EndTripAsync(tripId, staffId.Value, ct);
-
-            if (success && _notificationService != null)
+            try
             {
-                try
-                {
-                    await _notificationService.SendToRolesAsync(
-                        new[] { "Transport Manager", "Admin" },
-                        null,
-                        "Bus Trip Completed",
-                        $"Bus trip #{tripId} completed successfully.",
-                        "Transport",
-                        (int)tripId,
-                        "/transport/trips");
-                }
-                catch { }
-            }
+                var success = await _driverDashboardService.EndTripAsync(tripId, staffId.Value, ct);
 
-            return Ok(new { success = success, message = $"Trip {tripId} ended." });
+                if (success && _notificationService != null)
+                {
+                    try
+                    {
+                        await _notificationService.SendToRolesAsync(
+                            new[] { "Transport Manager", "Admin" },
+                            null,
+                            "Bus Trip Completed",
+                            $"Bus trip #{tripId} completed successfully.",
+                            "Transport",
+                            (int)tripId,
+                            "/transport/trips");
+                    }
+                    catch { }
+                }
+
+                return Ok(new { success = success, message = $"Trip {tripId} ended." });
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to end trip.");
+            }
         }
 
         [HttpGet("students")]
@@ -195,38 +216,45 @@ namespace CollegeManagement.API.Controllers.V1
             var staffId = _jwtTokenHelper.GetStaffId(User);
             if (staffId == null) return Unauthorized();
 
-            var status = request?.Status ?? "Picked Up";
-            var success = await _driverDashboardService.UpdateStudentAttendanceAsync(
-                studentId,
-                request?.TripId ?? 0L,
-                status,
-                ct);
-
-            if (success && _notificationService != null && studentId > 0)
+            try
             {
-                try
+                var status = request?.Status ?? "Picked Up";
+                var success = await _driverDashboardService.UpdateStudentAttendanceAsync(
+                    studentId,
+                    request?.TripId ?? 0L,
+                    status,
+                    ct);
+
+                if (success && _notificationService != null && studentId > 0)
                 {
-                    var timeStr = DateTime.Now.ToString("hh:mm tt");
-                    string message = status.ToLower() switch
+                    try
                     {
-                        "picked up" or "boarded" => $"Your ward has boarded the college bus at {timeStr}.",
-                        "dropped" or "dropped off" => $"Your ward has safely deboarded the college bus at {timeStr}.",
-                        "absent" or "skipped" => $"College bus departed stop. Student was marked absent/not present at stop at {timeStr}.",
-                        _ => $"Transport attendance update: status marked as {status} at {timeStr}."
-                    };
+                        var timeStr = DateTime.Now.ToString("hh:mm tt");
+                        string message = status.ToLower() switch
+                        {
+                            "picked up" or "boarded" => $"Your ward has boarded the college bus at {timeStr}.",
+                            "dropped" or "dropped off" => $"Your ward has safely deboarded the college bus at {timeStr}.",
+                            "absent" or "skipped" => $"College bus departed stop. Student was marked absent/not present at stop at {timeStr}.",
+                            _ => $"Transport attendance update: status marked as {status} at {timeStr}."
+                        };
 
-                    await _notificationService.SendToStudentAsync(
-                        (int)studentId,
-                        $"Transport Update: {status}",
-                        message,
-                        "Transport",
-                        request?.TripId != null ? (int)request.TripId.Value : null,
-                        "/student/transport");
+                        await _notificationService.SendToStudentAsync(
+                            (int)studentId,
+                            $"Transport Update: {status}",
+                            message,
+                            "Transport",
+                            request?.TripId != null ? (int)request.TripId.Value : null,
+                            "/student/transport");
+                    }
+                    catch { }
                 }
-                catch { }
-            }
 
-            return Ok(new { success = success, message = $"Attendance for student {studentId} marked." });
+                return Ok(new { success = success, message = $"Attendance for student {studentId} marked." });
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to mark student transport attendance.");
+            }
         }
 
         [HttpPost("students/attendance/bulk")]
@@ -235,13 +263,20 @@ namespace CollegeManagement.API.Controllers.V1
             var staffId = _jwtTokenHelper.GetStaffId(User);
             if (staffId == null) return Unauthorized();
 
-            var stop = !string.IsNullOrWhiteSpace(request?.Stop) ? request.Stop : (request?.StopName ?? string.Empty);
-            var success = await _driverDashboardService.UpdateStudentAttendanceBulkAsync(
-                staffId.Value,
-                stop,
-                request?.Status ?? "Picked Up",
-                ct);
-            return Ok(new { success = success, message = "Bulk attendance marked." });
+            try
+            {
+                var stop = !string.IsNullOrWhiteSpace(request?.Stop) ? request.Stop : (request?.StopName ?? string.Empty);
+                var success = await _driverDashboardService.UpdateStudentAttendanceBulkAsync(
+                    staffId.Value,
+                    stop,
+                    request?.Status ?? "Picked Up",
+                    ct);
+                return Ok(new { success = success, message = "Bulk attendance marked." });
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to mark bulk transport attendance.");
+            }
         }
 
         [HttpGet("gps/current")]
@@ -260,13 +295,20 @@ namespace CollegeManagement.API.Controllers.V1
             var staffId = _jwtTokenHelper.GetStaffId(User);
             if (staffId == null) return Unauthorized();
 
-            decimal lat = request?.Lat ?? request?.Latitude ?? 0m;
-            decimal lng = request?.Lng ?? request?.Longitude ?? 0m;
-            decimal speed = request?.Speed ?? 0m;
-            decimal heading = request?.Heading ?? 0m;
+            try
+            {
+                decimal lat = request?.Lat ?? request?.Latitude ?? 0m;
+                decimal lng = request?.Lng ?? request?.Longitude ?? 0m;
+                decimal speed = request?.Speed ?? 0m;
+                decimal heading = request?.Heading ?? 0m;
 
-            var success = await _driverDashboardService.UpdateGpsLocationAsync(staffId.Value, lat, lng, speed, heading, ct);
-            return Ok(new { success = success, message = "GPS location updated." });
+                var success = await _driverDashboardService.UpdateGpsLocationAsync(staffId.Value, lat, lng, speed, heading, ct);
+                return Ok(new { success = success, message = "GPS location updated." });
+            }
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to update GPS location.");
+            }
         }
 
         [HttpGet("reports")]
@@ -297,20 +339,27 @@ namespace CollegeManagement.API.Controllers.V1
             var staffId = _jwtTokenHelper.GetStaffId(User);
             if (staffId == null) return Unauthorized();
 
-            var updateDto = new DriverProfileUpdateRequestDto
+            try
             {
-                FullName = !string.IsNullOrWhiteSpace(request?.FullName) ? request.FullName : "Driver",
-                Mobile = request?.Mobile ?? "",
-                PersonalEmail = request?.PersonalEmail ?? "",
-                Address = request?.Address ?? ""
-            };
+                var updateDto = new DriverProfileUpdateRequestDto
+                {
+                    FullName = request?.FullName ?? string.Empty,
+                    Mobile = request?.Mobile ?? string.Empty,
+                    PersonalEmail = request?.PersonalEmail ?? string.Empty,
+                    Address = request?.Address ?? string.Empty
+                };
 
-                        var success = await _driverDashboardService.UpdateProfileAsync(staffId.Value, updateDto, ct);
-            if (!success)
-            {
-                return BadRequest(new { success = false, message = "Driver profile not found or could not be updated." });
+                var success = await _driverDashboardService.UpdateProfileAsync(staffId.Value, updateDto, ct);
+                if (!success)
+                {
+                    return NotFound(new { success = false, message = "Driver profile not found or could not be updated." });
+                }
+                return Ok(new { success = true, message = "Profile contact updated.", driverId = staffId });
             }
-            return Ok(new { success = true, message = "Profile contact updated.", driverId = staffId });
+            catch (Exception ex)
+            {
+                return this.ToActionResult(ex, "Failed to update driver contact.");
+            }
         }
     }
 }

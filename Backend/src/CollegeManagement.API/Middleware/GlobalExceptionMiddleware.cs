@@ -74,15 +74,35 @@ namespace CollegeManagement.API.Middleware
                 context.Response.StatusCode = (int)statusCode;
             }
 
-            var response = new
+            IReadOnlyDictionary<string, string[]>? fieldErrors = exception switch
             {
-                statusCode = context.Response.StatusCode,
-                message = message,
-                details = exception.InnerException != null ? $"{exception.Message} --> {exception.InnerException.Message}" : exception.Message,
-                traceId = context.TraceIdentifier,
-                path = context.Request.Path.Value,
-                timestamp = DateTime.UtcNow
+                ValidationException vex => vex.Errors,
+                ConflictException cex => cex.Errors,
+                _ => null
             };
+
+            object response = fieldErrors != null
+                ? new
+                {
+                    success = false,
+                    statusCode = context.Response.StatusCode,
+                    message = message,
+                    errors = fieldErrors,
+                    details = exception.InnerException != null ? $"{exception.Message} --> {exception.InnerException.Message}" : exception.Message,
+                    traceId = context.TraceIdentifier,
+                    path = context.Request.Path.Value,
+                    timestamp = DateTime.UtcNow
+                }
+                : new
+                {
+                    success = false,
+                    statusCode = context.Response.StatusCode,
+                    message = message,
+                    details = exception.InnerException != null ? $"{exception.Message} --> {exception.InnerException.Message}" : exception.Message,
+                    traceId = context.TraceIdentifier,
+                    path = context.Request.Path.Value,
+                    timestamp = DateTime.UtcNow
+                };
 
             var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
             return context.Response.WriteAsync(JsonSerializer.Serialize(response, options));

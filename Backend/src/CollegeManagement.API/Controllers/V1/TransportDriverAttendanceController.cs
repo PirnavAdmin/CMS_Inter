@@ -64,7 +64,7 @@ namespace CollegeManagement.API.Controllers.V1
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to retrieve today attendance summary.");
             }
         }
 
@@ -83,7 +83,7 @@ namespace CollegeManagement.API.Controllers.V1
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to check in.");
             }
         }
 
@@ -102,7 +102,7 @@ namespace CollegeManagement.API.Controllers.V1
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to check out.");
             }
         }
 
@@ -120,7 +120,7 @@ namespace CollegeManagement.API.Controllers.V1
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to retrieve attendance history.");
             }
         }
 
@@ -138,7 +138,7 @@ namespace CollegeManagement.API.Controllers.V1
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to submit regularization request.");
             }
         }
     }

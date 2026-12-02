@@ -244,6 +244,16 @@ namespace CollegeManagement.API.Services.Implementations
                 }
 
                 var pickupPoint = await _context.PickupPoints.FindAsync(request.PickupPointId);
+                var studentCampusId = await _context.Students.AsNoTracking()
+                    .Where(s => s.StudentId == request.StudentId)
+                    .Select(s => s.CampusId)
+                    .FirstOrDefaultAsync();
+                var studentCollegeId = studentCampusId.HasValue && studentCampusId.Value > 0
+                    ? await _context.Campuses.AsNoTracking()
+                        .Where(c => c.CampusId == studentCampusId.Value)
+                        .Select(c => (int?)c.CollegeId)
+                        .FirstOrDefaultAsync()
+                    : null;
 
                 var newTransport = new StudentTransportAssignment
                 {
@@ -255,6 +265,8 @@ namespace CollegeManagement.API.Services.Implementations
                     EffectiveFrom = transitionDate,
                     Status = true,
                     TransportType = "Both",
+                    CampusId = studentCampusId,
+                    CollegeId = studentCollegeId ?? 1,
                     Remarks = $"Transitioned from Hostel on {transitionDate:yyyy-MM-dd}. {request.Remarks}".Trim()
                 };
                 _context.StudentTransportAssignments.Add(newTransport);

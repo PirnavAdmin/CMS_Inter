@@ -403,7 +403,7 @@ export const SalesAnalyticsChart = ({ salesData = {}, loading = false }) => {
                       backgroundColor: isHovered
                         ? 'var(--color-primary)'
                         : item.isToday
-                          ? '#2563eb'
+                          ? 'var(--color-primary)'
                           : hasOrders
                             ? 'var(--color-accent)'
                             : 'var(--border-color)',

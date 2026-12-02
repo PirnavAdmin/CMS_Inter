@@ -12,22 +12,22 @@ namespace CollegeManagement.API.Dtos.Transport
         [JsonPropertyName("routeCode")]
         public string RouteCode
         {
-            get => !string.IsNullOrWhiteSpace(_routeCode) ? _routeCode : $"R-CODE-{Random.Shared.Next(100, 999)}";
-            set => _routeCode = value ?? string.Empty;
+            get => _routeCode;
+            set => _routeCode = value?.Trim() ?? string.Empty;
         }
 
         [JsonPropertyName("routeName")]
         public string RouteName
         {
-            get => !string.IsNullOrWhiteSpace(_routeName) ? _routeName : (!string.IsNullOrWhiteSpace(_routeCode) ? _routeCode : "New Route");
-            set => _routeName = value ?? string.Empty;
+            get => _routeName;
+            set => _routeName = value?.Trim() ?? string.Empty;
         }
 
         [JsonPropertyName("startLocation")]
-        public string StartLocation { get; set; } = "Start Point";
+        public string StartLocation { get; set; } = string.Empty;
 
         [JsonPropertyName("endLocation")]
-        public string EndLocation { get; set; } = "End Point";
+        public string EndLocation { get; set; } = string.Empty;
 
         [JsonPropertyName("distanceKm")]
         public decimal DistanceKm { get; set; }

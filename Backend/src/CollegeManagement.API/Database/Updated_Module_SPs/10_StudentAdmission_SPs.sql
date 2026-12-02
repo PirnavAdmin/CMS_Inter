@@ -768,6 +768,9 @@ proc_label: BEGIN
     DECLARE v_RouteId INT;
     DECLARE v_PickupPointId INT;
     DECLARE v_CampusId INT;
+    DECLARE v_AdmissionNo VARCHAR(50);
+    DECLARE v_CollegeId INT;
+    DECLARE v_VehicleAssignmentId BIGINT DEFAULT NULL;
 
     DECLARE v_StudentId INT;
     DECLARE v_StudentFeeId INT;
@@ -778,6 +781,7 @@ proc_label: BEGIN
 
     SELECT 
         COUNT(1), 
+        MAX(AdmissionNo),
         MAX(FeeStructureId), 
         MAX(PaymentPlan), 
         MAX(HallTicketNumber),
@@ -797,6 +801,7 @@ proc_label: BEGIN
         MAX(CampusId)
     INTO 
         v_AdmissionExists, 
+        v_AdmissionNo,
         v_FeeStructureId, 
         v_PaymentPlan, 
         v_HallTicketNumber,
@@ -1037,10 +1042,63 @@ proc_label: BEGIN
     END IF;
 
     -- TRANSPORT ALLOCATION ON APPROVAL
-    IF v_TransportRequired = 1 AND v_RouteId IS NOT NULL THEN
-        IF NOT EXISTS (SELECT 1 FROM `StudentTransportAssignments` WHERE `StudentId` = v_StudentId AND `IsActive` = 1) THEN
-            INSERT INTO `StudentTransportAssignments` (StudentId, RouteId, PickupPointId, TransportType, StartDate, IsActive, CreatedAt)
-            VALUES (v_StudentId, v_RouteId, v_PickupPointId, 'TwoWay', CURRENT_DATE, 1, CURRENT_TIMESTAMP(6));
+    IF v_TransportRequired = 1 AND v_RouteId IS NOT NULL AND v_RouteId > 0
+       AND COALESCE(v_StudentType, '') NOT IN ('Residential', 'Hosteller')
+       AND (v_HostelId IS NULL OR v_HostelId <= 0) THEN
+        SELECT COALESCE(NULLIF(TRIM(v_AdmissionNo), ''), s.`AdmissionNo`), COALESCE(s.`CampusId`, v_CampusId)
+        INTO v_AdmissionNo, v_CampusId
+        FROM `Students` s
+        WHERE s.`StudentId` = v_StudentId
+        LIMIT 1;
+
+        SET v_CollegeId = COALESCE(
+            (SELECT c.`CollegeId` FROM `Campuses` c WHERE c.`CampusId` = v_CampusId LIMIT 1),
+            (SELECT tr.`CollegeId` FROM `TransportRoutes` tr WHERE tr.`RouteId` = v_RouteId LIMIT 1),
+            1
+        );
+
+        SELECT tva.`AssignmentId`
+        INTO v_VehicleAssignmentId
+        FROM `TransportVehicleAssignments` tva
+        WHERE tva.`RouteId` = v_RouteId
+          AND tva.`IsDeleted` = 0
+          AND tva.`Status` = 1
+        ORDER BY tva.`AssignmentId` DESC
+        LIMIT 1;
+
+        IF NOT EXISTS (
+            SELECT 1 FROM `StudentTransportAssignments` sta
+            WHERE sta.`StudentId` = v_StudentId
+              AND sta.`IsDeleted` = 0
+              AND (sta.`Status` = 1 OR sta.`IsActive` = 1)
+        ) THEN
+            INSERT INTO `StudentTransportAssignments` (
+                `StudentId`, `AdmissionNo`, `RouteId`, `PickupPointId`, `VehicleAssignmentId`,
+                `TransportType`, `StartDate`, `EffectiveFrom`, `Status`, `IsActive`, `IsDeleted`,
+                `CampusId`, `CollegeId`, `CreatedAt`
+            )
+            VALUES (
+                v_StudentId, v_AdmissionNo, v_RouteId, v_PickupPointId, v_VehicleAssignmentId,
+                'Both', CURRENT_DATE, CURRENT_TIMESTAMP, 1, 1, 0,
+                v_CampusId, v_CollegeId, CURRENT_TIMESTAMP(6)
+            );
+        ELSE
+            UPDATE `StudentTransportAssignments`
+            SET
+                `AdmissionNo` = COALESCE(NULLIF(TRIM(v_AdmissionNo), ''), `AdmissionNo`),
+                `RouteId` = v_RouteId,
+                `PickupPointId` = COALESCE(v_PickupPointId, `PickupPointId`),
+                `VehicleAssignmentId` = COALESCE(`VehicleAssignmentId`, v_VehicleAssignmentId),
+                `EffectiveFrom` = COALESCE(`EffectiveFrom`, CURRENT_TIMESTAMP),
+                `StartDate` = COALESCE(`StartDate`, CURRENT_DATE),
+                `Status` = 1,
+                `IsActive` = 1,
+                `CampusId` = COALESCE(v_CampusId, `CampusId`),
+                `CollegeId` = v_CollegeId,
+                `UpdatedAt` = CURRENT_TIMESTAMP(6)
+            WHERE `StudentId` = v_StudentId
+              AND `IsDeleted` = 0
+              AND (`Status` = 1 OR `IsActive` = 1);
         END IF;
     END IF;
 

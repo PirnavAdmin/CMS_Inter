@@ -7,6 +7,7 @@ using CollegeManagement.API.Dtos.Transport.StudentTransportAssignment;
 using CollegeManagement.API.Dtos.Transport.Vehicle;
 using CollegeManagement.API.Dtos.Transport.VehicleAssignment;
 using CollegeManagement.API.Dtos.Transport.VehicleMaintenance;
+using CollegeManagement.API.Helpers;
 using FluentValidation;
 
 namespace CollegeManagement.API.Validators
@@ -26,11 +27,31 @@ namespace CollegeManagement.API.Validators
                 .NotEmpty().WithMessage("Route name is required.")
                 .MaximumLength(150).WithMessage("Route name cannot exceed 150 characters.");
 
+            RuleFor(x => x.StartLocation)
+                .NotEmpty().WithMessage("Start location is required.")
+                .MaximumLength(200).WithMessage("Start location cannot exceed 200 characters.");
+
+            RuleFor(x => x.EndLocation)
+                .NotEmpty().WithMessage("End location is required.")
+                .MaximumLength(200).WithMessage("End location cannot exceed 200 characters.");
+
             RuleFor(x => x.DistanceKm)
-                .GreaterThanOrEqualTo(0).WithMessage("Distance cannot be negative.");
+                .GreaterThan(0).WithMessage("Distance must be greater than zero.")
+                .Must(d => TransportValidationHelper.HasMaxDecimalPlaces(d, 2))
+                .WithMessage("Distance cannot have more than 2 decimal places.");
 
             RuleFor(x => x.EstimatedDurationMinutes)
                 .GreaterThan(0).WithMessage("Estimated duration must be greater than zero.");
+
+            RuleFor(x => x.NonAcBaseFare)
+                .GreaterThanOrEqualTo(0).WithMessage("Non-AC base fare cannot be negative.")
+                .Must(v => TransportValidationHelper.HasMaxDecimalPlaces(v, 2))
+                .WithMessage("Non-AC base fare cannot have more than 2 decimal places.");
+
+            RuleFor(x => x.AcBaseFare)
+                .GreaterThanOrEqualTo(0).WithMessage("AC base fare cannot be negative.")
+                .Must(v => TransportValidationHelper.HasMaxDecimalPlaces(v, 2))
+                .WithMessage("AC base fare cannot have more than 2 decimal places.");
         }
     }
 
@@ -46,11 +67,31 @@ namespace CollegeManagement.API.Validators
                 .NotEmpty().WithMessage("Route name is required.")
                 .MaximumLength(150).WithMessage("Route name cannot exceed 150 characters.");
 
+            RuleFor(x => x.StartLocation)
+                .NotEmpty().WithMessage("Start location is required.")
+                .MaximumLength(200).WithMessage("Start location cannot exceed 200 characters.");
+
+            RuleFor(x => x.EndLocation)
+                .NotEmpty().WithMessage("End location is required.")
+                .MaximumLength(200).WithMessage("End location cannot exceed 200 characters.");
+
             RuleFor(x => x.DistanceKm)
-                .GreaterThanOrEqualTo(0).WithMessage("Distance cannot be negative.");
+                .GreaterThan(0).WithMessage("Distance must be greater than zero.")
+                .Must(d => TransportValidationHelper.HasMaxDecimalPlaces(d, 2))
+                .WithMessage("Distance cannot have more than 2 decimal places.");
 
             RuleFor(x => x.EstimatedDurationMinutes)
                 .GreaterThan(0).WithMessage("Estimated duration must be greater than zero.");
+
+            RuleFor(x => x.NonAcBaseFare)
+                .GreaterThanOrEqualTo(0).WithMessage("Non-AC base fare cannot be negative.")
+                .Must(v => TransportValidationHelper.HasMaxDecimalPlaces(v, 2))
+                .WithMessage("Non-AC base fare cannot have more than 2 decimal places.");
+
+            RuleFor(x => x.AcBaseFare)
+                .GreaterThanOrEqualTo(0).WithMessage("AC base fare cannot be negative.")
+                .Must(v => TransportValidationHelper.HasMaxDecimalPlaces(v, 2))
+                .WithMessage("AC base fare cannot have more than 2 decimal places.");
         }
     }
 
@@ -69,7 +110,15 @@ namespace CollegeManagement.API.Validators
                 .MaximumLength(150).WithMessage("Pickup point name cannot exceed 150 characters.");
 
             RuleFor(x => x.SequenceNo)
-                .GreaterThanOrEqualTo(0).WithMessage("Sequence number cannot be negative.");
+                .GreaterThanOrEqualTo(1).WithMessage("Sequence number must be a positive integer (>= 1).");
+
+            RuleFor(x => x.DistanceFromStart)
+                .GreaterThanOrEqualTo(0).WithMessage("Distance from start cannot be negative.");
+
+            RuleFor(x => x.MonthlyFee)
+                .GreaterThanOrEqualTo(0).WithMessage("Monthly fee cannot be negative.")
+                .Must(v => TransportValidationHelper.HasMaxDecimalPlaces(v, 2))
+                .WithMessage("Monthly fee cannot have more than 2 decimal places.");
         }
     }
 
@@ -82,7 +131,15 @@ namespace CollegeManagement.API.Validators
                 .MaximumLength(150).WithMessage("Pickup point name cannot exceed 150 characters.");
 
             RuleFor(x => x.SequenceNo)
-                .GreaterThanOrEqualTo(0).WithMessage("Sequence number cannot be negative.");
+                .GreaterThanOrEqualTo(1).WithMessage("Sequence number must be a positive integer (>= 1).");
+
+            RuleFor(x => x.DistanceFromStart)
+                .GreaterThanOrEqualTo(0).WithMessage("Distance from start cannot be negative.");
+
+            RuleFor(x => x.MonthlyFee)
+                .GreaterThanOrEqualTo(0).WithMessage("Monthly fee cannot be negative.")
+                .Must(v => TransportValidationHelper.HasMaxDecimalPlaces(v, 2))
+                .WithMessage("Monthly fee cannot have more than 2 decimal places.");
         }
     }
 
@@ -99,11 +156,16 @@ namespace CollegeManagement.API.Validators
 
             RuleFor(x => x.RegistrationNumber)
                 .NotEmpty().WithMessage("Registration number is required.")
-                .MaximumLength(50).WithMessage("Registration number cannot exceed 50 characters.");
+                .MaximumLength(50).WithMessage("Registration number cannot exceed 50 characters.")
+                .Must(r => TransportValidationHelper.IsValidIndianVehicleRegistration(r))
+                .WithMessage("Invalid Indian vehicle registration format.");
 
             RuleFor(x => x.Capacity)
-                .GreaterThan(0).WithMessage("Capacity must be greater than zero.")
-                .LessThanOrEqualTo(150).WithMessage("Capacity cannot exceed 150 passengers.");
+                .InclusiveBetween(1, 120).WithMessage("Capacity must be between 1 and 120 seats.");
+
+            RuleFor(x => x.VehicleType)
+                .Must(v => TransportValidationHelper.TryNormalizeVehicleType(v, out _))
+                .WithMessage("VehicleType must be one of: Bus, Mini Bus, Mini-Bus, Van.");
         }
     }
 
@@ -117,11 +179,16 @@ namespace CollegeManagement.API.Validators
 
             RuleFor(x => x.RegistrationNumber)
                 .NotEmpty().WithMessage("Registration number is required.")
-                .MaximumLength(50).WithMessage("Registration number cannot exceed 50 characters.");
+                .MaximumLength(50).WithMessage("Registration number cannot exceed 50 characters.")
+                .Must(r => TransportValidationHelper.IsValidIndianVehicleRegistration(r))
+                .WithMessage("Invalid Indian vehicle registration format.");
 
             RuleFor(x => x.Capacity)
-                .GreaterThan(0).WithMessage("Capacity must be greater than zero.")
-                .LessThanOrEqualTo(150).WithMessage("Capacity cannot exceed 150 passengers.");
+                .InclusiveBetween(1, 120).WithMessage("Capacity must be between 1 and 120 seats.");
+
+            RuleFor(x => x.VehicleType)
+                .Must(v => TransportValidationHelper.TryNormalizeVehicleType(v, out _))
+                .WithMessage("VehicleType must be one of: Bus, Mini Bus, Mini-Bus, Van.");
         }
     }
 
@@ -134,7 +201,9 @@ namespace CollegeManagement.API.Validators
         {
             RuleFor(x => x.LicenseNumber)
                 .NotEmpty().WithMessage("Driving license number is required.")
-                .MaximumLength(50).WithMessage("License number cannot exceed 50 characters.");
+                .MaximumLength(50).WithMessage("License number cannot exceed 50 characters.")
+                .Must(l => TransportValidationHelper.IsValidDrivingLicense(l))
+                .WithMessage("Invalid driving license format.");
 
             RuleFor(x => x.StaffId)
                 .Must((dto, staffId) => staffId.HasValue && staffId.Value > 0 || !string.IsNullOrWhiteSpace(dto.EmployeeId) || !string.IsNullOrWhiteSpace(dto.DriverName))
@@ -148,7 +217,9 @@ namespace CollegeManagement.API.Validators
         {
             RuleFor(x => x.LicenseNumber)
                 .NotEmpty().WithMessage("Driving license number is required.")
-                .MaximumLength(50).WithMessage("License number cannot exceed 50 characters.");
+                .MaximumLength(50).WithMessage("License number cannot exceed 50 characters.")
+                .Must(l => TransportValidationHelper.IsValidDrivingLicense(l))
+                .WithMessage("Invalid driving license format.");
         }
     }
 
@@ -165,7 +236,8 @@ namespace CollegeManagement.API.Validators
 
             RuleFor(x => x.MobileNumber)
                 .NotEmpty().WithMessage("Mobile number is required.")
-                .Matches(@"^[0-9\+\-\s]{7,20}$").WithMessage("Invalid mobile number format.");
+                .Must(m => TransportValidationHelper.IsValidIndianMobile(m))
+                .WithMessage("Mobile number must be a valid 10-digit Indian number starting with 6-9.");
         }
     }
 
@@ -176,6 +248,11 @@ namespace CollegeManagement.API.Validators
             RuleFor(x => x.AttendantName)
                 .NotEmpty().WithMessage("Attendant name is required.")
                 .MaximumLength(100).WithMessage("Attendant name cannot exceed 100 characters.");
+
+            RuleFor(x => x.MobileNumber)
+                .NotEmpty().WithMessage("Mobile number is required.")
+                .Must(m => TransportValidationHelper.IsValidIndianMobile(m))
+                .WithMessage("Mobile number must be a valid 10-digit Indian number starting with 6-9.");
         }
     }
 
@@ -227,10 +304,13 @@ namespace CollegeManagement.API.Validators
                 .MaximumLength(150).WithMessage("Service type cannot exceed 150 characters.");
 
             RuleFor(x => x.Cost)
-                .GreaterThanOrEqualTo(0).WithMessage("Maintenance cost cannot be negative.");
+                .GreaterThanOrEqualTo(0).WithMessage("Maintenance cost cannot be negative.")
+                .Must(c => TransportValidationHelper.HasMaxDecimalPlaces(c, 2))
+                .WithMessage("Maintenance cost cannot have more than 2 decimal places.");
 
             RuleFor(x => x.ServiceDate)
-                .LessThanOrEqualTo(DateTime.UtcNow.AddDays(1)).WithMessage("Service date cannot be in the future.");
+                .Must(d => d != default && d.Date <= TransportValidationHelper.GetIstToday())
+                .WithMessage("Service date cannot be in the future.");
         }
     }
 
@@ -241,8 +321,18 @@ namespace CollegeManagement.API.Validators
             RuleFor(x => x.VehicleId)
                 .GreaterThan(0).WithMessage("VehicleId is required.");
 
+            RuleFor(x => x.ServiceType)
+                .NotEmpty().WithMessage("Service type is required.")
+                .MaximumLength(150).WithMessage("Service type cannot exceed 150 characters.");
+
             RuleFor(x => x.Cost)
-                .GreaterThanOrEqualTo(0).WithMessage("Maintenance cost cannot be negative.");
+                .GreaterThanOrEqualTo(0).WithMessage("Maintenance cost cannot be negative.")
+                .Must(c => TransportValidationHelper.HasMaxDecimalPlaces(c, 2))
+                .WithMessage("Maintenance cost cannot have more than 2 decimal places.");
+
+            RuleFor(x => x.ServiceDate)
+                .Must(d => d != default && d.Date <= TransportValidationHelper.GetIstToday())
+                .WithMessage("Service date cannot be in the future.");
         }
     }
 
@@ -260,7 +350,8 @@ namespace CollegeManagement.API.Validators
                 .GreaterThan(0).WithMessage("PickupPointId is required.");
 
             RuleFor(x => x.AdmissionNo)
-                .NotEmpty().WithMessage("Admission number is required.");
+                .Must((dto, adm) => !string.IsNullOrWhiteSpace(adm) || (dto.StudentId.HasValue && dto.StudentId.Value > 0))
+                .WithMessage("StudentId or Admission number is required.");
         }
     }
 

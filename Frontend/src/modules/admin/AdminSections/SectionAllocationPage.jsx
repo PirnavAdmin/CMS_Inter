@@ -4,7 +4,7 @@ import { CheckCircle2, Pencil, Search, Users } from "lucide-react";
 import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
 import { ConfirmDialog, Modal, SkeletonTable, StatusBadge, Toast } from "@/shared/components/Ui.jsx";
 import apiClient, { getApiErrorMessage } from "@/api/apiClient.js";
-import { fetchAdminGroups, fetchAdminLevels } from "@/api/studentApi.js";
+import { admissionSequence, fetchAdminGroups, fetchAdminLevels } from "@/api/studentApi.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
 import { generateNextNumber } from "@/api/numberSeriesApi.js";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
@@ -69,18 +69,39 @@ const isEligibleAdmission = (admission) => {
     && (!status || status === "approved");
 };
 const admissionKey = (row) => String(get(row, "admissionNo", "AdmissionNo", "admissionNumber", "AdmissionNumber") ?? "").trim().toLowerCase();
-const recentAdmissionsFirst = (rows) => {
+const compareStudentsDesc = (a, b) => {
   const timestamp = (student) => {
-    const admissionDate = get(student, "admissionDate", "AdmissionDate");
+    const admissionDate = get(student, "admissionDate", "AdmissionDate", "createdAt", "CreatedAt");
     if (!admissionDate) return -Infinity;
     const parsed = new Date(admissionDate).getTime();
     return Number.isFinite(parsed) ? parsed : -Infinity;
   };
-  return [...rows].sort((a, b) => {
-    const first = timestamp(a), second = timestamp(b);
-    return first === second ? 0 : first > second ? -1 : 1;
-  });
+  const first = timestamp(a), second = timestamp(b);
+  if (first !== second) return first > second ? -1 : 1;
+  const seqDiff = admissionSequence(b) - admissionSequence(a);
+  if (seqDiff) return seqDiff;
+  return String(studentId(b) ?? "").localeCompare(String(studentId(a) ?? ""), undefined, { numeric: true });
 };
+const recentAdmissionsFirst = (rows) => [...rows].sort(compareStudentsDesc);
+const rollSequence = (rollNo) => {
+  const match = String(rollNo ?? "").trim().match(/(\d+)\s*$/);
+  return match ? Number(match[1]) : -1;
+};
+const recentRollNumbersFirst = (rows) => [...rows].sort((a, b) => {
+  const rollA = String(get(a, "rollNo", "RollNo", "rollNumber", "RollNumber") ?? "").trim();
+  const rollB = String(get(b, "rollNo", "RollNo", "rollNumber", "RollNumber") ?? "").trim();
+  const hasA = filled(rollA), hasB = filled(rollB);
+  if (hasA !== hasB) return hasA ? 1 : -1;
+  if (hasA && hasB) {
+    const seqDiff = rollSequence(rollB) - rollSequence(rollA);
+    if (seqDiff) return seqDiff;
+    const studentDiff = compareStudentsDesc(a, b);
+    if (studentDiff) return studentDiff;
+    const rollDiff = rollB.localeCompare(rollA, undefined, { numeric: true, sensitivity: "base" });
+    if (rollDiff) return rollDiff;
+  }
+  return compareStudentsDesc(a, b);
+});
 const sectionId = (row) => get(row, "sectionId", "SectionId", "id", "Id");
 const studentId = (row) => get(row, "studentId", "StudentId", "id", "Id");
 const programId = (row) => get(row, "programId", "ProgramId", "programmeId", "ProgrammeId", "id", "Id", "groupProgramId", "GroupProgramId")
@@ -342,13 +363,14 @@ export default function SectionAllocationPage() {
     };
   }), [eligibleIds, scopedSectionResponse, scopedStudentRecords, selectedSection, students]);
   const visibleAllocated = useMemo(() => { const query = search.trim().toLowerCase(); return recentAdmissionsFirst(query ? allocatedRows.filter((student) => `${student.name} ${student.admissionNo} ${student.rollNo}`.toLowerCase().includes(query)) : allocatedRows); }, [allocatedRows, search]);
+  const visibleRollRows = useMemo(() => recentRollNumbersFirst(visibleAllocated), [visibleAllocated]);
   const allocatedPageSize = paginationSize;
   const allocatedTotalPages = Math.max(1, Math.ceil(visibleAllocated.length / allocatedPageSize));
   const currentAllocatedPage = Math.min(allocatedPage, allocatedTotalPages);
   const paginatedAllocated = visibleAllocated.slice((currentAllocatedPage - 1) * allocatedPageSize, currentAllocatedPage * allocatedPageSize);
-  const rollTotalPages = Math.max(1, Math.ceil(visibleAllocated.length / allocatedPageSize));
+  const rollTotalPages = Math.max(1, Math.ceil(visibleRollRows.length / allocatedPageSize));
   const currentRollPage = Math.min(rollPage, rollTotalPages);
-  const paginatedRollRows = visibleAllocated.slice((currentRollPage - 1) * allocatedPageSize, currentRollPage * allocatedPageSize);
+  const paginatedRollRows = visibleRollRows.slice((currentRollPage - 1) * allocatedPageSize, currentRollPage * allocatedPageSize);
   useEffect(() => { setAllocatedPage(1); setRollPage(1); }, [search, filters.academicLevelId, filters.groupId, filters.programId, filters.sectionId, selectedCampusId, selectedBoardId, selectedAcademicYearId]);
   const previewRows = list(preview?.students); const totalAvailable = sections.reduce((sum, section) => sum + section.available, 0); const rollAssigned = allocatedRows.filter((student) => filled(student.rollNo)).length;
   const loadCurrentSections = async () => {
@@ -523,7 +545,7 @@ export default function SectionAllocationPage() {
   return <DashboardLayout title="Section Allocation" subtitle="Manage student section allocation and roll number assignment." breadcrumb={["People", "Section Allocation"]}><main className="allocation-page"><nav className="allocation-tabs" aria-label="Section allocation views">{[["allocation", "Section Allocation"], ["allocated", "Allocated Students"], ["roll", "Roll Numbers"]].map(([tab, label]) => <button key={tab} type="button" className={activeTab === tab ? "is-active" : ""} onClick={() => navigate(tabPath(tab))}>{label}</button>)}</nav><section className="cms-card allocation-workspace"><div className="cms-card-body"><div className={`allocation-filter-grid ${hasSectionFilter ? "has-section-filter" : ""}`}><div className="cms-field"><span>Academic Year</span><div className="allocation-year-value">{selectedAcademicYear?.name ?? selectedAcademicYear?.label ?? (academicYearsLoading ? "Loading academic year..." : "Select an Academic Year in the header")}</div></div><SelectField label="Academic Level" value={filters.academicLevelId} disabled={!selectedBoardId || !selectedAcademicYearId || loading} onChange={(value) => update("academicLevelId", value)}>{selectOptions(masters.levels, ["academicLevelId", "AcademicLevelId", "levelId", "LevelId"], ["academicLevelName", "AcademicLevelName", "levelName", "LevelName"])}</SelectField><SelectField label="Group" value={filters.groupId} disabled={!filters.academicLevelId || groupsLoading} error={groupsError} placeholder={groupsLoading ? "Loading groups..." : groupsError ? "Groups unavailable" : undefined} onChange={(value) => update("groupId", value)}>{selectOptions(masters.groups, ["groupId", "GroupId"], ["groupName", "GroupName"])}</SelectField><SelectField label="Program" value={filters.programId} disabled={!filters.groupId} onChange={(value) => update("programId", value)}>{selectOptions(masters.programs, ["programId", "ProgramId", "programmeId", "ProgrammeId", "id", "Id", "groupProgramId", "GroupProgramId"], ["programName", "ProgramName", "programmeName", "ProgrammeName", "programme", "Programme", "program", "Program", "name", "Name", "programCode", "ProgramCode"])}</SelectField>{hasSectionFilter ? <SelectField label="Section" value={filters.sectionId} disabled={!filters.programId} onChange={(value) => update("sectionId", value)}>{sections.map((section) => { const scopedCount = String(section.id) === String(filters.sectionId) && scopedSectionResponse ? scopedSectionResponse.length : scopedStudentRecords.filter((student) => String(sectionValue(student)) === String(section.id)).length; return <option key={section.id} value={section.id}>{get(section, "sectionName", "SectionName")} ({scopedCount}/{section.maximum})</option>; })}</SelectField> : null}</div></div>
     {activeTab === "allocation" ? <><CardHead title={`Students to Allocate (${unallocated.length})`} text="Approved and verified students waiting for a section assignment." icon={<Users size={20} />} />{studentLoading ? <SkeletonTable columns={6} rows={6} /> : <StudentTable students={unallocated} pending />} {readyContext ? <div className="allocation-section-capacities"><div className="allocation-section-capacities-head"><div><h3>Available Target Sections</h3><p>Current capacity for sections mapped to this program.</p></div><button className="cms-btn cms-btn-primary" disabled={Boolean(busy) || !unallocated.length || !sections.length} onClick={previewAllocation}>{busy === "section-preview" ? "Preparing..." : "Preview Section Allocation"}</button></div>{sections.length ? <div className="allocation-capacity-grid">{sections.map((section) => <div className="allocation-capacity-item" key={section.id}><strong>{get(section, "sectionName", "SectionName")}</strong><span>{section.allocated} / {section.maximum}</span><small>{section.available} Available</small></div>)}</div> : <div className="cms-empty">No sections are configured for this program.</div>}</div> : null}{readyContext && !studentLoading && !unallocated.length ? <div className="allocation-empty-note">No approved and verified students are waiting for a section in this program.</div> : null}{preview ? <PreviewCard preview={preview} sections={sections} program={programName(masters.programs.find((program) => String(programId(program)) === String(filters.programId)))} totalAvailable={totalAvailable} busy={busy} onCancel={() => setPreview(null)} onConfirm={() => setConfirming("section")} /> : null}</> : null}
     {activeTab === "allocated" ? <><CardHead title={`Allocated Students (${allocatedRows.length})`} text="Students assigned to the selected section." icon={<Users size={20} />} /><SearchBox value={search} onChange={setSearch} /><StudentTable students={paginatedAllocated} onEdit={(student) => setEditing({ ...student, nextSectionId: student.sectionId })} iconOnlyEdit showAdmissionDate={false} /><SectionAllocationPagination page={currentAllocatedPage} totalRows={visibleAllocated.length} pageSize={allocatedPageSize} onPageChange={setAllocatedPage} onPageSizeChange={(size) => { setPaginationSize(size); setAllocatedPage(1); setRollPage(1); }} /></> : null}
-    {activeTab === "roll" ? <><CardHead title="Roll Numbers" text="Review roll numbers for the selected section." icon={<CheckCircle2 size={20} />} />{selectedSection ? <div className="allocation-summary allocation-roll-summary"><Summary label="Section" value={get(selectedSection, "sectionName", "SectionName")} /><Summary label="Total Students" value={allocatedRows.length} /><Summary label="Roll Numbers Assigned" value={rollAssigned} /><Summary label="Pending" value={Math.max(0, allocatedRows.length - rollAssigned)} /></div> : null}<SearchBox value={search} onChange={setSearch} /><StudentTable students={paginatedRollRows} showAdmissionDate={false} showStatus={false} /><SectionAllocationPagination page={currentRollPage} totalRows={visibleAllocated.length} pageSize={allocatedPageSize} onPageChange={setRollPage} onPageSizeChange={(size) => { setPaginationSize(size); setRollPage(1); setAllocatedPage(1); }} /><div className="allocation-selection-footer"><span>{Math.max(0, allocatedRows.length - rollAssigned)} roll number{Math.max(0, allocatedRows.length - rollAssigned) === 1 ? "" : "s"} pending</span><button className="cms-btn cms-btn-primary" disabled={!readySection || Boolean(busy) || !allocatedRows.length} onClick={previewRolls}>{busy === "roll-preview" ? "Preparing..." : "Generate Roll Numbers"}</button></div></> : null}
+    {activeTab === "roll" ? <><CardHead title="Roll Numbers" text="Review roll numbers for the selected section." icon={<CheckCircle2 size={20} />} />{selectedSection ? <div className="allocation-summary allocation-roll-summary"><Summary label="Section" value={get(selectedSection, "sectionName", "SectionName")} /><Summary label="Total Students" value={allocatedRows.length} /><Summary label="Roll Numbers Assigned" value={rollAssigned} /><Summary label="Pending" value={Math.max(0, allocatedRows.length - rollAssigned)} /></div> : null}<SearchBox value={search} onChange={setSearch} /><StudentTable students={paginatedRollRows} showAdmissionDate={false} showStatus={false} /><SectionAllocationPagination page={currentRollPage} totalRows={visibleRollRows.length} pageSize={allocatedPageSize} onPageChange={setRollPage} onPageSizeChange={(size) => { setPaginationSize(size); setRollPage(1); setAllocatedPage(1); }} /><div className="allocation-selection-footer"><span>{Math.max(0, allocatedRows.length - rollAssigned)} roll number{Math.max(0, allocatedRows.length - rollAssigned) === 1 ? "" : "s"} pending</span><button className="cms-btn cms-btn-primary" disabled={!readySection || Boolean(busy) || !allocatedRows.length} onClick={previewRolls}>{busy === "roll-preview" ? "Preparing..." : "Generate Roll Numbers"}</button></div></> : null}
   </section></main>{confirming === "section" ? <ConfirmDialog title={confirming === "section" ? "Confirm Section Allocation" : "Confirm Roll Number Generation"} message={confirming === "section" ? "Confirm the previewed section allocation? This will save the proposed changes." : "Generate roll numbers using the existing allocation rules?"} confirmLabel={confirming === "section" ? "Confirm Section Allocation" : "Generate Roll Numbers"} loading={busy === `${confirming}-confirm`} loadingLabel="Saving..." onCancel={() => !busy && setConfirming("")} onConfirm={confirming === "section" ? confirmSections : confirmRolls} /> : null}{rollPreviewDialog}{editing ? <Modal title="Edit Allocation" onClose={() => !busy && setEditing(null)} footer={<><button className="cms-btn cms-btn-ghost" onClick={() => setEditing(null)}>Cancel</button><button className="cms-btn cms-btn-primary" disabled={Boolean(busy) || !editing.nextSectionId} onClick={saveEdit}>{busy === "edit" ? "Saving..." : "Save Allocation"}</button></>}><div className="allocation-student-summary"><strong>{editing.name}</strong><span>Admission No: {editing.admissionNo}</span></div><SelectField label="New Section" value={editing.nextSectionId} onChange={(nextSectionId) => setEditing((current) => ({ ...current, nextSectionId }))}>{sections.map((section) => <option key={section.id} value={section.id} disabled={section.available <= 0 && String(section.id) !== String(editing.sectionId)}>{get(section, "sectionName", "SectionName")}</option>)}</SelectField></Modal> : null}<Toast message={toast.message} type={toast.type} onClose={() => setToast({ message: "", type: "success" })} /></DashboardLayout>;
 }
 

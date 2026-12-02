@@ -39,6 +39,7 @@ import { getExamDuties } from "@/services/examinationService.js";
 import DashboardLayout from "../layout/ExamCellPageLayout.jsx";
 import { useExamCellTab, getModuleState, saveModuleState } from "../statePersistence.js";
 import { Modal, Toast, Pagination } from "@/shared/components/Ui.jsx";
+import { useEffectivePermissions } from "@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js";
 import {
   d,
   unwrap,
@@ -50,7 +51,6 @@ import {
   hasTimeOverlap,
 } from "@/utils/examinationUtils.js";
 import "./HallAllocation.css";
-import { enrichExaminations } from "../services/examCellMasterData.js";
 
 const printDutiesRegister = (duties = [], campusId = 1) => {
   if (!duties || duties.length === 0) return;
@@ -409,6 +409,13 @@ export default function HallAllocation({ initialTab = "rooms" }) {
 
   const { selectedCampusId } = useCampusContext();
   const { selectedBoardId, selectedAcademicYearId } = useAcademicContext();
+  const {
+    canView: canViewPermission,
+    hasFetched: permissionsFetched,
+    isSuperOrAdmin,
+  } = useEffectivePermissions();
+  const canLoadStaffDirectory =
+    isSuperOrAdmin || (permissionsFetched && canViewPermission("staff-management"));
 
   const [exams, setExams] = useState([]);
   const [examId, setExamId] = useState(() => navExamId || savedHallState?.examId || "");
@@ -660,7 +667,7 @@ export default function HallAllocation({ initialTab = "rooms" }) {
       .get("/api/v1/examinations", { params })
       .then((res) => {
         if (!active) return;
-        const raw = enrichExaminations(unwrap(res));
+        const raw = unwrap(res);
         let list = raw.map((e) => ({
           id: normalizeId(e.examinationId ?? e.id),
           examinationId: normalizeId(e.examinationId ?? e.id),
@@ -750,7 +757,7 @@ export default function HallAllocation({ initialTab = "rooms" }) {
           });
         }
         if (!active) return;
-        const raw = enrichExaminations(unwrap(res));
+        const raw = unwrap(res);
         const mapped = raw
           .filter((r) => r.isActive !== false)
           .map((r) => {
@@ -771,32 +778,21 @@ export default function HallAllocation({ initialTab = "rooms" }) {
               isActive: true,
             };
           });
-        if (mapped.length > 0) {
-          setRooms(mapped);
-        } else {
-          setRooms([
-            { id: "1", roomId: "1", roomNumber: "Hall-101", name: "Examination Hall A", capacity: 60, floor: "1st Floor" },
-            { id: "2", roomId: "2", roomNumber: "Hall-102", name: "Examination Hall B", capacity: 60, floor: "1st Floor" },
-            { id: "3", roomId: "3", roomNumber: "Room-201", name: "Lecture Hall 1", capacity: 45, floor: "2nd Floor" },
-            { id: "4", roomId: "4", roomNumber: "Room-202", name: "Lecture Hall 2", capacity: 45, floor: "2nd Floor" },
-            { id: "5", roomId: "5", roomNumber: "Auditorium-1", name: "Auditorium Hall", capacity: 120, floor: "Ground Floor" },
-          ]);
-        }
+        setRooms(mapped);
       } catch {
         if (active) {
-          setRooms([
-            { id: "1", roomId: "1", roomNumber: "Hall-101", name: "Examination Hall A", capacity: 60, floor: "1st Floor" },
-            { id: "2", roomId: "2", roomNumber: "Hall-102", name: "Examination Hall B", capacity: 60, floor: "1st Floor" },
-            { id: "3", roomId: "3", roomNumber: "Room-201", name: "Lecture Hall 1", capacity: 45, floor: "2nd Floor" },
-            { id: "4", roomId: "4", roomNumber: "Room-202", name: "Lecture Hall 2", capacity: 45, floor: "2nd Floor" },
-            { id: "5", roomId: "5", roomNumber: "Auditorium-1", name: "Auditorium Hall", capacity: 120, floor: "Ground Floor" },
-          ]);
+          setRooms([]);
         }
       }
     };
 
-    // Faculty
+    // Faculty (only query /api/v1/staff when user has staff-management view permission)
     const fetchFaculty = async () => {
+      if (!canLoadStaffDirectory) {
+        if (!permissionsFetched && !isSuperOrAdmin) return;
+        if (active) setFaculty([]);
+        return;
+      }
       try {
         const res = await apiClient.get("/api/v1/staff", {
           params: {
@@ -804,9 +800,10 @@ export default function HallAllocation({ initialTab = "rooms" }) {
             staffType: "TEACHING",
             pageSize: 100,
           },
+          skipErrorLog: true,
         });
         if (!active) return;
-        const raw = enrichExaminations(unwrap(res));
+        const raw = unwrap(res);
         const mapped = raw
           .filter((f) => f.isActive !== false)
           .map((f) => {
@@ -841,7 +838,7 @@ export default function HallAllocation({ initialTab = "rooms" }) {
     return () => {
       active = false;
     };
-  }, [selectedCampusId]);
+  }, [selectedCampusId, canLoadStaffDirectory, permissionsFetched, isSuperOrAdmin]);
 
   // 3. Load Schedules & Context for selected examination
   const loadExamSchedules = useCallback(

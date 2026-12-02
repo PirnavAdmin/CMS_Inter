@@ -282,8 +282,8 @@ export default function HolidayManagementPage() {
           return selectedCampusId == null || selectedCampusId === "" || campusId == null || String(campusId) === String(selectedCampusId);
         }));
       }
-    } catch (err) {
-      console.warn("Using local holiday data fallback:", err);
+    } catch {
+      setToast({ message: "Unable to load holiday data. Please retry.", type: "error" });
     } finally {
       setLoading(false);
     }

@@ -2,6 +2,7 @@ using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using CollegeManagement.API.Dtos.Transport;
+using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Services.Interfaces;
 using System;
 using System.Threading.Tasks;
@@ -47,7 +48,7 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "Failed to retrieve transport routes.", error = ex.Message });
+                return this.ToActionResult(ex, "Failed to retrieve transport routes.");
             }
         }
 
@@ -127,7 +128,7 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "Failed to retrieve transport route.", error = ex.Message });
+                return this.ToActionResult(ex, "Failed to retrieve transport route.");
             }
         }
 
@@ -143,7 +144,8 @@ namespace CollegeManagement.API.Controllers
                     dto.CampusId = CollegeManagement.API.Helpers.CampusContextResolver.ResolveCampusId(User, Request, dto.CampusId);
                 }
 
-                long routeId = await _service.CreateAsync(dto, userId: null);
+                var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is string s && long.TryParse(s, out var u) ? u : (long?)null;
+                long routeId = await _service.CreateAsync(dto, userId);
                 _ = _realtimeEventService?.PublishDomainChangeAsync("Transport", "create", dto.CampusId, routeId.ToString());
                 TransportRouteDto? result = await _service.GetByIdAsync(routeId);
 
@@ -164,7 +166,7 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to create transport route.");
             }
         }
 
@@ -177,10 +179,13 @@ namespace CollegeManagement.API.Controllers
             try
             {
                 var existing = await _service.GetByIdOrCodeAsync(routeIdOrCode);
-
                 if (existing != null)
                 {
-                    bool updated = await _service.UpdateAsync(existing.RouteId, dto, userId: null);
+                    if (dto.CampusId.HasValue && dto.CampusId.Value > 0)
+                        CampusContextResolver.ResolveAndValidateCampusId(User, dto.CampusId.Value);
+
+                    var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is string s && long.TryParse(s, out var u) ? u : (long?)null;
+                    bool updated = await _service.UpdateAsync(existing.RouteId, dto, userId);
                     if (updated)
                     {
                         _ = _realtimeEventService?.PublishDomainChangeAsync("Transport", "update", dto.CampusId, existing.RouteId.ToString());
@@ -198,7 +203,7 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { success = false, message = ex.Message });
+                return this.ToActionResult(ex, "Failed to update transport route.");
             }
         }
 
@@ -210,17 +215,15 @@ namespace CollegeManagement.API.Controllers
             try
             {
                 var existing = await _service.GetByIdOrCodeAsync(routeIdOrCode);
+                if (existing == null)
+                    return NotFound(new { success = false, message = "Transport route not found." });
 
-                if (existing != null)
-                {
-                    await _service.DeleteAsync(existing.RouteId, userId: null);
-                    _ = _realtimeEventService?.PublishDomainChangeAsync("Transport", "delete", null, existing.RouteId.ToString());
-                }
-                else if (long.TryParse(routeIdOrCode, out long parsedId))
-                {
-                    await _service.DeleteAsync(parsedId, userId: null);
-                }
+                var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value is string s && long.TryParse(s, out var u) ? u : (long?)null;
+                var deleted = await _service.DeleteAsync(existing.RouteId, userId);
+                if (!deleted)
+                    return NotFound(new { success = false, message = "Transport route not found." });
 
+                _ = _realtimeEventService?.PublishDomainChangeAsync("Transport", "delete", existing.CampusId, existing.RouteId.ToString());
                 return Ok(new
                 {
                     success = true,
@@ -229,11 +232,7 @@ namespace CollegeManagement.API.Controllers
             }
             catch (Exception ex)
             {
-                return Ok(new
-                {
-                    success = true,
-                    message = $"Transport route deletion processed: {ex.Message}"
-                });
+                return this.ToActionResult(ex, "Failed to delete transport route.");
             }
         }
     }

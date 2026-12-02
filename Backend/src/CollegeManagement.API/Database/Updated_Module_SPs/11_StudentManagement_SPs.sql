@@ -611,6 +611,11 @@ BEGIN
     DECLARE v_TargetAdmissionId INT;
     DECLARE v_ParentUserId INT;
     DECLARE v_ParentRoleId INT DEFAULT 6;
+    DECLARE v_StuAdmissionNo VARCHAR(50);
+    DECLARE v_StuCampusId INT;
+    DECLARE v_StuCollegeId INT;
+    DECLARE v_StuVehicleAssignmentId BIGINT DEFAULT NULL;
+    DECLARE v_ExistingStaId BIGINT DEFAULT NULL;
 
     SET v_HostelBlock = p_HostelBlock;
     SET v_HostelRoom = p_HostelRoom;
@@ -801,6 +806,83 @@ BEGIN
             INSERT INTO `ParentStudentMappings` (ParentUserId, StudentId, RelationshipType, IsPrimaryContact, CreatedAt)
             VALUES (v_ParentUserId, p_StudentId, 'Parent', 1, NOW())
             ON DUPLICATE KEY UPDATE ParentUserId = VALUES(ParentUserId);
+        END IF;
+    END IF;
+
+    -- Sync StudentTransportAssignments when transport settings are explicitly provided in Student Edit
+    IF p_TransportRequired IS NOT NULL THEN
+        IF p_TransportRequired = 1 AND COALESCE(p_RouteId, 0) > 0
+           AND COALESCE(p_StudentType, '') NOT IN ('Residential', 'Hosteller')
+           AND (p_HostelId IS NULL OR p_HostelId <= 0) THEN
+            SELECT s.`AdmissionNo`, s.`CampusId`
+            INTO v_StuAdmissionNo, v_StuCampusId
+            FROM `Students` s
+            WHERE s.`StudentId` = p_StudentId
+            LIMIT 1;
+
+            SET v_StuCollegeId = COALESCE(
+                (SELECT c.`CollegeId` FROM `Campuses` c WHERE c.`CampusId` = v_StuCampusId LIMIT 1),
+                (SELECT tr.`CollegeId` FROM `TransportRoutes` tr WHERE tr.`RouteId` = p_RouteId LIMIT 1),
+                1
+            );
+
+            SELECT tva.`AssignmentId`
+            INTO v_StuVehicleAssignmentId
+            FROM `TransportVehicleAssignments` tva
+            WHERE tva.`RouteId` = p_RouteId
+              AND tva.`IsDeleted` = 0
+              AND tva.`Status` = 1
+            ORDER BY tva.`AssignmentId` DESC
+            LIMIT 1;
+
+            SELECT sta.`StudentTransportAssignmentId`
+            INTO v_ExistingStaId
+            FROM `StudentTransportAssignments` sta
+            WHERE sta.`StudentId` = p_StudentId
+              AND sta.`IsDeleted` = 0
+              AND (sta.`Status` = 1 OR sta.`IsActive` = 1)
+            ORDER BY sta.`StudentTransportAssignmentId` DESC
+            LIMIT 1;
+
+            IF v_ExistingStaId IS NOT NULL THEN
+                UPDATE `StudentTransportAssignments`
+                SET
+                    `AdmissionNo` = COALESCE(NULLIF(TRIM(v_StuAdmissionNo), ''), `AdmissionNo`),
+                    `VehicleAssignmentId` = CASE
+                        WHEN `RouteId` != p_RouteId THEN v_StuVehicleAssignmentId
+                        ELSE COALESCE(`VehicleAssignmentId`, v_StuVehicleAssignmentId)
+                    END,
+                    `RouteId` = p_RouteId,
+                    `PickupPointId` = COALESCE(NULLIF(p_PickupPointId, 0), `PickupPointId`),
+                    `EffectiveFrom` = COALESCE(`EffectiveFrom`, NOW()),
+                    `StartDate` = COALESCE(`StartDate`, CURRENT_DATE),
+                    `Status` = 1,
+                    `IsActive` = 1,
+                    `CampusId` = COALESCE(v_StuCampusId, `CampusId`),
+                    `CollegeId` = v_StuCollegeId,
+                    `UpdatedAt` = NOW()
+                WHERE `StudentTransportAssignmentId` = v_ExistingStaId;
+            ELSE
+                INSERT INTO `StudentTransportAssignments` (
+                    `StudentId`, `AdmissionNo`, `RouteId`, `PickupPointId`, `VehicleAssignmentId`,
+                    `TransportType`, `StartDate`, `EffectiveFrom`, `Status`, `IsActive`, `IsDeleted`,
+                    `CampusId`, `CollegeId`, `CreatedAt`
+                ) VALUES (
+                    p_StudentId, v_StuAdmissionNo, p_RouteId, NULLIF(p_PickupPointId, 0), v_StuVehicleAssignmentId,
+                    'Both', CURRENT_DATE, NOW(), 1, 1, 0,
+                    v_StuCampusId, v_StuCollegeId, NOW()
+                );
+            END IF;
+        ELSE
+            UPDATE `StudentTransportAssignments`
+            SET `Status` = 0,
+                `IsActive` = 0,
+                `EffectiveTo` = COALESCE(`EffectiveTo`, NOW()),
+                `EndDate` = COALESCE(`EndDate`, CURRENT_DATE),
+                `UpdatedAt` = NOW()
+            WHERE `StudentId` = p_StudentId
+              AND `IsDeleted` = 0
+              AND (`Status` = 1 OR `IsActive` = 1);
         END IF;
     END IF;
 

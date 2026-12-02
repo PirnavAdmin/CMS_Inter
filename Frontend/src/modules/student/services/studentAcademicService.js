@@ -26,15 +26,27 @@ export const getStudentTransportFacilityFee = async (studentId) => {
   const pickup = read("pickupPointId", "PickupPointId", "pickupPoint", "PickupPoint", "pickupPointName", "PickupPointName");
   const route = read("routeId", "RouteId", "busRouteId", "BusRouteId", "busRoute", "BusRoute", "routeName", "RouteName", "busRouteName", "BusRouteName");
   const campus = read("campusId", "CampusId");
-  let result;
+  const points = [];
+  const pageSize = 100;
   try {
-    result = await apiClient.get(apiEndpoints.transport.pickupPoints, { params: { ...(campus ? { CampusId: campus } : {}), PageNumber: 1, PageSize: 1000 }, skipGlobalLoader: true });
+    for (let pageNumber = 1; pageNumber <= 100; pageNumber += 1) {
+      const result = await apiClient.get(apiEndpoints.transport.pickupPoints, {
+        params: { ...(campus ? { CampusId: campus } : {}), PageNumber: pageNumber, PageSize: pageSize },
+        skipGlobalLoader: true,
+      });
+      const payload = getPayload(result.data);
+      const batch = Array.isArray(payload) ? payload : payload?.items ?? payload?.Items ?? payload?.$values ?? payload?.data ?? payload?.Data ?? payload?.results ?? payload?.Results ?? [];
+      points.push(...batch);
+      const total = payload?.totalCount ?? payload?.TotalCount ?? result.data?.totalCount ?? result.data?.TotalCount;
+      const hasNext = payload?.hasNextPage ?? payload?.HasNextPage;
+      if (!batch.length || hasNext === false || (total != null ? points.length >= Number(total) : Array.isArray(payload) || batch.length < pageSize)) {
+        break;
+      }
+    }
   } catch (error) {
     if (error.response?.status === 403) throw new Error("Your student account does not have permission to read the assigned pickup-point rate.");
     throw error;
   }
-  const payload = getPayload(result.data);
-  const points = Array.isArray(payload) ? payload : payload?.items ?? payload?.Items ?? payload?.$values ?? payload?.data ?? payload?.Data ?? payload?.results ?? payload?.Results ?? [];
   const matches = (selected, ...values) => Boolean(selected) && values.some((value) => String(value ?? "").trim().toLowerCase() === String(selected).trim().toLowerCase());
   const point = points.find((row) => ![false, 0, "false", "0", "inactive", "disabled"].includes(typeof (row.isActive ?? row.IsActive ?? row.status ?? row.Status) === "string" ? String(row.isActive ?? row.IsActive ?? row.status ?? row.Status).toLowerCase() : row.isActive ?? row.IsActive ?? row.status ?? row.Status)
     && matches(pickup, row.pickupPointId, row.PickupPointId, row.stopName, row.StopName, row.pickupPointName, row.PickupPointName)

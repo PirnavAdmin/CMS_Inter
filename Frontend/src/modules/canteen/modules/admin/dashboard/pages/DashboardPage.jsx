@@ -9,6 +9,7 @@ import { TopSellingItems } from '../components/TopSellingItems';
 import { StockAlertsCard } from '../components/StockAlertsCard';
 import { KitchenRequestsCard } from '../components/KitchenRequestsCard';
 import { OutletSalesCard } from '../components/OutletSalesCard';
+import { CanteenStaffCards } from '../components/CanteenStaffCards';
 import { useCanteens } from '../../outlets/hooks/useCanteens';
 
 export const DashboardPage = () => {
@@ -120,6 +121,7 @@ export const DashboardPage = () => {
         <OutletSalesCard outletSales={outletSales} loading={loading} selectedOutletName={selectedOutletName} />
         <StockAlertsCard alerts={stockAlerts} loading={loading} selectedOutletName={selectedOutletName} />
         <KitchenRequestsCard requests={kitchenRequests} loading={loading} selectedOutletName={selectedOutletName} />
+        <CanteenStaffCards />
       </div>
     </div>
   );

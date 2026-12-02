@@ -3,10 +3,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using CollegeManagement.API.Dtos.Transport.Operations;
+using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Services.Interfaces;
 using CollegeManagement.API.DTOs.Realtime;
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -40,22 +40,16 @@ namespace CollegeManagement.API.Controllers.V1
             try
             {
                 var result = await _operationsService.GetTripsResponseAsync(routeId, vehicleId, tripDate, status, search, ct);
-                return Ok(new
-                {
-                    success = true,
-                    data = result
-                });
+                return Ok(new { success = true, data = result });
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "Failed to retrieve trips", error = ex.Message });
+                return this.ToActionResult(ex, "Failed to retrieve trips.");
             }
         }
 
         [HttpPost("trips")]
-        public async Task<IActionResult> CreateTrip(
-            [FromBody] VehicleTripCardDto dto,
-            CancellationToken ct = default)
+        public async Task<IActionResult> CreateTrip([FromBody] VehicleTripCardDto dto, CancellationToken ct = default)
         {
             try
             {
@@ -73,19 +67,19 @@ namespace CollegeManagement.API.Controllers.V1
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "Failed to create trip", error = ex.Message });
+                return this.ToActionResult(ex, "Failed to create trip.");
             }
         }
 
         [HttpPut("trips/{tripId}")]
-        public async Task<IActionResult> UpdateTrip(
-            long tripId,
-            [FromBody] VehicleTripCardDto dto,
-            CancellationToken ct = default)
+        public async Task<IActionResult> UpdateTrip(long tripId, [FromBody] VehicleTripCardDto dto, CancellationToken ct = default)
         {
             try
             {
                 var rows = await _operationsService.UpdateTripAsync(tripId, dto, ct);
+                if (!rows)
+                    return NotFound(new { success = false, message = $"Trip {tripId} not found." });
+
                 if (_realtimeEventService != null)
                 {
                     _ = _realtimeEventService.PublishDomainEventAsync(new DomainEventPayload
@@ -95,22 +89,23 @@ namespace CollegeManagement.API.Controllers.V1
                         EntityId = tripId.ToString()
                     });
                 }
-                return Ok(new { success = rows, message = "Trip updated successfully" });
+                return Ok(new { success = true, message = "Trip updated successfully" });
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "Failed to update trip", error = ex.Message });
+                return this.ToActionResult(ex, "Failed to update trip.");
             }
         }
 
         [HttpDelete("trips/{tripId}")]
-        public async Task<IActionResult> DeleteTrip(
-            long tripId,
-            CancellationToken ct = default)
+        public async Task<IActionResult> DeleteTrip(long tripId, CancellationToken ct = default)
         {
             try
             {
                 var rows = await _operationsService.DeleteTripAsync(tripId, ct);
+                if (!rows)
+                    return NotFound(new { success = false, message = $"Trip {tripId} not found." });
+
                 if (_realtimeEventService != null)
                 {
                     _ = _realtimeEventService.PublishDomainEventAsync(new DomainEventPayload
@@ -120,11 +115,11 @@ namespace CollegeManagement.API.Controllers.V1
                         EntityId = tripId.ToString()
                     });
                 }
-                return Ok(new { success = rows, message = "Trip deleted successfully" });
+                return Ok(new { success = true, message = "Trip deleted successfully" });
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "Failed to delete trip", error = ex.Message });
+                return this.ToActionResult(ex, "Failed to delete trip.");
             }
         }
 
@@ -136,9 +131,9 @@ namespace CollegeManagement.API.Controllers.V1
                 var list = await _operationsService.GetGpsTrackingAsync(ct);
                 return Ok(new { success = true, data = list });
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                return StatusCode(500, new { success = false, message = "Failed to retrieve GPS tracking data", errors = new { } });
+                return this.ToActionResult(ex, "Failed to retrieve GPS tracking data.");
             }
         }
     }

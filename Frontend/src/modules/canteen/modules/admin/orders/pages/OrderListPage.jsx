@@ -333,7 +333,7 @@ export const OrderListPage = ({ cashierMode = false }) => {
             alignItems: 'center',
             gap: '8px',
             cursor: 'pointer',
-            boxShadow: totalCartCount > 0 ? '0 2px 6px rgba(30, 58, 138, 0.25)' : 'none',
+            boxShadow: totalCartCount > 0 ? 'var(--shadow-sm)' : 'none',
             transition: 'all 0.15s ease'
           }}
         >

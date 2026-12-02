@@ -7,8 +7,15 @@ namespace CollegeManagement.API.Common
 {
     public class FlexibleLongConverter : JsonConverter<long>
     {
+        public override bool HandleNull => true;
+
         public override long Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
+            if (reader.TokenType == JsonTokenType.Null)
+            {
+                return 0;
+            }
+
             if (reader.TokenType == JsonTokenType.Number)
             {
                 return reader.GetInt64();

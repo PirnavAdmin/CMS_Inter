@@ -35,7 +35,7 @@ namespace CollegeManagement.API.Dtos.Transport.VehicleMaintenance
         }
 
         [JsonPropertyName("serviceType")]
-        public string ServiceType { get; set; } = "General Service";
+        public string ServiceType { get; set; } = string.Empty;
 
         [JsonPropertyName("category")]
         public string? Category
@@ -48,7 +48,7 @@ namespace CollegeManagement.API.Dtos.Transport.VehicleMaintenance
         public DateTime ServiceDate
         {
             get => _serviceDate;
-            set => _serviceDate = value != default ? value : DateTime.UtcNow;
+            set => _serviceDate = value;
         }
 
         [JsonPropertyName("serviceDateString")]
