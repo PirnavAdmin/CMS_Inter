@@ -14,6 +14,7 @@ import holidayIcon from "@/assets/sidebar-3d/holiday-management.svg";
 import transportIcon from "../assets/transport-3d.svg";
 import hostelIcon from "../assets/hostel-3d.svg";
 import settingsIcon from "@/assets/sidebar-3d/board-academic-year.png";
+import { UtensilsCrossed } from "lucide-react";
 import { useStudentProfile } from "../context/StudentProfileContext.jsx";
 import { useEffectivePermissions } from "@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js";
 
@@ -31,6 +32,7 @@ export const studentMenuGroups = [
   ["STUDENT SERVICES", [
     ["Transport", "transport", transportIcon, "transport"],
     ["Hostel", "hostel", hostelIcon, "hostel-management"],
+    ["Canteen", "canteen", UtensilsCrossed, "canteen-ordering"],
     ["Certificates", "certificates", certificateIcon, "certificates"],
   ]],
   ["INFORMATION", [

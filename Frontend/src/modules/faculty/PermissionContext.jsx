@@ -28,6 +28,7 @@ const LEGACY_PERMISSION_MAP = {
   VIEW_PAYSLIPS: { module: "payroll", action: "view" },
   VIEW_HOLIDAYS: { module: "holiday-management", action: "view" },
   VIEW_REIMBURSEMENTS: { module: "reimbursement", action: "view" },
+  VIEW_CANTEEN: { module: "canteen-ordering", action: "view" },
   VIEW_SETTINGS: { module: "settings", action: "view" },
 };
 

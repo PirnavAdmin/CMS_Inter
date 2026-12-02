@@ -1,0 +1,793 @@
+/* Canteen Staff Module Styles — Aligned with Admin Design System (variables.css) */
+
+/* Reusable Error & Status Alert Banner */
+.errorBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--border-radius-md);
+  background-color: var(--color-danger-bg);
+  border: 1px solid var(--color-danger-border);
+  color: var(--color-danger-text);
+  font-size: 13px;
+  font-weight: 500;
+  flex-wrap: wrap;
+}
+
+.infoBanner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--border-radius-md);
+  background-color: var(--color-primary-light);
+  border: 1px solid var(--color-primary-border);
+  color: var(--text-primary);
+  font-size: 12.5px;
+}
+
+/* Admin-consistent Underline Tabs with accessible aria-selected indicator */
+.tabList {
+  display: flex;
+  border-bottom: 1px solid var(--border-color);
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.tabList::-webkit-scrollbar {
+  display: none;
+}
+
+.tabButton {
+  position: relative;
+  flex: none;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  transition: color var(--transition-fast);
+}
+
+.tabButton:hover {
+  color: var(--text-primary);
+}
+
+.tabButton[aria-selected="true"] {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.tabButton[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 2.5px solid var(--color-primary);
+}
+
+/* Pill Tabs matching Admin OrderListPage */
+.pillTabRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border-color);
+  padding-bottom: 12px;
+  overflow-x: auto;
+}
+
+.pillTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-radius: var(--border-radius-md);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.pillTab:hover {
+  background-color: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.pillTabActive {
+  border-color: var(--color-primary);
+  background-color: var(--color-primary);
+  color: #ffffff;
+  box-shadow: var(--shadow-xs);
+}
+
+.pillTabActive:hover {
+  background-color: var(--color-primary-hover);
+  color: #ffffff;
+}
+
+/* Dashboard KPI & Operations Grids */
+.kpiRow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.operationsGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  align-items: stretch;
+  width: 100%;
+}
+
+/* Card Surface matching Admin Dashboard Cards */
+.panelCard {
+  background-color: var(--bg-surface);
+  border-radius: var(--border-radius-md);
+  border: 1px solid var(--border-color);
+  padding: 16px;
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.filterToolbar {
+  background-color: var(--bg-surface);
+  border-radius: var(--border-radius-lg);
+  border: 1px solid var(--border-color);
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  box-shadow: var(--shadow-xs);
+}
+
+.filterSelect {
+  height: 34px;
+  padding: 0 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-md);
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  outline: none;
+  cursor: pointer;
+}
+
+.filterSelect:focus {
+  border-color: var(--color-accent);
+}
+
+.formInput {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  font-size: 13px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-md);
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  outline: none;
+  transition: border-color var(--transition-fast);
+}
+
+.formInput:focus {
+  border-color: var(--color-accent);
+}
+
+.formTextarea {
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 13px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius-md);
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  outline: none;
+  resize: vertical;
+  font-family: inherit;
+}
+
+.formTextarea:focus {
+  border-color: var(--color-accent);
+}
+
+/* Responsive Data Table Wrapper */
+.tableContainer {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border-radius: var(--border-radius-lg);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+}
+
+.tableScroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* KDS Grid Styles (Admin Theme Tokens) */
+.kdsGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 16px;
+}
+
+.kdsCard {
+  background-color: var(--bg-surface);
+  border-radius: var(--border-radius-lg);
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: box-shadow var(--transition-fast);
+}
+
+.kdsCard:hover {
+  box-shadow: var(--shadow-sm);
+}
+
+.kdsCardOverdue {
+  border: 2px solid var(--color-danger);
+}
+
+.kdsCardWaiting {
+  border: 1.5px dashed var(--color-primary-border);
+}
+
+.kdsCardReady {
+  border: 1.5px solid var(--color-success-border);
+}
+
+.tokenBadge {
+  display: inline-block;
+  background-color: var(--color-primary);
+  color: #ffffff;
+  padding: 2px 8px;
+  border-radius: var(--border-radius-xs);
+  font-weight: 700;
+  font-size: 11.5px;
+  letter-spacing: 0.02em;
+  font-family: var(--font-mono);
+}
+
+/* Staff Login Page — Matches Admin LoginPage.module.css */
+.loginPage {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  overflow: hidden;
+  background: radial-gradient(circle at 14% 18%, #1e62b7 0, #0d3c7b 22%, #061a3e 70%);
+  font-family: var(--font-sans);
+}
+
+.loginShell {
+  display: grid;
+  grid-template-columns: 1.12fr 0.88fr;
+  width: min(1520px, 90.75vw);
+  height: min(864px, 91.4dvh);
+  overflow: hidden;
+  border-radius: 42px;
+  background: #ffffff;
+  box-shadow: 0 24px 70px #00173880;
+}
+
+.loginIllustration {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: #082d64;
+}
+
+.loginHeroImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.loginImageShade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #031f51a6 0%, transparent 70%), linear-gradient(0deg, #001b4db3 0%, transparent 48%);
+}
+
+.loginWelcomeCopy {
+  position: absolute;
+  z-index: 2;
+  top: 30%;
+  left: 20%;
+  color: #ffffff;
+  text-shadow: 0 3px 10px #001a45bd;
+}
+
+.loginWelcomeCopy h2 {
+  max-width: 360px;
+  margin: 0;
+  font-size: clamp(2rem, 2.8vw, 3.2rem);
+  line-height: 0.98;
+  font-weight: 800;
+}
+
+.loginWelcomeCopy h2 span {
+  display: block;
+  color: #70d5ff;
+  font-style: italic;
+}
+
+.loginWelcomeCopy p {
+  margin: 20px 0 0;
+  font-size: clamp(1.05rem, 1.4vw, 1.5rem);
+  line-height: 1.2;
+  font-weight: 700;
+  font-style: italic;
+}
+
+.loginFormPanel {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  margin-left: -48px;
+  padding: 28px clamp(38px, 5vw, 70px);
+  border-radius: 96px 0 0 96px;
+  background: #ffffff;
+  box-shadow: -16px 0 0 #2563eb;
+}
+
+.loginBranding {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.loginLogo {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 10px;
+  border-radius: 18px;
+  background: linear-gradient(145deg, #2572fa, #1551d8);
+  box-shadow: 0 11px 20px #2563eb36;
+  color: #ffffff;
+}
+
+.loginBranding h1 {
+  margin: 0;
+  color: #061b50;
+  font-size: clamp(1.6rem, 1.9vw, 2.2rem);
+  letter-spacing: -0.04em;
+}
+
+.loginBranding p {
+  margin: 6px 0 0;
+  color: #4f6590;
+  font-size: 0.95rem;
+}
+
+.loginError {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 8px;
+  background: #fff4f4;
+  color: #b91c1c;
+  font-size: 0.85rem;
+}
+
+.loginForm {
+  display: grid;
+  gap: 14px;
+}
+
+.loginForm label {
+  display: grid;
+  gap: 6px;
+  color: #20355f;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.loginInputWrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 46px;
+  padding: 0 16px;
+  border: 1px solid #d2dff5;
+  border-radius: 12px;
+  background: #e9f1ff;
+  color: #64748b;
+}
+
+.loginInputWrap:focus-within {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px #2563eb20;
+}
+
+.loginInputWrap input {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #07143c;
+  font: 600 0.95rem var(--font-sans);
+}
+
+.loginSubmit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 48px;
+  margin-top: 6px;
+  border: 0;
+  border-radius: 13px;
+  background: linear-gradient(100deg, #1663f2, #0758f8);
+  box-shadow: 0 8px 16px #155af13d;
+  color: #ffffff;
+  font: 700 1rem var(--font-sans);
+  cursor: pointer;
+}
+
+.loginSubmit:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.loginSubmit:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.loginLinks {
+  margin-top: 18px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+}
+
+.loginLinks a {
+  color: #0757f7;
+  font-weight: 600;
+}
+
+@media (max-width: 1080px) {
+  .kpiRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .operationsGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .loginShell {
+    width: 100%;
+    height: 100dvh;
+    border-radius: 0;
+  }
+  .loginFormPanel {
+    margin-left: -28px;
+    padding: 28px 32px;
+  }
+}
+
+@media (max-width: 760px) {
+  .kpiRow,
+  .operationsGrid {
+    grid-template-columns: 1fr;
+  }
+  .loginPage {
+    display: block;
+    overflow: auto;
+    background: #071b42;
+  }
+  .loginShell {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 100dvh;
+  }
+  .loginIllustration {
+    height: 240px;
+    flex-shrink: 0;
+  }
+  .loginWelcomeCopy {
+    top: 22%;
+    left: 8%;
+  }
+  .loginFormPanel {
+    margin: 0;
+    border-radius: 32px 32px 0 0;
+    box-shadow: none;
+    padding: 28px 22px 40px;
+  }
+}
+
+/* ============================================================================
+   Floating New Order Notification Card (Canteen Staff Portal Only)
+   ============================================================================ */
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.orderNotifPopover {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100vw - 24px));
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 99999;
+}
+
+@keyframes staffNotifSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-18px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes staffNotifFadeOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+}
+
+@keyframes staffNotifProgress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes staffNotifPulseRing {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.45);
+    opacity: 0.25;
+  }
+}
+
+.orderNotifCard {
+  pointer-events: auto;
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--border-radius-lg, 14px);
+  background-color: var(--bg-surface, #ffffff);
+  border: 1px solid var(--color-primary-border, rgba(37, 99, 235, 0.28));
+  box-shadow:
+    0 18px 40px -10px rgba(15, 23, 42, 0.24),
+    0 6px 16px -4px rgba(37, 99, 235, 0.16);
+  animation: staffNotifSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.orderNotifExiting {
+  animation: staffNotifFadeOut 0.28s ease-in forwards;
+}
+
+.orderNotifContent {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px 13px;
+}
+
+.orderNotifIcon {
+  position: relative;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, var(--color-primary, #1e40af), var(--color-accent, #2563eb));
+  color: #ffffff;
+  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.28);
+}
+
+.orderNotifPulse {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: var(--color-success, #16a34a);
+  border: 2px solid var(--bg-surface, #ffffff);
+  animation: staffNotifPulseRing 1.4s ease-in-out infinite;
+}
+
+.orderNotifBody {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.orderNotifHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.orderNotifHeading {
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--color-primary, #1e40af);
+}
+
+.orderNotifActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.orderNotifCountdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--border-radius-full, 9999px);
+  background-color: var(--color-primary-light, rgba(37, 99, 235, 0.1));
+  border: 1px solid var(--color-primary-border, rgba(37, 99, 235, 0.22));
+  color: var(--color-primary, #1e40af);
+  font-family: var(--font-mono, monospace);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.orderNotifClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted, #64748b);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.orderNotifClose:hover,
+.orderNotifClose:focus-visible {
+  background-color: var(--bg-muted, #f1f5f9);
+  color: var(--text-primary, #0f172a);
+}
+
+.orderNotifDetails {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.orderNotifName {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text-primary, #0f172a);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.orderNotifToken {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--border-radius-sm, 6px);
+  background-color: var(--color-warning-bg, #fffbeb);
+  border: 1px solid var(--color-warning-border, #fde68a);
+  color: var(--color-warning-text, #92400e);
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.orderNotifProgressTrack {
+  width: 100%;
+  height: 3px;
+  background-color: var(--bg-muted, #e2e8f0);
+  overflow: hidden;
+}
+
+.orderNotifProgressBar {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--color-primary, #1e40af), var(--color-success, #16a34a));
+  transform-origin: left center;
+  animation: staffNotifProgress 30s linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orderNotifCard,
+  .orderNotifExiting,
+  .orderNotifPulse {
+    animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .orderNotifPopover {
+    top: 12px;
+    width: calc(100vw - 20px);
+  }
+  .orderNotifContent {
+    padding: 12px 13px 11px;
+    gap: 11px;
+  }
+  .orderNotifIcon {
+    width: 38px;
+    height: 38px;
+  }
+  .orderNotifName {
+    font-size: 14.5px;
+  }
+}

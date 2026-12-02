@@ -65,11 +65,11 @@ export default function SaaSHeroSection({
           <div className="hero-trust-bullets">
             <div className="trust-item">
               <CheckCircle2 size={16} className="trust-icon" />
-              <span>Instant 3-Sec Parent SMS Alerts</span>
+              <span>Multi-Campus Role-Based Portals</span>
             </div>
             <div className="trust-item">
               <ShieldCheck size={16} className="trust-icon" />
-              <span>100% Cashless Fee Collections</span>
+              <span>Integrated UPI QR &amp; Razorpay Fees</span>
             </div>
             <div className="trust-item">
               <Clock size={16} className="trust-icon" />
@@ -78,7 +78,7 @@ export default function SaaSHeroSection({
           </div>
         </div>
 
-        {/* Right Column: Clean, High-Clarity Architecture Graphic (No fake URLs or clutter) */}
+        {/* Right Column: Clean, High-Clarity Architecture Graphic (Matches Real Modules) */}
         <div className="hero-visual saas-reveal">
           <div className="arch-visual-frame">
             {/* Visual Header: Crisp Platform Header */}
@@ -87,26 +87,26 @@ export default function SaaSHeroSection({
                 <Building2 size={16} />
                 <strong>CMS Central</strong>
                 <span className="arch-divider-dot">•</span>
-                <span>Cloud Hub</span>
+                <span>Campus Hub</span>
               </div>
               <div className="system-status-indicator">
                 <span className="pulse-dot green" />
-                <span className="status-text">Synchronized Cloud ERP</span>
+                <span className="status-text">Live Campus Sync</span>
               </div>
             </div>
 
-            {/* Central Cloud Engine & Surrounding Connected Operational Nodes */}
+            {/* Central Core & Surrounding Connected Operational Nodes */}
             <div className="arch-hub-container">
               {/* Central Core */}
               <div className="central-core-box">
                 <div className="core-icon-wrap">
                   <Building2 size={26} />
                 </div>
-                <strong>CMS Central ERP Core</strong>
-                <small>Unified Intermediate College Engine</small>
+                <strong>CMS Central Core</strong>
+                <small>Unified Intermediate College Platform</small>
               </div>
 
-              {/* Connected Operational Nodes (Clean & Self-Explanatory) */}
+              {/* Connected Operational Nodes (4 Real Project Engines) */}
               <div className="connected-nodes-grid">
                 <div className="arch-node-card">
                   <div className="node-icon-wrap blue">
@@ -117,7 +117,7 @@ export default function SaaSHeroSection({
                       <strong>Admissions &amp; SIS</strong>
                       <span className="node-micro-pill">Automated</span>
                     </div>
-                    <small>Roll numbers, section allocation &amp; digital records</small>
+                    <small>Enquiries, roll number series &amp; section allocation</small>
                   </div>
                 </div>
 
@@ -127,10 +127,10 @@ export default function SaaSHeroSection({
                   </div>
                   <div>
                     <div className="node-title-row">
-                      <strong>Biometric &amp; RFID</strong>
-                      <span className="node-micro-pill green">Real-Time</span>
+                      <strong>Attendance &amp; Leave</strong>
+                      <span className="node-micro-pill green">Tracked</span>
                     </div>
-                    <small>Turnstile sync with instant guardian SMS alerts</small>
+                    <small>Daily &amp; period registers, punch logs &amp; LOP rules</small>
                   </div>
                 </div>
 
@@ -140,10 +140,10 @@ export default function SaaSHeroSection({
                   </div>
                   <div>
                     <div className="node-title-row">
-                      <strong>Fee Engine &amp; UPI</strong>
-                      <span className="node-micro-pill emerald">Zero Cash</span>
+                      <strong>Fees &amp; UPI Gateway</strong>
+                      <span className="node-micro-pill emerald">Receipts</span>
                     </div>
-                    <small>Instant receipts, head-wise dues &amp; bank ledger sync</small>
+                    <small>Head-wise dues, UPI QR / Razorpay &amp; PDF receipts</small>
                   </div>
                 </div>
 
@@ -164,7 +164,7 @@ export default function SaaSHeroSection({
               {/* Bottom Synchronized Footer */}
               <div className="arch-sync-footer">
                 <ShieldCheck size={15} className="text-green" />
-                <span>Zero On-Premise IT Servers • 100% Dedicated College Data Isolation</span>
+                <span>Multi-Campus Isolation • Timetable, Hostel &amp; Transport Integrated</span>
               </div>
             </div>
           </div>

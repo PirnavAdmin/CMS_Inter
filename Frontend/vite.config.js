@@ -154,7 +154,7 @@ function examCellShieldPlugin(apiBaseUrl) {
           return next();
         }
 
-                try {
+        try {
           if (isThemePolicy) {
             if (req.method === "OPTIONS") {
               res.writeHead(200, {

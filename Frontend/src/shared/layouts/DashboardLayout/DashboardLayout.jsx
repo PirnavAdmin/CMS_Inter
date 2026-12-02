@@ -195,6 +195,7 @@ export const menu = [
     items: [
       { to: "/admin-dashboard/courses", label: "Group Management", icon: generatedSidebarIcons.groups, moduleKey: "group-management", screenKey: "courses" },
       { to: "/admin-dashboard/subjects", label: "Subject Management", icon: subjectsIcon, moduleKey: "subject-management" },
+      { to: "/admin-dashboard/syllabus", label: "Syllabus Management", icon: subjectsIcon, moduleKey: "subject-management" },
       { to: "/admin-dashboard/sections", label: "Section & Room", icon: sectionsIcon, moduleKey: "section-room" },
       { to: "/admin-dashboard/timetable", label: "Timetable", icon: timetableIcon, moduleKey: "timetable" },
       { to: "/admin-dashboard/academic-calendar", label: "Academic Calendar", icon: timetableIcon, moduleKey: "timetable" },
@@ -249,6 +250,14 @@ export const menu = [
     section: "Hostel Management",
     items: [
       { to: "/hostel", label: "Hostel Management", icon: hostelManagementIcon, moduleKey: "hostel-management" },
+    ],
+  },
+  {
+    section: "Campus Canteen",
+    items: [
+      { to: "/admin-dashboard/canteen", label: "Canteen Management", icon: feeManagementIcon, moduleKey: "canteen-management" },
+      { to: "/cashier-dashboard", label: "Cashier POS", icon: feeManagementIcon, moduleKey: "canteen-pos" },
+      { to: "/canteen-staff-dashboard", label: "Canteen Kitchen", icon: generatedSidebarIcons.staffAttendance, moduleKey: "canteen-kitchen" },
     ],
   },
   {

@@ -20,7 +20,6 @@ const NAV_SECTIONS = [
 export default function SaaSNavbar({
   onOpenFindCampus,
   brandName = "CMS Central",
-  brandBadge = "Cloud ERP",
   brandLogoUrl = "",
   portalButtonText = "Find My Campus",
 }) {
@@ -92,7 +91,6 @@ export default function SaaSNavbar({
           </div>
           <div className="brand-text-group">
             <span className="brand-name">{brandName || "CMS Central"}</span>
-            <span className="brand-badge">{brandBadge || "Cloud ERP"}</span>
           </div>
         </a>
 
@@ -106,12 +104,11 @@ export default function SaaSNavbar({
                 key={item.id}
                 type="button"
                 onClick={() => scrollToSection(item.id)}
+                aria-current={isActive ? "location" : undefined}
                 className={`nav-link-btn ${isActive ? "is-active" : ""} ${item.isCta ? "is-nav-cta" : ""}`}
               >
                 {item.isCta && <Sparkles size={14} className="nav-cta-sparkle" />}
                 <span>{item.label}</span>
-                {/* Active Dot / Hover Pill Indicator */}
-                <span className={`nav-active-dot ${isActive ? "is-visible" : ""}`} />
               </button>
             );
           })}

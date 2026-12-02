@@ -46,6 +46,7 @@ export const NAV_ITEMS = [
   { id: "leave", label: "Staff Leave", icon: generatedSidebarIcons.staffLeave, group: "HR & FINANCE" },
   { id: "salary", label: "Salary & Payslips", icon: generatedSidebarIcons.payroll, group: "HR & FINANCE" },
   { id: "reimbursements", label: "Reimbursements", icon: reimbursementIcon, group: "HR & FINANCE" },
+  { id: "canteen", label: "Canteen", icon: feeManagementIcon, group: "CAMPUS SERVICES" },
   { id: "holidays", label: "Holidays", icon: holidayManagementIcon, group: "HR & FINANCE" },
   { id: "settings", label: "Settings", icon: generalSettingsIcon, group: "ADMINISTRATION" },
 ];
@@ -63,6 +64,7 @@ export const permissionByModule = {
   holidays: "VIEW_HOLIDAYS",
   classes: "VIEW_CLASSES",
   reimbursements: "VIEW_REIMBURSEMENTS",
+  canteen: "VIEW_CANTEEN",
   settings: "VIEW_SETTINGS",
 };
 
@@ -115,7 +117,7 @@ export default function FacultySidebar() {
     };
   }, [authUser?.campusId, profileData?.campusId]);
 
-  const navGroups = ["MAIN", "ACADEMICS", "HR & FINANCE", "ADMINISTRATION"];
+  const navGroups = ["MAIN", "ACADEMICS", "HR & FINANCE", "CAMPUS SERVICES", "ADMINISTRATION"];
 
   return (
     <aside className={`cms-sidebar ${sidebarOpen ? "open is-open" : ""}`}>
