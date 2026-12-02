@@ -1,0 +1,25 @@
+.cms-syllabus-stack { display: grid; gap: 16px; }
+.cms-syllabus-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
+.cms-syllabus-stats .cms-card-body { display: grid; gap: 8px; }
+.cms-syllabus-stats strong { font-size: 20px; color: var(--cms-primary); }
+.cms-syllabus-search { width: min(100%, 440px); margin-bottom: 14px; }
+.cms-syllabus-search input { width: 100%; }
+.cms-syllabus-banner { display: flex; justify-content: space-between; gap: 12px; align-items: center; border: 1px solid var(--cms-border); border-radius: 10px; padding: 8px 14px; background: var(--cms-primary-soft); color: var(--cms-text); }
+.cms-syllabus-subjects { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px; }
+.cms-syllabus-subjects > div { display: grid; gap: 5px; }
+.cms-syllabus-subjects > div > span { color: var(--cms-muted); font-size: 12px; }
+.cms-syllabus-bar-wrap { display: flex; align-items: center; gap: 8px; min-width: 110px; }
+.cms-syllabus-bar { flex: 1; height: 8px; border-radius: 9px; overflow: hidden; background: var(--cms-border); }
+.cms-syllabus-bar span { display: block; height: 100%; background: var(--cms-primary); border-radius: inherit; }
+.cms-syllabus-check { display: block; padding: 6px 0; }
+.cms-syllabus-grid { margin-bottom: 16px; }
+@media (max-width: 650px) { .cms-syllabus-banner, .cms-syllabus-topic { align-items: stretch; flex-direction: column; } .cms-syllabus-pagination { flex-wrap: wrap; } }
+.cms-syllabus-actions, .cms-syllabus-pagination, .cms-syllabus-topic { display: flex; align-items: center; gap: 8px; }
+.cms-syllabus-actions button { border: 1px solid var(--cms-border); background: var(--cms-surface); color: var(--cms-primary); border-radius: 6px; padding: 6px; cursor: pointer; }
+.cms-syllabus-pagination { justify-content: flex-end; padding-top: 14px; }
+.cms-syllabus-modal { width: min(1000px, 95vw); max-width: 1000px; }
+.cms-syllabus-modal .cms-modal-body { max-height: 72vh; overflow-y: auto; }
+.cms-syllabus-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.cms-syllabus-modal details { border: 1px solid var(--cms-border); border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+.cms-syllabus-modal summary { cursor: pointer; overflow-wrap: anywhere; }
+.cms-syllabus-topic .cms-field { flex: 1; }

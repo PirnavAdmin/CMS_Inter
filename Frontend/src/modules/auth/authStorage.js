@@ -124,8 +124,8 @@ export const getAuthUser = () => {
 
     const cleaned = cleanUserObject(parsed);
 
-    // Fallback: decode CollegeId from JWT token if missing on user object
-    if (!cleaned.collegeId) {
+    // Fallback: decode CollegeId, CampusId, and UserId from JWT token if missing on user object
+    if (!cleaned.collegeId || !cleaned.campusId || !cleaned.userId) {
       const token = getAuthItem("token");
       if (token && typeof token === "string" && token.includes(".")) {
         try {
@@ -137,9 +137,17 @@ export const getAuthUser = () => {
                 ? window.atob(normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "="))
                 : Buffer.from(normalized, "base64").toString("utf-8")
             );
-            const cid = decoded.CollegeId || decoded.collegeId;
-            if (cid && !isNaN(Number(cid))) {
+            const cid = decoded.CollegeId ?? decoded.collegeId ?? decoded.college_id;
+            if (!cleaned.collegeId && cid !== undefined && cid !== null && String(cid).trim() !== "" && !isNaN(Number(cid))) {
               cleaned.collegeId = Number(cid);
+            }
+            const campId = decoded.CampusId ?? decoded.campusId ?? decoded.campus_id;
+            if (!cleaned.campusId && campId !== undefined && campId !== null && String(campId).trim() !== "" && !isNaN(Number(campId))) {
+              cleaned.campusId = Number(campId);
+            }
+            const uid = decoded.UserId ?? decoded.userId ?? decoded.sub ?? decoded.nameid;
+            if (!cleaned.userId && uid !== undefined && uid !== null && String(uid).trim() !== "" && !isNaN(Number(uid))) {
+              cleaned.userId = Number(uid);
             }
           }
         } catch {

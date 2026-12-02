@@ -1,0 +1,177 @@
+.canteen-portal-root,
+.canteen-portal-root[data-theme="light"] {
+  /* Color Palette - Institutional Navy & Blue Accent */
+  --color-primary: #1e3a8a;          /* Deep institutional navy */
+  --color-primary-hover: #1e40af;    /* Navy hover */
+  --color-primary-light: #eff6ff;    /* Very light navy tint */
+  --color-primary-border: #bfdbfe;
+  
+  --color-accent: #2563eb;           /* Blue 600 */
+  --color-accent-hover: #1d4ed8;     /* Blue 700 */
+  --color-accent-subtle: #dbeafe;
+
+  /* Neutral Surface & Backgrounds (Light Theme) */
+  --bg-app: #f8fafc;                 /* Slate 50 */
+  --bg-surface: #ffffff;             /* Pure white card */
+  --bg-surface-hover: #f1f5f9;
+  --bg-muted: #f1f5f9;               /* Slate 100 */
+  --bg-subtle: #e2e8f0;              /* Slate 200 */
+  
+  /* Sidebar Styles - Professional Light Shade */
+  --bg-sidebar: #f8fafc;             /* Light professional slate-50 shade */
+  --bg-sidebar-hover: #e2e8f0;       /* Slate 200 hover with clear contrast */
+  --bg-sidebar-active: #2563eb;      /* Brand Blue active item */
+  --text-sidebar: #0f172a;           /* Crisp Slate 900 text */
+  --text-sidebar-muted: #334155;     /* Slate 700 with full contrast */
+  --text-sidebar-hover: #0f172a;     /* Solid Slate 900 on hover - never white */
+  --sidebar-border: #e2e8f0;         /* Slate 200 divider */
+  --brand-title-color: #0f172a;      /* Dark navy title */
+  --institution-badge-bg: #f1f5f9;   /* Subtle footer badge */
+  --institution-name-color: #1e293b; /* Dark institution text */
+  --header-bg: #ffffff;
+  --modal-bg: #ffffff;
+
+  /* Text Colors */
+  --text-primary: #0f172a;           /* Slate 900 */
+  --text-secondary: #475569;         /* Slate 600 */
+  --text-muted: #64748b;             /* Slate 500 */
+  --text-placeholder: #94a3b8;       /* Slate 400 */
+  --text-inverse: #ffffff;
+
+  /* Status Colors */
+  --color-success: #059669;          /* Emerald 600 */
+  --color-success-bg: #ecfdf5;       /* Emerald 50 */
+  --color-success-border: #a7f3d0;   /* Emerald 200 */
+  --color-success-text: #065f46;
+
+  --color-warning: #d97706;          /* Amber 600 */
+  --color-warning-bg: #fffbeb;       /* Amber 50 */
+  --color-warning-border: #fde68a;   /* Amber 200 */
+  --color-warning-text: #92400e;
+
+  --color-danger: #dc2626;           /* Red 600 */
+  --color-danger-bg: #fef2f2;        /* Red 50 */
+  --color-danger-border: #fecaca;    /* Red 200 */
+  --color-danger-text: #991b1b;
+  --color-danger-hover: #b91c1c;
+
+  --color-info: #0284c7;             /* Sky 600 */
+  --color-info-bg: #f0f9ff;          /* Sky 50 */
+  --color-info-border: #bae6fd;      /* Sky 200 */
+  --color-info-text: #075985;
+
+  /* Borders & Dividers */
+  --border-color: #e2e8f0;           /* Slate 200 */
+  --border-color-subtle: #f1f5f9;    /* Slate 100 */
+  --border-color-focus: #3b82f6;     /* Blue 500 */
+  --border-radius-xs: 4px;
+  --border-radius-sm: 6px;
+  --border-radius-md: 8px;
+  --border-radius-lg: 12px;
+  --border-radius-xl: 16px;
+  --border-radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-xs: 0 1px 2px 0 rgba(15, 23, 42, 0.05);
+  --shadow-sm: 0 1px 3px 0 rgba(15, 23, 42, 0.08), 0 1px 2px -1px rgba(15, 23, 42, 0.08);
+  --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.06);
+  --shadow-lg: 0 10px 15px -3px rgba(15, 23, 42, 0.08), 0 4px 6px -4px rgba(15, 23, 42, 0.04);
+  --shadow-modal: 0 20px 25px -5px rgba(15, 23, 42, 0.15), 0 8px 10px -6px rgba(15, 23, 42, 0.1);
+
+  /* Typography */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Spacing */
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+  --spacing-2xl: 48px;
+
+  /* Layout dimensions */
+  --sidebar-width: 260px;
+  --sidebar-collapsed-width: 72px;
+  --header-height: 64px;
+
+  /* Transitions */
+  --transition-fast: 150ms ease-in-out;
+  --transition-normal: 250ms ease-in-out;
+}
+
+.canteen-portal-root[data-theme="dark"],
+[data-theme="dark"] .canteen-portal-root {
+  /* Color Palette */
+  --color-primary: #3b82f6;          /* Vibrant blue in dark mode */
+  --color-primary-hover: #60a5fa;
+  --color-primary-light: rgba(59, 130, 246, 0.15);
+  --color-primary-border: rgba(59, 130, 246, 0.35);
+  
+  --color-accent: #3b82f6;
+  --color-accent-hover: #2563eb;
+  --color-accent-subtle: rgba(59, 130, 246, 0.2);
+
+  /* Neutral Surface & Backgrounds (Dark Theme) */
+  --bg-app: #0b1120;                 /* Midnight Deep Slate 950 */
+  --bg-surface: #1e293b;             /* Slate 800 cards */
+  --bg-surface-hover: #334155;       /* Slate 700 */
+  --bg-muted: #1e293b;               /* Slate 800 */
+  --bg-subtle: #334155;              /* Slate 700 */
+  
+  /* Sidebar Styles - Modern Dark ERP */
+  --bg-sidebar: #0f172a;             /* Deep Slate 900 */
+  --bg-sidebar-hover: #1e293b;       /* Slate 800 hover */
+  --bg-sidebar-active: #2563eb;      /* Brand Blue active item */
+  --text-sidebar: #f8fafc;           /* Bright text */
+  --text-sidebar-muted: #94a3b8;     /* Slate 400 */
+  --text-sidebar-hover: #ffffff;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --brand-title-color: #ffffff;
+  --institution-badge-bg: rgba(0, 0, 0, 0.3);
+  --institution-name-color: #e2e8f0;
+  --header-bg: #0f172a;
+  --modal-bg: #1e293b;
+
+  /* Text Colors */
+  --text-primary: #f8fafc;           /* Slate 50 */
+  --text-secondary: #cbd5e1;         /* Slate 300 */
+  --text-muted: #94a3b8;             /* Slate 400 */
+  --text-placeholder: #64748b;       /* Slate 500 */
+  --text-inverse: #0f172a;
+
+  /* Status Colors */
+  --color-success: #10b981;
+  --color-success-bg: rgba(16, 185, 129, 0.15);
+  --color-success-border: rgba(16, 185, 129, 0.3);
+  --color-success-text: #6ee7b7;
+
+  --color-warning: #f59e0b;
+  --color-warning-bg: rgba(245, 158, 11, 0.15);
+  --color-warning-border: rgba(245, 158, 11, 0.3);
+  --color-warning-text: #fcd34d;
+
+  --color-danger: #ef4444;
+  --color-danger-bg: rgba(239, 68, 68, 0.15);
+  --color-danger-border: rgba(239, 68, 68, 0.3);
+  --color-danger-text: #fca5a5;
+  --color-danger-hover: #dc2626;
+
+  --color-info: #38bdf8;
+  --color-info-bg: rgba(56, 189, 248, 0.15);
+  --color-info-border: rgba(56, 189, 248, 0.3);
+  --color-info-text: #7dd3fc;
+
+  /* Borders & Dividers */
+  --border-color: #334155;           /* Slate 700 */
+  --border-color-subtle: #1e293b;    /* Slate 800 */
+  --border-color-focus: #60a5fa;
+
+  /* Shadows for dark mode */
+  --shadow-xs: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 1px 3px 0 rgba(0, 0, 0, 0.45);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.6);
+  --shadow-modal: 0 20px 25px -5px rgba(0, 0, 0, 0.7);
+}
+

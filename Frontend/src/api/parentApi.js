@@ -54,16 +54,23 @@ export const getMyChildren = async () => {
 
 /**
  * 2. GET /api/v1/students/{studentId}
- * Retrieves comprehensive details for a specific student.
+ * Retrieves comprehensive details and HTTP status for a specific student.
  */
-export const getStudentById = async (studentId) => {
-  if (!isBackendStudentId(studentId)) return null;
+export const fetchStudentProfileWithStatus = async (studentId) => {
+  if (!isBackendStudentId(studentId)) return { data: null, status: 400 };
   try {
-    const res = await api.get(`/api/v1/students/${encodeURIComponent(studentId)}`);
-    return res?.data?.data ?? res?.data ?? null;
-  } catch {
-    return null;
+    const res = await api.get(`/api/v1/students/${encodeURIComponent(studentId)}`, {
+      skipErrorLog: true,
+    });
+    return { data: res?.data?.data ?? res?.data ?? null, status: res?.status || 200 };
+  } catch (err) {
+    return { data: null, status: err?.response?.status || 0 };
   }
+};
+
+export const getStudentById = async (studentId) => {
+  const { data } = await fetchStudentProfileWithStatus(studentId);
+  return data;
 };
 
 /**
@@ -73,11 +80,17 @@ export const getStudentById = async (studentId) => {
 export const getStudentFeeDetails = async (studentId) => {
   if (!isBackendStudentId(studentId)) return null;
   try {
-    const res = await api.get(`/api/v1/fees/students/${encodeURIComponent(studentId)}/fee-details`);
+    const res = await api.get(`/api/v1/fees/students/${encodeURIComponent(studentId)}/fee-details`, {
+      skipErrorLog: true,
+    });
     return res?.data?.data ?? res?.data ?? null;
-  } catch {
+  } catch (err) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) return null;
     try {
-      const fallback = await api.get(`/api/v1/fees/students/${encodeURIComponent(studentId)}/fee-ledger`);
+      const fallback = await api.get(`/api/v1/fees/students/${encodeURIComponent(studentId)}/fee-ledger`, {
+        skipErrorLog: true,
+      });
       return fallback?.data?.data ?? fallback?.data ?? null;
     } catch {
       return null;
@@ -92,7 +105,9 @@ export const getStudentFeeDetails = async (studentId) => {
 export const getStudentFeeLedger = async (studentId) => {
   if (!isBackendStudentId(studentId)) return null;
   try {
-    const res = await api.get(`/api/v1/fees/students/${encodeURIComponent(studentId)}/fee-ledger`);
+    const res = await api.get(`/api/v1/fees/students/${encodeURIComponent(studentId)}/fee-ledger`, {
+      skipErrorLog: true,
+    });
     return res?.data?.data ?? res?.data ?? null;
   } catch {
     return null;
@@ -108,6 +123,7 @@ export const getStudentResults = async (studentId) => {
   try {
     const res = await api.get(`/api/v1/students/me/results`, {
       params: { studentId },
+      skipErrorLog: true,
     });
     if (Array.isArray(res?.data)) return res.data;
     if (Array.isArray(res?.data?.data)) return res.data.data;
@@ -124,7 +140,9 @@ export const getStudentResults = async (studentId) => {
 export const getStudentMarks = async (studentId) => {
   if (!isBackendStudentId(studentId)) return [];
   try {
-    const res = await api.get(`/api/v1/marks/student/${encodeURIComponent(studentId)}`);
+    const res = await api.get(`/api/v1/marks/student/${encodeURIComponent(studentId)}`, {
+      skipErrorLog: true,
+    });
     const data = res?.data?.data ?? res?.data ?? [];
     return Array.isArray(data) ? data : [];
   } catch {
@@ -141,12 +159,15 @@ export const getStudentResultMemo = async (examinationId, studentId) => {
   try {
     const res = await api.get(`/api/v1/students/me/results/${encodeURIComponent(examinationId)}/memo`, {
       params: studentId ? { studentId } : {},
+      skipErrorLog: true,
     });
     const memo = res?.data?.data ?? res?.data ?? null;
     if (memo && Array.isArray(memo.subjects) && memo.subjects.length > 0) {
       return memo;
     }
-  } catch {
+  } catch (err) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) return null;
     // Fall back to building memo from real marks endpoint
   }
 
@@ -200,7 +221,9 @@ export const getStudentResultMemo = async (examinationId, studentId) => {
 export const getSubjectsByGroup = async (groupId) => {
   if (!groupId) return [];
   try {
-    const res = await api.get(`/api/v1/subjects/group/${encodeURIComponent(groupId)}`);
+    const res = await api.get(`/api/v1/subjects/group/${encodeURIComponent(groupId)}`, {
+      skipErrorLog: true,
+    });
     return res?.data?.data ?? res?.data ?? [];
   } catch {
     return [];
@@ -216,6 +239,7 @@ export const getStudentAttendanceOverview = async (studentId, academicYearId = 9
   try {
     const res = await api.get(`/api/v1/attendance/student/${encodeURIComponent(studentId)}/yearly-overview`, {
       params: { academicYearId: academicYearId || 9 },
+      skipErrorLog: true,
     });
     return res?.data?.data ?? res?.data ?? null;
   } catch {
@@ -230,17 +254,23 @@ export const getStudentAttendanceOverview = async (studentId, academicYearId = 9
 export const getStudentTimetable = async (studentId, sectionId) => {
   if (!isBackendStudentId(studentId)) return [];
   try {
-    const res = await api.get(`/api/v1/timetable/student/${encodeURIComponent(studentId)}`);
+    const res = await api.get(`/api/v1/timetable/student/${encodeURIComponent(studentId)}`, {
+      skipErrorLog: true,
+    });
     const data = res?.data?.data ?? res?.data ?? [];
     if (Array.isArray(data) && data.length > 0) return data;
-  } catch {
+  } catch (err) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) return [];
     // Continue to section fallback
   }
 
   // In College Management Systems, timetable schedules are assigned by section
   if (sectionId) {
     try {
-      const sectionRes = await api.get(`/api/v1/timetable/section/${encodeURIComponent(sectionId)}`);
+      const sectionRes = await api.get(`/api/v1/timetable/section/${encodeURIComponent(sectionId)}`, {
+        skipErrorLog: true,
+      });
       const sectionData = sectionRes?.data?.data ?? sectionRes?.data ?? [];
       if (Array.isArray(sectionData) && sectionData.length > 0) return sectionData;
     } catch {
@@ -257,7 +287,9 @@ export const getStudentTimetable = async (studentId, sectionId) => {
 export const getStudentAttendanceSubjects = async (studentId) => {
   if (!isBackendStudentId(studentId)) return [];
   try {
-    const res = await api.get(`/api/v1/attendance/student/${encodeURIComponent(studentId)}/subjects`);
+    const res = await api.get(`/api/v1/attendance/student/${encodeURIComponent(studentId)}/subjects`, {
+      skipErrorLog: true,
+    });
     const data = res?.data?.data ?? res?.data ?? [];
     return Array.isArray(data) ? data : [];
   } catch {
@@ -277,7 +309,10 @@ export const getStudentDailyAttendanceLogs = async (studentId, { month, year } =
       month: (month === 0 || month === "0" || month === "all") ? 0 : ((month !== undefined && month !== null && month !== "") ? Number(month) : (now.getMonth() + 1)),
       year: (year !== undefined && year !== null && year !== "") ? Number(year) : now.getFullYear(),
     };
-    const res = await api.get(`/api/v1/attendance/student/${encodeURIComponent(studentId)}/daily-logs`, { params });
+    const res = await api.get(`/api/v1/attendance/student/${encodeURIComponent(studentId)}/daily-logs`, {
+      params,
+      skipErrorLog: true,
+    });
     const data = res?.data?.data ?? res?.data ?? [];
     return Array.isArray(data) ? data : [];
   } catch {
@@ -296,15 +331,20 @@ export const getStudentExaminations = async (campusId = null, groupId = null) =>
         CampusId: campusId || undefined,
         GroupId: groupId || undefined,
       },
+      skipErrorLog: true,
     });
     const data = res?.data?.data ?? res?.data ?? [];
     if (Array.isArray(data) && data.length > 0) return data;
-  } catch {
+  } catch (err) {
+    const status = err?.response?.status;
+    if (status === 401 || status === 403) return [];
     // Try fallback
   }
 
   try {
-    const fallback = await api.get("/api/v1/dashboard/upcoming-examinations");
+    const fallback = await api.get("/api/v1/dashboard/upcoming-examinations", {
+      skipErrorLog: true,
+    });
     const data = fallback?.data?.data ?? fallback?.data ?? [];
     return Array.isArray(data) ? data : [];
   } catch {
@@ -319,7 +359,9 @@ export const getStudentExaminations = async (campusId = null, groupId = null) =>
 export const getExaminationSchedules = async (examinationId) => {
   if (!examinationId) return [];
   try {
-    const res = await api.get(`/api/v1/examinations/${encodeURIComponent(examinationId)}/schedules`);
+    const res = await api.get(`/api/v1/examinations/${encodeURIComponent(examinationId)}/schedules`, {
+      skipErrorLog: true,
+    });
     const data = res?.data?.data ?? res?.data ?? [];
     return Array.isArray(data) ? data : [];
   } catch {
@@ -486,10 +528,31 @@ export const getCertificateActiveTemplates = async () => {
 
 /**
  * 19. POST /api/v1/students/parent/change-password
- * Changes the authenticated parent's account password.
+ * Changes the authenticated parent's account password in the backend database.
+ * Note: StudentChangePasswordRequest has additionalProperties: false ({ oldPassword, newPassword, confirmPassword }).
  */
 export const changeParentPassword = async ({ oldPassword, newPassword, confirmPassword }) => {
   const payload = { oldPassword, newPassword, confirmPassword };
-  const res = await api.post("/api/v1/students/parent/change-password", payload);
-  return res?.data ?? res;
+  try {
+    const res = await api.post("/api/v1/students/parent/change-password", payload, {
+      skipAuthRedirect: true,
+    });
+    return res?.data ?? { success: true };
+  } catch (err) {
+    const status = err?.response?.status;
+    if (status === 404 || status === 405) {
+      const authPayload = {
+        oldPassword,
+        currentPassword: oldPassword,
+        newPassword,
+        confirmNewPassword: confirmPassword,
+        confirmPassword,
+      };
+      const fallbackRes = await api.post("/api/Auth/change-password", authPayload, {
+        skipAuthRedirect: true,
+      });
+      return fallbackRes?.data ?? { success: true };
+    }
+    throw err;
+  }
 };

@@ -1,0 +1,248 @@
+import React, { useState, useMemo, useEffect } from 'react';
+import { PlusCircle, RotateCcw } from 'lucide-react';
+import { PageHeader } from '../../../../components/common/PageHeader';
+import { Button } from '../../../../components/common/Button';
+import { Pagination } from '../../../../components/common/Pagination';
+import { ConfirmationModal } from '../../../../components/common/ConfirmationModal';
+import { useMenuItems } from '../hooks/useMenuItems';
+import { MenuFilters } from '../components/MenuFilters';
+import { MenuTable } from '../components/MenuTable';
+import { MenuModal } from '../components/MenuModal';
+import { MenuItemDetailsModal } from '../components/MenuItemDetailsModal';
+import { useCanteens } from '../../outlets/hooks/useCanteens';
+
+export const MenuListPage = () => {
+  const {
+    menuItems,
+    loading,
+    createMenuItem,
+    updateMenuItem,
+    toggleStatus,
+    togglePublish,
+    deleteItem,
+    resetDailyCapacity
+  } = useMenuItems();
+
+  const { selectedOutlet: globalOutlet, setSelectedOutlet: setGlobalOutlet } = useCanteens();
+
+  // Filters state (syncs with global navbar outlet)
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('ALL');
+  const [selectedFoodType, setSelectedFoodType] = useState('ALL');
+  const [selectedOutlet, setSelectedOutlet] = useState(globalOutlet || 'ALL');
+  const [selectedStatus, setSelectedStatus] = useState('ALL');
+
+  useEffect(() => {
+    setSelectedOutlet(globalOutlet || 'ALL');
+  }, [globalOutlet]);
+
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
+
+  // Modals & action loading state
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState(null);
+  const [viewingItem, setViewingItem] = useState(null);
+  const [itemToToggle, setItemToToggle] = useState(null);
+  const [itemToDelete, setItemToDelete] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  // Filtered menu items
+  const filteredItems = useMemo(() => {
+    return menuItems.filter(item => {
+      if (searchTerm) {
+        const q = searchTerm.toLowerCase();
+        const matchesName = item.name?.toLowerCase().includes(q);
+        const matchesCode = item.code?.toLowerCase().includes(q);
+        const matchesDesc = item.description?.toLowerCase().includes(q);
+        if (!matchesName && !matchesCode && !matchesDesc) return false;
+      }
+      if (selectedCategory !== 'ALL' && item.category !== selectedCategory) return false;
+      if (selectedFoodType !== 'ALL') {
+        if (selectedFoodType === 'Others') {
+          if (['Veg', 'Non-veg', 'Egg'].includes(item.foodType)) return false;
+        } else if (item.foodType !== selectedFoodType) {
+          return false;
+        }
+      }
+      if (selectedOutlet !== 'ALL' && String(item.outletId ?? item.canteenId ?? '') !== String(selectedOutlet)) return false;
+      if (selectedStatus !== 'ALL' && item.status !== selectedStatus) return false;
+      return true;
+    });
+  }, [menuItems, searchTerm, selectedCategory, selectedFoodType, selectedOutlet, selectedStatus]);
+
+  // Paginated items
+  const paginatedItems = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredItems.slice(start, start + pageSize);
+  }, [filteredItems, currentPage, pageSize]);
+
+  const handleResetFilters = () => {
+    setSearchTerm('');
+    setSelectedCategory('ALL');
+    setSelectedFoodType('ALL');
+    setSelectedOutlet('ALL');
+    setSelectedStatus('ALL');
+    setCurrentPage(1);
+  };
+
+  const handleOpenCreate = () => {
+    setEditingItem(null);
+    setIsModalOpen(true);
+  };
+
+  const handleOpenEdit = (item) => {
+    setEditingItem(item);
+    setIsModalOpen(true);
+  };
+
+  const handleFormSubmit = async (formData) => {
+    try {
+      setSubmitting(true);
+      if (editingItem) {
+        const targetId = editingItem.id ?? editingItem.menuItemId;
+        await updateMenuItem(targetId, formData);
+      } else {
+        await createMenuItem(formData);
+      }
+      setIsModalOpen(false);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmToggle = async () => {
+    if (!itemToToggle) return;
+    try {
+      setSubmitting(true);
+      await toggleStatus(itemToToggle.id);
+      setItemToToggle(null);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!itemToDelete) return;
+    try {
+      setSubmitting(true);
+      await deleteItem(itemToDelete.id);
+      setItemToDelete(null);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Menu Item Management"
+        description="Configure institutional meal offerings, dietary classifications, preparation schedules, daily capacities, and publication states."
+        actions={
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Button
+              variant="secondary"
+              icon={RotateCcw}
+              onClick={() => resetDailyCapacity(true)}
+              title="Reset all menu items to their full daily capacity"
+            >
+              Reset Daily Capacity
+            </Button>
+            <Button
+              variant="primary"
+              icon={PlusCircle}
+              onClick={handleOpenCreate}
+            >
+              Add Menu Item
+            </Button>
+          </div>
+        }
+      />
+
+      {/* Filter Toolbar */}
+      <MenuFilters
+        searchTerm={searchTerm}
+        onSearchChange={(v) => { setSearchTerm(v); setCurrentPage(1); }}
+        selectedCategory={selectedCategory}
+        onCategoryChange={(v) => { setSelectedCategory(v); setCurrentPage(1); }}
+        selectedFoodType={selectedFoodType}
+        onFoodTypeChange={(v) => { setSelectedFoodType(v); setCurrentPage(1); }}
+        selectedOutlet={selectedOutlet}
+        onOutletChange={(v) => { setSelectedOutlet(v); setGlobalOutlet(v); setCurrentPage(1); }}
+        selectedStatus={selectedStatus}
+        onStatusChange={(v) => { setSelectedStatus(v); setCurrentPage(1); }}
+        onReset={handleResetFilters}
+      />
+
+      {/* Menu Table */}
+      <MenuTable
+        items={paginatedItems}
+        loading={loading}
+        onView={(item) => setViewingItem(item)}
+        onEdit={handleOpenEdit}
+        onToggleStatus={(item) => setItemToToggle(item)}
+        onTogglePublish={(item) => togglePublish(item.id)}
+        onDelete={(item) => setItemToDelete(item)}
+        footer={
+          <Pagination
+            currentPage={currentPage}
+            totalItems={filteredItems.length}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={(sz) => { setPageSize(sz); setCurrentPage(1); }}
+            pageSizeOptions={[5, 10, 20]}
+          />
+        }
+      />
+
+      {/* Create/Edit Modal */}
+      <MenuModal
+        isOpen={isModalOpen}
+        onClose={() => !submitting && setIsModalOpen(false)}
+        onSubmit={handleFormSubmit}
+        initialData={editingItem}
+        loading={submitting}
+        title={editingItem ? 'Edit Menu Item' : 'Create New Menu Item'}
+        selectedOutlet={selectedOutlet}
+      />
+
+      {/* Item Details View Modal */}
+      <MenuItemDetailsModal
+        isOpen={Boolean(viewingItem)}
+        onClose={() => setViewingItem(null)}
+        item={viewingItem}
+      />
+
+      {/* Status Toggle Modal */}
+      {itemToToggle && (
+        <ConfirmationModal
+          isOpen={Boolean(itemToToggle)}
+          onClose={() => !submitting && setItemToToggle(null)}
+          onConfirm={handleConfirmToggle}
+          loading={submitting}
+          title={itemToToggle.status === 'Active' ? 'Deactivate Menu Item' : 'Activate Menu Item'}
+          variant={itemToToggle.status === 'Active' ? 'warning' : 'primary'}
+          message={`Are you sure you want to ${itemToToggle.status === 'Active' ? 'deactivate' : 'activate'} "${itemToToggle.name}" (${itemToToggle.code})? ${itemToToggle.status === 'Active' ? 'It will be hidden from instant ordering.' : 'It will become available for order ordering.'}`}
+          confirmText={itemToToggle.status === 'Active' ? 'Deactivate' : 'Activate'}
+        />
+      )}
+
+      {/* Delete Item Modal */}
+      {itemToDelete && (
+        <ConfirmationModal
+          isOpen={Boolean(itemToDelete)}
+          onClose={() => !submitting && setItemToDelete(null)}
+          onConfirm={handleConfirmDelete}
+          loading={submitting}
+          title="Delete Menu Item"
+          variant="danger"
+          message={`Are you sure you want to delete "${itemToDelete.name}" (${itemToDelete.code})? If this item has existing historical orders, the institutional policy will prevent hard deletion and recommend deactivation instead.`}
+          confirmText="Delete Item"
+        />
+      )}
+    </div>
+  );
+};
+
+export default MenuListPage;

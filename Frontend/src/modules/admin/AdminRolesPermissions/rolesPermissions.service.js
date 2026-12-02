@@ -72,6 +72,9 @@ const ROLE_CODE_TO_ID = {
   INVENTORY: 16,
   UNASSIGNED: 17,
   TRANSPORT_MANAGER: 18,
+  CANTEEN_ADMIN: 26,
+  CANTEEN_STAFF: 27,
+  CASHIER: 28,
 };
 
 const resolveRoleIdParam = (roleId, roleCode) => {

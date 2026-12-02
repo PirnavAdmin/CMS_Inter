@@ -134,6 +134,12 @@ const MODULE_ALIASES = Object.freeze({
   "non-teaching-enquiries": "enquiry-management",
   "non-teaching-department-portal": "department-designation",
   "non-teaching-help-support": "settings",
+  // Canteen aliases
+  "canteen": "canteen-ordering",
+  "canteen-management": "canteen-management",
+  "canteen-pos": "canteen-pos",
+  "canteen-kitchen": "canteen-kitchen",
+  "canteen-ordering": "canteen-ordering",
 });
 
 export const normalizeModuleKey = (value = "") => {

@@ -205,10 +205,9 @@ apiClient.interceptors.request.use(
       const u = getAuthUser();
       const suffix = u?.collegeId ? `_c${u.collegeId}` : "";
 
-      const selectedCampusId =
-        (suffix ? window.localStorage.getItem(`cms_selected_campus_id${suffix}`) : null) ||
-        window.localStorage.getItem("cms_selected_campus_id") ||
-        (u?.campusId ? String(u.campusId) : "");
+      const selectedCampusId = suffix
+        ? (window.localStorage.getItem(`cms_selected_campus_id${suffix}`) || (u?.campusId ? String(u.campusId) : ""))
+        : (window.localStorage.getItem("cms_selected_campus_id") || (u?.campusId ? String(u.campusId) : ""));
 
       const collegeId = u?.collegeId ?? u?.CollegeId;
 

@@ -21,6 +21,7 @@ import FacultyPayslips from "./pages/FacultyPayslips.jsx";
 import FacultyHolidays from "./pages/FacultyHolidays.jsx";
 import FacultySettings from "./pages/FacultySettings.jsx";
 import FacultyReimbursement from "./pages/FacultyReimbursement.jsx";
+import CustomerCanteenRoutes from "@/modules/canteen/portals/CustomerCanteenRoutes.jsx";
 
 const routePermissions = {
   "": "VIEW_DASHBOARD",
@@ -36,6 +37,7 @@ const routePermissions = {
   payslips: "VIEW_PAYSLIPS",
   holidays: "VIEW_HOLIDAYS",
   reimbursements: "VIEW_REIMBURSEMENTS",
+  canteen: "VIEW_CANTEEN",
   settings: "VIEW_SETTINGS",
 };
 
@@ -132,6 +134,7 @@ export function FacultyPortalContent() {
           <Route path="holidays" element={<OnboardingRoute><PermissionRoute permission={routePermissions["holidays"]} moduleName="Holidays"><FacultyHolidays /></PermissionRoute></OnboardingRoute>} />
           <Route path="settings" element={<OnboardingRoute><PermissionRoute permission={routePermissions["settings"]} moduleName="Settings"><FacultySettings /></PermissionRoute></OnboardingRoute>} />
           <Route path="reimbursements" element={<OnboardingRoute><PermissionRoute permission={routePermissions["reimbursements"]} moduleName="Reimbursements"><FacultyReimbursement /></PermissionRoute></OnboardingRoute>} />
+          <Route path="canteen/*" element={<OnboardingRoute><PermissionRoute permission={routePermissions["canteen"]} moduleName="Canteen"><CustomerCanteenRoutes /></PermissionRoute></OnboardingRoute>} />
           <Route path="*" element={<Navigate to="/faculty-dashboard" replace />} />
         </Route>
       </Routes>
