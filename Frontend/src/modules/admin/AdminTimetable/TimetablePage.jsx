@@ -2357,6 +2357,7 @@ function Draft({ initial, notify }) {
   const [workflowStatus, setWorkflowStatus] = useState(() => timetableWorkflowStatus(initial));
   const firstSection = useRef(true);
   const [validation, setValidation] = useState(null);
+  const [publishPromptOpen, setPublishPromptOpen] = useState(false);
   const validationOpen = draftDialog === "validation";
   const setValidationOpen = (open) => navigateDraftDialog(open ? "validation" : null);
   const [studentChoices, setStudentChoices] = useState([]);
@@ -2650,6 +2651,18 @@ function Draft({ initial, notify }) {
       setActiveAction("");
     }
   };
+  const publishCurrentSection = async () => {
+    const ok = await action(apiEndpoints.timetable.publishSection(value.sectionId), "patch", { isPublished: true });
+    if (ok) {
+      setPublishPromptOpen(false);
+      setWorkflowStatus("published");
+      setPublishedFilter("true");
+      navigate("/admin-dashboard/timetable", {
+        replace: true,
+        state: { timetableContext: { ...value, isPublished: true } },
+      });
+    }
+  };
   const viewPublished = async (kind, selectedId = "") => {
     if (actionBusy || !selectedId) return;
     setActionBusy(true);
@@ -2802,23 +2815,14 @@ function Draft({ initial, notify }) {
                 </Btn>}
                 {!published && <Btn disabled={(workflowStatus !== "validated" && !validation?.isValid) || activeAction === "approve" || approved} onClick={async () => {
                   const ok = await action(apiEndpoints.timetable.approveSection(value.sectionId));
-                  if (ok) setWorkflowStatus("approved");
+                  if (ok) {
+                    setWorkflowStatus("approved");
+                    setPublishPromptOpen(true);
+                  }
                 }}>
                   {activeAction === "approve" ? "Approving…" : "Approve"}
                 </Btn>}
-                {!published && <Btn disabled={activeAction === "publish" || !approved}
-                  onClick={async () => {
-                    const ok = await action(apiEndpoints.timetable.publishSection(value.sectionId), "patch", { isPublished: true });
-                    if (ok) {
-                      setWorkflowStatus("published");
-                      setPublishedFilter("true");
-                      navigate("/admin-dashboard/timetable", {
-                        replace: true,
-                        state: { timetableContext: { ...value, isPublished: true } },
-                      });
-                    }
-                  }}
-                >
+                {!published && <Btn disabled={activeAction === "publish" || !approved} onClick={publishCurrentSection}>
                   {activeAction === "publish" ? "Publishing…" : "Publish"}
                 </Btn>}
                 </div>
@@ -3017,6 +3021,19 @@ function Draft({ initial, notify }) {
             load();
           }}
         />
+      )}
+      {publishPromptOpen && !published && (
+        <Modal title="Publish Timetable" onClose={() => !actionBusy && setPublishPromptOpen(false)}>
+          <div className="ttm-modal-body">
+            <p>This section timetable has been approved. Would you like to publish it now so it moves to the Published Timetable?</p>
+            <footer>
+              <Btn className="cms-btn cms-btn-ghost" disabled={actionBusy} onClick={() => setPublishPromptOpen(false)}>Keep in Draft</Btn>
+              <Btn disabled={actionBusy || activeAction === "publish"} onClick={publishCurrentSection}>
+                {activeAction === "publish" ? "Publishing…" : "Publish Timetable"}
+              </Btn>
+            </footer>
+          </div>
+        </Modal>
       )}
       {substitutionPreviewOpen && (
         <SubstitutionPreview context={value} close={() => setSubstitutionPreviewOpen(false)} notify={notify} />
@@ -3242,10 +3259,10 @@ export default function TimetablePage({ screen = "latest" }) {
     screen === "latest" ? (
       <MainTimetable key={campusViewKey} notify={notify} />
     ) : screen === "draft" ? (
-      <Draft key={campusViewKey} initial={initialContext} notify={notify} />
+      <Draft key={`campus-${selectedCampusId || "none"}`} initial={initialContext} notify={notify} />
     ) : screen === "generate" ? (
       <Generate
-        key={campusViewKey}
+        key={`campus-${selectedCampusId || "none"}`}
         notify={notify}
         initial={initialContext}
       />
