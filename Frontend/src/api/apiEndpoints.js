@@ -573,6 +573,15 @@ export const apiEndpoints = {
     settings: "/api/v1/examinations/settings",
     duties: "/api/v1/examinations/duties",
     reassignDuty: (id) => `/api/v1/examinations/duties/${id}/reassign`,
+    // Previous Year Question Papers (Admin Examination module)
+    // Expected backend contract:
+    // - GET  previousYearPapers: ?campusId&boardId&academicYearId&examinationYear&groupId&programId&academicLevelId&search&status
+    // - POST uploadPreviousYearPapers: multipart/form-data (files[], metadata fields)
+    // - GET  previousYearPaperFile(paperId) / downloadPreviousYearPaper(paperId): authenticated file/blob stream
+    previousYearPapers: "/api/v1/examinations/previous-year-papers",
+    uploadPreviousYearPapers: "/api/v1/examinations/previous-year-papers",
+    previousYearPaperFile: (paperId) => `/api/v1/examinations/previous-year-papers/${paperId}/file`,
+    downloadPreviousYearPaper: (paperId) => `/api/v1/examinations/previous-year-papers/${paperId}/download`,
   },
   timetable: {
     getAll: "/api/v1/timetable",
