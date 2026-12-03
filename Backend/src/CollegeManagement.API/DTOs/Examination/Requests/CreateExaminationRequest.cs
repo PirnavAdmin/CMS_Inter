@@ -14,6 +14,7 @@ namespace CollegeManagement.API.DTOs.Examination.Requests
         public string? ExamCode { get; set; }
 
         public int? CampusId { get; set; }
+        public int? CollegeId { get; set; }
 
         [Required]
         public string ExamName { get; set; } = string.Empty;
