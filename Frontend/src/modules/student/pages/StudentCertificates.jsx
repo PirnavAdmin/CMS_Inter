@@ -48,6 +48,7 @@ export default function StudentCertificates() {
   const [requestError, setRequestError] = useState("");
   const [success, setSuccess] = useState("");
   const open = navigation.params.get("action") === "request";
+  const highlightedCertificateId = String(navigation.params.get("certificateId") || "").trim();
   const updateNavigation = navigation.update;
   const setOpen = useCallback((value) => updateNavigation({ action: value ? "request" : null }), [updateNavigation]);
   const [form, setForm] = useState({ type: "", purpose: "", notes: "" });
@@ -89,13 +90,34 @@ export default function StudentCertificates() {
   useEffect(() => {
     const refresh = () => { if (!profileLoading) load(false); };
     const onVisible = () => { if (document.visibilityState === "visible") refresh(); };
+    const onNotifNavigate = (event) => {
+      const typeLower = String(event?.detail?.type || "").toLowerCase();
+      const targetUrl = String(event?.detail?.actionUrl || "").toLowerCase();
+      if (typeLower.includes("certif") || targetUrl.includes("certificate")) {
+        refresh();
+      }
+    };
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("cms-notification-navigate", onNotifNavigate);
     return () => {
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("cms-notification-navigate", onNotifNavigate);
     };
   }, [load, profileLoading]);
+
+  useEffect(() => {
+    if (!highlightedCertificateId || !rows.length) return;
+    const matchIndex = rows.findIndex((row) =>
+      [read(row, "certificateId", "CertificateId", "id", "Id"), read(row, "certificateNumber", "CertificateNumber")]
+        .some((v) => v != null && String(v).trim() === highlightedCertificateId)
+    );
+    if (matchIndex >= 0) {
+      const targetPage = Math.floor(matchIndex / PAGE_SIZE) + 1;
+      if (targetPage !== page) setPage(targetPage);
+    }
+  }, [highlightedCertificateId, rows, page, setPage]);
 
   useEffect(() => {
     let channel;
@@ -249,7 +271,12 @@ export default function StudentCertificates() {
       {profileError || error ? <div className="sp-api-state is-error">{profileError || error}</div> : null}
       <StudentCard title="Certificate Requests" subtitle={`${rows.length} certificate request${rows.length === 1 ? "" : "s"}`}>
         {!rows.length && !error ? <StudentEmptyState title="No certificate requests" text="Your certificate requests and issued certificates will appear here."/> : <StudentDataTable columns={["Certificate No.", "Certificate Type", "Requested Date", "Purpose", "Status", "Action"]} rows={visibleRows} empty="No certificate requests found for this student." renderCell={(value, row, column, index) => {
-          if (index === 0) return read(row, "certificateNumber", "CertificateNumber") || "—";
+          if (index === 0) {
+            const num = read(row, "certificateNumber", "CertificateNumber") || "—";
+            const cid = String(read(row, "certificateId", "CertificateId", "id", "Id") || "").trim();
+            const isHighlighted = highlightedCertificateId && (cid === highlightedCertificateId || String(num).trim() === highlightedCertificateId);
+            return isHighlighted ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 700, color: "var(--cms-primary, #4f6b2f)" }}>{num}<span style={{ fontSize: 10, padding: "2px 6px", borderRadius: 999, background: "rgba(99, 134, 56, 0.14)", color: "#3f5920" }}>Selected</span></span> : num;
+          }
           if (index === 1) return read(row, "certificateType", "CertificateType", "templateTitle", "TemplateTitle") || "—";
           if (index === 2) return date(read(row, "requestDate", "RequestDate", "generatedAt", "GeneratedAt"));
           if (index === 3) return read(row, "purpose", "Purpose") || "—";

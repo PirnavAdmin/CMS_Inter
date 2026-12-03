@@ -232,8 +232,16 @@ namespace CollegeManagement.API.Repositories.Implementations
             }
             else if (!string.IsNullOrWhiteSpace(enquiryType) && !enquiryType.Equals("All", StringComparison.OrdinalIgnoreCase))
             {
-                whereClauses.Add("e.`EnquiryType` = @EnquiryType");
-                p.Add("@EnquiryType", enquiryType);
+                if (enquiryType.Equals("PlatformLead", StringComparison.OrdinalIgnoreCase) ||
+                    enquiryType.Equals("Demo Request", StringComparison.OrdinalIgnoreCase))
+                {
+                    whereClauses.Add("(e.`EnquiryType` IN ('PlatformLead', 'Demo Request'))");
+                }
+                else
+                {
+                    whereClauses.Add("e.`EnquiryType` = @EnquiryType");
+                    p.Add("@EnquiryType", enquiryType);
+                }
             }
 
             if (campusId.HasValue && campusId.Value > 0)
@@ -298,8 +306,16 @@ namespace CollegeManagement.API.Repositories.Implementations
             }
             else if (!string.IsNullOrWhiteSpace(enquiryType) && !enquiryType.Equals("All", StringComparison.OrdinalIgnoreCase))
             {
-                whereClauses.Add("`EnquiryType` = @EnquiryType");
-                p.Add("@EnquiryType", enquiryType);
+                if (enquiryType.Equals("PlatformLead", StringComparison.OrdinalIgnoreCase) ||
+                    enquiryType.Equals("Demo Request", StringComparison.OrdinalIgnoreCase))
+                {
+                    whereClauses.Add("`EnquiryType` IN ('PlatformLead', 'Demo Request')");
+                }
+                else
+                {
+                    whereClauses.Add("`EnquiryType` = @EnquiryType");
+                    p.Add("@EnquiryType", enquiryType);
+                }
             }
 
             if (campusId.HasValue && campusId.Value > 0)
@@ -333,6 +349,7 @@ namespace CollegeManagement.API.Repositories.Implementations
 
             DateTime? contactedAt = existing.ContactedAt;
             DateTime? resolvedAt = existing.ResolvedAt;
+            bool resettingToNew = request.Status.Equals("New", StringComparison.OrdinalIgnoreCase);
 
             if (request.Status.Equals("Contacted", StringComparison.OrdinalIgnoreCase))
             {
@@ -346,12 +363,13 @@ namespace CollegeManagement.API.Repositories.Implementations
             const string sql = @"
                 UPDATE `Enquiries` SET
                     `Status` = @Status,
-                    `ResponseNotes` = COALESCE(@ResponseNotes, `ResponseNotes`),
-                    `ContactMethodUsed` = COALESCE(@ContactMethodUsed, `ContactMethodUsed`),
-                    `HandledByUserId` = COALESCE(@HandledByUserId, `HandledByUserId`),
-                    `HandledByStaffId` = COALESCE(@HandledByStaffId, `HandledByStaffId`),
-                    `HandledByStaffName` = COALESCE(@HandledByStaffName, `HandledByStaffName`),
-                    `HandledByRole` = COALESCE(@HandledByRole, `HandledByRole`),
+                    `ResponseNotes` = CASE WHEN @ResponseNotes IS NOT NULL THEN @ResponseNotes ELSE `ResponseNotes` END,
+                    `ContactMethodUsed` = CASE WHEN @ContactMethodUsed IS NOT NULL THEN @ContactMethodUsed ELSE `ContactMethodUsed` END,
+                    `HandledByUserId` = CASE WHEN @ResetToNew = 1 THEN NULL ELSE COALESCE(@HandledByUserId, `HandledByUserId`) END,
+                    `HandledByStaffId` = CASE WHEN @ResetToNew = 1 THEN NULL ELSE COALESCE(@HandledByStaffId, `HandledByStaffId`) END,
+                    `HandledByStaffName` = CASE WHEN @ResetToNew = 1 THEN NULL ELSE COALESCE(@HandledByStaffName, `HandledByStaffName`) END,
+                    `HandledByRole` = CASE WHEN @ResetToNew = 1 THEN NULL ELSE COALESCE(@HandledByRole, `HandledByRole`) END,
+                    `ClaimedAt` = CASE WHEN @ResetToNew = 1 THEN NULL ELSE COALESCE(`ClaimedAt`, UTC_TIMESTAMP()) END,
                     `AssignedToStaffId` = COALESCE(@AssignedToStaffId, `AssignedToStaffId`),
                     `AssignedToStaffName` = COALESCE(@AssignedToStaffName, `AssignedToStaffName`),
                     `ContactedAt` = @ContactedAt,
@@ -368,6 +386,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             {
                 Id = id,
                 request.Status,
+                ResetToNew = resettingToNew ? 1 : 0,
                 request.ResponseNotes,
                 request.ContactMethodUsed,
                 HandledByUserId = effectiveUserId > 0 ? (int?)effectiveUserId : null,

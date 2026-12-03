@@ -977,14 +977,13 @@ namespace CollegeManagement.API.Controllers.V1
                         examinationId,
                         "/student/results");
 
-                    await _notificationService.SendToRolesAsync(
-                        new[] { "Parent" },
-                        null,
+                    await _notificationService.SendToStudentParentsAsync(
+                        studentId,
                         title,
                         parentMsg,
                         "Results",
                         examinationId,
-                        "/parent/results");
+                        "/parent-dashboard/academics?tab=results");
 
                     return Ok(new { success = true, message = "Pass/Fail notification sent to student and parent." });
                 }

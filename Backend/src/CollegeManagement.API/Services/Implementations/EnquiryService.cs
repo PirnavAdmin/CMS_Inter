@@ -68,7 +68,7 @@ namespace CollegeManagement.API.Services.Implementations
                     message,
                     type: "Enquiry",
                     referenceId: id,
-                    actionUrl: "/dashboard/enquiry-management");
+                    actionUrl: isPlatformLead ? "/super-admin/enquiries" : "/dashboard/enquiry-management");
             }
             catch (Exception notifEx)
             {
@@ -125,7 +125,18 @@ namespace CollegeManagement.API.Services.Implementations
                 bool isSameStaffName = !string.IsNullOrWhiteSpace(callerStaffName) && string.Equals(existing.HandledByStaffName?.Trim(), callerStaffName.Trim(), StringComparison.OrdinalIgnoreCase);
                 bool isAdminCaller = !string.IsNullOrWhiteSpace(callerRole) && callerRole.Contains("Admin", StringComparison.OrdinalIgnoreCase);
 
-                if (!isSameUser && !isSameStaffName && !isAdminCaller)
+                if (string.Equals(existing.EnquiryType, "PlatformLead", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(existing.EnquiryType, "Demo Request", StringComparison.OrdinalIgnoreCase))
+                {
+                    bool isSuperAdminCaller = !string.IsNullOrWhiteSpace(callerRole) &&
+                        callerRole.Replace(" ", "").Replace("_", "").Replace("-", "")
+                            .Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase);
+                    if (!isSuperAdminCaller)
+                    {
+                        throw new UnauthorizedAccessException("Only Super Admin can update landing page demo requests.");
+                    }
+                }
+                else if (!isSameUser && !isSameStaffName && !isAdminCaller)
                 {
                     throw new UnauthorizedAccessException($"Only the assigned owner ({existing.HandledByRole}: {existing.HandledByStaffName}) or an Administrator can update the status of this enquiry.");
                 }

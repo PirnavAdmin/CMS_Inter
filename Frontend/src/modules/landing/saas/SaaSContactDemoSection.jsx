@@ -38,6 +38,7 @@ export default function SaaSContactDemoSection({
   const whatsappMessage =
     contactConfig.whatsappMessage?.trim() ||
     "Hello, I am interested in scheduling a 1-on-1 demo of CMS Central for our Intermediate College.";
+  const officeHours = contactConfig.hours?.trim() || "Mon – Sat: 9:00 AM – 6:00 PM IST";
   const whatsappUrl = buildWhatsAppUrl(whatsappNumber, whatsappMessage);
 
   const validateField = (name, value) => {
@@ -190,7 +191,7 @@ export default function SaaSContactDemoSection({
                 <div className="desk-text-wrap">
                   <small>DIRECT EXECUTIVE SALES DESK</small>
                   <strong>{helpline}</strong>
-                  <span>Mon – Sat: 9:00 AM – 6:00 PM IST</span>
+                  <span>{officeHours}</span>
                 </div>
               </div>
 

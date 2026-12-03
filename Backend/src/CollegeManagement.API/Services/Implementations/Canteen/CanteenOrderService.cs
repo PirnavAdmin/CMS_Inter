@@ -565,7 +565,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                         "Staff",
                         "CanteenOrder Cancelled",
                         $"CanteenOrder #{order.OrderId} has been cancelled.",
-                        "CanteenOrder", "Warning", "/staff/board", order.OrderId, "CanteenOrder", campusId);
+                        "CanteenOrder", "Warning", "/canteen-staff-dashboard/board", order.OrderId, "CanteenOrder", campusId);
                 }
             }
             catch { }

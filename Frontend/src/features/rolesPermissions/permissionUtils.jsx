@@ -303,19 +303,13 @@ export function can(moduleKey, actionKey = ACTIONS.VIEW, permissions, user = get
     return true;
   }
 
+  // Enquiry Management is exclusively managed in the Super Admin portal
+  if (normMod === "enquiry-management" || normMod === "enquiries") {
+    return false;
+  }
+
   // Administrators have full access
   if (hasRole("ADMIN", user)) return true;
-
-  // Enquiry Management accessible to Admin, Principal, Receptionist, Non-Teaching
-  if (normMod === "enquiry-management" || normMod === "enquiries") {
-    if (hasRole("ADMIN", user) || hasRole("PRINCIPAL", user) || hasRole("RECEPTIONIST", user)) {
-      return true;
-    }
-    const roleStr = String(user?.role || user?.roleName || user?.roleCode || "").toLowerCase();
-    if (roleStr.includes("reception") || roleStr.includes("principal") || roleStr.includes("admin") || roleStr.includes("nonteaching") || roleStr.includes("non-teaching")) {
-      return true;
-    }
-  }
 
 
   const rawSource = permissions ?? user?.permissions ?? user?.rolePermissions;

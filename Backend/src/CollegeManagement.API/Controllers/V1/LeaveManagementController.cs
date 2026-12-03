@@ -168,7 +168,7 @@ namespace CollegeManagement.API.Controllers.V1
             {
                 var staffName = User.Identity?.Name ?? $"Staff #{request.StaffId}";
                 var campusId = GetCurrentCampusId();
-                if (_notificationService != null) await _notificationService.SendToRolesAsync(new[] { "Admin", "Super Admin", "Principal" }, campusId, "New Leave Request", $"{staffName} submitted a leave application from {request.StartDate:dd-MMM-yyyy} to {request.EndDate:dd-MMM-yyyy}.", "Leave", result?.StaffLeaveRequestId, $"/dashboard/leave-management?tab=all&leaveId={result?.StaffLeaveRequestId}");
+                if (_notificationService != null) await _notificationService.SendToRolesAsync(new[] { "Admin", "Principal" }, campusId, "New Leave Request", $"{staffName} submitted a leave application from {request.StartDate:dd-MMM-yyyy} to {request.EndDate:dd-MMM-yyyy}.", "Leave", result?.StaffLeaveRequestId, $"/admin-dashboard/leave-management?tab=requests&view={result?.StaffLeaveRequestId}");
 
             }
             catch { }

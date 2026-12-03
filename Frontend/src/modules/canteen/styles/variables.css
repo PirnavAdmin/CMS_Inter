@@ -1,14 +1,14 @@
 .canteen-portal-root,
 .canteen-portal-root[data-theme="light"] {
-  /* Color Palette - Institutional Navy & Blue Accent */
-  --color-primary: #1e3a8a;          /* Deep institutional navy */
-  --color-primary-hover: #1e40af;    /* Navy hover */
-  --color-primary-light: #eff6ff;    /* Very light navy tint */
-  --color-primary-border: #bfdbfe;
+  /* Color Palette - Theme-aware with Institutional Navy fallback */
+  --color-primary: var(--cms-primary, #1e3a8a);
+  --color-primary-hover: var(--cms-primary-dark, #1e40af);
+  --color-primary-light: var(--cms-primary-soft, #eff6ff);
+  --color-primary-border: var(--cms-primary-border, #bfdbfe);
   
-  --color-accent: #2563eb;           /* Blue 600 */
-  --color-accent-hover: #1d4ed8;     /* Blue 700 */
-  --color-accent-subtle: #dbeafe;
+  --color-accent: var(--cms-primary, #2563eb);
+  --color-accent-hover: var(--cms-primary-dark, #1d4ed8);
+  --color-accent-subtle: var(--cms-primary-soft, #dbeafe);
 
   /* Neutral Surface & Backgrounds (Light Theme) */
   --bg-app: #f8fafc;                 /* Slate 50 */
@@ -103,14 +103,14 @@
 .canteen-portal-root[data-theme="dark"],
 [data-theme="dark"] .canteen-portal-root {
   /* Color Palette */
-  --color-primary: #3b82f6;          /* Vibrant blue in dark mode */
-  --color-primary-hover: #60a5fa;
-  --color-primary-light: rgba(59, 130, 246, 0.15);
-  --color-primary-border: rgba(59, 130, 246, 0.35);
+  --color-primary: var(--cms-primary, #3b82f6);
+  --color-primary-hover: var(--cms-primary-dark, #60a5fa);
+  --color-primary-light: var(--cms-primary-soft, rgba(59, 130, 246, 0.15));
+  --color-primary-border: var(--cms-primary-border, rgba(59, 130, 246, 0.35));
   
-  --color-accent: #3b82f6;
-  --color-accent-hover: #2563eb;
-  --color-accent-subtle: rgba(59, 130, 246, 0.2);
+  --color-accent: var(--cms-primary, #3b82f6);
+  --color-accent-hover: var(--cms-primary-dark, #2563eb);
+  --color-accent-subtle: var(--cms-primary-soft, rgba(59, 130, 246, 0.2));
 
   /* Neutral Surface & Backgrounds (Dark Theme) */
   --bg-app: #0b1120;                 /* Midnight Deep Slate 950 */

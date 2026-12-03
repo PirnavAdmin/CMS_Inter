@@ -1,4 +1,7 @@
 import React, { useState, useMemo, useRef } from "react";
+import { useNavigate } from "react-router-dom";
+import { resolveNotificationTarget } from "@/services/notificationRouting.js";
+import { getAuthUser } from "@/modules/auth/authStorage.js";
 import {
   Bell,
   Search,
@@ -86,6 +89,7 @@ function getNotificationCategoryIcon(category = "", title = "") {
 }
 
 export default function SuperAdminNotificationPopover({ isOpen }) {
+  const navigate = useNavigate();
   const { data, markNotificationsRead } = useSuperAdmin?.() || { data: {} };
   const popoverRef = useRef(null);
 
@@ -154,11 +158,16 @@ export default function SuperAdminNotificationPopover({ isOpen }) {
     });
   }, [items, activeTab, searchTerm, selectedCategory, selectedStatus]);
 
-  // Mark single notification as read
+  // Mark single notification as read & navigate to target
   const handleItemClick = async (item) => {
-    if (item.isRead) return;
-    const numId = Number(item.notificationId || String(item.id).replace("notif-", ""));
-    if (numId) await markNotificationsRead?.([numId]);
+    const targetRoute = resolveNotificationTarget(item, getAuthUser());
+    if (!item.isRead) {
+      const numId = Number(item.notificationId || String(item.id).replace("notif-", ""));
+      if (numId) await markNotificationsRead?.([numId]);
+    }
+    if (targetRoute) {
+      navigate(targetRoute);
+    }
   };
 
   // Mark all visible unread as read

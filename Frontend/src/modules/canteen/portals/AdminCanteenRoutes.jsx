@@ -1,7 +1,8 @@
 import React, { lazy, Suspense } from 'react';
-import { Navigate, NavLink, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import DashboardLayout from '@/shared/layouts/DashboardLayout/DashboardLayout.jsx';
 import { CanteenProviders } from '../app/providers/CanteenProviders';
+import { FacultyProvider } from '@/modules/faculty/FacultyContext.jsx';
 
 const DashboardPage = lazy(() => import('../modules/admin/dashboard/pages/DashboardPage'));
 const MenuListPage = lazy(() => import('../modules/admin/menu/pages/MenuListPage'));
@@ -19,61 +20,37 @@ const EditCategoryPage = lazy(() => import('../modules/admin/categories/pages/Ed
 const CategoryDetailsPage = lazy(() => import('../modules/admin/categories/pages/CategoryDetailsPage'));
 const SettingsPage = lazy(() => import('../modules/admin/settings/pages/SettingsPage'));
 
-const ADMIN_CANTEEN_TABS = [
-  { label: 'Dashboard', to: '/admin-dashboard/canteen', end: true },
-  { label: 'Menu', to: '/admin-dashboard/canteen/menu' },
-  { label: 'Orders', to: '/admin-dashboard/canteen/orders' },
-  { label: 'Inventory', to: '/admin-dashboard/canteen/inventory' },
-  { label: 'Outlets', to: '/admin-dashboard/canteen/outlets' },
-  { label: 'Categories', to: '/admin-dashboard/canteen/categories' },
-  { label: 'Reports', to: '/admin-dashboard/canteen/reports' },
-  { label: 'Feedback', to: '/admin-dashboard/canteen/feedback' },
-  { label: 'Settings', to: '/admin-dashboard/canteen/settings' },
+const FacultyMyAttendance = lazy(() => import('@/modules/faculty/pages/FacultyMyAttendance.jsx'));
+const FacultyLeave = lazy(() => import('@/modules/faculty/pages/FacultyLeave.jsx'));
+const FacultyReimbursement = lazy(() => import('@/modules/faculty/pages/FacultyReimbursement.jsx'));
+const FacultyHolidays = lazy(() => import('@/modules/faculty/pages/FacultyHolidays.jsx'));
+const FacultyProfile = lazy(() => import('@/modules/faculty/pages/FacultyProfile.jsx'));
+
+const ROUTE_HEADERS = [
+  { prefix: '/admin-dashboard/canteen/my-attendance', title: 'My Attendance', subtitle: 'Daily check-in, check-out, attendance history and regularization' },
+  { prefix: '/admin-dashboard/canteen/leave', title: 'Staff Leave', subtitle: 'Apply for leave, check balances and track approvals' },
+  { prefix: '/admin-dashboard/canteen/reimbursements', title: 'Reimbursements', subtitle: 'Submit expense claims and track reimbursement payouts' },
+  { prefix: '/admin-dashboard/canteen/holidays', title: 'Holidays', subtitle: 'View published academic and institutional holidays' },
+  { prefix: '/admin-dashboard/canteen/profile', title: 'My Profile', subtitle: 'View and manage your staff profile and documents' },
 ];
 
 export default function AdminCanteenRoutes() {
+  const { pathname } = useLocation();
+  const headerMeta = ROUTE_HEADERS.find((item) => pathname.startsWith(item.prefix)) || {
+    title: 'Canteen Management',
+    subtitle: 'Outlets, Menus, Orders, Inventory & Reports',
+  };
+
   return (
     <DashboardLayout
-      title="Canteen Management"
-      subtitle="Outlets, Menus, Orders, Inventory & Reports"
-      breadcrumb={[{ label: 'Campus Services' }, { label: 'Canteen Management' }]}
+      title={headerMeta.title}
+      subtitle={headerMeta.subtitle}
+      breadcrumb={[{ label: 'Campus Canteen' }, { label: headerMeta.title }]}
+      profilePath="/admin-dashboard/canteen/profile"
+      hidePageHeader
     >
       <CanteenProviders embedded>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
-          <nav
-            aria-label="Canteen sections"
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: '6px',
-              padding: '8px',
-              borderRadius: '12px',
-              background: 'var(--bg-surface, #ffffff)',
-              border: '1px solid var(--border-color, #e2e8f0)',
-              boxShadow: 'var(--shadow-xs)',
-            }}
-          >
-            {ADMIN_CANTEEN_TABS.map((tab) => (
-              <NavLink
-                key={tab.to}
-                to={tab.to}
-                end={tab.end}
-                style={({ isActive }) => ({
-                  padding: '7px 14px',
-                  borderRadius: '8px',
-                  fontSize: '13px',
-                  fontWeight: 600,
-                  textDecoration: 'none',
-                  background: isActive ? 'var(--cms-primary, var(--color-accent, #2563eb))' : 'transparent',
-                  color: isActive ? '#ffffff' : 'var(--text-secondary, #475569)',
-                  transition: 'all 150ms ease',
-                })}
-              >
-                {tab.label}
-              </NavLink>
-            ))}
-          </nav>
-
           <Suspense fallback={<div style={{ padding: '24px' }}>Loading Canteen module...</div>}>
             <Routes>
               <Route index element={<DashboardPage />} />
@@ -92,6 +69,46 @@ export default function AdminCanteenRoutes() {
               <Route path="categories/:id" element={<CategoryDetailsPage />} />
               <Route path="categories/:id/edit" element={<EditCategoryPage />} />
               <Route path="settings" element={<SettingsPage />} />
+              <Route
+                path="my-attendance"
+                element={
+                  <FacultyProvider>
+                    <FacultyMyAttendance />
+                  </FacultyProvider>
+                }
+              />
+              <Route
+                path="leave"
+                element={
+                  <FacultyProvider>
+                    <FacultyLeave />
+                  </FacultyProvider>
+                }
+              />
+              <Route
+                path="reimbursements"
+                element={
+                  <FacultyProvider>
+                    <FacultyReimbursement />
+                  </FacultyProvider>
+                }
+              />
+              <Route
+                path="holidays"
+                element={
+                  <FacultyProvider>
+                    <FacultyHolidays />
+                  </FacultyProvider>
+                }
+              />
+              <Route
+                path="profile"
+                element={
+                  <FacultyProvider>
+                    <FacultyProfile />
+                  </FacultyProvider>
+                }
+              />
               <Route path="*" element={<Navigate to="/admin-dashboard/canteen" replace />} />
             </Routes>
           </Suspense>

@@ -2113,9 +2113,25 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
     }
 
     if (statusParam && ["Requested", "Generated", "Reviewed", "Approved", "Issued", "Cancelled"].includes(statusParam)) {
-      setWorkflowStatusFilter(statusParam);
+      // When navigating to a specific certificate via notification, check whether it has already progressed past statusParam
+      if (reqIdParam) {
+        const matchedRow = rows.find((r) =>
+          [r.id, r.backendId, r.certificateId, r.serverCertificateId]
+            .some((v) => v != null && String(v) === String(reqIdParam))
+        );
+        if (matchedRow && toDisplayStatus(matchedRow.status) !== statusParam) {
+          setWorkflowStatusFilter("All");
+        } else {
+          setWorkflowStatusFilter(statusParam);
+        }
+      } else {
+        setWorkflowStatusFilter(statusParam);
+      }
       setActionPage(1);
-    } else if (reqIdParam || statusParam === "Requested") {
+    } else if (reqIdParam) {
+      setWorkflowStatusFilter("All");
+      setActionPage(1);
+    } else if (statusParam === "Requested") {
       setWorkflowStatusFilter("Requested");
       setActionPage(1);
     }
@@ -2124,7 +2140,20 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
       setWorkflowQuery(reqIdParam || admNoParam);
       setActionPage(1);
     }
-  }, [searchParams]);
+  }, [searchParams, rows]);
+
+  useEffect(() => {
+    const onNotifNavigate = (event) => {
+      const typeLower = String(event?.detail?.type || "").toLowerCase();
+      const targetUrl = String(event?.detail?.actionUrl || "").toLowerCase();
+      if (typeLower.includes("certif") || targetUrl.includes("certificate")) {
+        refreshCertificateData({ showLoader: false });
+      }
+    };
+    window.addEventListener("cms-notification-navigate", onNotifNavigate);
+    return () => window.removeEventListener("cms-notification-navigate", onNotifNavigate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     // Clear student form selection on board or academic year switch to guarantee dropdown consistency
@@ -3630,6 +3659,10 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
     const isWorkflowRecord = ["Requested", "Generated", "Reviewed", "Approved", "Issued", "Cancelled"].includes(rowStatus);
     const matchesStatus = workflowStatusFilter === "All" || rowStatus === workflowStatusFilter;
     const matchesSearch = !normalizedWorkflowQuery || [
+      row.id,
+      row.backendId,
+      row.certificateId,
+      row.serverCertificateId,
       row.number,
       row.admissionNo,
       row.student,

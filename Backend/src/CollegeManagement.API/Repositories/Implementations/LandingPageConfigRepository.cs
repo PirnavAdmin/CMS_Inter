@@ -29,22 +29,25 @@ namespace CollegeManagement.API.Repositories.Implementations
             return conn;
         }
 
+        private static bool _schemaChecked = false;
+
         public async Task EnsureSchemaAlignedAsync()
         {
+            if (_schemaChecked) return;
             using var conn = await GetOpenConnectionAsync();
             const string ddl = @"
                 CREATE TABLE IF NOT EXISTS `LandingPageConfigs` (
                     `Id` INT NOT NULL AUTO_INCREMENT,
                     `CampusId` INT NULL UNIQUE,
-                    `CollegeName` VARCHAR(255) NOT NULL DEFAULT 'Pirnav College',
-                    `LandingBadge` VARCHAR(255) NOT NULL DEFAULT 'A Smarter Campus Starts Here',
+                    `CollegeName` VARCHAR(255) NOT NULL DEFAULT 'CMS Central',
+                    `LandingBadge` VARCHAR(255) NOT NULL DEFAULT 'Complete Intermediate College Management Platform',
                     `LandingHeadline` TEXT NULL,
                     `LandingDescription` TEXT NULL,
                     `FooterDescription` TEXT NULL,
                     `ContactAddress` VARCHAR(500) NULL,
                     `ContactEmail` VARCHAR(150) NULL,
                     `ContactPhone` VARCHAR(50) NULL,
-                    `OfficeHours` VARCHAR(200) NULL DEFAULT 'Monday – Saturday: 9:00 AM – 5:00 PM',
+                    `OfficeHours` VARCHAR(200) NULL DEFAULT 'Monday – Saturday: 9:00 AM – 6:00 PM IST',
                     `SocialLinksJson` LONGTEXT NULL,
                     `HeaderLogo` VARCHAR(500) NULL,
                     `FooterLogo` VARCHAR(500) NULL,
@@ -59,10 +62,12 @@ namespace CollegeManagement.API.Repositories.Implementations
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
             ";
             await conn.ExecuteAsync(ddl);
+            _schemaChecked = true;
         }
 
         public async Task<LandingPageConfigDto> GetLandingPageConfigAsync(int? campusId = null)
         {
+            await EnsureSchemaAlignedAsync();
             using var conn = await GetOpenConnectionAsync();
             const string sql = @"
                 SELECT 
@@ -126,6 +131,7 @@ namespace CollegeManagement.API.Repositories.Implementations
 
         public async Task<bool> SaveLandingPageConfigAsync(SaveLandingPageConfigRequest request, int? updatedByUserId = null)
         {
+            await EnsureSchemaAlignedAsync();
             using var conn = await GetOpenConnectionAsync();
 
             string? socialsJson = request.SocialLinks != null

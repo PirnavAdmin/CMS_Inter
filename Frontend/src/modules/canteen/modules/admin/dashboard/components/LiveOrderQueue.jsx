@@ -165,7 +165,7 @@ export const LiveOrderQueue = ({ orders = [], loading = false }) => {
                   flexShrink: 0
                 }}>
                   <div style={{
-                    backgroundColor: '#1e3a8a',
+                    backgroundColor: 'var(--color-primary)',
                     color: '#ffffff',
                     padding: '2px 5px',
                     borderRadius: '3px',

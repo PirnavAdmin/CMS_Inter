@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import apiClient from "../api/axios.js";
 import { apiEndpoints } from "../api/apiEndpoints.js";
@@ -225,18 +225,42 @@ export function AcademicProvider({ children }) {
     persist(getTenantKey(YEAR_STORAGE_KEY), year);
   }, [academicYears]);
 
+  const allBoardsRef = useRef([]);
+  const pendingPreferredYearRef = useRef(null);
+
+  useEffect(() => {
+    allBoardsRef.current = allBoards;
+  }, [allBoards]);
+
   useEffect(() => {
     const handleLogout = () => {
+      pendingPreferredYearRef.current = null;
       setAllBoards([]);
       setAcademicYears([]);
       setSelectedBoardState(null);
       setSelectedAcademicYearState(null);
     };
-    window.addEventListener("cms_academic_masters_updated", refreshAcademicContext);
+    const handleMastersUpdated = (event) => {
+      const detail = event?.detail;
+      if (detail?.preferredAcademicYear) {
+        pendingPreferredYearRef.current = detail.preferredAcademicYear;
+      }
+      if (detail?.preferredBoardId) {
+        const matchedBoard = allBoardsRef.current.find(
+          (board) => String(boardIdOf(board)) === String(detail.preferredBoardId),
+        );
+        if (matchedBoard) {
+          setSelectedBoardState(matchedBoard);
+          persist(getTenantKey(BOARD_STORAGE_KEY), matchedBoard);
+        }
+      }
+      refreshAcademicContext();
+    };
+    window.addEventListener("cms_academic_masters_updated", handleMastersUpdated);
     window.addEventListener("cms-auth-login", refreshAcademicContext);
     window.addEventListener("cms-auth-logout", handleLogout);
     return () => {
-      window.removeEventListener("cms_academic_masters_updated", refreshAcademicContext);
+      window.removeEventListener("cms_academic_masters_updated", handleMastersUpdated);
       window.removeEventListener("cms-auth-login", refreshAcademicContext);
       window.removeEventListener("cms-auth-logout", handleLogout);
     };
@@ -298,15 +322,26 @@ export function AcademicProvider({ children }) {
       const fetched = uniqueById(asList(response).filter((year) => {
         const boardId = valueOf(year, "boardId", "BoardId");
         const campusId = valueOf(year, "campusId", "CampusId");
-        const name = String(valueOf(year, "academicYearName", "AcademicYearName", "yearName", "YearName", "name", "Name", "code", "Code") || "");
-        const matchesCampus = !effectiveCampusId || campusId == null || String(campusId) === String(effectiveCampusId);
-        const matchesBoard = !effectiveBoardId || boardId == null || String(boardId) === String(effectiveBoardId);
-        return matchesCampus && matchesBoard && isActive(year) && !name.includes("2028") && !name.includes("2029");
+        const campusNum = Number(campusId);
+        const boardNum = Number(boardId);
+        const matchesCampus =
+          !effectiveCampusId || campusId == null || (Number.isFinite(campusNum) && campusNum <= 0) || String(campusId) === String(effectiveCampusId);
+        const matchesBoard =
+          !effectiveBoardId || boardId == null || (Number.isFinite(boardNum) && boardNum <= 0) || String(boardId) === String(effectiveBoardId);
+        return matchesCampus && matchesBoard && isActive(year);
       }).map(mapYear));
       setAcademicYears(fetched);
       persist(yearCacheKey, fetched);
+      const preferred = pendingPreferredYearRef.current;
+      if (preferred) {
+        pendingPreferredYearRef.current = null;
+      }
+      const preferredMapped = preferred ? mapYear(preferred) : null;
       setSelectedAcademicYearState((current) => {
-        const next = fetched.find((year) => sameYear(year, current)) ?? fetched[0] ?? null;
+        const preferredMatch = preferredMapped
+          ? fetched.find((year) => sameYear(year, preferredMapped))
+          : null;
+        const next = preferredMatch ?? fetched.find((year) => sameYear(year, current)) ?? fetched[0] ?? null;
         persist(getTenantKey(YEAR_STORAGE_KEY), next);
         return next;
       });

@@ -94,8 +94,11 @@ class NotificationStore {
     if (typeof window === "undefined") return;
     window.addEventListener("cms-auth-logout", () => this.reset());
     window.addEventListener("storage", (e) => {
-      if (e.key === "token" && !e.newValue) {
-        this.reset();
+      if (e.key === "token") {
+        const nextKey = resolveSessionKey();
+        if (!e.newValue || (this.state.sessionKey && nextKey !== this.state.sessionKey)) {
+          this.reset();
+        }
       }
     });
   }

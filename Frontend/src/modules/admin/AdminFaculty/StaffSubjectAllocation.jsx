@@ -18,61 +18,35 @@ import {
   deleteStaffSubjectAllocation,
 } from "../../../api/staffApi";
 import { SkeletonTable } from "../../../shared/components/Ui.jsx";
+import { useAcademicContext } from "@/context/AcademicContext.jsx";
+import { useCampusContext } from "@/context/CampusContext.jsx";
+import apiClient from "@/api/axios.js";
+import { apiEndpoints } from "@/api/apiEndpoints.js";
+import { getAuthUser } from "@/modules/auth/authStorage.js";
 import "./StaffSubjectAllocation.css";
 
-const BOARDS = ["State Board (BIE Telangana/AP)", "CBSE", "ICSE", "Autonomous"];
-const ACADEMIC_YEARS = ["2024-2025", "2025-2026", "2026-2027"];
 const GROUPS = ["MPC", "BiPC", "MEC", "CEC", "HEC"];
 const ACADEMIC_LEVELS = ["Junior Inter (1st Year)", "Senior Inter (2nd Year)"];
 const SECTIONS = ["Section A", "Section B", "Section C", "Section D"];
 
-const DEFAULT_SUBJECTS = [
-  "Mathematics 1A",
-  "Mathematics 1B",
-  "Mathematics 2A",
-  "Mathematics 2B",
-  "Physics 1",
-  "Physics 2",
-  "Chemistry 1",
-  "Chemistry 2",
-  "Botany 1",
-  "Botany 2",
-  "Zoology 1",
-  "Zoology 2",
-  "English 1",
-  "English 2",
-  "Sanskrit 1",
-  "Sanskrit 2",
-  "Telugu 1",
-  "Telugu 2",
-  "Hindi 1",
-  "Hindi 2",
-  "Commerce 1",
-  "Commerce 2",
-  "Economics 1",
-  "Economics 2",
-  "Civics 1",
-  "Civics 2",
-  "History 1",
-  "History 2",
-  "Computer Science 1",
-  "Computer Science 2",
-];
-
 const StaffSubjectAllocation = () => {
+  const { boards, academicYears, selectedBoardId, selectedAcademicYearId } = useAcademicContext();
+  const { selectedCampusId, selectedCampus } = useCampusContext();
   const [teachingStaff, setTeachingStaff] = useState([]);
   const [allocations, setAllocations] = useState([]);
+  const [availableSubjects, setAvailableSubjects] = useState([]);
+  const [loadingSubjects, setLoadingSubjects] = useState(false);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState({ show: false, message: "", type: "success" });
 
   const [form, setForm] = useState({
     staffId: "",
-    board: BOARDS[0],
-    academicYear: ACADEMIC_YEARS[0],
+    board: "",
+    academicYear: "",
     group: GROUPS[0],
     academicLevel: ACADEMIC_LEVELS[0],
     section: SECTIONS[0],
-    subject: DEFAULT_SUBJECTS[0],
+    subject: "",
   });
 
   const [errors, setErrors] = useState({});
@@ -124,20 +98,81 @@ const StaffSubjectAllocation = () => {
     }
   }, [form.staffId]);
 
+  useEffect(() => {
+    const defaultBoard = boards.find((b) => String(b.boardId ?? b.id) === String(selectedBoardId)) || boards[0];
+    const defaultYear = academicYears.find((y) => String(y.academicYearId ?? y.id) === String(selectedAcademicYearId)) || academicYears[0];
+    setForm((prev) => ({
+      ...prev,
+      board: prev.board || defaultBoard?.boardName || defaultBoard?.name || defaultBoard?.code || "",
+      academicYear: prev.academicYear || defaultYear?.academicYearName || defaultYear?.name || "",
+    }));
+  }, [boards, academicYears, selectedBoardId, selectedAcademicYearId]);
+
+  useEffect(() => {
+    let active = true;
+    const matchedBoard = boards.find((b) => [b.boardName, b.name, b.code].some((lbl) => lbl && lbl === form.board));
+    const matchedYear = academicYears.find((y) => [y.academicYearName, y.name, y.label].some((lbl) => lbl && lbl === form.academicYear));
+    const boardId = Number(matchedBoard?.boardId ?? matchedBoard?.id ?? selectedBoardId) || undefined;
+    const academicYearId = Number(matchedYear?.academicYearId ?? matchedYear?.id ?? selectedAcademicYearId) || undefined;
+    const campusId = Number(selectedCampusId) || undefined;
+    const collegeId = Number(selectedCampus?.collegeId ?? getAuthUser()?.collegeId) || undefined;
+
+    setLoadingSubjects(true);
+    apiClient
+      .get(apiEndpoints.subjects.getAll, {
+        params: {
+          isActive: true,
+          ...(collegeId ? { collegeId } : {}),
+          ...(campusId ? { campusId, campusIds: String(campusId) } : {}),
+          ...(boardId ? { boardId, boardIds: String(boardId) } : {}),
+          ...(academicYearId ? { academicYearId } : {}),
+        },
+      })
+      .then((res) => {
+        if (!active) return;
+        const raw = res?.data;
+        const data = raw?.items || raw?.data || (Array.isArray(raw) ? raw : []);
+        const names = Array.isArray(data)
+          ? [...new Set(data.map((item) => item?.subjectName || item?.name || item?.subjectCode || "").map((s) => s.trim()).filter(Boolean))]
+          : [];
+        setAvailableSubjects(names);
+        setForm((prev) => ({
+          ...prev,
+          subject: names.includes(prev.subject) ? prev.subject : (names[0] || ""),
+        }));
+      })
+      .catch((err) => {
+        console.warn("Failed to load Subject Management subjects:", err);
+        if (active) {
+          setAvailableSubjects([]);
+          setForm((prev) => ({ ...prev, subject: "" }));
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingSubjects(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [boards, academicYears, form.board, form.academicYear, selectedBoardId, selectedAcademicYearId, selectedCampusId, selectedCampus?.collegeId]);
+
   const setField = (key, value) => {
     setForm((f) => ({ ...f, [key]: value }));
     setErrors((e) => ({ ...e, [key]: "" }));
   };
 
   const resetForm = () => {
+    const defaultBoard = boards.find((b) => String(b.boardId ?? b.id) === String(selectedBoardId)) || boards[0];
+    const defaultYear = academicYears.find((y) => String(y.academicYearId ?? y.id) === String(selectedAcademicYearId)) || academicYears[0];
     setForm({
       staffId: teachingStaff.length > 0 ? (teachingStaff[0].id || teachingStaff[0].staffId) : "",
-      board: BOARDS[0],
-      academicYear: ACADEMIC_YEARS[0],
+      board: defaultBoard?.boardName || defaultBoard?.name || defaultBoard?.code || "",
+      academicYear: defaultYear?.academicYearName || defaultYear?.name || "",
       group: GROUPS[0],
       academicLevel: ACADEMIC_LEVELS[0],
       section: SECTIONS[0],
-      subject: DEFAULT_SUBJECTS[0],
+      subject: availableSubjects[0] || "",
     });
     setErrors({});
     setEditingId(null);
@@ -147,6 +182,10 @@ const StaffSubjectAllocation = () => {
     e.preventDefault();
     if (!form.staffId) {
       setErrors({ staffId: "Please select a teaching staff member." });
+      return;
+    }
+    if (!form.subject) {
+      setErrors({ subject: "Please select a configured subject from Subject Management." });
       return;
     }
 
@@ -185,12 +224,12 @@ const StaffSubjectAllocation = () => {
     setEditingId(item.id);
     setForm({
       staffId: item.staffId,
-      board: item.boardName || BOARDS[0],
-      academicYear: ACADEMIC_YEARS[0],
+      board: item.boardName || boards[0]?.boardName || boards[0]?.name || "",
+      academicYear: academicYears[0]?.academicYearName || academicYears[0]?.name || "",
       group: item.groupName || GROUPS[0],
       academicLevel: item.academicLevelName || ACADEMIC_LEVELS[0],
       section: item.sectionName || item.section || SECTIONS[0],
-      subject: item.subjectName || item.subjectCode || DEFAULT_SUBJECTS[0],
+      subject: item.subjectName || item.subjectCode || availableSubjects[0] || "",
     });
   };
 
@@ -292,11 +331,15 @@ const StaffSubjectAllocation = () => {
                 value={form.board}
                 onChange={(e) => setField("board", e.target.value)}
               >
-                {BOARDS.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
+                {boards.length === 0 ? <option value="">Select Board</option> : null}
+                {boards.map((b) => {
+                  const name = b.boardName || b.name || b.code;
+                  return (
+                    <option key={b.id || b.boardId || name} value={name}>
+                      {name}
+                    </option>
+                  );
+                })}
               </select>
             </div>
 
@@ -308,11 +351,15 @@ const StaffSubjectAllocation = () => {
                 value={form.academicYear}
                 onChange={(e) => setField("academicYear", e.target.value)}
               >
-                {ACADEMIC_YEARS.map((y) => (
-                  <option key={y} value={y}>
-                    {y}
-                  </option>
-                ))}
+                {academicYears.length === 0 ? <option value="">Select Academic Year</option> : null}
+                {academicYears.map((y) => {
+                  const name = y.academicYearName || y.name || y.label;
+                  return (
+                    <option key={y.id || y.academicYearId || name} value={name}>
+                      {name}
+                    </option>
+                  );
+                })}
               </select>
             </div>
 
@@ -371,13 +418,20 @@ const StaffSubjectAllocation = () => {
                 className="ssa-select"
                 value={form.subject}
                 onChange={(e) => setField("subject", e.target.value)}
+                disabled={loadingSubjects}
               >
-                {DEFAULT_SUBJECTS.map((sub) => (
+                {availableSubjects.length === 0 ? (
+                  <option value="">
+                    {loadingSubjects ? "Loading subjects..." : "No subjects configured in Subject Management"}
+                  </option>
+                ) : null}
+                {availableSubjects.map((sub) => (
                   <option key={sub} value={sub}>
                     {sub}
                   </option>
                 ))}
               </select>
+              {errors.subject && <span className="ssa-error">{errors.subject}</span>}
             </div>
           </div>
 

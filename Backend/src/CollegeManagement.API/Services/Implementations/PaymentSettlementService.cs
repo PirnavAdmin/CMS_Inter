@@ -680,13 +680,13 @@ public class PaymentSettlementService : IPaymentSettlementService
                     ? studentFee.Student.StudentName.Trim()
                     : $"Student #{request.StudentId}";
                 await _notificationService.SendToRolesAsync(
-                    new[] { "Admin", "Super Admin", "SuperAdmin", "Accountant", "Finance" },
+                    new[] { "Admin", "Accountant", "Finance" },
                     campusId,
                     "UTR Submitted for Verification",
                     $"UTR {cleanUtr} for ₹{request.Amount:N2} ({studentName}) is awaiting verification.",
                     "Fee",
                     targetTransaction.Id,
-                    "/dashboard/fee-structure");
+                    "/admin-dashboard/fee-structure");
             }
             catch { /* Non-critical notification failure */ }
         }
@@ -1208,13 +1208,13 @@ public class PaymentSettlementService : IPaymentSettlementService
             }
 
             await _notificationService.SendToRolesAsync(
-                new[] { "Admin", "Super Admin", "SuperAdmin", "Accountant", "Finance" },
+                new[] { "Admin", "Accountant", "Finance" },
                 resolvedCampusId,
                 "Fee Payment Settled",
                 $"Payment of ₹{amount:N2} collected for {studentDisplayName} via {paymentMode}. Receipt #{resolvedReceiptNumber}.",
                 "Fee",
                 resolvedFeePaymentId,
-                "/dashboard/fee-structure");
+                "/admin-dashboard/fee-structure");
         }
         catch (Exception notifEx)
         {

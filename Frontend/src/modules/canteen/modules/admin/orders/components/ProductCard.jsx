@@ -305,18 +305,18 @@ export const ProductCard = ({
                   width: '38px',
                   height: '38px',
                   borderRadius: '50%',
-                  backgroundColor: '#f59e0b',
+                  backgroundColor: 'var(--color-primary)',
                   color: '#ffffff',
                   border: 'none',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   cursor: 'pointer',
-                  boxShadow: '0 2px 6px rgba(245, 158, 11, 0.35)',
+                  boxShadow: 'var(--shadow-sm)',
                   transition: 'background-color 0.15s ease, transform 0.1s ease'
                 }}
-                onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#d97706'; }}
-                onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = '#f59e0b'; }}
+                onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--color-primary-hover)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'var(--color-primary)'; }}
                 onMouseDown={(e) => { e.currentTarget.style.transform = 'scale(0.92)'; }}
                 onMouseUp={(e) => { e.currentTarget.style.transform = 'scale(1)'; }}
               >
@@ -327,8 +327,8 @@ export const ProductCard = ({
                 style={{
                   display: 'flex',
                   alignItems: 'center',
-                  backgroundColor: '#fef3c7',
-                  border: '1px solid #fde68a',
+                  backgroundColor: 'var(--color-primary-light)',
+                  border: '1px solid var(--color-primary-border)',
                   borderRadius: '9999px',
                   padding: '3px 4px',
                   gap: '6px',
@@ -343,9 +343,9 @@ export const ProductCard = ({
                     width: '26px',
                     height: '26px',
                     borderRadius: '50%',
-                    backgroundColor: '#ffffff',
-                    border: '1px solid #fde68a',
-                    color: '#b45309',
+                    backgroundColor: 'var(--bg-surface)',
+                    border: '1px solid var(--color-primary-border)',
+                    color: 'var(--color-primary)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -361,7 +361,7 @@ export const ProductCard = ({
                     textAlign: 'center',
                     fontWeight: 700,
                     fontSize: '13px',
-                    color: '#92400e'
+                    color: 'var(--color-primary)'
                   }}
                 >
                   {quantity}
@@ -375,7 +375,7 @@ export const ProductCard = ({
                     width: '26px',
                     height: '26px',
                     borderRadius: '50%',
-                    backgroundColor: '#f59e0b',
+                    backgroundColor: 'var(--color-primary)',
                     border: 'none',
                     color: '#ffffff',
                     display: 'flex',

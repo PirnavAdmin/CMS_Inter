@@ -2,19 +2,11 @@ import ThemeSettingsCard from "@/shared/components/ThemeSettingsCard.jsx";
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Sliders,
   Award,
-  Calendar,
-  CheckCircle2,
-  Bell,
-  Clock,
   FileText,
-  Landmark,
   Save,
   RotateCcw,
-  ShieldCheck,
   ArrowRight,
-  ExternalLink,
 } from "lucide-react";
 import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
 import { Toast } from "@/shared/components/Ui.jsx";
@@ -26,8 +18,6 @@ import templatesImg from "@/assets/settings-3d/templates.png";
 import boardYearImg from "@/assets/settings-3d/board-academic-year.png";
 import { SHOW_HALL_TICKETS } from "../hallTicketsConfig.js";
 import "./ExamCellSettingsPage.css";
-
-const STORAGE_KEY = "cms_exam_cell_settings";
 
 const DEFAULT_SETTINGS = {
   // Grading & Evaluation (Backend /api/v1/examinations/settings)
@@ -44,18 +34,12 @@ const DEFAULT_SETTINGS = {
   includePrincipalSign: true,
   autoLockSeatingHours: 24,
   allowManualHallTicketRelease: true,
-
-  // Results & Notifications
-  smsAlertsOnPublish: true,
-  emailMarksheetCopy: true,
-  restrictResultsForFeeDue: false,
-  autoArchivePastExams: true,
 };
 
 export default function ExamCellSettingsPage() {
   const navigate = useNavigate();
   const campusCtx = useCampusContext();
-  const campusId = campusCtx?.selectedCampusId || campusCtx?.selectedCampus?.campusId || campusCtx?.selectedCampus?.id || 1;
+  const campusId = campusCtx?.selectedCampusId || campusCtx?.selectedCampus?.campusId || campusCtx?.selectedCampus?.id;
 
   const [activeTab, setActiveTab] = useExamCellTab({
     moduleKey: "settings",
@@ -64,23 +48,16 @@ export default function ExamCellSettingsPage() {
       "grading": "grading",
       "grading-evaluation": "grading",
       "evaluation": "grading",
+      "results": "grading",
+      "publishing": "grading",
+      "publishing-notifications": "grading",
+      "notifications": "grading",
       "halltickets": "halltickets",
       "hall-ticket": "halltickets",
       "attendance": "halltickets",
-      "results": "results",
-      "publishing": "results",
-      "publishing-notifications": "results",
-      "notifications": "results",
     },
   });
-  const [settings, setSettings] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? { ...DEFAULT_SETTINGS, ...JSON.parse(saved) } : DEFAULT_SETTINGS;
-    } catch {
-      return DEFAULT_SETTINGS;
-    }
-  });
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -113,8 +90,10 @@ export default function ExamCellSettingsPage() {
             setLastUpdatedAt(data.updatedAt);
           }
         }
-      } catch {
-        // Cached default values remain active seamlessly
+      } catch (err) {
+        if (isMounted) {
+          showToast("Failed to load examination settings: " + (err?.response?.data?.message || err.message || "Server error"), "error");
+        }
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -142,7 +121,6 @@ export default function ExamCellSettingsPage() {
       const result = await updateExaminationSettings(campusId, payload);
       if (result?.updatedAt) setLastUpdatedAt(result.updatedAt);
 
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
       showToast("Exam Cell settings saved and applied to database successfully!", "success");
     } catch (err) {
       console.error("Failed to save examination settings:", err);
@@ -167,7 +145,6 @@ export default function ExamCellSettingsPage() {
         };
         const result = await updateExaminationSettings(campusId, defaultPayload);
         if (result?.updatedAt) setLastUpdatedAt(result.updatedAt);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_SETTINGS));
         showToast("Restored system default Exam Cell settings in database.", "info");
       } catch (err) {
         console.error("Failed to reset examination settings:", err);
@@ -267,19 +244,11 @@ export default function ExamCellSettingsPage() {
               <span>Hall Ticket &amp; Attendance</span>
             </button>
           )}
-          <button
-            type="button"
-            className={`ec-settings-tab ${activeTab === "results" ? "is-active" : ""}`}
-            onClick={() => setActiveTab("results")}
-          >
-            <Bell size={16} />
-            <span>Publishing &amp; Notifications</span>
-          </button>
         </div>
 
         {/* SETTINGS CONTENT FORM */}
         <form onSubmit={handleSave} className="ec-settings-form">
-          {activeTab === "grading" && (
+          {(!SHOW_HALL_TICKETS || activeTab !== "halltickets") && (
             <div className="ec-settings-section">
               <div className="ec-settings-section-head">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
@@ -466,65 +435,6 @@ export default function ExamCellSettingsPage() {
                   <div className="ec-toggle-text">
                     <strong>Permit Exam Cell Manual Admit Card Overrides</strong>
                     <span>Allows Exam Incharge to manually generate Hall Ticket for eligible special cases.</span>
-                  </div>
-                </label>
-              </div>
-            </div>
-          )}
-
-          {activeTab === "results" && (
-            <div className="ec-settings-section">
-              <div className="ec-settings-section-head">
-                <h3>Result Publishing &amp; Broadcast Settings</h3>
-                <p>Configure automated notifications, alerts, and publication security.</p>
-              </div>
-
-              <div className="ec-toggle-group">
-                <label className="ec-toggle-label">
-                  <input
-                    type="checkbox"
-                    checked={settings.smsAlertsOnPublish}
-                    onChange={(e) => updateSetting("smsAlertsOnPublish", e.target.checked)}
-                  />
-                  <div className="ec-toggle-text">
-                    <strong>Broadcast SMS Alerts to Registered Parent Mobiles</strong>
-                    <span>Dispatches automated SMS score summary immediately upon section result publication.</span>
-                  </div>
-                </label>
-
-                <label className="ec-toggle-label">
-                  <input
-                    type="checkbox"
-                    checked={settings.emailMarksheetCopy}
-                    onChange={(e) => updateSetting("emailMarksheetCopy", e.target.checked)}
-                  />
-                  <div className="ec-toggle-text">
-                    <strong>Email PDF Marksheet to Parent &amp; Student</strong>
-                    <span>Attaches digitally verified electronic statement of marks to registered emails.</span>
-                  </div>
-                </label>
-
-                <label className="ec-toggle-label">
-                  <input
-                    type="checkbox"
-                    checked={settings.restrictResultsForFeeDue}
-                    onChange={(e) => updateSetting("restrictResultsForFeeDue", e.target.checked)}
-                  />
-                  <div className="ec-toggle-text">
-                    <strong>Restrict Result View on Portal for Outstanding Fee Defaulters</strong>
-                    <span>Withholds online mark sheet display until finance clearance is approved.</span>
-                  </div>
-                </label>
-
-                <label className="ec-toggle-label">
-                  <input
-                    type="checkbox"
-                    checked={settings.autoArchivePastExams}
-                    onChange={(e) => updateSetting("autoArchivePastExams", e.target.checked)}
-                  />
-                  <div className="ec-toggle-text">
-                    <strong>Auto-Archive Past Term Examinations</strong>
-                    <span>Moves completed and published examination records into the audit archive after 90 days.</span>
                   </div>
                 </label>
               </div>

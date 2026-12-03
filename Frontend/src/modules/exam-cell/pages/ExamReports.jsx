@@ -21,7 +21,6 @@ import { useCampusContext } from "@/context/CampusContext.jsx";
 import DashboardLayout from "../layout/ExamCellPageLayout.jsx";
 import { getModuleState, saveModuleState } from "../statePersistence.js";
 import { Toast, Pagination } from "@/shared/components/Ui.jsx";
-import { enrichExaminations } from "../services/examCellMasterData.js";
 import "@/modules/admin/AdminExaminations/ExaminationPage.css";
 import "./ExamReports.css";
 
@@ -251,22 +250,9 @@ export default function ExamReports() {
       })
       .then((res) => {
         if (!active) return;
-        let list = enrichExaminations(unwrapRecords(res));
-        if (list.length === 0) {
-          api
-            .get(apiEndpoints.examinations.getAll, { params: { campusId, pageSize: 1000 } })
-            .then((fb) => {
-              if (active) {
-                const fbList = enrichExaminations(unwrapRecords(fb));
-                setExams(fbList);
-                if (fbList.length > 0 && !examId) setExamId(getExamId(fbList[0]));
-              }
-            })
-            .catch(() => {});
-        } else {
-          setExams(list);
-          if (list.length > 0 && !examId) setExamId(getExamId(list[0]));
-        }
+        const list = unwrapRecords(res);
+        setExams(list);
+        if (list.length > 0 && !examId) setExamId(getExamId(list[0]));
       })
       .catch((err) => {
         if (active) showToast(getApiErrorMessage(err) || "Failed to load examinations.", "error");

@@ -119,8 +119,8 @@ export const DashboardKPICards = ({ summary = {}, loading = false }) => {
       tag: 'Today',
       subtext: 'Placed today',
       icon: ShoppingBag,
-      color: '#2563eb',
-      bg: '#eff6ff'
+      color: 'var(--color-primary)',
+      bg: 'var(--color-primary-light)'
     },
     {
       label: 'Pending Orders',
@@ -137,8 +137,8 @@ export const DashboardKPICards = ({ summary = {}, loading = false }) => {
       tag: 'Queued',
       subtext: 'Queued for prep',
       icon: CheckCircle2,
-      color: '#0284c7',
-      bg: '#f0f9ff'
+      color: 'var(--color-primary)',
+      bg: 'var(--color-primary-light)'
     },
     {
       label: 'In Kitchen (Prep)',
@@ -183,8 +183,8 @@ export const DashboardKPICards = ({ summary = {}, loading = false }) => {
       tag: 'Today',
       subtext: 'Today gross billing',
       icon: IndianRupee,
-      color: '#0284c7',
-      bg: '#e0f2fe'
+      color: 'var(--color-primary)',
+      bg: 'var(--color-primary-light)'
     },
     {
       label: 'Total Sales Revenue',
@@ -192,8 +192,8 @@ export const DashboardKPICards = ({ summary = {}, loading = false }) => {
       tag: 'Monthly',
       subtext: 'Current month gross',
       icon: IndianRupee,
-      color: '#1e3a8a',
-      bg: '#e0e7ff',
+      color: 'var(--color-primary)',
+      bg: 'var(--color-primary-light)',
       isHero: true
     }
   ];

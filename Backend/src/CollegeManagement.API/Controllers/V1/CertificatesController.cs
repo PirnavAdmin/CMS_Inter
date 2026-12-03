@@ -350,9 +350,9 @@ public class CertificatesController : ControllerBase
                 var studentName = !string.IsNullOrWhiteSpace(result.StudentName) ? result.StudentName : request.AdmissionNo;
                 var notifTitle = "New Certificate Request";
                 var notifMessage = $"{studentName} ({request.AdmissionNo}) submitted a request for {request.CertificateType}.";
-                var actionUrl = $"/dashboard/certificates?tab=actions&requestId={result.CertificateId}&status=Requested";
+                var actionUrl = $"/admin-dashboard/certificates?tab=actions&requestId={result.CertificateId}&status=Requested";
 
-                await _notificationService.SendToRolesAsync(new[] { "Admin", "Super Admin", "Principal", "Exam Cell" }, result.CampusId, notifTitle, notifMessage, "Certificate", result.CertificateId, actionUrl);
+                await _notificationService.SendToRolesAsync(new[] { "Admin", "Principal", "Exam Cell" }, result.CampusId, notifTitle, notifMessage, "Certificate", result.CertificateId, actionUrl);
 
 
             }
@@ -449,15 +449,15 @@ public class CertificatesController : ControllerBase
                         "Certificates",
                         id,
                         $"/student-dashboard/certificates?certificateId={id}");
+
+                    await _notificationService.SendToStudentParentsAsync(
+                        cert.StudentId,
+                        "Certificate Approved",
+                        $"Certificate ({cert.CertificateType}) for {cert.StudentName ?? "your ward"} has been approved.",
+                        "Certificates",
+                        id,
+                        $"/parent-dashboard/documents?certificateId={id}");
                 }
-                await _notificationService.SendToRolesAsync(
-                    new[] { "Parent" },
-                    cert.CampusId,
-                    "Certificate Approved",
-                    $"Certificate ({cert.CertificateType}) for {cert.StudentName ?? "your ward"} has been approved.",
-                    "Certificates",
-                    id,
-                    $"/parent-dashboard/documents?certificateId={id}");
             }
         }
         catch { }
@@ -499,15 +499,15 @@ public class CertificatesController : ControllerBase
                             "Certificates",
                             id,
                             $"/student-dashboard/certificates?certificateId={id}");
+
+                        await _notificationService.SendToStudentParentsAsync(
+                            cert.StudentId,
+                            "Certificate Ready for Download",
+                            $"Certificate ({cert.CertificateType}) for {cert.StudentName ?? "your ward"} has been issued and is available for download.",
+                            "Certificates",
+                            id,
+                            $"/parent-dashboard/documents?certificateId={id}");
                     }
-                    await _notificationService.SendToRolesAsync(
-                        new[] { "Parent" },
-                        cert.CampusId,
-                        "Certificate Ready for Download",
-                        $"Certificate ({cert.CertificateType}) for {cert.StudentName ?? "your ward"} has been issued and is available for download.",
-                        "Certificates",
-                        id,
-                        $"/parent-dashboard/documents?certificateId={id}");
                 }
             }
             catch { }

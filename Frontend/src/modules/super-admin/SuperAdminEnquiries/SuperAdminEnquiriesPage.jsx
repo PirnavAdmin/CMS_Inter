@@ -8,11 +8,11 @@ export default function SuperAdminEnquiriesPage() {
       <header className="sa-enquiries-header">
         <div>
           <span className="sa-enquiries-eyebrow">
-            ADMISSIONS &amp; DEMO ENQUIRIES
+            LANDING PAGE DEMO REQUESTS &amp; LEADS
           </span>
           <h1>Enquiry Management</h1>
           <p>
-            Monitor prospective student admissions, landing page demo requests, track follow-ups, and log consultation notes.
+            Review live demo requests submitted directly from the landing page, contact prospective institutions, and update follow-up status.
           </p>
         </div>
       </header>

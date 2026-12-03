@@ -34,7 +34,7 @@ import "./EnquiriesListView.css";
 
 const STATUS_OPTIONS = ["All", "New", "In Progress", "Contacted", "Resolved"];
 
-const CATEGORY_OPTIONS = [
+const CAMPUS_CATEGORY_OPTIONS = [
   "All",
   "Admissions",
   "Fee Structure & Scholarships",
@@ -45,15 +45,18 @@ const CATEGORY_OPTIONS = [
   "Other",
 ];
 
+const SUPER_ADMIN_CATEGORY_OPTIONS = ["All", "PlatformLead", "Demo Request"];
+
 // Helper to determine active user's identity and normalized role for tracking
 function getActiveHandler(portalType = "admin") {
   const user = getAuthUser() || {};
   const storedRole = String(getAuthItem("role") || user.role || user.roleName || user.designation || "Staff");
-  const name = user.name || user.fullName || user.userName || user.email || "Staff Member";
+  const name = user.name || user.fullName || user.userName || user.email || (portalType === "super-admin" ? "Super Admin" : "Staff Member");
 
-  const norm = `${storedRole} ${user.designation || ""} ${portalType}`.trim().toLowerCase();
+  const norm = `${storedRole} ${user.designation || ""} ${portalType}`.trim().toLowerCase().replace(/[_-]+/g, " ");
   let role = "Staff";
-  if (norm.includes("admin")) role = "Admin";
+  if (portalType === "super-admin" || norm.includes("super admin") || norm.includes("superadmin")) role = "Super Admin";
+  else if (norm.includes("admin")) role = "Admin";
   else if (norm.includes("principal") || portalType === "principal") role = "Principal";
   else if (norm.includes("reception") || portalType === "receptionist") role = "Receptionist";
 
@@ -81,6 +84,8 @@ function checkIsHandledByMe(row, currentHandler) {
 }
 
 export default function EnquiriesListView({ portalType = "admin" }) {
+  const isSuperAdminPortal = portalType === "super-admin";
+  const categoryOptions = isSuperAdminPortal ? SUPER_ADMIN_CATEGORY_OPTIONS : CAMPUS_CATEGORY_OPTIONS;
   const { selectedCampusId } = useCampusContext();
   const [searchParams] = useSearchParams();
   const urlEnquiryId = searchParams.get("enquiryId");
@@ -109,9 +114,16 @@ export default function EnquiriesListView({ portalType = "admin" }) {
   const [modalStatus, setModalStatus] = useState("Contacted");
   const [modalMethod, setModalMethod] = useState("Phone");
   const [modalNotes, setModalNotes] = useState("");
+  const [modalError, setModalError] = useState("");
   const [savingStatus, setSavingStatus] = useState(false);
   const [takingChargeId, setTakingChargeId] = useState(null);
   const [toastMessage, setToastMessage] = useState("");
+
+  useEffect(() => {
+    if (!toastMessage) return undefined;
+    const timer = window.setTimeout(() => setToastMessage(""), 3500);
+    return () => window.clearTimeout(timer);
+  }, [toastMessage]);
 
   // Modals for read-only tracking view and message preview
   const [viewMessageEnquiry, setViewMessageEnquiry] = useState(null);
@@ -127,7 +139,7 @@ export default function EnquiriesListView({ portalType = "admin" }) {
     async (signal) => {
       const authUser = getAuthUser();
       const isTenantCollege = Boolean(authUser?.collegeId && Number(authUser.collegeId) > 1);
-      if (isTenantCollege && !selectedCampusId) {
+      if (!isSuperAdminPortal && isTenantCollege && !selectedCampusId) {
         setItems([]);
         setStats({
           totalCount: 0,
@@ -144,22 +156,35 @@ export default function EnquiriesListView({ portalType = "admin" }) {
       setLoading(true);
       setError("");
       try {
+        const scopedEnquiryType = isSuperAdminPortal
+          ? categoryFilter !== "All"
+            ? categoryFilter
+            : "PlatformLead"
+          : undefined;
+        const scopedCampusId = isSuperAdminPortal ? undefined : selectedCampusId ? Number(selectedCampusId) : undefined;
+
         const [listRes, statsRes] = await Promise.all([
           enquiryApi.listEnquiries(
             {
-              campusId: selectedCampusId ? Number(selectedCampusId) : undefined,
+              campusId: scopedCampusId,
               status: statusFilter !== "All" ? statusFilter : undefined,
               search: searchTerm || undefined,
+              enquiryType: scopedEnquiryType,
               page: 1,
               pageSize: 100,
             },
             signal,
           ),
-          enquiryApi.getStats(selectedCampusId ? Number(selectedCampusId) : undefined, signal),
+          enquiryApi.getStats(scopedCampusId, signal, isSuperAdminPortal ? "PlatformLead" : null),
         ]);
 
         let filtered = listRes.items || [];
-        if (categoryFilter !== "All") {
+        if (isSuperAdminPortal) {
+          filtered = filtered.filter((item) => {
+            const typeNorm = String(item.enquiryType || "").trim().toLowerCase();
+            return typeNorm === "platformlead" || typeNorm === "demo request";
+          });
+        } else if (categoryFilter !== "All") {
           filtered = filtered.filter(
             (item) => String(item.enquiryType || "").toLowerCase() === categoryFilter.toLowerCase(),
           );
@@ -175,7 +200,7 @@ export default function EnquiriesListView({ portalType = "admin" }) {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [selectedCampusId, statusFilter, categoryFilter, searchTerm],
+    [isSuperAdminPortal, selectedCampusId, statusFilter, categoryFilter, searchTerm],
   );
 
   // Initial load
@@ -219,7 +244,9 @@ export default function EnquiriesListView({ portalType = "admin" }) {
           loadData();
         }
       };
-    } catch (_) {}
+    } catch {
+      /* BroadcastChannel unavailable */
+    }
 
     const handleCustomUpdate = () => loadData();
     window.addEventListener("cms-enquiry-updated", handleCustomUpdate);
@@ -255,6 +282,7 @@ export default function EnquiriesListView({ portalType = "admin" }) {
     setModalStatus(enquiry.status === "New" ? "In Progress" : enquiry.status);
     setModalMethod(enquiry.contactMethodUsed || "Phone");
     setModalNotes(enquiry.responseNotes || "");
+    setModalError("");
     setModalOpen(true);
   };
 
@@ -269,15 +297,16 @@ export default function EnquiriesListView({ portalType = "admin" }) {
         role: currentHandler.role,
       });
 
-      setToastMessage(`✓ You took exclusive charge of this enquiry as ${currentHandler.role}.`);
-      setTimeout(() => setToastMessage(""), 5000);
+      setToastMessage(`You took exclusive charge of this enquiry as ${currentHandler.role}.`);
 
       // Broadcast update across portals
       try {
         const channel = new BroadcastChannel("cms-enquiries-channel");
         channel.postMessage({ type: "enquiry-updated", enquiryId: enquiry.id });
         channel.close();
-      } catch (_) {}
+      } catch {
+        /* BroadcastChannel unavailable */
+      }
       window.dispatchEvent(new CustomEvent("cms-enquiry-updated", { detail: { enquiryId: enquiry.id } }));
 
       // Automatically open follow-up interaction modal
@@ -292,6 +321,7 @@ export default function EnquiriesListView({ portalType = "admin" }) {
       setModalStatus(updated.status === "New" ? "In Progress" : updated.status);
       setModalMethod(updated.contactMethodUsed || "Phone");
       setModalNotes(updated.responseNotes || "");
+      setModalError("");
       setModalOpen(true);
 
       await loadData();
@@ -299,10 +329,10 @@ export default function EnquiriesListView({ portalType = "admin" }) {
       if (err?.response?.status === 409) {
         const claimedRole = err.response?.data?.claimedBy?.role || "another staff member";
         const claimedName = err.response?.data?.claimedBy?.staffName ? ` (${err.response.data.claimedBy.staffName})` : "";
-        alert(`Exclusive Ownership: This inquiry was already claimed by ${claimedRole}${claimedName}. Only one person can take charge of an enquiry.`);
+        setError(`Exclusive Ownership: This inquiry was already claimed by ${claimedRole}${claimedName}. Only one person can take charge of an enquiry.`);
         await loadData();
       } else {
-        alert(getApiErrorMessage(err) || "Failed to take charge of enquiry.");
+        setError(getApiErrorMessage(err) || "Failed to take charge of enquiry.");
       }
     } finally {
       setTakingChargeId(null);
@@ -328,43 +358,55 @@ export default function EnquiriesListView({ portalType = "admin" }) {
     e.preventDefault();
     if (!activeEnquiry) return;
 
+    const trimmedNotes = modalNotes.trim();
+    if (!trimmedNotes) {
+      setModalError("Please enter conversation and follow-up notes before updating track.");
+      return;
+    }
+
+    setModalError("");
     setSavingStatus(true);
     try {
       await enquiryApi.updateStatus(activeEnquiry.id, {
         status: modalStatus,
         contactMethodUsed: modalMethod,
-        responseNotes: modalNotes.trim(),
+        responseNotes: trimmedNotes,
         handledByUserId: currentHandler.id ? Number(currentHandler.id) : undefined,
         handledByStaffName: currentHandler.name,
         handledByRole: currentHandler.role,
       });
 
       setModalOpen(false);
-      setToastMessage(`✓ Tracked successfully: ${currentHandler.role} (${currentHandler.name}) updated status to "${modalStatus}".`);
-      setTimeout(() => setToastMessage(""), 5000);
+      setToastMessage(`Tracked successfully: ${currentHandler.role} (${currentHandler.name}) updated status to "${modalStatus}".`);
 
       // Broadcast update to all other tabs and screens
       try {
         const channel = new BroadcastChannel("cms-enquiries-channel");
         channel.postMessage({ type: "enquiry-updated", enquiryId: activeEnquiry.id });
         channel.close();
-      } catch (_) {}
+      } catch {
+        /* BroadcastChannel unavailable */
+      }
       window.dispatchEvent(new CustomEvent("cms-enquiry-updated", { detail: { enquiryId: activeEnquiry.id } }));
 
       await loadData();
     } catch (err) {
-      if (err?.response?.status === 403) {
-        alert(err.response?.data?.message || "Forbidden: Only the assigned owner or an administrator can update this enquiry.");
-      } else {
-        alert(getApiErrorMessage(err) || "Failed to update enquiry status.");
-      }
+      setModalError(getApiErrorMessage(err) || "Failed to update enquiry status.");
     } finally {
       setSavingStatus(false);
     }
   };
 
-  const getRoleBadge = (role, staffName) => {
+  const getRoleBadge = (role) => {
     const norm = String(role || "").toLowerCase();
+    if (norm.includes("super admin") || norm.includes("superadmin")) {
+      return (
+        <span className="enq-charge-badge is-super-admin" title="Super Admin is handling this lead">
+          <Shield size={12} />
+          <span>Super Admin</span>
+        </span>
+      );
+    }
     if (norm.includes("admin")) {
       return (
         <span className="enq-charge-badge is-admin" title="Administrator took charge">
@@ -542,9 +584,13 @@ export default function EnquiriesListView({ portalType = "admin" }) {
               onChange={(e) => setCategoryFilter(e.target.value)}
               aria-label="Filter by category"
             >
-              {CATEGORY_OPTIONS.map((cat) => (
+              {categoryOptions.map((cat) => (
                 <option key={cat} value={cat}>
-                  {cat === "All" ? "All Categories" : cat}
+                  {cat === "All"
+                    ? "All Categories"
+                    : cat === "PlatformLead"
+                      ? "Landing Page Demo Request"
+                      : cat}
                 </option>
               ))}
             </select>
@@ -586,11 +632,13 @@ export default function EnquiriesListView({ portalType = "admin" }) {
         ) : items.length === 0 ? (
           <div className="enq-empty-state">
             <Inbox size={42} />
-            <h3>No enquiries found</h3>
+            <h3>{isSuperAdminPortal ? "No demo requests found" : "No enquiries found"}</h3>
             <p>
               {searchTerm || statusFilter !== "All" || categoryFilter !== "All"
-                ? "No visitor enquiries match your search or filter parameters. Try clearing filters."
-                : "No prospective visitor inquiries have been submitted yet. They will appear here immediately."}
+                ? "No records match your search or filter parameters. Try clearing filters."
+                : isSuperAdminPortal
+                  ? "No client demo requests have been submitted from the landing page yet. New demo requests will appear here immediately."
+                  : "No prospective visitor inquiries have been submitted yet. They will appear here immediately."}
             </p>
           </div>
         ) : (
@@ -657,7 +705,9 @@ export default function EnquiriesListView({ portalType = "admin" }) {
                       {/* Category & Message Preview */}
                       <td>
                         <div className="enq-subject-cell">
-                          <span className="enq-category-pill">{row.enquiryType}</span>
+                          <span className="enq-category-pill">
+                            {row.enquiryType === "PlatformLead" ? "Demo Request" : row.enquiryType}
+                          </span>
                           <span className="enq-subject-text" title={row.subject}>
                             {row.subject || "General Enquiry"}
                           </span>
@@ -678,7 +728,7 @@ export default function EnquiriesListView({ portalType = "admin" }) {
                           {hasHandler ? (
                             <>
                               <div className="enq-handler-head">
-                                {getRoleBadge(row.handledByRole, row.handledByStaffName)}
+                                {getRoleBadge(row.handledByRole)}
                                 <span className="enq-handler-name">
                                   {row.handledByStaffName || "Authorized Staff"}
                                 </span>
@@ -710,10 +760,12 @@ export default function EnquiriesListView({ portalType = "admin" }) {
                             <div className="enq-unassigned-box">
                               <span className="enq-unassigned-badge">
                                 <Clock size={12} />
-                                <span>Awaiting Charge</span>
+                                <span>{isSuperAdminPortal ? "Pending Follow-up" : "Awaiting Charge"}</span>
                               </span>
                               <p className="enq-unassigned-text">
-                                No one has contacted this visitor yet. Click "Take Charge" to record interaction.
+                                {isSuperAdminPortal
+                                  ? "Client demo request received. Click \"Update Track\" to log follow-up and status."
+                                  : "No one has contacted this visitor yet. Click \"Take Charge\" to record interaction."}
                               </p>
                             </div>
                           )}
@@ -756,7 +808,17 @@ export default function EnquiriesListView({ portalType = "admin" }) {
                       {/* Actions Cell */}
                       <td>
                         <div className="enq-actions-cell">
-                          {!hasHandler ? (
+                          {isSuperAdminPortal ? (
+                            <button
+                              type="button"
+                              className="enq-charge-btn is-super-admin-action"
+                              onClick={() => openChargeModal(row)}
+                              title="Update lead status, contact channel & follow-up notes"
+                            >
+                              <FileText size={14} />
+                              <span>Update Track</span>
+                            </button>
+                          ) : !hasHandler ? (
                             <button
                               type="button"
                               className="enq-charge-btn is-primary"
@@ -819,42 +881,47 @@ export default function EnquiriesListView({ portalType = "admin" }) {
                           <div className="enq-quick-dials">
                             <button
                               type="button"
-                              className="enq-dial-btn"
-                              style={{ background: "#f8fafc", color: "#475569", border: "1px solid #e2e8f0" }}
+                              className="enq-dial-btn is-history"
                               onClick={() => openHistoryModal(row)}
                               title="View complete audit timeline & history"
+                              aria-label="View complete audit timeline & history"
                             >
-                              <History size={13} />
+                              <History size={14} />
                             </button>
 
                             <a
                               href={`tel:${row.mobile.replace(/[^+\d]/g, "")}`}
                               className="enq-dial-btn is-call"
                               title={`Call ${row.fullName}`}
+                              aria-label={`Call ${row.fullName}`}
                             >
-                              <Phone size={13} />
+                              <Phone size={14} />
                             </a>
 
                             <a
                               href={`https://wa.me/${row.mobile.replace(/[^+\d]/g, "")}?text=${encodeURIComponent(
-                                `Hello ${row.fullName}, this is regarding your enquiry at Pirnav College.`,
+                                isSuperAdminPortal
+                                  ? `Hello ${row.fullName}, this is regarding your CMS Central demo request.`
+                                  : `Hello ${row.fullName}, this is regarding your enquiry.`,
                               )}`}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="enq-dial-btn is-whatsapp"
                               title="Chat on WhatsApp"
+                              aria-label="Chat on WhatsApp"
                             >
-                              <MessageSquare size={13} />
+                              <MessageSquare size={14} />
                             </a>
 
                             <a
                               href={`mailto:${row.email}?subject=${encodeURIComponent(
-                                `Regarding your enquiry: ${row.subject || "Pirnav College Information"}`,
+                                `Regarding your enquiry: ${row.subject || (isSuperAdminPortal ? "CMS Central Demo Request" : "College Information")}`,
                               )}`}
                               className="enq-dial-btn is-email"
                               title="Send Email"
+                              aria-label="Send Email"
                             >
-                              <Mail size={13} />
+                              <Mail size={14} />
                             </a>
                           </div>
                         </div>
@@ -934,7 +1001,7 @@ export default function EnquiriesListView({ portalType = "admin" }) {
             </div>
 
             {/* Charge Takeover Notification Banner / Locked Notice */}
-            {activeEnquiry && Boolean(activeEnquiry.handledByStaffName || activeEnquiry.handledByRole) && !checkIsHandledByMe(activeEnquiry, currentHandler) ? (
+            {!isSuperAdminPortal && activeEnquiry && Boolean(activeEnquiry.handledByStaffName || activeEnquiry.handledByRole) && !checkIsHandledByMe(activeEnquiry, currentHandler) ? (
               <div className="enq-handler-banner is-locked">
                 <div className="enq-handler-banner-icon is-locked">
                   <Shield size={20} />
@@ -952,7 +1019,7 @@ export default function EnquiriesListView({ portalType = "admin" }) {
             ) : (
               <div className="enq-handler-banner">
                 <div className="enq-handler-banner-icon">
-                  {currentHandler.role === "Admin" ? (
+                  {currentHandler.role === "Admin" || currentHandler.role === "Super Admin" ? (
                     <Shield size={20} />
                   ) : currentHandler.role === "Principal" ? (
                     <GraduationCap size={20} />
@@ -962,20 +1029,27 @@ export default function EnquiriesListView({ portalType = "admin" }) {
                 </div>
                 <div>
                   <strong>
-                    You are taking charge as:{" "}
+                    {isSuperAdminPortal ? "Updating lead track as:" : "You are taking charge as:"}{" "}
                     <span className="enq-banner-role">[{currentHandler.role}]</span> {currentHandler.name}
                   </strong>
                   <p>
-                    This record will officially show that the {currentHandler.role} took charge of contacting this
-                    visitor.
+                    {isSuperAdminPortal
+                      ? "Changes to status, contact method, and follow-up notes are saved directly to the demo lead audit history."
+                      : `This record will officially show that the ${currentHandler.role} took charge of contacting this visitor.`}
                   </p>
                 </div>
               </div>
             )}
 
             {/* Form */}
-            <form onSubmit={handleSaveCharge}>
+            <form onSubmit={handleSaveCharge} noValidate>
               <div className="enq-modal-body">
+                {modalError && (
+                  <div className="enq-alert is-error" role="alert" style={{ marginBottom: "14px" }}>
+                    <AlertCircle size={16} />
+                    <span>{modalError}</span>
+                  </div>
+                )}
                 <div className="enq-form-row">
                   <div className="enq-form-field">
                     <label htmlFor="modal-enq-status">Lifecycle Status *</label>
@@ -984,13 +1058,13 @@ export default function EnquiriesListView({ portalType = "admin" }) {
                       value={modalStatus}
                       onChange={(e) => setModalStatus(e.target.value)}
                       required
-                      disabled={Boolean(activeEnquiry && Boolean(activeEnquiry.handledByStaffName || activeEnquiry.handledByRole) && !checkIsHandledByMe(activeEnquiry, currentHandler) && currentHandler.role !== "Admin")}
+                      disabled={!isSuperAdminPortal && Boolean(activeEnquiry && Boolean(activeEnquiry.handledByStaffName || activeEnquiry.handledByRole) && !checkIsHandledByMe(activeEnquiry, currentHandler) && currentHandler.role !== "Admin")}
                     >
                       <option value="In Progress">In Progress (Active Communication)</option>
                       <option value="Contacted">Contacted (Spoke / Answered Questions)</option>
-                      <option value="Resolved">Resolved (Admission Finalized / Done)</option>
-                      <option value="New">New (Reset to Unassigned)</option>
-                      <option value="Closed">Closed / Spam</option>
+                      <option value="Resolved">Resolved (Converted / Completed)</option>
+                      <option value="New">New (Reset to Pending)</option>
+                      <option value="Closed">Closed / Not Interested</option>
                     </select>
                   </div>
 
@@ -1001,12 +1075,12 @@ export default function EnquiriesListView({ portalType = "admin" }) {
                       value={modalMethod}
                       onChange={(e) => setModalMethod(e.target.value)}
                       required
-                      disabled={Boolean(activeEnquiry && Boolean(activeEnquiry.handledByStaffName || activeEnquiry.handledByRole) && !checkIsHandledByMe(activeEnquiry, currentHandler) && currentHandler.role !== "Admin")}
+                      disabled={!isSuperAdminPortal && Boolean(activeEnquiry && Boolean(activeEnquiry.handledByStaffName || activeEnquiry.handledByRole) && !checkIsHandledByMe(activeEnquiry, currentHandler) && currentHandler.role !== "Admin")}
                     >
                       <option value="Phone">Phone Call</option>
                       <option value="WhatsApp">WhatsApp Message</option>
                       <option value="Email">Official Email</option>
-                      <option value="In-Person">In-Person Campus Visit</option>
+                      <option value="In-Person">Live Product Demo / Meeting</option>
                     </select>
                   </div>
                 </div>
@@ -1016,15 +1090,20 @@ export default function EnquiriesListView({ portalType = "admin" }) {
                   <textarea
                     id="modal-enq-notes"
                     rows="4"
-                    placeholder="Document conversation details (e.g., explained fee structure, scheduled campus tour for Saturday, verified eligibility for MPC)..."
+                    placeholder="Document conversation details (e.g., explained pricing, scheduled live demo for Saturday)..."
                     value={modalNotes}
-                    onChange={(e) => setModalNotes(e.target.value)}
+                    onChange={(e) => {
+                      setModalNotes(e.target.value);
+                      if (modalError && e.target.value.trim()) setModalError("");
+                    }}
                     required
-                    readOnly={Boolean(activeEnquiry && Boolean(activeEnquiry.handledByStaffName || activeEnquiry.handledByRole) && !checkIsHandledByMe(activeEnquiry, currentHandler) && currentHandler.role !== "Admin")}
+                    aria-invalid={modalError ? "true" : "false"}
+                    readOnly={!isSuperAdminPortal && Boolean(activeEnquiry && Boolean(activeEnquiry.handledByStaffName || activeEnquiry.handledByRole) && !checkIsHandledByMe(activeEnquiry, currentHandler) && currentHandler.role !== "Admin")}
                   />
                   <small className="enq-field-hint">
-                    These notes and your identity ({currentHandler.role} — {currentHandler.name}) will be saved for
-                    full transparent tracking across Admin, Principal, and Receptionist dashboards.
+                    {isSuperAdminPortal
+                      ? `These notes and your identity (${currentHandler.role} — ${currentHandler.name}) will be saved to the audit timeline.`
+                      : `These notes and your identity (${currentHandler.role} — ${currentHandler.name}) will be saved for full transparent tracking across Admin, Principal, and Receptionist dashboards.`}
                   </small>
                 </div>
               </div>
@@ -1038,7 +1117,7 @@ export default function EnquiriesListView({ portalType = "admin" }) {
                 >
                   Cancel
                 </button>
-                {activeEnquiry && Boolean(activeEnquiry.handledByStaffName || activeEnquiry.handledByRole) && !checkIsHandledByMe(activeEnquiry, currentHandler) && currentHandler.role !== "Admin" ? (
+                {!isSuperAdminPortal && activeEnquiry && Boolean(activeEnquiry.handledByStaffName || activeEnquiry.handledByRole) && !checkIsHandledByMe(activeEnquiry, currentHandler) && currentHandler.role !== "Admin" ? (
                   <button type="button" className="enq-btn-secondary" onClick={() => setModalOpen(false)}>
                     Close (Locked to Handler)
                   </button>
@@ -1050,7 +1129,7 @@ export default function EnquiriesListView({ portalType = "admin" }) {
                       </>
                     ) : (
                       <>
-                        <CheckCircle2 size={15} /> Save &amp; Record Charge
+                        <CheckCircle2 size={15} /> {isSuperAdminPortal ? "Save Track Update" : "Save & Record Charge"}
                       </>
                     )}
                   </button>
@@ -1230,7 +1309,7 @@ export default function EnquiriesListView({ portalType = "admin" }) {
             </div>
 
             <div className="enq-modal-footer">
-              {viewMessageEnquiry && Boolean(viewMessageEnquiry.handledByStaffName || viewMessageEnquiry.handledByRole) && !checkIsHandledByMe(viewMessageEnquiry, currentHandler) ? (
+              {!isSuperAdminPortal && viewMessageEnquiry && Boolean(viewMessageEnquiry.handledByStaffName || viewMessageEnquiry.handledByRole) && !checkIsHandledByMe(viewMessageEnquiry, currentHandler) ? (
                 <button
                   type="button"
                   className="enq-btn-secondary"
@@ -1252,7 +1331,7 @@ export default function EnquiriesListView({ portalType = "admin" }) {
                     openChargeModal(enq);
                   }}
                 >
-                  <UserCheck size={14} /> Take Charge / Follow Up
+                  <UserCheck size={14} /> {isSuperAdminPortal ? "Update Track" : "Take Charge / Follow Up"}
                 </button>
               )}
               <button

@@ -1073,13 +1073,13 @@ namespace CollegeManagement.API.Controllers
                 try
                 {
                     await _notificationService.SendToRolesAsync(
-                        new[] { "Admin", "Super Admin", "Accountant", "Principal" },
+                        new[] { "Admin", "Accountant", "Principal" },
                         ResolveCampusId(),
                         "Salary Revision Requested",
                         $"Salary revision request #{revisionId} submitted for Staff #{request.StaffId}.",
                         "Payroll",
                         revisionId,
-                        "/dashboard/payroll");
+                        "/admin-dashboard/payroll/revisions");
                 }
                 catch { }
             }

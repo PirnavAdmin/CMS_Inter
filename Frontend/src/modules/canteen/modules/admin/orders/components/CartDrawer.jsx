@@ -584,7 +584,7 @@ export const CartDrawer = ({
                               width: '22px',
                               height: '22px',
                               borderRadius: '50%',
-                              backgroundColor: '#f59e0b',
+                              backgroundColor: 'var(--color-primary)',
                               border: 'none',
                               color: '#ffffff',
                               display: 'flex',
@@ -935,7 +935,7 @@ export const CartDrawer = ({
               alignItems: 'center',
               justifyContent: 'center',
               gap: '8px',
-              boxShadow: cartItems.length > 0 ? '0 4px 12px rgba(30, 58, 138, 0.25)' : 'none',
+              boxShadow: cartItems.length > 0 ? 'var(--shadow-md)' : 'none',
               transition: 'all 0.15s ease'
             }}
           >
@@ -969,10 +969,11 @@ export const CartDrawer = ({
               style={{
                 width: '100%',
                 maxWidth: '380px',
-                backgroundColor: '#ffffff',
+                backgroundColor: 'var(--bg-surface)',
                 borderRadius: '16px',
                 padding: '24px',
-                boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)',
+                boxShadow: 'var(--shadow-modal)',
+                border: '1px solid var(--border-color)',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -984,14 +985,15 @@ export const CartDrawer = ({
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', alignItems: 'center' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <QrIcon size={20} color="var(--color-primary, #1e3a8a)" />
-                  <span style={{ fontWeight: 700, fontSize: '16px', color: '#0f172a' }}>Scan to Pay at Counter</span>
+                  <QrIcon size={20} color="var(--color-primary)" />
+                  <span style={{ fontWeight: 700, fontSize: '16px', color: 'var(--text-primary)' }}>Scan to Pay at Counter</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsQrModalOpen(false)}
                   style={{
-                    background: '#f1f5f9',
+                    background: 'var(--bg-muted)',
+                    color: 'var(--text-secondary)',
                     border: 'none',
                     borderRadius: '50%',
                     width: '32px',
@@ -1006,7 +1008,7 @@ export const CartDrawer = ({
                 </button>
               </div>
 
-              <div style={{ fontSize: '13px', color: '#475569' }}>
+              <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
                 Please scan using Google Pay, PhonePe, Paytm, or any BHIM UPI app:
               </div>
 
@@ -1015,19 +1017,19 @@ export const CartDrawer = ({
                   padding: '16px',
                   backgroundColor: '#ffffff',
                   borderRadius: '16px',
-                  border: '2px solid #e2e8f0',
-                  boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'
+                  border: '2px solid var(--border-color)',
+                  boxShadow: 'var(--shadow-sm)'
                 }}
               >
                 <DynamicQrCode value={upiUri} size={230} />
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', width: '100%' }}>
-                <span style={{ fontSize: '12px', color: '#64748b' }}>Merchant: {upiConfig.upiMerchantName}</span>
-                <span style={{ fontSize: '13px', fontWeight: 600, fontFamily: 'monospace', color: '#0f172a' }}>
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Merchant: {upiConfig.upiMerchantName}</span>
+                <span style={{ fontSize: '13px', fontWeight: 600, fontFamily: 'monospace', color: 'var(--text-primary)' }}>
                   {upiConfig.upiVpa}
                 </span>
-                <div style={{ fontSize: '24px', fontWeight: 800, color: '#1e3a8a', marginTop: '4px' }}>
+                <div style={{ fontSize: '24px', fontWeight: 800, color: 'var(--color-primary)', marginTop: '4px' }}>
                   {formatCurrency(totalAmount)}
                 </div>
               </div>
@@ -1039,7 +1041,7 @@ export const CartDrawer = ({
                   width: '100%',
                   padding: '10px',
                   borderRadius: '10px',
-                  backgroundColor: '#1e3a8a',
+                  backgroundColor: 'var(--color-primary)',
                   color: '#ffffff',
                   border: 'none',
                   fontWeight: 600,

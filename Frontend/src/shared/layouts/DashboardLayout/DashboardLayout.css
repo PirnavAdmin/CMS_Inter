@@ -378,10 +378,11 @@
   position: sticky;
   top: 0;
   z-index: 40;
-  flex: 0 0 var(--cms-header-height);
+  flex: 0 0 auto;
 
-  height: var(--cms-header-height);
   min-height: var(--cms-header-height);
+  height: auto;
+  max-width: 100%;
   box-sizing: border-box;
 
   background: var(--cms-header);
@@ -391,9 +392,9 @@
 
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
 
-  padding: 0 22px;
+  padding: 6px 20px;
 }
 
 .cms-topbar > .cms-menu-toggle {
@@ -532,8 +533,10 @@
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   position: relative;
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .cms-dot {
@@ -568,19 +571,21 @@
 .cms-top-actions .cms-profile-btn {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   background: var(--cms-surface);
   border: 1px solid var(--cms-border);
   border-radius: 999px;
-  padding: 3px 8px 3px 4px;
+  padding: 3px 10px 3px 4px;
   cursor: pointer;
   transition: all 0.18s ease;
-  height: 34px;
+  min-height: 36px;
+  height: auto;
   min-width: 0;
-  max-width: 170px;
+  max-width: 190px;
   box-sizing: border-box;
   flex: 0 1 auto;
   text-align: left;
+  overflow: hidden;
 }
 
 .cms-profile-btn:hover {
@@ -609,7 +614,8 @@
 
 .cms-profile-btn .cms-profile-meta {
   min-width: 0;
-  line-height: 1.25;
+  overflow: hidden;
+  line-height: 1.18;
   text-align: left;
 }
 .cms-profile-btn .cms-profile-meta strong {
@@ -2188,9 +2194,118 @@ html[data-theme="dark"][data-theme-palette="plum"],
   --promotion-report-icon-surface: #EEF0FF;
 }
 
-@media (max-width: 768px) {
+.cms-context-compact-wrap {
+  display: none;
+}
+
+.cms-context-compact-btn {
+  display: flex;
+}
+
+.cms-context-modal {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: auto;
+  width: min(310px, calc(100vw - 24px));
+  min-width: 250px;
+  max-height: min(440px, calc(100vh - 80px));
+  overflow-y: auto;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 1060 !important;
+}
+
+.cms-context-modal-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cms-context-modal-section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--cms-border);
+}
+
+.cms-context-modal-section:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.cms-context-modal .cms-academic-panel-header {
+  padding: 2px 4px;
+  font-size: 10px;
+}
+
+.cms-context-modal .cms-academic-panel-list {
+  gap: 3px;
+}
+
+.cms-context-modal .cms-academic-panel-item {
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.cms-context-modal .cms-academic-panel-footer {
+  margin-top: 2px;
+  padding-top: 4px;
+}
+
+.cms-context-modal .cms-academic-manage-btn {
+  padding: 4px 6px;
+  font-size: 11.5px;
+}
+
+@media (max-width: 1240px) {
+  .cms-topbar {
+    padding: 6px 14px;
+    gap: 8px;
+  }
   .cms-academic-selectors {
     display: none;
+  }
+  .cms-context-compact-wrap {
+    display: block;
+    position: relative;
+  }
+  .cms-context-compact-btn {
+    max-width: 195px;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+  .cms-top-actions {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .cms-top-actions .cms-profile-btn {
+    max-width: 165px;
+  }
+}
+
+@media (max-width: 768px) {
+  .cms-context-compact-btn {
+    max-width: 145px;
+    padding: 2px 7px;
+  }
+  .cms-context-modal {
+    right: -40px;
+  }
+}
+
+@media (max-width: 520px) {
+  .cms-context-compact-btn {
+    max-width: 125px;
+  }
+  .cms-profile-btn .cms-profile-meta {
+    display: none;
+  }
+  .cms-top-actions .cms-profile-btn {
+    padding: 3px;
   }
 }
 

@@ -524,10 +524,10 @@ namespace CollegeManagement.API.Controllers.V1
                         var campusId = regResult.CampusId ?? GetCurrentCampusId();
                         var userName = GetCurrentUserName();
                         var dateStr = request.AttendanceDate.ToString("yyyy-MM-dd");
-                        var adminRegUrl = $"/dashboard/attendance/staff?tab=staff-attendance&view=regularize&regId={regResult.RegularizationId}";
+                        var adminRegUrl = $"/admin-dashboard/attendance/staff?tab=staff-attendance&view=regularize&regId={regResult.RegularizationId}";
 
                         await _notificationService.SendToRolesAsync(
-                            new[] { "Admin", "Super Admin", "Principal" },
+                            new[] { "Admin", "Principal" },
                             campusId,
                             "Staff Attendance Regularization Request",
                             $"{userName} requested {regResult.RequestType} regularization for {dateStr}: \"{request.Reason.Trim()}\".",

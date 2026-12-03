@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   ChevronRight, ChevronDown, Settings, User, LogOut, CheckCircle2, Building, ShieldCheck,
   Building2, LayoutDashboard, Users, BarChart3, BedDouble, AlertTriangle, ArrowLeftRight,
-  ReceiptIndianRupee, Boxes, KeyRound, Palette,
+  ReceiptIndianRupee, Boxes, KeyRound, Palette, X,
 } from "lucide-react";
 import ChangePasswordModal from "@/modules/exam-cell/components/ChangePasswordModal.jsx";
 import reimbursementIcon from "@/assets/sidebar-3d/reimbursement.svg";
@@ -21,7 +21,7 @@ import CampusContext from "@/context/CampusContext.jsx";
 import { clearAuthSession, getAuthUser, getAuthToken } from "@/modules/auth/authStorage.js";
 import { env } from "@/config/env.js";
 import notificationHubService from "@/services/notificationHubService.js";
-import { isWardenRole, isNonTeachingRole } from "@/routes/ProtectedRoute.jsx";
+import { isWardenRole, isNonTeachingRole, isCanteenAdminRole } from "@/routes/ProtectedRoute.jsx";
 import { isExamCellRole } from "@/modules/exam-cell/navigation.js";
 import { getHostelWardenNavigationItem, getParentNavigationItem } from "@/navigation/roleSidebarRegistry.js";
 import { SHOW_HALL_TICKETS } from "@/modules/exam-cell/hallTicketsConfig.js";
@@ -255,20 +255,15 @@ export const menu = [
   {
     section: "Campus Canteen",
     items: [
-      { to: "/admin-dashboard/canteen", label: "Canteen Management", icon: feeManagementIcon, moduleKey: "canteen-management" },
-      { to: "/cashier-dashboard", label: "Cashier POS", icon: feeManagementIcon, moduleKey: "canteen-pos" },
-      { to: "/canteen-staff-dashboard", label: "Canteen Kitchen", icon: generatedSidebarIcons.staffAttendance, moduleKey: "canteen-kitchen" },
-    ],
-  },
-  {
-    section: "Enquiry Management",
-    items: [
-      {
-        to: "/admin-dashboard/enquiry-management",
-        label: "Enquiry Management",
-        icon: settingsTemplatesIcon,
-        moduleKey: "enquiry-management",
-      },
+      { to: "/admin-dashboard/canteen", label: "Dashboard", icon: dashboardIcon, moduleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/menu", label: "Menu", icon: subjectsIcon, moduleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/orders", label: "Orders", icon: attendanceIcon, moduleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/inventory", label: "Inventory", icon: Boxes, moduleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/outlets", label: "Outlets", icon: sectionsIcon, moduleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/categories", label: "Categories", icon: generatedSidebarIcons.groups, moduleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/reports", label: "Reports", icon: reportsAnalyticsIcon, moduleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/feedback", label: "Feedback", icon: settingsTemplatesIcon, moduleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/settings", label: "Settings", icon: boardAcademicYearIcon, moduleKey: "canteen-management" },
     ],
   },
   {
@@ -446,6 +441,17 @@ const createSearchIndex = (items) => items.flatMap((g) =>
     ...(item.children || []).map((c) => ({ to: c.to, label: c.label, section: item.label })),
   ]),
 );
+
+const CANTEEN_ADMIN_USER_SECTION = {
+  section: "HR & Self Service",
+  items: [
+    { to: "/admin-dashboard/canteen/profile", label: "My Profile", icon: staffIcon },
+    { to: "/admin-dashboard/canteen/my-attendance", label: "My Attendance", icon: generatedSidebarIcons.staffAttendance },
+    { to: "/admin-dashboard/canteen/leave", label: "Staff Leave", icon: generatedSidebarIcons.staffLeave },
+    { to: "/admin-dashboard/canteen/reimbursements", label: "Reimbursements", icon: reimbursementIcon },
+    { to: "/admin-dashboard/canteen/holidays", label: "Holidays", icon: holidayManagementIcon },
+  ],
+};
 
 const searchIndex = createSearchIndex(menu);
 
@@ -694,6 +700,7 @@ export default function DashboardLayout({
   const [campusOpen, setCampusOpen] = useState(false);
   const [boardOpen, setBoardOpen] = useState(false);
   const [yearOpen, setYearOpen] = useState(false);
+  const [contextModalOpen, setContextModalOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const actionsRef = useRef(null);
@@ -701,6 +708,7 @@ export default function DashboardLayout({
   const campusRef = useRef(null);
   const boardRef = useRef(null);
   const yearRef = useRef(null);
+  const contextModalRef = useRef(null);
   const sidebarNavRef = useRef(null);
   const savedScrollTopRef = useRef(0);
   const navigate = useNavigate();
@@ -778,6 +786,7 @@ export default function DashboardLayout({
     : null;
   const isPrincipal = !isWarden && (isPrincipalRole(user?.role) || pathname.startsWith("/principal-dashboard"));
   const isExamCell = !isWarden && (isExamCellRole(user?.role) || pathname.startsWith("/exam-cell-dashboard"));
+  const isCanteenAdmin = !isWarden && isCanteenAdminRole(user?.role, user);
   const activeMenu = useMemo(() => {
     let base = menuOverride;
     if (!base) {
@@ -787,12 +796,13 @@ export default function DashboardLayout({
       else if (isExamCell) base = examCellMenu;
       else base = menu;
     }
+    let filtered = base;
     if (user && !hasRole("SUPER_ADMIN", user) && !hasRole("ADMIN", user)) {
       const resolvedPerms = permsHasFetched
         ? effectivePermissions
         : (effectivePermissions?.length ? effectivePermissions : (user.permissions ?? user.rolePermissions));
       if (Array.isArray(resolvedPerms)) {
-        return base
+        filtered = base
           .map((group) => ({
             ...group,
             items: (group.items || []).filter((item) => {
@@ -803,8 +813,11 @@ export default function DashboardLayout({
           .filter((group) => group.items.length > 0);
       }
     }
-    return base;
-  }, [isWarden, isParent, isPrincipal, isExamCell, menuOverride, user, effectivePermissions, permsHasFetched]);
+    if (isCanteenAdmin && !menuOverride) {
+      return [...filtered, CANTEEN_ADMIN_USER_SECTION];
+    }
+    return filtered;
+  }, [isWarden, isParent, isPrincipal, isExamCell, isCanteenAdmin, menuOverride, user, effectivePermissions, permsHasFetched]);
   const currentSearchIndex = useMemo(() => {
     if (searchIndexOverride) return searchIndexOverride;
     if (user && !hasRole("SUPER_ADMIN", user) && !hasRole("ADMIN", user)) {
@@ -812,7 +825,7 @@ export default function DashboardLayout({
     }
     return menuOverride ? createSearchIndex(activeMenu) : isWarden ? wardenSearchIndex : isParent ? parentSearchIndex : isPrincipal ? createSearchIndex(activeMenu) : isExamCell ? examCellSearchIndex : searchIndex;
   }, [searchIndexOverride, user, menuOverride, activeMenu, isWarden, isParent, isPrincipal, isExamCell]);
-  const resolvedProfilePath = profilePath || (isWarden ? "/warden-dashboard/profile" : isParent ? "/parent-dashboard/profile" : isExamCell ? "/exam-cell-dashboard/profile" : "/admin-dashboard/settings/my-profile");
+  const resolvedProfilePath = profilePath || (isWarden ? "/warden-dashboard/profile" : isParent ? "/parent-dashboard/profile" : isExamCell ? "/exam-cell-dashboard/profile" : isCanteenAdmin ? "/admin-dashboard/canteen/profile" : "/admin-dashboard/settings/my-profile");
   const resolvedSettingsPath = settingsPath === undefined ? (isWarden ? "/warden-dashboard/settings" : isParent ? "/parent-dashboard/settings" : isExamCell ? "/exam-cell-dashboard/settings" : "/dashboard/settings") : settingsPath;
   const canManageAcademicContext = !isParent && !isWarden && !isExamCell && !menuOverride;
   const pageMenuItem = useMemo(() => menuBreadcrumbForPath(pathname, activeMenu), [pathname, activeMenu]);
@@ -936,10 +949,12 @@ export default function DashboardLayout({
       if (campusRef.current && !campusRef.current.contains(e.target)) setCampusOpen(false);
       if (boardRef.current && !boardRef.current.contains(e.target)) setBoardOpen(false);
       if (yearRef.current && !yearRef.current.contains(e.target)) setYearOpen(false);
+      if (contextModalRef.current && !contextModalRef.current.contains(e.target)) setContextModalOpen(false);
     };
     const onKey = (e) => {
       if (e.key === "Escape") {
         setNotifOpen(false);
+        setContextModalOpen(false);
         setProfileOpen(false);
         setSearchOpen(false);
         setCampusOpen(false);
@@ -985,6 +1000,7 @@ export default function DashboardLayout({
   const isActive = (to) => {
     const [basePath, searchStr] = to.split("?");
     if (basePath === "/admin-dashboard" || basePath === "/dashboard") return pathname === "/admin-dashboard" || pathname === "/dashboard";
+    if (basePath === "/admin-dashboard/canteen") return pathname === "/admin-dashboard/canteen" || pathname === "/admin-dashboard/canteen/";
     if (basePath === "/accountant-dashboard") return pathname === "/accountant-dashboard";
     if (basePath === "/accountant-dashboard/payroll") return pathname === basePath || pathname === `${basePath}/`;
     if (basePath === "/parent-dashboard") return pathname === "/parent-dashboard";
@@ -1199,6 +1215,187 @@ export default function DashboardLayout({
             {topSelectorsSlot !== null ? (
               topSelectorsSlot
             ) : (
+            <>
+            <div className="cms-academic-dropdown-wrap cms-context-compact-wrap" ref={contextModalRef}>
+              <button
+                type="button"
+                className={`cms-academic-btn cms-context-compact-btn ${contextModalOpen ? "is-open" : ""}`}
+                onClick={() => {
+                  setContextModalOpen((v) => !v);
+                  setCampusOpen(false);
+                  setBoardOpen(false);
+                  setYearOpen(false);
+                  setNotifOpen(false);
+                  setProfileOpen(false);
+                }}
+                aria-label="Select Campus, Board and Academic Year"
+                aria-expanded={contextModalOpen}
+              >
+                <div className="cms-academic-btn-icon">
+                  <Building2 size={15} color="var(--cms-primary)" />
+                </div>
+                <div className="cms-academic-btn-text">
+                  <span className="cms-academic-btn-label">Campus &amp; Year</span>
+                  <span className="cms-academic-btn-value">
+                    {(selectedCampus?.code || selectedCampus?.name || "Campus")} • {(selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code || "Year")}
+                  </span>
+                </div>
+                <ChevronDown size={12} className="cms-academic-btn-arrow" />
+              </button>
+
+              {contextModalOpen && (
+                <div
+                  className="cms-academic-dropdown-panel cms-context-modal"
+                  role="dialog"
+                  aria-label="Select Campus, Board and Academic Year"
+                >
+                  <div className="cms-context-modal-sections">
+                    {/* Campus Section */}
+                    <div className="cms-context-modal-section">
+                      <div className="cms-academic-panel-header">Select Campus Branch</div>
+                      <div className="cms-academic-panel-list">
+                        {!navbarCampuses?.length ? (
+                          <div className="cms-academic-panel-empty">No active campuses available</div>
+                        ) : (
+                          navbarCampuses.map((c) => {
+                            const isSelected =
+                              String(selectedCampus?.id) === String(c.id) ||
+                              String(selectedCampus?.campusId) === String(c.campusId) ||
+                              (selectedCampus?.code && selectedCampus.code === c.code);
+                            return (
+                              <button
+                                key={c.id ?? c.campusId}
+                                type="button"
+                                className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
+                                onClick={() => setSelectedCampus(c)}
+                              >
+                                <div style={{ display: "flex", flexDirection: "column", gap: "1px", textAlign: "left" }}>
+                                  <span className="cms-academic-item-name" title={c.name}>{c.name}</span>
+                                  {c.code && <span style={{ fontSize: "10.5px", color: "var(--cms-muted)" }}>{c.code}</span>}
+                                </div>
+                                {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                      {canManageAcademicContext && (
+                        <div className="cms-academic-panel-footer">
+                          <button
+                            type="button"
+                            className="cms-academic-manage-btn"
+                            onClick={() => {
+                              setContextModalOpen(false);
+                              navigate("/admin-dashboard/settings/campus-configuration");
+                            }}
+                          >
+                            <Settings size={13} /> Manage Campuses
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Board Section */}
+                    <div className="cms-context-modal-section">
+                      <div className="cms-academic-panel-header">Select Board</div>
+                      <div className="cms-academic-panel-list">
+                        {boardsLoading ? (
+                          <div className="cms-academic-panel-empty">Loading boards...</div>
+                        ) : !boards?.length ? (
+                          <div className="cms-academic-panel-empty">{boardsError ? "Failed to load boards" : "No boards available"}</div>
+                        ) : (
+                          boards.map((b) => {
+                            const normalize = (val) => String(val ?? "").trim().toLowerCase();
+                            const selectedBoardId = selectedBoard?.boardId ?? selectedBoard?.BoardId ?? selectedBoard?.id;
+                            const optionBoardId = b.boardId ?? b.BoardId ?? b.id;
+                            const isSelected =
+                              selectedBoardId != null && optionBoardId != null ? String(selectedBoardId) === String(optionBoardId) :
+                              normalize(selectedBoard?.code) === normalize(b.code) ||
+                              normalize(selectedBoard?.name) === normalize(b.name) ||
+                              normalize(selectedBoard?.boardName) === normalize(b.boardName);
+                            return (
+                              <button
+                                key={b.id || b.code}
+                                type="button"
+                                disabled={isParent || isWarden}
+                                className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
+                                onClick={() => setSelectedBoard(b)}
+                              >
+                                <span className="cms-academic-item-name">{b.name || b.boardName || b.label || b.code}</span>
+                                {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                      {canManageAcademicContext && (
+                        <div className="cms-academic-panel-footer">
+                          <button
+                            type="button"
+                            className="cms-academic-manage-btn"
+                            onClick={() => {
+                              setContextModalOpen(false);
+                              navigate("/admin-dashboard/board-academic-year?tab=boards");
+                            }}
+                          >
+                            <Settings size={13} /> Manage Boards
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Academic Year Section */}
+                    <div className="cms-context-modal-section">
+                      <div className="cms-academic-panel-header">Select Academic Year</div>
+                      <div className="cms-academic-panel-list">
+                        {academicYearsLoading ? (
+                          <div className="cms-academic-panel-empty">Loading years...</div>
+                        ) : !academicYears?.length ? (
+                          <div className="cms-academic-panel-empty">{academicYearsError ? "Failed to load years" : "No academic years"}</div>
+                        ) : (
+                          academicYears.map((y) => {
+                            const normalize = (val) => String(val ?? "").trim().toLowerCase();
+                            const selectedYearId = selectedAcademicYear?.academicYearId ?? selectedAcademicYear?.AcademicYearId ?? selectedAcademicYear?.id;
+                            const optionYearId = y.academicYearId ?? y.AcademicYearId ?? y.id;
+                            const isSelected =
+                              selectedYearId != null && optionYearId != null ? String(selectedYearId) === String(optionYearId) :
+                              normalize(selectedAcademicYear?.code) === normalize(y.code) ||
+                              normalize(selectedAcademicYear?.name) === normalize(y.name) ||
+                              normalize(selectedAcademicYear?.label) === normalize(y.label);
+                            return (
+                              <button
+                                key={y.id || y.code}
+                                type="button"
+                                disabled={isParent || isWarden}
+                                className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
+                                onClick={() => setSelectedAcademicYear(y)}
+                              >
+                                <span className="cms-academic-item-name">{y.name || y.label || y.code}</span>
+                                {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                      {canManageAcademicContext && (
+                        <div className="cms-academic-panel-footer">
+                          <button
+                            type="button"
+                            className="cms-academic-manage-btn"
+                            onClick={() => {
+                              setContextModalOpen(false);
+                              navigate("/admin-dashboard/board-academic-year?tab=academic-years");
+                            }}
+                          >
+                            <Settings size={13} /> Manage Academic Years
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
             <div className="cms-academic-selectors">
               {/* Campus Selector */}
               <div className="cms-academic-dropdown-wrap" ref={campusRef}>
@@ -1435,6 +1632,7 @@ export default function DashboardLayout({
                 )}
               </div>
             </div>
+            </>
             )}
             <ThemeToggle variant="dashboard" />
             <NotificationBell />

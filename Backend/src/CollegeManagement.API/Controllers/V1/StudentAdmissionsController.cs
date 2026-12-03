@@ -118,13 +118,13 @@ namespace CollegeManagement.API.Controllers.V1
                     {
                         var studentName = $"{request.FirstName} {request.LastName}".Trim();
                         await _notificationService.SendToRolesAsync(
-                            new[] { "Admin", "Super Admin", "Principal" },
+                            new[] { "Admin", "Principal" },
                             request.SourceCampusId ?? request.CampusId,
                             "New Admission Application",
                             $"New admission application #{result.AdmissionId} submitted for {studentName}.",
                             "Admission",
                             result.AdmissionId,
-                            $"/dashboard/admission?view=preview&admissionId={result.AdmissionId}");
+                            $"/admin-dashboard/admission?view=preview&admissionId={result.AdmissionId}");
                     }
                     catch { }
                 }

@@ -42,15 +42,52 @@ public class CertificateService : ICertificateService
         _logger = logger;
     }
 
-    private async Task BroadcastCertificateEventAsync(string eventType, int? campusId = null, bool includeStudents = false, CancellationToken ct = default)
+    private async Task BroadcastCertificateEventAsync(string eventType, int? campusId = null, bool includeStudents = false, CancellationToken ct = default, int? studentId = null, int? collegeId = null)
     {
         if (_hubContext == null) return;
         try
         {
-            var groups = new List<string> { "Role_admin", "Role_superadmin", "Role_super admin", "Role_principal", "Role_examcell", "Role_exam cell", "Role_exam_cell" };
-            if (includeStudents) groups.Add("Role_student");
-            if (campusId.HasValue && campusId.Value > 0) groups.Add($"Campus_{campusId.Value}");
-            await _hubContext.Clients.Groups(groups.Distinct().ToList()).SendAsync("NotificationReceived", new { type = eventType, campusId }, ct);
+            var groups = new List<string>();
+            var handlerRoles = new[] { "admin", "principal", "exam_cell" };
+
+            if (campusId.HasValue && campusId.Value > 0)
+            {
+                foreach (var role in handlerRoles)
+                {
+                    groups.Add($"Campus_{campusId.Value}_Role_{role}");
+                }
+            }
+            if (collegeId.HasValue && collegeId.Value > 0)
+            {
+                foreach (var role in handlerRoles)
+                {
+                    groups.Add($"College_{collegeId.Value}_Role_{role}");
+                }
+            }
+            else if (!campusId.HasValue || campusId.Value <= 0)
+            {
+                // Fallback only to College_1 certificate handler topics when campus/college wasn't supplied (never Super Admin or Faculty)
+                foreach (var role in handlerRoles)
+                {
+                    groups.Add($"College_1_Role_{role}");
+                }
+            }
+
+            if (includeStudents && studentId.HasValue && studentId.Value > 0)
+            {
+                groups.Add($"Student_{studentId.Value}");
+            }
+
+            if (groups.Count > 0)
+            {
+                await _hubContext.Clients.Groups(groups.Distinct().ToList()).SendAsync("DomainDataChanged", new
+                {
+                    module = "Certificates",
+                    type = eventType,
+                    campusId,
+                    studentId
+                }, ct);
+            }
         }
         catch { }
     }
@@ -381,10 +418,16 @@ public class CertificateService : ICertificateService
             }
         }
 
+        var existingCert = await _repository.GetByIdAsync(id, ct);
         var moveResult = await _repository.MoveStatusAsync(id, status, issuedBy, ct);
         if (moveResult)
         {
-            await BroadcastCertificateEventAsync("CERTIFICATE_STATUS_UPDATED", null, true, ct);
+            await BroadcastCertificateEventAsync(
+                "CERTIFICATE_STATUS_UPDATED",
+                existingCert?.CampusId,
+                true,
+                ct,
+                existingCert?.StudentId);
         }
         return moveResult;
     }
