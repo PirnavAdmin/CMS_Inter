@@ -1,4 +1,18 @@
 export const apiEndpoints = {
+  syllabus: {
+    list: "/api/v1/syllabus",
+    lookups: "/api/v1/syllabus/lookups",
+    overview: "/api/v1/syllabus/overview",
+    byId: (id) => `/api/v1/syllabus/${encodeURIComponent(id)}`,
+    publish: (id) => `/api/v1/syllabus/${encodeURIComponent(id)}/publish`,
+    status: (id) => `/api/v1/syllabus/${encodeURIComponent(id)}/status`,
+    duplicate: (id) => `/api/v1/syllabus/${encodeURIComponent(id)}/duplicate`,
+    pdf: (id) => `/api/v1/syllabus/${encodeURIComponent(id)}/pdf`,
+    plans: "/api/v1/syllabus/teaching-plans",
+    plan: (id) => `/api/v1/syllabus/teaching-plans/${encodeURIComponent(id)}`,
+    progress: "/api/v1/syllabus/progress",
+    progressByPlan: (id) => `/api/v1/syllabus/progress/${encodeURIComponent(id)}`,
+  },
   academicCalendar: {
     list: '/api/v1/academic-calendar',
     create: '/api/v1/academic-calendar',
