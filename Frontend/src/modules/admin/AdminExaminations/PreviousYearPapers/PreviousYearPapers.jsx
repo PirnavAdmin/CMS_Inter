@@ -56,6 +56,7 @@ const renderStatusBadge = (status) => {
 
 export default function PreviousYearPapers({
   records = [],
+  loading = false,
   onOpenUpload,
   onEditRecord,
   onDeleteFile,
@@ -74,8 +75,10 @@ export default function PreviousYearPapers({
   const [page, setPage] = useState(1);
 
   const [previewState, setPreviewState] = useState(null);
+  const [replacingFile, setReplacingFile] = useState(false);
   const [downloadingId, setDownloadingId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null); // { recordId, file }
+  const [deletingFile, setDeletingFile] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -268,10 +271,10 @@ export default function PreviousYearPapers({
     }
   };
 
-  const handleReplaceFileSelect = (e) => {
+  const handleReplaceFileSelect = async (e) => {
     const newFile = e.target.files?.[0];
     e.target.value = "";
-    if (!newFile || !previewState) return;
+    if (!newFile || !previewState || replacingFile) return;
 
     const lowerName = newFile.name.toLowerCase();
     const hasValidExt = ALLOWED_PAPER_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
@@ -286,34 +289,44 @@ export default function PreviousYearPapers({
       return;
     }
 
-    const updatedFile = {
-      ...previewState.file,
-      fileSize: Number(newFile.size) || 0,
-      mimeType: newFile.type || "application/pdf",
-      rawFile: newFile,
-      uploadedAt: new Date().toISOString(),
-    };
+    setReplacingFile(true);
+    try {
+      const savedFile = await onReplaceFile?.(
+        previewState.recordId,
+        previewState.file.id,
+        newFile
+      );
 
-    onReplaceFile?.(previewState.recordId, previewState.file.id, newFile);
+      const updatedFile = savedFile || {
+        ...previewState.file,
+        fileSize: Number(newFile.size) || 0,
+        mimeType: newFile.type || "application/pdf",
+        uploadedAt: new Date().toISOString(),
+      };
 
-    if (previewUrlRef.current) {
-      URL.revokeObjectURL(previewUrlRef.current);
-      previewUrlRef.current = null;
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = null;
+      }
+      const nextUrl = URL.createObjectURL(newFile);
+      previewUrlRef.current = nextUrl;
+      setPreviewState((prev) =>
+        prev
+          ? {
+              ...prev,
+              file: updatedFile,
+              url: nextUrl,
+              loading: false,
+              error: "",
+            }
+          : null
+      );
+      showToast?.(`Replaced "${updatedFile.fileName || previewState.file.fileName}" successfully.`, "success");
+    } catch (err) {
+      showToast?.(getApiErrorMessage(err, "Failed to replace question paper file."), "error");
+    } finally {
+      setReplacingFile(false);
     }
-    const nextUrl = URL.createObjectURL(newFile);
-    previewUrlRef.current = nextUrl;
-    setPreviewState((prev) =>
-      prev
-        ? {
-            ...prev,
-            file: updatedFile,
-            url: nextUrl,
-            loading: false,
-            error: "",
-          }
-        : null
-    );
-    showToast?.(`Replaced "${previewState.file.fileName}" successfully.`, "success");
   };
 
   const handleDownloadFile = async (file, examinationName = "", fileIndex = 0) => {
@@ -436,7 +449,15 @@ export default function PreviousYearPapers({
         </div>
       </div>
 
-      {filteredRecords.length === 0 ? (
+      {loading && records.length === 0 ? (
+        <div className="pyp-empty-state">
+          <div className="pyp-empty-icon">
+            <FileText size={24} />
+          </div>
+          <h4>Loading previous year exam papers...</h4>
+          <p>Fetching question paper records from the server.</p>
+        </div>
+      ) : filteredRecords.length === 0 ? (
         <div className="pyp-empty-state">
           <div className="pyp-empty-icon">
             <FileText size={24} />
@@ -670,10 +691,11 @@ export default function PreviousYearPapers({
               <button
                 type="button"
                 className="cms-btn cms-btn-ghost"
+                disabled={replacingFile}
                 onClick={() => replaceInputRef.current?.click()}
                 title={`Replace ${previewState.file.fileName} with a new PDF`}
               >
-                <RefreshCw size={14} /> Replace
+                <RefreshCw size={14} /> {replacingFile ? "Replacing..." : "Replace"}
               </button>
               <button
                 type="button"
@@ -731,13 +753,21 @@ export default function PreviousYearPapers({
         <ConfirmDialog
           title="Delete question paper?"
           message={`Are you sure you want to delete "${deleteTarget.file.fileName}"?`}
-          confirmLabel="Delete"
+          confirmLabel={deletingFile ? "Deleting..." : "Delete"}
           danger
-          onCancel={() => setDeleteTarget(null)}
-          onConfirm={() => {
-            onDeleteFile?.(deleteTarget.recordId, deleteTarget.file.id);
-            showToast?.(`Deleted "${deleteTarget.file.fileName}".`, "success");
-            setDeleteTarget(null);
+          onCancel={() => !deletingFile && setDeleteTarget(null)}
+          onConfirm={async () => {
+            if (deletingFile) return;
+            setDeletingFile(true);
+            try {
+              await onDeleteFile?.(deleteTarget.recordId, deleteTarget.file.id);
+              showToast?.(`Deleted "${deleteTarget.file.fileName}".`, "success");
+              setDeleteTarget(null);
+            } catch (err) {
+              showToast?.(getApiErrorMessage(err, "Failed to delete question paper file."), "error");
+            } finally {
+              setDeletingFile(false);
+            }
           }}
         />
       )}

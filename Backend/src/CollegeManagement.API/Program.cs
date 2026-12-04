@@ -244,6 +244,7 @@ builder.Services.AddScoped<IStudentImportRepository, StudentImportRepository>();
 builder.Services.AddScoped<IAssignmentRepository, AssignmentRepository>();
 builder.Services.AddScoped<IAssignmentSubmissionRepository, AssignmentSubmissionRepository>();
 builder.Services.AddScoped<IExaminationRepository, ExaminationRepository>();
+builder.Services.AddScoped<IPreviousYearPaperRepository, PreviousYearPaperRepository>();
 builder.Services.AddScoped<IMarksRepository, MarksRepository>();
 builder.Services.AddScoped<IEvaluationRepository, EvaluationRepository>();
 builder.Services.AddScoped<IResultRepository, ResultRepository>();
@@ -386,6 +387,7 @@ builder.Services.AddScoped<IAssignmentService, AssignmentService>();
 builder.Services.AddScoped<IAssignmentSubmissionService, AssignmentSubmissionService>();
 builder.Services.AddScoped<IExaminationService, ExaminationService>();
 builder.Services.AddScoped<IExaminationExportService, ExaminationExportService>();
+builder.Services.AddScoped<IPreviousYearPaperService, PreviousYearPaperService>();
 builder.Services.AddScoped<IMarksService, MarksService>();
 builder.Services.AddScoped<IEvaluationService, EvaluationService>();
 builder.Services.AddScoped<IResultService, ResultService>();
@@ -822,6 +824,13 @@ if (args.Contains("--test-fee-gateway-flow"))
 if (args.Contains("--test-faculty-portal"))
 {
     var success = await CollegeManagement.API.Tests.FacultyPortalBackendTester.RunAllTestsAsync(app.Services);
+    Environment.Exit(success ? 0 : 1);
+    return;
+}
+
+if (args.Contains("--test-previous-papers"))
+{
+    var success = await CollegeManagement.API.Tests.PreviousYearPaperBackendTester.RunAllTestsAsync(app.Services);
     Environment.Exit(success ? 0 : 1);
     return;
 }

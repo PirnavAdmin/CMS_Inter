@@ -12,6 +12,7 @@ using CollegeManagement.API.Models.Syllabus;
 using CollegeManagement.API.Models.Transport;
 using CollegeManagement.API.Models.Inventory;
 using CollegeManagement.API.Models.Canteen;
+using CollegeManagement.API.Models.Examinations;
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -470,6 +471,12 @@ namespace CollegeManagement.API.Data
         public DbSet<SyllabusTopic> SyllabusTopics => Set<SyllabusTopic>();
         public DbSet<SyllabusTeachingPlan> SyllabusTeachingPlans => Set<SyllabusTeachingPlan>();
         public DbSet<SyllabusTeachingPlanTopicProgress> SyllabusTeachingPlanTopicProgressItems => Set<SyllabusTeachingPlanTopicProgress>();
+
+        // Previous Year Examination Papers
+        public DbSet<PreviousYearPaper> PreviousYearPapers => Set<PreviousYearPaper>();
+        public DbSet<PreviousYearPaperProgram> PreviousYearPaperPrograms => Set<PreviousYearPaperProgram>();
+        public DbSet<PreviousYearPaperAcademicLevel> PreviousYearPaperAcademicLevels => Set<PreviousYearPaperAcademicLevel>();
+        public DbSet<PreviousYearPaperFile> PreviousYearPaperFiles => Set<PreviousYearPaperFile>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -1731,6 +1738,45 @@ namespace CollegeManagement.API.Data
             {
                 entity.HasKey(e => e.AcademicYear);
                 entity.Property(e => e.AcademicYear).HasMaxLength(20);
+            });
+
+            modelBuilder.Entity<PreviousYearPaper>(entity =>
+            {
+                entity.HasKey(x => x.PaperRecordId);
+                entity.HasIndex(x => new { x.CollegeId, x.IsDeleted, x.LastUploadedAt });
+                entity.HasIndex(x => new { x.CollegeId, x.BoardId, x.AcademicYearId, x.ExaminationYear });
+                entity.HasIndex(x => new { x.CollegeId, x.GroupId, x.SubjectId });
+            });
+
+            modelBuilder.Entity<PreviousYearPaperProgram>(entity =>
+            {
+                entity.HasKey(x => x.Id);
+                entity.HasIndex(x => new { x.PaperRecordId, x.ProgramId });
+                entity.HasOne(x => x.PaperRecord)
+                    .WithMany(p => p.Programs)
+                    .HasForeignKey(x => x.PaperRecordId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<PreviousYearPaperAcademicLevel>(entity =>
+            {
+                entity.HasKey(x => x.Id);
+                entity.HasIndex(x => new { x.PaperRecordId, x.AcademicLevelId });
+                entity.HasOne(x => x.PaperRecord)
+                    .WithMany(p => p.AcademicLevels)
+                    .HasForeignKey(x => x.PaperRecordId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<PreviousYearPaperFile>(entity =>
+            {
+                entity.HasKey(x => x.FileId);
+                entity.HasIndex(x => new { x.PaperRecordId, x.IsDeleted });
+                entity.HasIndex(x => new { x.CollegeId, x.FileId });
+                entity.HasOne(x => x.PaperRecord)
+                    .WithMany(p => p.Files)
+                    .HasForeignKey(x => x.PaperRecordId)
+                    .OnDelete(DeleteBehavior.Cascade);
             });
             #endregion
 

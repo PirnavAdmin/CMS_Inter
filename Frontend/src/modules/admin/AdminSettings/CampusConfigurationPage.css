@@ -499,6 +499,18 @@
   color: #47582b;
 }
 
+.campus-selected-action {
+  display: inline-flex;
+}
+
+.campus-action-btn.select-branch.is-selected:disabled {
+  background: #5a6e38;
+  border-color: #5a6e38;
+  color: #fff;
+  opacity: 1;
+  pointer-events: none;
+}
+
 .campus-action-btn.edit {
   background: #ffffff;
   border-color: #d1d5db;
