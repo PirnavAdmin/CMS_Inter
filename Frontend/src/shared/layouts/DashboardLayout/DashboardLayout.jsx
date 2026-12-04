@@ -1431,7 +1431,7 @@ export default function DashboardLayout({
                   aria-expanded={campusOpen}
                 >
                   <div className="cms-academic-btn-icon">
-                    <Building2 size={16} color="var(--cms-primary)" />
+                    {pathname.startsWith("/admin-dashboard") && !isCanteenAdmin ? <NavbarIcon src={sectionsIcon} /> : <Building2 size={16} color="var(--cms-primary)" />}
                   </div>
                   <div className="cms-academic-btn-text">
                     <span className="cms-academic-btn-label">Campus</span>

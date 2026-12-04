@@ -14,7 +14,6 @@ import {
   FileText,
   GraduationCap,
   Info,
-  Plus,
   RefreshCw,
   RotateCcw,
   Users,
@@ -59,6 +58,8 @@ import addStudentIcon from "@/assets/dashboard-3d/add-student.png";
 import addStaffIcon from "@/assets/dashboard-3d/add-staff.png";
 import createGroupIcon from "@/assets/dashboard-3d/create-group.png";
 import createSectionIcon from "@/assets/dashboard-3d/create-section.png";
+import navbarBoardIcon from "@/assets/navbar-3d/board.png";
+import navbarAcademicYearIcon from "@/assets/navbar-3d/academic-year.png";
 import createExamIcon from "@/assets/dashboard-3d/create-exam.png";
 import markAttendanceIcon from "@/assets/dashboard-3d/mark-attendance.png";
 import "./DashboardPage.css";
@@ -81,9 +82,9 @@ const DASHBOARD_API = {
 };
 
 const QUICK_SETUP = [
-  { label: "+ Add Campus", to: "/admin-dashboard/settings/campus-configuration", isPlus: true, tone: "setup-green" },
-  { label: "+ Add Board", to: "/admin-dashboard/board-academic-year?tab=boards", isPlus: true, tone: "setup-green" },
-  { label: "+ Create Academic Year", to: "/admin-dashboard/board-academic-year?tab=academic-years", isPlus: true, tone: "setup-green" },
+  { label: "Add Campus", to: "/admin-dashboard/settings/campus-configuration", icon: totalSectionsIcon, tone: "setup-green" },
+  { label: "Add Board", to: "/admin-dashboard/board-academic-year?tab=boards", icon: navbarBoardIcon, tone: "setup-green" },
+  { label: "Create Academic Year", to: "/admin-dashboard/board-academic-year?tab=academic-years", icon: navbarAcademicYearIcon, tone: "setup-green" },
   { label: "Add Student", to: "/admin-dashboard/admission?view=new", icon: addStudentIcon, tone: "green" },
   { label: "Add Staff", to: "/admin-dashboard/staff/add", icon: addStaffIcon, tone: "blue" },
   { label: "Create Group", to: "/admin-dashboard/courses/add", icon: createGroupIcon, tone: "violet" },
@@ -2000,19 +2001,15 @@ export default function DashboardPage() {
         </section>
 
         {/* Quick Setup Bar */}
-        <nav className="dashboard-quick-actions" aria-label="Quick Setup">
+        <nav className="dashboard-quick-actions dashboard-admin-quick-actions" aria-label="Quick Setup">
           <h2>Quick Setup</h2>
           <div className="dashboard-quick-actions-list">
-            {QUICK_SETUP.map(({ label, to, icon, tone, isPlus }) => (
+            {QUICK_SETUP.map(({ label, to, icon, tone }) => (
               <Link key={label} to={to} className={`dashboard-quick-action tone-${tone}`}>
-                {isPlus ? (
-                  <Plus size={13} strokeWidth={2.5} className="dashboard-plus-icon" />
-                ) : (
-                  <span className="dashboard-quick-action-icon">
-                    <img src={icon} alt="" aria-hidden="true" />
-                  </span>
-                )}
-                <span>{label.replace(/^\+\s*/, "")}</span>
+                <span className="dashboard-quick-action-icon">
+                  <img src={icon} alt="" aria-hidden="true" />
+                </span>
+                <span>{label}</span>
               </Link>
             ))}
           </div>
