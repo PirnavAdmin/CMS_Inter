@@ -4,12 +4,18 @@ import {
   Download,
   Eye,
   FileText,
+  Pencil,
+  RefreshCw,
   Search,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
-import { Modal } from "../../../../shared/components/Ui.jsx";
+import { ConfirmDialog, Modal } from "../../../../shared/components/Ui.jsx";
 import {
+  ALLOWED_PAPER_EXTENSIONS,
+  ALLOWED_PAPER_MIME_TYPES,
+  MAX_PAPER_FILE_SIZE_BYTES,
   downloadExamPaper,
   fetchExamPaperBlob,
   formatFileSize,
@@ -51,9 +57,13 @@ const renderStatusBadge = (status) => {
 export default function PreviousYearPapers({
   records = [],
   onOpenUpload,
+  onEditRecord,
+  onDeleteFile,
+  onReplaceFile,
   showToast,
 }) {
   const previewUrlRef = useRef(null);
+  const replaceInputRef = useRef(null);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
@@ -65,6 +75,7 @@ export default function PreviousYearPapers({
 
   const [previewState, setPreviewState] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null); // { recordId, file }
 
   useEffect(() => {
     return () => {
@@ -216,13 +227,14 @@ export default function PreviousYearPapers({
     setPreviewState(null);
   };
 
-  const handlePreviewFile = async (file, examinationName = "", fileIndex = 0) => {
+  const handlePreviewFile = async (file, examinationName = "", fileIndex = 0, recordId = null) => {
     if (previewUrlRef.current) {
       URL.revokeObjectURL(previewUrlRef.current);
       previewUrlRef.current = null;
     }
 
     setPreviewState({
+      recordId,
       file,
       examinationName,
       fileIndex,
@@ -235,6 +247,7 @@ export default function PreviousYearPapers({
       const url = URL.createObjectURL(blob);
       previewUrlRef.current = url;
       setPreviewState({
+        recordId,
         file,
         examinationName,
         fileIndex,
@@ -244,6 +257,7 @@ export default function PreviousYearPapers({
       });
     } catch (err) {
       setPreviewState({
+        recordId,
         file,
         examinationName,
         fileIndex,
@@ -252,6 +266,54 @@ export default function PreviousYearPapers({
         error: getApiErrorMessage(err, "Failed to load file preview."),
       });
     }
+  };
+
+  const handleReplaceFileSelect = (e) => {
+    const newFile = e.target.files?.[0];
+    e.target.value = "";
+    if (!newFile || !previewState) return;
+
+    const lowerName = newFile.name.toLowerCase();
+    const hasValidExt = ALLOWED_PAPER_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+    const hasValidMime = !newFile.type || ALLOWED_PAPER_MIME_TYPES.has(newFile.type);
+
+    if (!hasValidExt || !hasValidMime) {
+      showToast?.(`"${newFile.name}" is not a valid PDF file. Only PDF format is allowed.`, "error");
+      return;
+    }
+    if (newFile.size > MAX_PAPER_FILE_SIZE_BYTES) {
+      showToast?.(`"${newFile.name}" exceeds the 20 MB maximum file size.`, "error");
+      return;
+    }
+
+    const updatedFile = {
+      ...previewState.file,
+      fileSize: Number(newFile.size) || 0,
+      mimeType: newFile.type || "application/pdf",
+      rawFile: newFile,
+      uploadedAt: new Date().toISOString(),
+    };
+
+    onReplaceFile?.(previewState.recordId, previewState.file.id, newFile);
+
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    const nextUrl = URL.createObjectURL(newFile);
+    previewUrlRef.current = nextUrl;
+    setPreviewState((prev) =>
+      prev
+        ? {
+            ...prev,
+            file: updatedFile,
+            url: nextUrl,
+            loading: false,
+            error: "",
+          }
+        : null
+    );
+    showToast?.(`Replaced "${previewState.file.fileName}" successfully.`, "success");
   };
 
   const handleDownloadFile = async (file, examinationName = "", fileIndex = 0) => {
@@ -504,7 +566,7 @@ export default function PreviousYearPapers({
                                   type="button"
                                   className="pyp-icon-btn"
                                   onClick={() =>
-                                    handlePreviewFile(file, row.examinationName, fileIdx)
+                                    handlePreviewFile(file, row.examinationName, fileIdx, row.id)
                                   }
                                   title={`Preview: ${file.fileName}`}
                                   aria-label={`Preview ${file.fileName}`}
@@ -522,6 +584,26 @@ export default function PreviousYearPapers({
                                   aria-label={`Download ${file.fileName}`}
                                 >
                                   <Download size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="pyp-icon-btn"
+                                  onClick={() => onEditRecord?.(row)}
+                                  title={`Edit details / replace file: ${file.fileName}`}
+                                  aria-label={`Edit ${file.fileName}`}
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="pyp-icon-btn"
+                                  onClick={() =>
+                                    setDeleteTarget({ recordId: row.id, file })
+                                  }
+                                  title={`Delete: ${file.fileName}`}
+                                  aria-label={`Delete ${file.fileName}`}
+                                >
+                                  <Trash2 size={14} />
                                 </button>
                               </div>
                             ))}
@@ -571,12 +653,27 @@ export default function PreviousYearPapers({
           onClose={closePreview}
           footer={
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <input
+                ref={replaceInputRef}
+                type="file"
+                accept={ALLOWED_PAPER_EXTENSIONS.join(",")}
+                style={{ display: "none" }}
+                onChange={handleReplaceFileSelect}
+              />
               <button
                 type="button"
                 className="cms-btn cms-btn-ghost"
                 onClick={closePreview}
               >
                 Close
+              </button>
+              <button
+                type="button"
+                className="cms-btn cms-btn-ghost"
+                onClick={() => replaceInputRef.current?.click()}
+                title={`Replace ${previewState.file.fileName} with a new PDF`}
+              >
+                <RefreshCw size={14} /> Replace
               </button>
               <button
                 type="button"
@@ -628,6 +725,21 @@ export default function PreviousYearPapers({
             )}
           </div>
         </Modal>
+      )}
+
+      {deleteTarget && (
+        <ConfirmDialog
+          title="Delete question paper?"
+          message={`Are you sure you want to delete "${deleteTarget.file.fileName}"?`}
+          confirmLabel="Delete"
+          danger
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => {
+            onDeleteFile?.(deleteTarget.recordId, deleteTarget.file.id);
+            showToast?.(`Deleted "${deleteTarget.file.fileName}".`, "success");
+            setDeleteTarget(null);
+          }}
+        />
       )}
     </div>
   );

@@ -816,6 +816,23 @@ export default function DashboardLayout({
     if (isCanteenAdmin && !menuOverride) {
       return [...filtered, CANTEEN_ADMIN_USER_SECTION];
     }
+    if (!isCanteenAdmin && !isWarden && !isParent && !isPrincipal && !isExamCell && !menuOverride) {
+      return filtered.map((group) =>
+        group.section === "Campus Canteen"
+          ? {
+              ...group,
+              items: [
+                {
+                  to: "/admin-dashboard/canteen",
+                  label: "Canteen Management",
+                  icon: feeManagementIcon,
+                  moduleKey: "canteen-management",
+                },
+              ],
+            }
+          : group
+      );
+    }
     return filtered;
   }, [isWarden, isParent, isPrincipal, isExamCell, isCanteenAdmin, menuOverride, user, effectivePermissions, permsHasFetched]);
   const currentSearchIndex = useMemo(() => {
@@ -823,7 +840,7 @@ export default function DashboardLayout({
     if (user && !hasRole("SUPER_ADMIN", user) && !hasRole("ADMIN", user)) {
       return createSearchIndex(activeMenu);
     }
-    return menuOverride ? createSearchIndex(activeMenu) : isWarden ? wardenSearchIndex : isParent ? parentSearchIndex : isPrincipal ? createSearchIndex(activeMenu) : isExamCell ? examCellSearchIndex : searchIndex;
+    return menuOverride ? createSearchIndex(activeMenu) : isWarden ? wardenSearchIndex : isParent ? parentSearchIndex : isPrincipal ? createSearchIndex(activeMenu) : isExamCell ? examCellSearchIndex : createSearchIndex(activeMenu);
   }, [searchIndexOverride, user, menuOverride, activeMenu, isWarden, isParent, isPrincipal, isExamCell]);
   const resolvedProfilePath = profilePath || (isWarden ? "/warden-dashboard/profile" : isParent ? "/parent-dashboard/profile" : isExamCell ? "/exam-cell-dashboard/profile" : isCanteenAdmin ? "/admin-dashboard/canteen/profile" : "/admin-dashboard/settings/my-profile");
   const resolvedSettingsPath = settingsPath === undefined ? (isWarden ? "/warden-dashboard/settings" : isParent ? "/parent-dashboard/settings" : isExamCell ? "/exam-cell-dashboard/settings" : "/dashboard/settings") : settingsPath;
@@ -1651,7 +1668,6 @@ export default function DashboardLayout({
               ) : (
                 <TransparentAvatar size={34} className="cms-avatar" />
               )}
-              <span className="cms-profile-meta"><strong>{profileName}</strong><span>{profileRole}</span></span>
             </button>
 
             {/* Universal NotificationBell active */}

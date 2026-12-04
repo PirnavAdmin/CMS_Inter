@@ -1,5 +1,6 @@
 import React from 'react';
 import { RefreshCw, Store, Clock } from 'lucide-react';
+import { getAuthUser } from '@/modules/auth/authStorage.js';
 import { Button } from '../../../../components/common/Button';
 import { useDashboard } from '../hooks/useDashboard';
 import { DashboardKPICards } from '../components/DashboardKPICards';
@@ -12,8 +13,18 @@ import { OutletSalesCard } from '../components/OutletSalesCard';
 import { CanteenStaffCards } from '../components/CanteenStaffCards';
 import { useCanteens } from '../../outlets/hooks/useCanteens';
 
+const getTimeGreeting = (hour = new Date().getHours()) => {
+  if (hour < 12) return { message: 'Good Morning', icon: '🌅' };
+  if (hour < 17) return { message: 'Good Afternoon', icon: '☀️' };
+  return { message: 'Good Evening', icon: '🌙' };
+};
+
 export const DashboardPage = () => {
   const { selectedOutlet, selectedOutletObj } = useCanteens();
+  const authUser = getAuthUser();
+  const displayName =
+    authUser?.fullName || authUser?.name || authUser?.username || 'Admin';
+  const greeting = getTimeGreeting();
 
   const selectedOutletName = (!selectedOutlet || selectedOutlet === 'ALL')
     ? 'All Campus Outlets'
@@ -50,9 +61,13 @@ export const DashboardPage = () => {
             fontWeight: 700,
             color: 'var(--text-primary)',
             letterSpacing: '-0.02em',
-            margin: 0
+            margin: 0,
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px'
           }}>
-            Canteen Operations Dashboard
+            <span aria-hidden="true">{greeting.icon}</span>
+            <span>{greeting.message}, {displayName}!</span>
           </h1>
           {selectedOutlet !== 'ALL' && (
             <span
