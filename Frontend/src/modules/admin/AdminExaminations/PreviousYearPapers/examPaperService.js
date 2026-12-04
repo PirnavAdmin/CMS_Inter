@@ -115,7 +115,8 @@ export async function uploadExamPapers({ metadata = {}, files = [], onUploadProg
     : [];
 
   const record = {
-    id: `local-paper-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    id: metadata.existingId || `local-paper-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    baseFileName,
     campusId: metadata.campusId || "",
     boardId: metadata.boardId || "",
     academicYearId: metadata.academicYearId || "",
@@ -172,31 +173,67 @@ export async function downloadExamPaper(file, examinationName = "", index = 0) {
   setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
-export async function getAcademicLevelsForBoard({ campusId = "", boardId = "" } = {}) {
-  if (!boardId) return [];
-  const params = {
-    boardId,
-    BoardId: boardId,
-    ...(campusId ? { campusId, CampusId: campusId } : {}),
-  };
-  const response = await apiClient.get(
-    apiEndpoints.academicLevels?.list || "/api/v1/academic-levels",
-    { params }
-  );
-  const payload = unwrapPayload(response);
-  const rows = Array.isArray(payload)
-    ? payload
-    : Array.isArray(payload?.items)
-    ? payload.items
-    : [];
-  return rows
-    .filter((l) => !l.boardId || String(l.boardId) === String(boardId))
+const extractArrayFromResponse = (response) => {
+  const body = response?.data;
+  if (Array.isArray(body)) return body;
+  if (body && typeof body === "object") {
+    const nested = body.data;
+    if (Array.isArray(nested)) return nested;
+    if (nested && typeof nested === "object") {
+      if (Array.isArray(nested.items)) return nested.items;
+      if (Array.isArray(nested.records)) return nested.records;
+      if (Array.isArray(nested.academicLevels)) return nested.academicLevels;
+      if (Array.isArray(nested.levels)) return nested.levels;
+      if (Array.isArray(nested.result)) return nested.result;
+    }
+    if (Array.isArray(body.items)) return body.items;
+    if (Array.isArray(body.records)) return body.records;
+    if (Array.isArray(body.academicLevels)) return body.academicLevels;
+    if (Array.isArray(body.levels)) return body.levels;
+    if (Array.isArray(body.result)) return body.result;
+  }
+  return [];
+};
+
+const mapAndFilterLevelsForBoard = (rows = [], boardId = "") =>
+  rows
+    .filter((l) => {
+      if (!l || l.isActive === false) return false;
+      const itemBoardId = l.boardId ?? l.board?.id ?? "";
+      return !boardId || !itemBoardId || String(itemBoardId) === String(boardId);
+    })
     .map((l) => ({
       id: String(l.academicLevelId ?? l.id ?? ""),
       name: l.academicLevelName ?? l.levelName ?? l.name ?? "",
       code: l.levelCode ?? l.code ?? "",
-      boardId: l.boardId ? String(l.boardId) : String(boardId),
-    }));
+      boardId: l.boardId ? String(l.boardId) : String(boardId || ""),
+    }))
+    .filter((l) => l.id && l.name);
+
+export async function getAcademicLevelsForBoard({ campusId = "", boardId = "" } = {}) {
+  const endpoint = apiEndpoints.academicLevels?.list || "/api/v1/academic-levels";
+  const attempts = [
+    {
+      ...(boardId ? { boardId, BoardId: boardId } : {}),
+      ...(campusId ? { campusId, CampusId: campusId } : {}),
+    },
+    ...(campusId && boardId ? [{ boardId, BoardId: boardId }] : []),
+    ...(boardId ? [{}] : []),
+  ];
+
+  for (const params of attempts) {
+    try {
+      const response = await apiClient.get(endpoint, { params });
+      const rows = extractArrayFromResponse(response);
+      const mapped = mapAndFilterLevelsForBoard(rows, boardId);
+      if (mapped.length > 0) {
+        return mapped;
+      }
+    } catch {
+      // try next fallback attempt
+    }
+  }
+  return [];
 }
 
 export function formatFileSize(bytes) {

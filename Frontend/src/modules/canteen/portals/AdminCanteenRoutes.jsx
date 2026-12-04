@@ -1,8 +1,11 @@
 import React, { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import DashboardLayout from '@/shared/layouts/DashboardLayout/DashboardLayout.jsx';
+import { getAuthUser } from '@/modules/auth/authStorage.js';
+import { isCanteenAdminRole } from '@/routes/ProtectedRoute.jsx';
 import { CanteenProviders } from '../app/providers/CanteenProviders';
 import { FacultyProvider } from '@/modules/faculty/FacultyContext.jsx';
+import './AdminCanteenRoutes.css';
 
 const DashboardPage = lazy(() => import('../modules/admin/dashboard/pages/DashboardPage'));
 const MenuListPage = lazy(() => import('../modules/admin/menu/pages/MenuListPage'));
@@ -34,8 +37,22 @@ const ROUTE_HEADERS = [
   { prefix: '/admin-dashboard/canteen/profile', title: 'My Profile', subtitle: 'View and manage your staff profile and documents' },
 ];
 
+const CANTEEN_MANAGEMENT_TABS = [
+  { to: '/admin-dashboard/canteen', label: 'Dashboard', end: true },
+  { to: '/admin-dashboard/canteen/menu', label: 'Menu' },
+  { to: '/admin-dashboard/canteen/orders', label: 'Orders' },
+  { to: '/admin-dashboard/canteen/inventory', label: 'Inventory' },
+  { to: '/admin-dashboard/canteen/outlets', label: 'Outlets' },
+  { to: '/admin-dashboard/canteen/categories', label: 'Categories' },
+  { to: '/admin-dashboard/canteen/reports', label: 'Reports' },
+  { to: '/admin-dashboard/canteen/feedback', label: 'Feedback' },
+  { to: '/admin-dashboard/canteen/settings', label: 'Settings' },
+];
+
 export default function AdminCanteenRoutes() {
   const { pathname } = useLocation();
+  const user = getAuthUser();
+  const isCanteenAdmin = isCanteenAdminRole(user?.role, user);
   const headerMeta = ROUTE_HEADERS.find((item) => pathname.startsWith(item.prefix)) || {
     title: 'Canteen Management',
     subtitle: 'Outlets, Menus, Orders, Inventory & Reports',
@@ -47,10 +64,26 @@ export default function AdminCanteenRoutes() {
       subtitle={headerMeta.subtitle}
       breadcrumb={[{ label: 'Campus Canteen' }, { label: headerMeta.title }]}
       profilePath="/admin-dashboard/canteen/profile"
-      hidePageHeader
+      hidePageHeader={isCanteenAdmin}
     >
       <CanteenProviders embedded>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
+          {!isCanteenAdmin && (
+            <nav className="canteen-admin-tabs" aria-label="Canteen Management navigation">
+              {CANTEEN_MANAGEMENT_TABS.map((tab) => (
+                <NavLink
+                  key={tab.to}
+                  to={tab.to}
+                  end={Boolean(tab.end)}
+                  className={({ isActive }) =>
+                    `canteen-admin-tab${isActive ? ' is-active' : ''}`
+                  }
+                >
+                  {tab.label}
+                </NavLink>
+              ))}
+            </nav>
+          )}
           <Suspense fallback={<div style={{ padding: '24px' }}>Loading Canteen module...</div>}>
             <Routes>
               <Route index element={<DashboardPage />} />

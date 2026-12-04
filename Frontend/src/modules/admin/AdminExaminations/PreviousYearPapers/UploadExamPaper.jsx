@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  Calendar,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Eye,
   FileText,
@@ -29,6 +32,13 @@ const getOptionId = (item) => String(item?.id ?? item?.value ?? "");
 const getOptionLabel = (item) =>
   item?.name || item?.title || item?.label || item?.yearName || item?.code || `Item ${getOptionId(item)}`;
 
+const getBaseFileName = (record) => {
+  if (!record) return "";
+  if (record.baseFileName) return record.baseFileName;
+  const first = record.files?.[0]?.fileName || "";
+  return first.replace(/_\d+\.pdf$/i, "").replace(/\.pdf$/i, "");
+};
+
 export default function UploadExamPaper({
   effectiveCampusId = "",
   selectedBoardId = "",
@@ -38,6 +48,7 @@ export default function UploadExamPaper({
   programs = [],
   academicLevels = [],
   subjects = [],
+  editingRecord = null,
   onBack,
   onUploadSuccess,
   showToast,
@@ -46,26 +57,68 @@ export default function UploadExamPaper({
   const previewUrlRef = useRef(null);
   const programMenuRef = useRef(null);
   const levelMenuRef = useRef(null);
+  const yearMenuRef = useRef(null);
+
+  const currentCalendarYear = new Date().getFullYear();
+  const maxAllowedYear = currentCalendarYear;
 
   const navbarBoardId = selectedBoardId ? String(selectedBoardId) : "";
   const navbarAcademicYearId = selectedAcademicYearId ? String(selectedAcademicYearId) : "";
 
-  const [examCategory, setExamCategory] = useState("");
-  const [customCategory, setCustomCategory] = useState("");
-  const [examinationYear, setExaminationYear] = useState("");
-  const [examinationName, setExaminationName] = useState("");
-  const [groupId, setGroupId] = useState("");
-  const [selectedProgramIds, setSelectedProgramIds] = useState([]);
-  const [programDropdownOpen, setProgramDropdownOpen] = useState(false);
-  const [selectedAcademicLevelIds, setSelectedAcademicLevelIds] = useState([]);
-  const [levelDropdownOpen, setLevelDropdownOpen] = useState(false);
-  const [subjectId, setSubjectId] = useState("");
-  const [fileName, setFileName] = useState("");
+  const initialCategoryType = editingRecord
+    ? EXAM_CATEGORY_OPTIONS.includes(editingRecord.examCategoryType || editingRecord.examCategory)
+      ? editingRecord.examCategoryType || editingRecord.examCategory
+      : "Others"
+    : "";
+  const initialCustomCategory =
+    editingRecord && initialCategoryType === "Others"
+      ? editingRecord.examCategory || ""
+      : "";
 
-  const [boardLevels, setBoardLevels] = useState([]);
+  const [examCategory, setExamCategory] = useState(initialCategoryType);
+  const [customCategory, setCustomCategory] = useState(initialCustomCategory);
+  const [examinationYear, setExaminationYear] = useState(
+    editingRecord?.examinationYear && editingRecord.examinationYear !== "—"
+      ? String(editingRecord.examinationYear)
+      : ""
+  );
+  const [yearPickerOpen, setYearPickerOpen] = useState(false);
+  const [yearWindowEnd, setYearWindowEnd] = useState(() => {
+    const parsed = Number(editingRecord?.examinationYear);
+    if (Number.isFinite(parsed) && parsed > 1900 && parsed <= maxAllowedYear) {
+      return Math.min(maxAllowedYear, parsed + 5);
+    }
+    return maxAllowedYear;
+  });
+  const [examinationName, setExaminationName] = useState(
+    editingRecord?.examinationName && editingRecord.examinationName !== "—"
+      ? editingRecord.examinationName
+      : ""
+  );
+  const [groupId, setGroupId] = useState(editingRecord?.groupId ? String(editingRecord.groupId) : "");
+  const [selectedProgramIds, setSelectedProgramIds] = useState(
+    Array.isArray(editingRecord?.programIds) ? editingRecord.programIds.map(String) : []
+  );
+  const [programDropdownOpen, setProgramDropdownOpen] = useState(false);
+  const [selectedAcademicLevelIds, setSelectedAcademicLevelIds] = useState(
+    Array.isArray(editingRecord?.academicLevelIds) ? editingRecord.academicLevelIds.map(String) : []
+  );
+  const [levelDropdownOpen, setLevelDropdownOpen] = useState(false);
+  const [subjectId, setSubjectId] = useState(editingRecord?.subjectId ? String(editingRecord.subjectId) : "");
+  const [fileName, setFileName] = useState(getBaseFileName(editingRecord));
+
+  const [boardLevels, setBoardLevels] = useState(() =>
+    academicLevels.filter(
+      (lvl) => !navbarBoardId || !lvl.boardId || String(lvl.boardId) === navbarBoardId
+    )
+  );
   const [loadingLevels, setLoadingLevels] = useState(false);
 
-  const [selectedFiles, setSelectedFiles] = useState([]);
+  const [selectedFiles, setSelectedFiles] = useState(() =>
+    Array.isArray(editingRecord?.files)
+      ? editingRecord.files.map((f) => f.rawFile).filter(Boolean)
+      : []
+  );
   const [isDragging, setIsDragging] = useState(false);
   const [fileError, setFileError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
@@ -79,9 +132,9 @@ export default function UploadExamPaper({
 
   const isCompetitive = examCategory === "Competitive";
 
-  // Close multi-select popovers on outside click or Escape
+  // Close multi-select & year picker popovers on outside click or Escape
   useEffect(() => {
-    if (!programDropdownOpen && !levelDropdownOpen) return undefined;
+    if (!programDropdownOpen && !levelDropdownOpen && !yearPickerOpen) return undefined;
     const handlePointerDown = (e) => {
       if (programMenuRef.current && !programMenuRef.current.contains(e.target)) {
         setProgramDropdownOpen(false);
@@ -89,11 +142,15 @@ export default function UploadExamPaper({
       if (levelMenuRef.current && !levelMenuRef.current.contains(e.target)) {
         setLevelDropdownOpen(false);
       }
+      if (yearMenuRef.current && !yearMenuRef.current.contains(e.target)) {
+        setYearPickerOpen(false);
+      }
     };
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
         setProgramDropdownOpen(false);
         setLevelDropdownOpen(false);
+        setYearPickerOpen(false);
       }
     };
     document.addEventListener("mousedown", handlePointerDown);
@@ -102,7 +159,7 @@ export default function UploadExamPaper({
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [programDropdownOpen, levelDropdownOpen]);
+  }, [programDropdownOpen, levelDropdownOpen, yearPickerOpen]);
 
   // Load academic levels strictly for the active navbar Board
   useEffect(() => {
@@ -114,22 +171,26 @@ export default function UploadExamPaper({
 
     const loadLevels = async () => {
       setLoadingLevels(true);
+      const getFallbackLevels = () => {
+        const matched = academicLevels.filter(
+          (lvl) => !navbarBoardId || !lvl.boardId || String(lvl.boardId) === navbarBoardId
+        );
+        return matched.length > 0 ? matched : academicLevels;
+      };
       try {
         const levels = await getAcademicLevelsForBoard({
           campusId: effectiveCampusId,
           boardId: navbarBoardId,
         });
         if (!active) return;
-        setBoardLevels(levels);
+        const resolved = Array.isArray(levels) && levels.length > 0 ? levels : getFallbackLevels();
+        setBoardLevels(resolved);
         setSelectedAcademicLevelIds((current) =>
-          current.filter((id) => levels.some((lvl) => getOptionId(lvl) === String(id)))
+          current.filter((id) => resolved.some((lvl) => getOptionId(lvl) === String(id)))
         );
       } catch {
         if (!active) return;
-        const fallback = academicLevels.filter(
-          (lvl) => lvl.boardId && String(lvl.boardId) === navbarBoardId
-        );
-        setBoardLevels(fallback);
+        setBoardLevels(getFallbackLevels());
       } finally {
         if (active) setLoadingLevels(false);
       }
@@ -420,7 +481,9 @@ export default function UploadExamPaper({
     if (!examinationYear.trim()) {
       errs.examinationYear = "Examination Year is required.";
     } else if (!/^(19|20)\d{2}$/.test(examinationYear.trim())) {
-      errs.examinationYear = "Enter a valid 4-digit year (e.g., 2025).";
+      errs.examinationYear = "Select a valid 4-digit year.";
+    } else if (Number(examinationYear.trim()) > currentCalendarYear) {
+      errs.examinationYear = `Future years (after ${currentCalendarYear}) are not allowed.`;
     }
     if (!examinationName.trim()) {
       errs.examinationName = "Examination name is required.";
@@ -475,6 +538,7 @@ export default function UploadExamPaper({
     try {
       const result = await uploadExamPapers({
         metadata: {
+          existingId: editingRecord?.id,
           campusId: effectiveCampusId,
           boardId: navbarBoardId,
           academicYearId: navbarAcademicYearId,
@@ -503,7 +567,9 @@ export default function UploadExamPaper({
       });
 
       showToast?.(
-        result.message || `Uploaded ${selectedFiles.length} question paper(s) successfully.`,
+        editingRecord
+          ? "Question paper details updated successfully."
+          : result.message || `Uploaded ${selectedFiles.length} question paper(s) successfully.`,
         "success"
       );
       onUploadSuccess?.(result.record);
@@ -598,24 +664,81 @@ export default function UploadExamPaper({
               </div>
             )}
 
-            <div className={`cms-field ${fieldErrors.examinationYear ? "has-error" : ""}`}>
-              <label htmlFor="pyp-exam-year">
+            <div
+              className={`cms-field ${fieldErrors.examinationYear ? "has-error" : ""}`}
+              ref={yearMenuRef}
+            >
+              <label id="pyp-exam-year-label">
                 Examination Year <span className="req">*</span>
               </label>
-              <input
-                id="pyp-exam-year"
-                type="text"
-                inputMode="numeric"
-                maxLength={4}
-                autoComplete="off"
-                placeholder="e.g. 2025"
-                value={examinationYear}
-                onChange={(e) => {
-                  setExaminationYear(e.target.value.replace(/[^\d]/g, ""));
-                  setFieldErrors((prev) => ({ ...prev, examinationYear: "" }));
-                }}
-                disabled={uploading}
-              />
+              <div className="pyp-multiselect">
+                <button
+                  type="button"
+                  aria-labelledby="pyp-exam-year-label"
+                  aria-expanded={yearPickerOpen}
+                  className="pyp-multiselect-trigger"
+                  disabled={uploading}
+                  onClick={() => setYearPickerOpen((open) => !open)}
+                >
+                  <span className={`pyp-multiselect-text ${!examinationYear ? "is-placeholder" : ""}`}>
+                    {examinationYear || `Select Examination Year (≤ ${maxAllowedYear})`}
+                  </span>
+                  <Calendar size={15} style={{ flexShrink: 0, color: "var(--cms-muted)" }} />
+                </button>
+
+                {yearPickerOpen && (
+                  <div className="pyp-year-picker-menu" role="dialog" aria-label="Select examination year">
+                    <div className="pyp-year-picker-head">
+                      <button
+                        type="button"
+                        className="pyp-year-nav-btn"
+                        aria-label="Previous years"
+                        disabled={yearWindowEnd - 12 < 1950}
+                        onClick={() => setYearWindowEnd((end) => Math.max(1961, end - 12))}
+                      >
+                        <ChevronLeft size={14} />
+                      </button>
+                      <span className="pyp-year-picker-range">
+                        {yearWindowEnd - 11} – {yearWindowEnd}
+                      </span>
+                      <button
+                        type="button"
+                        className="pyp-year-nav-btn"
+                        aria-label="Next years"
+                        disabled={yearWindowEnd >= maxAllowedYear}
+                        onClick={() =>
+                          setYearWindowEnd((end) => Math.min(maxAllowedYear, end + 12))
+                        }
+                      >
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                    <div className="pyp-year-grid">
+                      {Array.from({ length: 12 }, (_, idx) => yearWindowEnd - 11 + idx).map(
+                        (yr) => {
+                          const disabled = yr > maxAllowedYear || yr < 1950;
+                          const isSelected = String(yr) === String(examinationYear);
+                          return (
+                            <button
+                              key={yr}
+                              type="button"
+                              className={`pyp-year-cell${isSelected ? " is-selected" : ""}`}
+                              disabled={disabled}
+                              onClick={() => {
+                                setExaminationYear(String(yr));
+                                setFieldErrors((prev) => ({ ...prev, examinationYear: "" }));
+                                setYearPickerOpen(false);
+                              }}
+                            >
+                              {yr}
+                            </button>
+                          );
+                        }
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
               {fieldErrors.examinationYear && (
                 <div className="pyp-field-error">{fieldErrors.examinationYear}</div>
               )}
@@ -718,12 +841,12 @@ export default function UploadExamPaper({
                   aria-labelledby="pyp-levels-label"
                   aria-expanded={levelDropdownOpen}
                   className="pyp-multiselect-trigger"
-                  disabled={uploading || loadingLevels || boardLevels.length === 0}
+                  disabled={uploading || loadingLevels}
                   onClick={() => setLevelDropdownOpen((open) => !open)}
                 >
                   <span
                     className={`pyp-multiselect-text ${
-                      loadingLevels || boardLevels.length === 0 ? "is-placeholder" : ""
+                      loadingLevels ? "is-placeholder" : ""
                     }`}
                   >
                     {levelTriggerLabel}
@@ -954,7 +1077,13 @@ export default function UploadExamPaper({
               Cancel
             </button>
             <button type="submit" className="cms-btn cms-btn-primary" disabled={uploading}>
-              {uploading ? "Uploading..." : "Upload Exam Paper"}
+              {editingRecord
+                ? uploading
+                  ? "Saving..."
+                  : "Save Changes"
+                : uploading
+                ? "Uploading..."
+                : "Upload Exam Paper"}
             </button>
           </div>
         </div>

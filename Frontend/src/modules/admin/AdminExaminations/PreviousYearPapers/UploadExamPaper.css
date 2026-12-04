@@ -159,6 +159,93 @@
   flex-shrink: 0;
 }
 
+/* Year Calendar Picker */
+.pyp-year-picker-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  width: 100%;
+  min-width: 240px;
+  z-index: 45;
+  background: var(--cms-surface);
+  border: 1px solid var(--cms-border);
+  border-radius: 12px;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.14);
+  padding: 10px;
+}
+
+.pyp-year-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.pyp-year-picker-range {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--cms-text);
+}
+
+.pyp-year-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--cms-border);
+  background: var(--cms-surface);
+  color: var(--cms-text);
+  cursor: pointer;
+}
+
+.pyp-year-nav-btn:hover:not(:disabled) {
+  border-color: var(--cms-primary);
+  color: var(--cms-primary);
+  background: var(--cms-primary-soft);
+}
+
+.pyp-year-nav-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pyp-year-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pyp-year-cell {
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--cms-bg);
+  color: var(--cms-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.pyp-year-cell:hover:not(:disabled) {
+  background: var(--cms-primary-soft);
+  border-color: var(--cms-primary);
+  color: var(--cms-primary);
+}
+
+.pyp-year-cell.is-selected {
+  background: var(--cms-primary);
+  border-color: var(--cms-primary);
+  color: #ffffff;
+}
+
+.pyp-year-cell:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
 .pyp-upload-section {
   margin-top: 20px;
 }

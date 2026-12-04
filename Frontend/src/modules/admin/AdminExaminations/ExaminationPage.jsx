@@ -3434,6 +3434,7 @@ export default function ExaminationPage() {
       : "exams";
   const isUploadPaperView = activeTab === "previous-papers" && routeAction === "upload-paper";
   const [previousYearPapers, setPreviousYearPapers] = useState([]);
+  const [editingPaperRecord, setEditingPaperRecord] = useState(null);
   const editingIdRef = useRef(editingExamId);
   useEffect(() => { editingIdRef.current = editingExamId; }, [editingExamId]);
   const setEditingExamId = useCallback((id) => { editingIdRef.current = id; }, []);
@@ -3459,21 +3460,75 @@ export default function ExaminationPage() {
     next.delete("examId"); next.delete("action"); next.delete("scheduleId");
   }), [location.pathname, updateExamNavigation]);
 
-  const openUploadPaperScreen = useCallback(() => updateExamNavigation((next) => {
-    next.set("tab", "previous-papers");
-    next.set("action", "upload-paper");
-    next.delete("examId"); next.delete("scheduleId");
-  }), [updateExamNavigation]);
+  const openUploadPaperScreen = useCallback(() => {
+    setEditingPaperRecord(null);
+    updateExamNavigation((next) => {
+      next.set("tab", "previous-papers");
+      next.set("action", "upload-paper");
+      next.delete("examId"); next.delete("scheduleId");
+    });
+  }, [updateExamNavigation]);
 
-  const backToPreviousPapers = useCallback((uploadedRecord = null) => {
-    if (uploadedRecord) {
-      setPreviousYearPapers((prev) => [uploadedRecord, ...prev]);
+  const handleEditPaperRecord = useCallback((record) => {
+    setEditingPaperRecord(record);
+    updateExamNavigation((next) => {
+      next.set("tab", "previous-papers");
+      next.set("action", "upload-paper");
+      next.delete("examId"); next.delete("scheduleId");
+    });
+  }, [updateExamNavigation]);
+
+  const backToPreviousPapers = useCallback((savedRecord = null) => {
+    if (savedRecord) {
+      setPreviousYearPapers((prev) => {
+        const exists = prev.some((item) => item.id === savedRecord.id);
+        return exists
+          ? prev.map((item) => (item.id === savedRecord.id ? savedRecord : item))
+          : [savedRecord, ...prev];
+      });
     }
+    setEditingPaperRecord(null);
     updateExamNavigation((next) => {
       next.set("tab", "previous-papers");
       next.delete("action"); next.delete("examId"); next.delete("scheduleId");
     });
   }, [updateExamNavigation]);
+
+  const handleDeletePaperFile = useCallback((recordId, fileId) => {
+    setPreviousYearPapers((prev) =>
+      prev
+        .map((record) => {
+          if (record.id !== recordId) return record;
+          const remainingFiles = (record.files || []).filter((f) => f.id !== fileId);
+          return { ...record, files: remainingFiles };
+        })
+        .filter((record) => (record.files || []).length > 0)
+    );
+  }, []);
+
+  const handleReplacePaperFile = useCallback((recordId, fileId, newFile) => {
+    const now = new Date().toISOString();
+    setPreviousYearPapers((prev) =>
+      prev.map((record) => {
+        if (record.id !== recordId) return record;
+        return {
+          ...record,
+          lastUploadedAt: now,
+          files: (record.files || []).map((f) =>
+            f.id === fileId
+              ? {
+                  ...f,
+                  fileSize: Number(newFile.size) || 0,
+                  mimeType: newFile.type || "application/pdf",
+                  rawFile: newFile,
+                  uploadedAt: now,
+                }
+              : f
+          ),
+        };
+      })
+    );
+  }, []);
   const setViewMode = useCallback((mode) => updateExamNavigation((next) => {
     if (mode === "add") { next.set("tab", "examinations"); next.set("action", "create"); next.delete("examId"); }
     else if (mode === "edit" && editingIdRef.current) { next.set("tab", "examinations"); next.set("action", "edit"); next.set("examId", String(editingIdRef.current)); }
@@ -5939,6 +5994,7 @@ export default function ExaminationPage() {
       {activeTab === "previous-papers" ? (
         isUploadPaperView ? (
           <UploadExamPaper
+            key={editingPaperRecord?.id || "new-paper"}
             effectiveCampusId={effectiveCampusId}
             selectedBoardId={selectedBoardId}
             selectedAcademicYearId={selectedAcademicYearId}
@@ -5947,14 +6003,18 @@ export default function ExaminationPage() {
             programs={programs}
             academicLevels={academicLevels}
             subjects={eligibleSubjects}
+            editingRecord={editingPaperRecord}
             onBack={() => backToPreviousPapers(null)}
-            onUploadSuccess={(uploadedRecord) => backToPreviousPapers(uploadedRecord)}
+            onUploadSuccess={(savedRecord) => backToPreviousPapers(savedRecord)}
             showToast={showToast}
           />
         ) : (
           <PreviousYearPapers
             records={previousYearPapers}
             onOpenUpload={openUploadPaperScreen}
+            onEditRecord={handleEditPaperRecord}
+            onDeleteFile={handleDeletePaperFile}
+            onReplaceFile={handleReplacePaperFile}
             showToast={showToast}
           />
         )
