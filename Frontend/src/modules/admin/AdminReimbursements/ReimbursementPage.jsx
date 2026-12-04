@@ -219,7 +219,9 @@ export default function ReimbursementPage({ isAccountantView = false }) {
 
   // ── Section 1: Faculty Details Initial State ────────────────────────
   const defaultFacultyId =
-    authUser.employeeId || authUser.staffId || authUser.id || "";
+    authUser.employeeId ||
+    authUser.staffId ||
+    (authUser.id ? `ADM-${authUser.id}` : "");
   const defaultFacultyName =
     authUser.fullName || authUser.name || "";
   const defaultDepartment =
@@ -592,6 +594,7 @@ export default function ReimbursementPage({ isAccountantView = false }) {
 
       const newClaim = await reimbursementService.submitClaim({
         ...formData,
+        ...(campusId ? { campusId } : {}),
         category: resolvedCategory,
         paymentMethod: resolvedPaymentMethod,
         amount: numAmount,
@@ -1164,9 +1167,11 @@ export default function ReimbursementPage({ isAccountantView = false }) {
                     </label>
                     <input
                       type="text"
-                      readOnly
+                      readOnly={isFacultyUser}
                       value={formData.facultyId}
-                      className="reimb-input is-readonly"
+                      onChange={(e) => handleChange("facultyId", e.target.value)}
+                      className={`reimb-input ${isFacultyUser ? "is-readonly" : ""}`}
+                      placeholder="Employee / Staff ID"
                     />
                   </div>
 

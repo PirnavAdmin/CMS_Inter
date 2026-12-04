@@ -245,10 +245,16 @@ namespace CollegeManagement.API.Controllers
         public async Task<IActionResult> CreateSalaryStructure(
             [FromBody] CreateSalaryStructureRequest request)
         {
+            var resolvedCampusId = ResolveCampusId(request.CampusId);
+            if (resolvedCampusId.HasValue && resolvedCampusId.Value > 0)
+            {
+                request.CampusId = resolvedCampusId.Value;
+            }
+
             var id =
                 await _payrollService.CreateSalaryStructureAsync(request);
 
-            PublishPayrollChange("StructureCreated", entityId: id.ToString());
+            PublishPayrollChange("StructureCreated", campusId: request.CampusId, entityId: id.ToString());
             return Ok(new
             {
                 Id = id,

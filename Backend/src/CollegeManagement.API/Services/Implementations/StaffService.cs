@@ -3864,74 +3864,144 @@ namespace CollegeManagement.API.Services.Implementations
             }
         }
 
+        private static string NormalizeSubjectLookupKey(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+            var trimmed = Regex.Replace(value.Trim(), @"\s+", " ");
+            return Regex.Replace(trimmed, @"\s*[-–]?\s*(?:II|I|1|2)$", "", RegexOptions.IgnoreCase).Trim();
+        }
+
+        private sealed class ScopedSubjectRow
+        {
+            public int SubjectId { get; set; }
+            public int CollegeId { get; set; }
+            public int BoardId { get; set; }
+            public string SubjectName { get; set; } = string.Empty;
+            public string SubjectCode { get; set; } = string.Empty;
+        }
+
         private async Task SyncStaffSubjectAllocationsAsync(int staffId, List<string> subjectNames)
         {
             try
             {
-                var existingAllocations = await _allocationRepository.GetByStaffIdAsync(staffId);
-                foreach (var alloc in existingAllocations)
+                var existingAllocations = await _context.StaffSubjectAllocations
+                    .Where(a => a.StaffId == staffId)
+                    .ToListAsync();
+                if (existingAllocations.Any())
                 {
-                    await _allocationRepository.DeleteAsync(alloc);
+                    _context.StaffSubjectAllocations.RemoveRange(existingAllocations);
+                    await _context.SaveChangesAsync();
                 }
 
                 var distinctNames = subjectNames
                     .Where(s => !string.IsNullOrWhiteSpace(s))
                     .Select(s => s.Trim())
-                    .Distinct()
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
                 if (!distinctNames.Any()) return;
 
-                var allSubjects = await _subjectRepository.GetAllAsync();
+                var staff = await _context.Staffs
+                    .AsNoTracking()
+                    .Where(s => s.Id == staffId)
+                    .Select(s => new { s.Id, s.CampusId, s.BoardId })
+                    .FirstOrDefaultAsync();
+                if (staff == null) return;
 
+                int? collegeId = null;
+                if (staff.CampusId > 0)
+                {
+                    collegeId = await _context.Campuses
+                        .AsNoTracking()
+                        .Where(c => c.CampusId == staff.CampusId)
+                        .Select(c => (int?)c.CollegeId)
+                        .FirstOrDefaultAsync();
+                }
+
+                var conn = _context.Database.GetDbConnection();
+                if (conn.State != ConnectionState.Open)
+                {
+                    await _context.Database.OpenConnectionAsync();
+                }
+
+                var dbTx = _context.Database.CurrentTransaction?.GetDbTransaction();
+                var scopedSubjects = (await conn.QueryAsync<ScopedSubjectRow>(
+                    @"SELECT SubjectId, CollegeId, BoardId, SubjectName, SubjectCode
+                      FROM Subjects
+                      WHERE IsActive = 1
+                        AND (@CollegeId IS NULL OR CollegeId = @CollegeId)",
+                    new { CollegeId = collegeId },
+                    transaction: dbTx)).ToList();
+
+                if (!scopedSubjects.Any()) return;
+
+                var boardFiltered = staff.BoardId > 0
+                    ? scopedSubjects.Where(s => s.BoardId == staff.BoardId || s.BoardId == 0).ToList()
+                    : scopedSubjects;
+                var candidateSubjects = boardFiltered.Any() ? boardFiltered : scopedSubjects;
+
+                var matchedSubjectIds = new HashSet<int>();
                 foreach (var name in distinctNames)
                 {
-                    var subject = allSubjects.FirstOrDefault(s =>
-                        string.Equals(s.SubjectName, name, StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(s.SubjectCode, name, StringComparison.OrdinalIgnoreCase));
+                    var exactMatches = candidateSubjects
+                        .Where(s =>
+                            string.Equals(s.SubjectName?.Trim(), name, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(s.SubjectCode?.Trim(), name, StringComparison.OrdinalIgnoreCase))
+                        .ToList();
 
-                    if (subject == null)
+                    if (exactMatches.Any())
                     {
-                        var cleanCode = "SUB-" + (name.Length > 4 ? name.Substring(0, 4).ToUpper() : name.ToUpper()) + "-" + new Random().Next(100, 999);
-                        var newSubject = new Subject
+                        foreach (var m in exactMatches)
                         {
-                            SubjectName = name,
-                            SubjectCode = cleanCode,
-                            BoardId = 1,
-                            GroupId = 1,
-                            AcademicLevelId = 1,
-                            SubjectType = "Theory",
-                            IsActive = true,
-                            CreatedAt = DateTime.UtcNow
-                        };
-                        _context.Subjects.Add(newSubject);
-                        await _context.SaveChangesAsync();
+                            matchedSubjectIds.Add(m.SubjectId);
+                        }
+                        continue;
+                    }
 
-                        var allocation = new StaffSubjectAllocation
+                    var normalizedTarget = NormalizeSubjectLookupKey(name);
+                    if (string.IsNullOrWhiteSpace(normalizedTarget)) continue;
+
+                    var normalizedMatches = candidateSubjects
+                        .Where(s => string.Equals(
+                            NormalizeSubjectLookupKey(s.SubjectName),
+                            normalizedTarget,
+                            StringComparison.OrdinalIgnoreCase))
+                        .ToList();
+
+                    var distinctNormalizedNames = normalizedMatches
+                        .Select(s => s.SubjectName?.Trim() ?? string.Empty)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Count();
+
+                    if (distinctNormalizedNames == 1)
+                    {
+                        foreach (var m in normalizedMatches)
                         {
-                            StaffId = staffId,
-                            SubjectId = newSubject.SubjectId,
-                            AcademicYearId = 1,
-                            MaxWeeklyHours = 18,
-                            IsActive = true,
-                            CreatedAt = DateTime.UtcNow
-                        };
-                        await _allocationRepository.AddAsync(allocation);
+                            matchedSubjectIds.Add(m.SubjectId);
+                        }
                     }
                     else
                     {
-                        var allocation = new StaffSubjectAllocation
-                        {
-                            StaffId = staffId,
-                            SubjectId = subject.SubjectId,
-                            AcademicYearId = 1,
-                            MaxWeeklyHours = 18,
-                            IsActive = true,
-                            CreatedAt = DateTime.UtcNow
-                        };
-                        await _allocationRepository.AddAsync(allocation);
+                        _logger.LogWarning(
+                            "[StaffSubjectAllocationSync] No unique active subject match for staffId={StaffId}, collegeId={CollegeId}, subjectName={SubjectName}",
+                            staffId, collegeId, name);
                     }
                 }
+
+                if (!matchedSubjectIds.Any()) return;
+
+                var now = DateTime.UtcNow;
+                var newAllocations = matchedSubjectIds
+                    .Select(subjectId => new StaffSubjectAllocation
+                    {
+                        StaffId = staffId,
+                        SubjectId = subjectId,
+                        CreatedAt = now
+                    })
+                    .ToList();
+
+                await _context.StaffSubjectAllocations.AddRangeAsync(newAllocations);
+                await _context.SaveChangesAsync();
             }
             catch (Exception ex)
             {
