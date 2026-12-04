@@ -462,7 +462,7 @@ namespace CollegeManagement.API.Services.Implementations
             if (group == null)
                 throw new ArgumentException($"Invalid or inactive GroupId {dto.GroupId}.");
 
-            if (group.BoardId != dto.BoardId || group.AcademicLevelId != dto.AcademicLevelId)
+            if (group.BoardId != dto.BoardId || (group.AcademicLevelId > 0 && group.AcademicLevelId != dto.AcademicLevelId))
                 throw new ArgumentException("GroupId does not match the specified Board and AcademicLevel hierarchy.");
 
             var targetSections = (await multi.ReadAsync<Section>()).AsList();
@@ -478,6 +478,39 @@ namespace CollegeManagement.API.Services.Implementations
 
             // Canonical Program & Campus Verification per Section
             int? resolvedCampusId = dto.CampusId ?? (targetSections.Count > 0 ? targetSections[0].CampusId : (int?)null);
+
+            if (resolvedCampusId.HasValue && resolvedCampusId.Value > 0)
+            {
+                if (groupSubjects.Count > 0)
+                {
+                    var allowedSubjectIds = (await dbConn.QueryAsync<int>(
+                        @"SELECT s.SubjectId
+                          FROM Subjects s
+                          INNER JOIN Campuses c ON c.CampusId = @CampusId
+                          WHERE s.GroupId = @GroupId
+                            AND s.AcademicLevelId = @AcademicLevelId
+                            AND (s.BoardId = 0 OR s.BoardId = @BoardId)
+                            AND s.IsActive = 1
+                            AND s.CollegeId = c.CollegeId",
+                        new
+                        {
+                            CampusId = resolvedCampusId.Value,
+                            BoardId = dto.BoardId,
+                            AcademicLevelId = dto.AcademicLevelId,
+                            GroupId = dto.GroupId
+                        })).ToHashSet();
+
+                    groupSubjects = groupSubjects
+                        .Where(s => allowedSubjectIds.Contains(s.SubjectId))
+                        .ToList();
+                }
+
+                var campusRooms = activeRooms.Where(r => r.CampusId == resolvedCampusId.Value).ToList();
+                if (campusRooms.Count > 0)
+                {
+                    activeRooms = campusRooms;
+                }
+            }
 
             foreach (var sec in targetSections)
             {

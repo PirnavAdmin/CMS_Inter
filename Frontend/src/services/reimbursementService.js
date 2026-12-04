@@ -357,7 +357,9 @@ export async function submitClaim(claimPayload) {
   const targetCategory = claimPayload.expenseCategory || claimPayload.ExpenseCategory || claimPayload.category || claimPayload.Category || "Other";
   const targetPaymentMethod = claimPayload.preferredPaymentMethod || claimPayload.PreferredPaymentMethod || claimPayload.paymentMethod || claimPayload.PaymentMethod || "Bank Transfer";
 
+  const parsedCampusId = Number(claimPayload.campusId ?? claimPayload.CampusId);
   const payload = {
+    ...(Number.isFinite(parsedCampusId) && parsedCampusId > 0 ? { campusId: parsedCampusId } : {}),
     facultyId: String(claimPayload.facultyId ?? claimPayload.FacultyId ?? ""),
     facultyName: (claimPayload.facultyName || claimPayload.FacultyName || "").trim(),
     department: (claimPayload.department || claimPayload.Department || "").trim(),
