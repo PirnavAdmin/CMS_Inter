@@ -358,7 +358,7 @@ export async function submitClaim(claimPayload) {
   const targetPaymentMethod = claimPayload.preferredPaymentMethod || claimPayload.PreferredPaymentMethod || claimPayload.paymentMethod || claimPayload.PaymentMethod || "Bank Transfer";
 
   const payload = {
-    facultyId: claimPayload.facultyId || claimPayload.FacultyId || "",
+    facultyId: String(claimPayload.facultyId ?? claimPayload.FacultyId ?? ""),
     facultyName: (claimPayload.facultyName || claimPayload.FacultyName || "").trim(),
     department: (claimPayload.department || claimPayload.Department || "").trim(),
     designation: (claimPayload.designation || claimPayload.Designation || "").trim(),
@@ -424,7 +424,9 @@ function broadcastReimbursementEvent(type = "REIMBURSEMENT_STATUS_UPDATED") {
       const channel = new BroadcastChannel("cms_notifications");
       channel.postMessage({ type, timestamp: Date.now() });
       channel.close();
-    } catch {}
+    } catch {
+      // BroadcastChannel is optional; keep the local event notification working when unavailable.
+    }
   }
 }
 

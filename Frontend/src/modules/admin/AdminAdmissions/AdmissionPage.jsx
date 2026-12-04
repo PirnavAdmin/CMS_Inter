@@ -3915,7 +3915,7 @@ export default function AdmissionPage() {
           })
           : Promise.resolve({ skipped: true }),
         apiClient.get(`${apiEndpoints.transport.vehicles}?PageNumber=1&PageSize=1000`),
-        apiClient.get(`${apiEndpoints.transport.vehicleAssignments}?PageNumber=1&PageSize=1000`),
+        apiClient.get(`${apiEndpoints.transport.vehicleAssignments}?PageNumber=1&PageSize=100`),
         hostelApi.getHostelBlocks(hasValidCampusId ? { campusId } : undefined),
         hostelApi.getRoomTypes(hasValidCampusId ? { campusId } : undefined),
         hostelApi.getRooms(hasValidCampusId ? { campusId } : undefined),

@@ -150,6 +150,9 @@
 }
 .cms-actions-heading { text-align: right !important; }
 .cms-pagination .cms-page-info { color: var(--cms-muted); font-size: 12.5px; margin-right: auto; }
+.cms-page-size-label { display: inline-flex; align-items: center; gap: 9px; color: var(--cms-muted); font-size: 13px; font-weight: 600; }
+.cms-page-size-select { min-width: 76px; height: 38px; padding: 0 12px; border: 1px solid var(--cms-border); border-radius: 10px; background: var(--cms-surface); color: var(--cms-text); font: inherit; }
+.cms-page-count { min-width: 34px; color: var(--cms-muted); font-size: 13px; font-weight: 600; text-align: center; }
 .cms-page-btn {
   min-width: 34px;
   height: 34px;
