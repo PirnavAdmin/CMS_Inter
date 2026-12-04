@@ -72,6 +72,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             p.Add("p_PassPercentage", examination.PassPercentage);
             p.Add("p_Status", examination.Status ?? "DRAFT");
             p.Add("p_CampusId", examination.CampusId > 0 ? examination.CampusId : 0);
+            p.Add("p_CollegeId", examination.CollegeId ?? 0);
 
             var newId = await Connection.ExecuteScalarAsync<int>(
                 "sp_CreateExamination",
@@ -357,10 +358,9 @@ namespace CollegeManagement.API.Repositories.Implementations
 
             try
             {
-                string json = JsonSerializer.Serialize(list);
                 var p = new DynamicParameters();
                 p.Add("p_ExamId", examinationId);
-                p.Add("p_SubjectIdsJson", json);
+                p.Add("p_SubjectIds", string.Join(",", list));
                 await Connection.ExecuteAsync(
                     "sp_SaveExaminationSubjects",
                     p,

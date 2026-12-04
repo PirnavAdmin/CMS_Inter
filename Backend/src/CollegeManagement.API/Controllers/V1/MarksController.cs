@@ -157,14 +157,13 @@ namespace CollegeManagement.API.Controllers.V1
                             absent.ExaminationId,
                             $"/student-dashboard/examinations?examinationId={absent.ExaminationId}");
 
-                        await _notificationService.SendToRolesAsync(
-                            new[] { "Parent" },
-                            null,
+                        await _notificationService.SendToStudentParentsAsync(
+                            absent.StudentId,
                             "Exam Absence Alert",
                             $"Alert: Your ward {studentName} was marked ABSENT for Examination #{absent.ExaminationId} (Subject #{absent.SubjectId}).",
                             "Examination",
                             absent.ExaminationId,
-                            $"/parent-dashboard/examinations?examinationId={absent.ExaminationId}");
+                            $"/parent-dashboard/examinations?examId={absent.ExaminationId}");
                     }
                 }
             }

@@ -52,6 +52,19 @@ export const CustomerDashboardPage = () => {
   const [searchFilter, setSearchFilter] = useState('');
   const [selectedDiet, setSelectedDiet] = useState('ALL'); // 'ALL' | 'VEG' | 'NON_VEG'
 
+  const todayOrdersCount = useMemo(() => {
+    if (!Array.isArray(orders) || orders.length === 0) return 0;
+    const todayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    return orders.filter((ord) => {
+      const rawDate = ord?.orderDate || ord?.OrderDate || ord?.createdAt || ord?.CreatedAt || ord?.date;
+      if (!rawDate) return false;
+      const d = new Date(rawDate);
+      if (Number.isNaN(d.getTime())) return false;
+      const ordKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
+      return ordKey === todayKey;
+    }).length;
+  }, [orders]);
+
   // Rating modal state
   const [isRatingModalOpen, setIsRatingModalOpen] = useState(false);
   const [orderToRate, setOrderToRate] = useState(null);
@@ -323,18 +336,16 @@ export const CustomerDashboardPage = () => {
 
   return (
     <div style={{ color: 'var(--text-primary)', display: 'flex', flexDirection: 'column', gap: '18px' }}>
-      {/* 1. Hero Banner (Sky Blue in Light / Deep Sleek Navy in Dark) */}
+      {/* 1. Hero Banner (Theme-based) */}
       <div style={{
         minHeight: '130px',
         borderRadius: '16px',
         padding: '20px 28px',
         position: 'relative',
         overflow: 'hidden',
-        background: isDark
-          ? 'linear-gradient(100deg, #1e293b 0%, #0f172a 48%, #1e3a8a 100%)'
-          : 'linear-gradient(100deg, #dbeafe 0%, #eff6ff 48%, #bfdbfe 100%)',
-        border: isDark ? '1px solid #334155' : '1px solid #bfdbfe',
-        boxShadow: isDark ? '0 4px 16px rgba(0, 0, 0, 0.4)' : '0 4px 16px rgba(37, 99, 235, 0.08)',
+        background: 'linear-gradient(100deg, var(--color-primary-light) 0%, var(--bg-surface) 52%, var(--color-primary-light) 100%)',
+        border: '1px solid var(--color-primary-border)',
+        boxShadow: 'var(--shadow-sm)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between'
@@ -345,7 +356,7 @@ export const CustomerDashboardPage = () => {
             fontSize: '28px',
             fontStyle: 'italic',
             fontWeight: 800,
-            color: isDark ? '#93c5fd' : '#1e3a8a',
+            color: 'var(--color-primary)',
             letterSpacing: '-0.02em'
           }}>
             {greetingText}
@@ -354,7 +365,7 @@ export const CustomerDashboardPage = () => {
             margin: 0,
             fontSize: '14px',
             fontWeight: 500,
-            color: isDark ? '#60a5fa' : '#2563eb',
+            color: 'var(--color-accent)',
             lineHeight: 1.4
           }}>
             Enjoy your meal, it&apos;s always better together!
@@ -402,7 +413,7 @@ export const CustomerDashboardPage = () => {
         boxShadow: 'var(--shadow-xs)'
       }}>
         {/* Search Input - Compact */}
-        <div style={{ position: 'relative', flex: '1 1 280px' }}>
+        <div style={{ position: 'relative', flex: '1 1 180px', minWidth: '140px' }}>
           <Search
             size={14}
             style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }}
@@ -445,6 +456,48 @@ export const CustomerDashboardPage = () => {
             </button>
           )}
         </div>
+
+        {/* My Orders Button between Search and Diet */}
+        <button
+          type="button"
+          onClick={() => navigate(customerCanteenPath('orders'))}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            height: '32px',
+            padding: '0 12px',
+            borderRadius: '9999px',
+            border: '1px solid var(--color-primary-border)',
+            backgroundColor: 'var(--color-primary-light)',
+            color: 'var(--color-primary)',
+            fontSize: '12px',
+            fontWeight: 700,
+            cursor: 'pointer',
+            flexShrink: 0,
+            whiteSpace: 'nowrap'
+          }}
+        >
+          <Clock size={14} />
+          <span>My Orders</span>
+          {todayOrdersCount > 0 && (
+            <span style={{
+              minWidth: '18px',
+              height: '18px',
+              padding: '0 5px',
+              borderRadius: '9999px',
+              backgroundColor: 'var(--color-primary)',
+              color: '#ffffff',
+              fontSize: '10.5px',
+              fontWeight: 700,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center'
+            }}>
+              {todayOrdersCount}
+            </span>
+          )}
+        </button>
 
         {/* Dietary Filter Segmented Control - Small, Compact & Theme Based */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
@@ -958,18 +1011,18 @@ export const CustomerDashboardPage = () => {
                                 gap: '3px',
                                 padding: '5px 12px',
                                 height: '30px',
-                                backgroundColor: '#f59e0b',
+                                backgroundColor: 'var(--color-primary)',
                                 border: 'none',
                                 borderRadius: '6px',
                                 color: '#ffffff',
                                 fontSize: '12px',
                                 fontWeight: 700,
                                 cursor: 'pointer',
-                                boxShadow: '0 1px 4px rgba(245, 158, 11, 0.25)',
+                                boxShadow: 'var(--shadow-xs)',
                                 transition: 'background-color 0.15s ease'
                               }}
-                              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = '#d97706'; }}
-                              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = '#f59e0b'; }}
+                              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--color-primary-hover)'; }}
+                              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'var(--color-primary)'; }}
                               title="Buy now and proceed straight to checkout"
                             >
                               <Zap size={12} fill="#ffffff" />
@@ -1017,10 +1070,10 @@ export const CustomerDashboardPage = () => {
             gap: '14px',
             padding: '9px 18px',
             borderRadius: '9999px',
-            backgroundColor: '#1e3a8a',
+            backgroundColor: 'var(--color-primary)',
             color: '#ffffff',
-            boxShadow: '0 10px 25px -5px rgba(30, 58, 138, 0.45), 0 8px 10px -6px rgba(30, 58, 138, 0.25)',
-            border: isDark ? '1px solid #3b82f6' : 'none',
+            boxShadow: 'var(--shadow-lg)',
+            border: '1px solid var(--color-primary-border)',
             animation: 'fadeInUp 0.2s ease-out'
           }}
         >
@@ -1057,7 +1110,7 @@ export const CustomerDashboardPage = () => {
               padding: '5px 14px',
               borderRadius: '9999px',
               backgroundColor: '#ffffff',
-              color: '#1e3a8a',
+              color: 'var(--color-primary)',
               border: 'none',
               fontWeight: 700,
               fontSize: '12.5px',

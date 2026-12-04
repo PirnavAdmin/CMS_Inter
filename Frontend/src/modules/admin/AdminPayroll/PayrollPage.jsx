@@ -2043,6 +2043,7 @@ function PayrollHistoryTab({ store, navigate, setToast, onPreviewPayslip }) {
 // ----------------------------------------------------------------------
 function InteractivePayslipModal({ record, onClose, setToast }) {
   const [payslipDetails, setPayslipDetails] = useState(record);
+  const payslipPaperRef = useRef(null);
 
   useEffect(() => {
     let active = true;
@@ -2063,7 +2064,42 @@ function InteractivePayslipModal({ record, onClose, setToast }) {
   const displayRecord = payslipDetails || record;
 
   const handlePrint = () => {
-    window.print();
+    const printWindow = window.open("", "_blank", "width=900,height=700");
+    if (!printWindow) {
+      setToast("Allow pop-ups for this site to print the payslip.");
+      return;
+    }
+    const paperMarkup = payslipPaperRef.current?.outerHTML;
+    if (!paperMarkup) {
+      printWindow.close();
+      setToast("Payslip content is not ready to print.");
+      return;
+    }
+    printWindow.document.open();
+    printWindow.document.write(`<!doctype html><html><head><meta charset="UTF-8"><title>Payslip - ${String(displayRecord.staffName || "Staff").replace(/[&<>\"']/g, "")}</title><style>
+      @page { size: A4; margin: 12mm; }
+      * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      body { margin: 0; color: #172033; font: 14px Arial, sans-serif; }
+      .payslip-paper { width: 100%; max-width: none; margin: 0; padding: 20px; background: #fff; border: 1px solid #d8d2e8; border-radius: 8px; }
+      .payslip-header { text-align: center; border-bottom: 2px solid #6941a5; padding-bottom: 14px; margin-bottom: 18px; }
+      .payslip-header h2 { margin: 0 0 6px; font-size: 20px; }
+      .payslip-header p { margin: 4px 0; }
+      .payslip-meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; margin-bottom: 20px; }
+      .payslip-meta-item { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid #e5e0ef; }
+      .payslip-tables-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+      .payslip-section h4 { margin: 0 0 8px; font-size: 14px; }
+      .payslip-table { width: 100%; border-collapse: collapse; }
+      .payslip-table td { padding: 8px; border: 1px solid #d8d2e8; }
+      .payslip-table td:last-child { text-align: right; white-space: nowrap; }
+      .payslip-table .subtotal { font-weight: 700; background: #f3eff9; }
+      .payslip-net-box { display: flex; justify-content: space-between; align-items: end; gap: 20px; margin-top: 20px; padding-top: 14px; border-top: 1px solid #d8d2e8; }
+      @media print { .payslip-paper { break-inside: avoid; } }
+    </style></head><body>${paperMarkup}</body></html>`);
+    printWindow.document.close();
+    printWindow.addEventListener("load", () => {
+      printWindow.focus();
+      printWindow.print();
+    }, { once: true });
   };
 
   const handleSendEmail = async () => {
@@ -2072,7 +2108,6 @@ function InteractivePayslipModal({ record, onClose, setToast }) {
 
   return (
     <div className="payroll-modal-overlay" onClick={onClose}>
-      <style>{"@page { size: auto; margin: 0mm; }"}</style>
       <div className="payroll-modal-container" onClick={(e) => e.stopPropagation()}>
         <div className="payroll-modal-header">
           <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -2086,7 +2121,7 @@ function InteractivePayslipModal({ record, onClose, setToast }) {
 
         <div className="payroll-modal-body">
           {/* Printable Payslip Card */}
-          <div className="payslip-paper">
+          <div className="payslip-paper" ref={payslipPaperRef}>
             <div className="payslip-header">
               <h2>PIRNAV JUNIOR COLLEGE</h2>
               <p>Affiliated to State Board of Intermediate Education</p>

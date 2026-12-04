@@ -96,14 +96,13 @@ namespace CollegeManagement.API.Controllers.V1
                         null,
                         "/student/profile");
 
-                    await _notificationService.SendToRolesAsync(
-                        new[] { "Parent", "Teacher" },
-                        null,
+                    await _notificationService.SendToStudentsParentsAsync(
+                        request.StudentIds,
                         "Academic Promotion Completed",
-                        $"{request.StudentIds.Count} students promoted successfully.",
+                        "Your ward's academic promotion to the next semester / year has been processed and confirmed.",
                         "Promotion",
                         null,
-                        "/dashboard/promotions");
+                        "/parent-dashboard/academics?tab=results");
                 }
                 catch { }
             }
@@ -145,14 +144,13 @@ namespace CollegeManagement.API.Controllers.V1
                         result.PromotionId,
                         "/student/profile");
 
-                    await _notificationService.SendToRolesAsync(
-                        new[] { "Parent" },
-                        null,
+                    await _notificationService.SendToStudentParentsAsync(
+                        result.StudentId,
                         "Promotion Status Update",
                         $"Academic promotion for {result.StudentName} has been rolled back. Reason: {request.Reason}",
                         "Promotion",
                         result.PromotionId,
-                        "/parent/dashboard");
+                        "/parent-dashboard");
                 }
                 catch { }
             }

@@ -23,6 +23,8 @@ namespace CollegeManagement.API.Services.Interfaces
         Task<int> SendToStaffListAsync(IEnumerable<int> staffIds, string title, string message, string type = "General", int? referenceId = null, string? actionUrl = null);
         Task<int> SendToStudentAsync(int studentId, string title, string message, string type = "General", int? referenceId = null, string? actionUrl = null);
         Task<int> SendToStudentsAsync(IEnumerable<int> studentIds, string title, string message, string type = "General", int? referenceId = null, string? actionUrl = null);
+        Task<int> SendToStudentParentsAsync(int studentId, string title, string message, string type = "General", int? referenceId = null, string? actionUrl = null);
+        Task<int> SendToStudentsParentsAsync(IEnumerable<int> studentIds, string title, string message, string type = "General", int? referenceId = null, string? actionUrl = null);
         Task<int> SendToCampusAsync(int campusId, string title, string message, string type = "General", int? referenceId = null, string? actionUrl = null);
         Task<int> SendGlobalAsync(string title, string message, string type = "General", int? referenceId = null, string? actionUrl = null, int? collegeId = null);
     }

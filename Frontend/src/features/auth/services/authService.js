@@ -637,6 +637,7 @@ export function findNonTeachingAccount(input, password) {
     displayName: "Harish",
     email: val.includes("@") ? val : "nts001@cms.com",
     role: "NON_TEACHING_STAFF",
+    roleType: "non_teaching",
     department: "Administration",
     designation: "Office Assistant",
     departmentName: "Administration",

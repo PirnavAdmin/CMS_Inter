@@ -50,7 +50,9 @@ export default function StudentNavbar({ onMenu, sidebarExpanded }) {
   const [dark, setDark] = useState(() => document.documentElement.dataset.theme === "dark");
   const [profileOpen, setProfileOpen] = useState(false);
   const [themePaletteOpen, setThemePaletteOpen] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
   const menuRef = useRef(null);
+  const contextRef = useRef(null);
   const searchRef = useRef(null);
   const searchInputRef = useRef(null);
   const [query, setQuery] = useState("");
@@ -107,9 +109,22 @@ export default function StudentNavbar({ onMenu, sidebarExpanded }) {
   };
 
   useEffect(() => {
-    const close = (event) => !menuRef.current?.contains(event.target) && setProfileOpen(false);
+    const close = (event) => {
+      if (!menuRef.current?.contains(event.target)) setProfileOpen(false);
+      if (!contextRef.current?.contains(event.target)) setContextOpen(false);
+    };
+    const onKey = (event) => {
+      if (event.key === "Escape") {
+        setProfileOpen(false);
+        setContextOpen(false);
+      }
+    };
     document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", onKey);
+    };
   }, []);
 
   const toggleTheme = () => {
@@ -151,6 +166,44 @@ export default function StudentNavbar({ onMenu, sidebarExpanded }) {
             {typeof page.icon === "string" ? <img src={page.icon} alt="" aria-hidden="true"/> : React.createElement(page.icon, { size: 16, "aria-hidden": true, style: { flexShrink: 0 } })}<span>{page.label}<small>{page.section}</small></span>
           </button>) : <p role="status">No matching Student Portal pages</p>}
         </div> : null}
+      </div>
+      <div className="sp-context-compact-wrap" ref={contextRef}>
+        <button
+          type="button"
+          className={`sp-readonly-context sp-context-compact-btn${contextOpen ? " is-open" : ""}`}
+          onClick={() => {
+            setContextOpen((v) => !v);
+            setProfileOpen(false);
+            setNotifOpen(false);
+          }}
+          aria-label="View Board and Academic Year"
+          aria-expanded={contextOpen}
+        >
+          <img src={boardIcon} alt="" aria-hidden="true" />
+          <span>
+            <small>Board &amp; Year</small>
+            <strong>{assignedAcademicYear}</strong>
+          </span>
+          <ChevronDown size={13} className="sp-context-compact-arrow" />
+        </button>
+        {contextOpen && (
+          <div className="sp-context-popover" role="dialog" aria-label="Assigned academic context">
+            <div className="sp-context-popover-section">
+              <div className="sp-context-popover-label">Board</div>
+              <div className="sp-context-popover-item">
+                <img src={boardIcon} alt="" aria-hidden="true" />
+                <span>{assignedBoard}</span>
+              </div>
+            </div>
+            <div className="sp-context-popover-section">
+              <div className="sp-context-popover-label">Academic Year</div>
+              <div className="sp-context-popover-item">
+                <img src={academicYearIcon} alt="" aria-hidden="true" />
+                <span>{assignedAcademicYear}</span>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
       <div className="sp-student-academic-context" aria-label="Assigned academic context">
         <div className="sp-readonly-context sp-readonly-board">

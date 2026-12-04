@@ -18,7 +18,7 @@ const extractList = (data) => {
 
 export const getVehicleAssignments = async (params = {}) => {
   const res = await apiClient.get(apiEndpoints.transport.vehicleAssignments, {
-    params: { PageNumber: 1, PageSize: 1000, ...params },
+    params: { PageNumber: 1, PageSize: 100, ...params },
   });
   const rawList = extractList(res.data);
   return rawList.map(normalizeAssignment).filter(Boolean);

@@ -624,16 +624,27 @@ namespace CollegeManagement.API.Services.Implementations
 
         private async Task<List<int>> ResolveRoleUserIdsAsync(IEnumerable<string> roles, int? campusId, int? explicitCollegeId = null)
         {
-            var roleList = (roles ?? Enumerable.Empty<string>())
+            var rawRoles = (roles ?? Enumerable.Empty<string>())
                 .Where(r => !string.IsNullOrWhiteSpace(r))
-                .Select(r => r.Trim().ToLowerInvariant())
-                .Distinct()
+                .Select(r => r.Trim())
                 .ToList();
 
-            if (!roleList.Any()) return new List<int>();
+            if (!rawRoles.Any()) return new List<int>();
 
-            bool wantsAdmin = roleList.Any(r => r.Contains("admin"));
-            var nonAdminRoles = roleList.Where(r => !r.Contains("admin")).ToList();
+            var canonicalTargets = rawRoles
+                .Select(NotificationHub.NormalizeRoleKey)
+                .Where(k => !string.IsNullOrEmpty(k))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            // Treat generic "staff" alias safely as teaching faculty without leaking into Admin/SuperAdmin
+            bool wantsGenericStaff = rawRoles.Any(r => string.Equals(r, "staff", StringComparison.OrdinalIgnoreCase));
+            if (wantsGenericStaff)
+            {
+                canonicalTargets.Add("faculty");
+            }
+
+            bool wantsSuperAdmin = canonicalTargets.Contains("super_admin");
+            bool wantsAdmin = canonicalTargets.Contains("admin");
 
             int? targetCollegeId = explicitCollegeId;
             if (!targetCollegeId.HasValue && campusId.HasValue && campusId.Value > 0 && campusId.Value != 999999999)
@@ -646,13 +657,27 @@ namespace CollegeManagement.API.Services.Implementations
                 var httpContext = _httpContextAccessor?.HttpContext;
                 if (httpContext?.User != null)
                 {
-                    var collegeClaim = httpContext.User.FindFirst("CollegeId")?.Value 
+                    var collegeClaim = httpContext.User.FindFirst("CollegeId")?.Value
                                     ?? httpContext.User.FindFirst("collegeId")?.Value;
                     if (int.TryParse(collegeClaim, out int cid) && cid > 0)
                     {
                         targetCollegeId = cid;
                     }
                 }
+            }
+
+            HashSet<int>? assignedStaffIdsForCampus = null;
+            if (campusId.HasValue && campusId.Value > 0 && campusId.Value != 999999999)
+            {
+                try
+                {
+                    assignedStaffIdsForCampus = (await _context.StaffCampusAssignments.AsNoTracking()
+                        .Where(a => a.CampusId == campusId.Value)
+                        .Select(a => a.StaffId)
+                        .ToListAsync())
+                        .ToHashSet();
+                }
+                catch { }
             }
 
             var activeUsers = await _context.Users.AsNoTracking()
@@ -663,49 +688,76 @@ namespace CollegeManagement.API.Services.Implementations
                     u.CollegeId,
                     RoleName = u.Role != null ? u.Role.RoleName : string.Empty,
                     StaffDesignation = u.Staff != null ? u.Staff.Designation : string.Empty,
-                    StaffType = u.Staff != null ? u.Staff.StaffType : string.Empty,
-                    HasAdminId = u.AdminId.HasValue,
+                    u.AdminId,
+                    u.StaffId,
                     StaffCampusId = u.Staff != null ? u.Staff.CampusId : null,
                     StudentCampusId = u.Student != null ? u.Student.CampusId : null
                 })
                 .ToListAsync();
 
-            var callerContext = _httpContextAccessor?.HttpContext;
-            bool isSuperAdminCaller = callerContext?.User?.IsInRole("Super Admin") ?? false;
+            var result = new List<int>();
 
-            return activeUsers
-                .Where(u =>
+            foreach (var u in activeUsers)
+            {
+                var userRoleKey = NotificationHub.NormalizeRoleKey(u.RoleName);
+                var desigRoleKey = string.IsNullOrEmpty(userRoleKey)
+                    ? NotificationHub.NormalizeRoleKey(u.StaffDesignation)
+                    : string.Empty;
+                var effectiveRoleKey = !string.IsNullOrEmpty(userRoleKey) ? userRoleKey : desigRoleKey;
+
+                bool isUserSuperAdmin = effectiveRoleKey == "super_admin";
+
+                // Strict boundary: Super Admin only receives notifications explicitly addressed to Super Admin
+                if (isUserSuperAdmin)
                 {
-                    var rLower = (u.RoleName ?? string.Empty).Trim().ToLowerInvariant();
-                    var dLower = (u.StaffDesignation ?? string.Empty).Trim().ToLowerInvariant();
-
-                    bool roleMatched =
-                        (wantsAdmin && (u.HasAdminId || rLower.Contains("admin") || dLower.Contains("admin"))) ||
-                        (!string.IsNullOrEmpty(rLower) && nonAdminRoles.Any(rl => rLower == rl || rLower.Contains(rl) || rl.Contains(rLower))) ||
-                        (!string.IsNullOrEmpty(dLower) && nonAdminRoles.Any(rl => dLower == rl || dLower.Contains(rl) || rl.Contains(dLower)));
-
-                    if (!roleMatched) return false;
-
-                    int effectiveCollegeId = targetCollegeId.HasValue && targetCollegeId.Value > 0 ? targetCollegeId.Value : 1;
-                    bool sameCollege = effectiveCollegeId == 1
-                        ? (u.CollegeId == 1 || (!u.CollegeId.HasValue && !u.HasAdminId && (u.RoleName != "Super Admin")))
-                        : (u.CollegeId == effectiveCollegeId);
-
-                    if (!sameCollege && !isSuperAdminCaller) return false;
-
-                    if (campusId.HasValue && campusId.Value > 0 && campusId.Value != 999999999)
+                    if (wantsSuperAdmin)
                     {
-                        bool campusMatched =
-                            u.StaffCampusId == campusId.Value ||
-                            u.StudentCampusId == campusId.Value ||
-                            (u.HasAdminId || rLower.Contains("admin") || dLower.Contains("admin") || rLower == "principal" || dLower == "principal" || rLower == "receptionist" || dLower == "receptionist");
-                        if (!campusMatched) return false;
+                        result.Add(u.UserId);
                     }
-                    return true;
-                })
-                .Select(u => u.UserId)
-                .Distinct()
-                .ToList();
+                    continue;
+                }
+
+                // Non-Super-Admin users never match a Super Admin-only target
+                bool roleMatched = canonicalTargets.Contains(effectiveRoleKey)
+                    || (wantsAdmin && u.AdminId.HasValue && string.IsNullOrEmpty(userRoleKey));
+
+                if (!roleMatched)
+                {
+                    continue;
+                }
+
+                // Enforce strict tenant (College) isolation
+                int effectiveCollegeId = targetCollegeId.HasValue && targetCollegeId.Value > 0 ? targetCollegeId.Value : 1;
+                bool sameCollege = effectiveCollegeId == 1
+                    ? (u.CollegeId == 1 || !u.CollegeId.HasValue)
+                    : (u.CollegeId == effectiveCollegeId);
+
+                if (!sameCollege)
+                {
+                    continue;
+                }
+
+                // Enforce strict Campus isolation when campusId is specified
+                if (campusId.HasValue && campusId.Value > 0 && campusId.Value != 999999999)
+                {
+                    bool hasAssignedCampus = u.StaffId.HasValue && assignedStaffIdsForCampus != null && assignedStaffIdsForCampus.Contains(u.StaffId.Value);
+                    bool isCollegeWideAdmin = effectiveRoleKey == "admin" && !u.StaffCampusId.HasValue;
+                    bool campusMatched =
+                        u.StaffCampusId == campusId.Value ||
+                        u.StudentCampusId == campusId.Value ||
+                        hasAssignedCampus ||
+                        isCollegeWideAdmin;
+
+                    if (!campusMatched)
+                    {
+                        continue;
+                    }
+                }
+
+                result.Add(u.UserId);
+            }
+
+            return result.Distinct().ToList();
         }
 
         public async Task<int> SendToRoleAsync(
@@ -749,11 +801,12 @@ namespace CollegeManagement.API.Services.Implementations
                     .Include(u => u.Role)
                     .Include(u => u.Staff)
                     .Include(u => u.Student)
-                    .Where(u => u.IsActive && (
+                    .Where(u => u.IsActive &&
+                        (u.Role == null || (u.Role.RoleName != "Super Admin" && u.Role.RoleName != "SuperAdmin")) && (
                         (u.Staff != null && u.Staff.CampusId == campusId) ||
                         (u.Student != null && u.Student.CampusId == campusId) ||
-                        (((u.CollegeId == resolvedCollege) || (resolvedCollege == 1 && !u.CollegeId.HasValue)) && 
-                         (u.AdminId.HasValue || (u.Role != null && u.Role.RoleName.ToLower().Contains("admin"))))));
+                        (((u.CollegeId == resolvedCollege) || (resolvedCollege == 1 && !u.CollegeId.HasValue)) &&
+                         (u.AdminId.HasValue || (u.Role != null && u.Role.RoleName == "Admin")))));
 
                 var userIds = await query.Select(u => u.UserId).Distinct().ToListAsync();
                 if (userIds.Any())
@@ -790,7 +843,8 @@ namespace CollegeManagement.API.Services.Implementations
                     }
                 }
 
-                var query = _context.Users.AsNoTracking().Where(u => u.IsActive);
+                var query = _context.Users.AsNoTracking()
+                    .Where(u => u.IsActive && (u.Role == null || (u.Role.RoleName != "Super Admin" && u.Role.RoleName != "SuperAdmin")));
                 if (targetCollegeId.HasValue && targetCollegeId.Value > 0)
                 {
                     int cid = targetCollegeId.Value;
@@ -944,6 +998,50 @@ namespace CollegeManagement.API.Services.Implementations
             catch (Exception ex)
             {
                 _logger.LogError(ex, "SendToStudentsAsync failed");
+                return 0;
+            }
+        }
+
+        public Task<int> SendToStudentParentsAsync(
+            int studentId, string title, string message, string type = "General", int? referenceId = null, string? actionUrl = null)
+        {
+            if (studentId <= 0) return Task.FromResult(0);
+            return SendToStudentsParentsAsync(new[] { studentId }, title, message, type, referenceId, actionUrl);
+        }
+
+        public async Task<int> SendToStudentsParentsAsync(
+            IEnumerable<int> studentIds, string title, string message, string type = "General", int? referenceId = null, string? actionUrl = null)
+        {
+            try
+            {
+                var distinct = (studentIds ?? Enumerable.Empty<int>()).Where(id => id > 0).Distinct().ToList();
+                if (!distinct.Any()) return 0;
+
+                var conn = _context.Database.GetDbConnection();
+                if (conn.State != System.Data.ConnectionState.Open)
+                {
+                    await conn.OpenAsync();
+                }
+
+                var parentUserIds = (await Dapper.SqlMapper.QueryAsync<int>(
+                    conn,
+                    "sp_GetParentUserIdsForStudents",
+                    new { p_StudentIds = string.Join(",", distinct) },
+                    commandType: System.Data.CommandType.StoredProcedure))
+                    .Where(uid => uid > 0)
+                    .Distinct()
+                    .ToList();
+
+                if (parentUserIds.Any())
+                {
+                    return await SendToUsersAsync(parentUserIds, title, message, type, referenceId, actionUrl);
+                }
+
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "SendToStudentsParentsAsync failed");
                 return 0;
             }
         }

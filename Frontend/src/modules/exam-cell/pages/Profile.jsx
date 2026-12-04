@@ -99,73 +99,12 @@ const experienceFields = [
   ["roles", "Key Roles & Responsibilities", "text", false],
 ];
 
-const DEFAULT_EXPERIENCE = [
-  {
-    organization: "Pirnav Junior College",
-    designation: "Examination Incharge",
-    fromDate: "2021-06-01",
-    toDate: "Present",
-    totalYears: 5,
-    roles: "Supervision of board tests, biometric attendance, and university hall ticket verification",
-  },
-  {
-    organization: "Sri Chaitanya Educational Institutions",
-    designation: "Assistant Exam Coordinator",
-    fromDate: "2018-05-15",
-    toDate: "2021-05-30",
-    totalYears: 3,
-    roles: "Tabulation of term scores and question paper confidentiality",
-  },
-];
-
-const DEFAULT_DOCUMENTS = [
-  { name: "Resume / Curriculum Vitae", type: "PDF", size: "1.2 MB", date: "15 Jan 2026", status: "Verified" },
-  { name: "Aadhaar Card Copy", type: "PDF", size: "840 KB", date: "10 Feb 2026", status: "Verified" },
-  { name: "PAN Card Document", type: "JPG", size: "620 KB", date: "10 Feb 2026", status: "Verified" },
-  { name: "Master of Science Degree Certificate", type: "PDF", size: "2.4 MB", date: "22 Feb 2026", status: "Verified" },
-  { name: "Staff Appointment & Joining Order", type: "PDF", size: "1.8 MB", date: "01 Jun 2021", status: "Verified" },
-];
-
 export default function Profile() {
   const [user] = useState(() => getAuthUser() || {});
-  const [profile, setProfile] = useState(() => {
-    const auth = getAuthUser() || {};
-    return {
-      firstName: "preethi",
-      lastName: "y",
-      middleName: "",
-      gender: "Female",
-      dateOfBirth: "1989-07-13",
-      maritalStatus: "Married",
-      nationality: "Indian",
-      aadhaar: "348512407895",
-      panNumber: "ABCDE1234F",
-      bloodGroup: "O+",
-      designation: "Examination Incharge",
-      departmentName: "Examinations",
-      employeeId: "MNT0043",
-      campusName: "Main Campus (HQ)",
-      email: "anusha987r@gmail.com",
-      mobile: "7989149180",
-      bankName: "State Bank of India",
-      accountHolderName: "Preethi Y",
-      accountNumber: "389201948102",
-      ifscCode: "SBIN0004921",
-      branch: "Main Campus Branch",
-      accountType: "Salary",
-      currentAddress: "Plot No. 42, Green Valley Enclave",
-      permanentAddress: "Plot No. 42, Green Valley Enclave",
-      city: "Hyderabad",
-      district: "Hyderabad",
-      state: "Telangana",
-      pincode: "500084",
-      country: "India",
-      ...auth,
-    };
-  });
+  const [profile, setProfile] = useState(() => getAuthUser() || {});
 
   const identifier = user.staffId || user.staff?.id || user.employeeId || profile.employeeId;
-  const staffId = profile.staffId || user.staffId || user.employeeId || profile.employeeId || "MNT0043";
+  const staffId = profile.staffId || user.staffId || user.employeeId || profile.employeeId;
 
   const SECTION_KEYS = useMemo(() => ["personal", "bank", "address", "experience", "documents", "preview"], []);
   const [activeTab, setActiveTab] = useExamCellTab({
@@ -198,9 +137,9 @@ export default function Profile() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [experienceList, setExperienceList] = useState(DEFAULT_EXPERIENCE);
+  const [experienceList, setExperienceList] = useState([]);
   const [experienceDraft, setExperienceDraft] = useState([]);
-  const [documentList, setDocumentList] = useState(DEFAULT_DOCUMENTS);
+  const [documentList, setDocumentList] = useState([]);
   const [documentType, setDocumentType] = useState("Resume");
   const [documentFile, setDocumentFile] = useState(null);
 
@@ -257,13 +196,18 @@ export default function Profile() {
             ...fetched,
             staffId: fetched.staffId || fetched.id || cur.staffId,
           }));
-          if (Array.isArray(fetched.experienceList) && fetched.experienceList.length > 0) {
+          if (Array.isArray(fetched.experienceList)) {
             setExperienceList(fetched.experienceList);
+          }
+          if (Array.isArray(fetched.documentsList || fetched.documents)) {
+            setDocumentList(fetched.documentsList || fetched.documents);
           }
         }
       })
-      .catch(() => {
-        // Fallback to local state smoothly
+      .catch((err) => {
+        if (active) {
+          setError(getApiErrorMessage(err) || "Unable to load profile details.");
+        }
       })
       .finally(() => {
         if (active) setBusy(false);
@@ -277,7 +221,7 @@ export default function Profile() {
     [profile.firstName, profile.lastName].filter(Boolean).join(" ") ||
     profile.fullName ||
     profile.name ||
-    "preethi y";
+    "—";
 
   const beginEdit = () => {
     setDraft(
@@ -292,21 +236,21 @@ export default function Profile() {
 
   const save = async (event) => {
     event.preventDefault();
+    if (!staffId) {
+      setError("Staff identifier is required to save profile details.");
+      return;
+    }
     setBusy(true);
     setError("");
 
     try {
-      try {
-        await api.post(apiEndpoints.faculty.saveProfileDraft(staffId), {
-          sectionName: section.name,
-          [section.key]: {
-            ...draft,
-            ...(section.key === "personal" ? { dateOfBirth: draft.dateOfBirth || null } : {}),
-          },
-        });
-      } catch {
-        // Fall back gracefully to local persistence
-      }
+      await api.post(apiEndpoints.faculty.saveProfileDraft(staffId), {
+        sectionName: section.name,
+        [section.key]: {
+          ...draft,
+          ...(section.key === "personal" ? { dateOfBirth: draft.dateOfBirth || null } : {}),
+        },
+      });
 
       const updated = {
         ...profile,
@@ -329,11 +273,6 @@ export default function Profile() {
 
       setProfile(updated);
 
-      try {
-        const auth = getAuthUser() || {};
-        localStorage.setItem("auth_user", JSON.stringify({ ...auth, ...updated }));
-      } catch {}
-
       setEditing(false);
       setNotice(`${section.label} saved successfully.`);
       setTimeout(() => setNotice(""), 3500);
@@ -341,7 +280,6 @@ export default function Profile() {
       setError(getApiErrorMessage(err) || "Unable to save profile details.");
     } finally {
       setBusy(false);
-
     }
   };
 
@@ -350,6 +288,12 @@ export default function Profile() {
     setBusy(true);
     setError("");
     try {
+      if (staffId) {
+        await api.post(apiEndpoints.faculty.saveProfileDraft(staffId), {
+          sectionName: "Experience",
+          experienceList: experienceDraft,
+        });
+      }
       setExperienceList(experienceDraft);
       setEditing(false);
       setNotice("Experience records updated successfully.");
@@ -358,24 +302,21 @@ export default function Profile() {
       setError(getApiErrorMessage(err) || "Unable to save experience.");
     } finally {
       setBusy(false);
-
     }
   };
 
   const uploadDocument = async (event) => {
     event.preventDefault();
-    if (!documentFile) return;
+    if (!documentFile || !staffId) return;
     setBusy(true);
     setError("");
     try {
       const formData = new FormData();
       formData.append("file", documentFile);
       formData.append("documentType", documentType);
-      try {
-        await api.post(apiEndpoints.faculty.uploadDocument(staffId), formData, {
-          headers: { "Content-Type": "multipart/form-data" },
-        });
-      } catch {}
+      await api.post(apiEndpoints.faculty.uploadDocument(staffId), formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
       const newDoc = {
         name: `${documentType} - ${documentFile.name}`,
         type: documentFile.name.endsWith(".pdf") ? "PDF" : "IMG",
@@ -387,7 +328,6 @@ export default function Profile() {
       setDocumentFile(null);
       setNotice("Document uploaded successfully.");
       setTimeout(() => setNotice(""), 3500);
-
     } catch (err) {
       setError(getApiErrorMessage(err) || "Failed to upload document.");
     } finally {
@@ -437,17 +377,17 @@ export default function Profile() {
               </span>
             </div>
             <p className="ec-profile-role-dept">
-              {profile.designation || "Examination Incharge"} · {profile.departmentName || "Examinations"}
+              {profile.designation || "—"} · {profile.departmentName || "—"}
             </p>
             <div className="ec-profile-id-chips">
-              <span>Employee ID: <strong>{profile.employeeId || "MNT0043"}</strong></span>
+              <span>Employee ID: <strong>{profile.employeeId || "—"}</strong></span>
               <span>·</span>
-              <span>Campus: <strong>{profile.campusName || "Main Campus (HQ)"}</strong></span>
+              <span>Campus: <strong>{profile.campusName || "—"}</strong></span>
             </div>
             <div className="ec-profile-contact-row">
-              <span><Mail size={13} /> {profile.email || "anusha987r@gmail.com"}</span>
+              <span><Mail size={13} /> {profile.email || "—"}</span>
               <span>·</span>
-              <span><Phone size={13} /> {profile.mobile || "7989149180"}</span>
+              <span><Phone size={13} /> {profile.mobile || "—"}</span>
             </div>
           </div>
         </div>

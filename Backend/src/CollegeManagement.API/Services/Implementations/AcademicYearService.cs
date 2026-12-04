@@ -2,6 +2,7 @@ using CollegeManagement.API.Services.Interfaces;
 using CollegeManagement.API.DTOs.AcademicYear;
 using CollegeManagement.API.Models;
 using CollegeManagement.API.Repositories.Interfaces;
+using CollegeManagement.API.Validators.AcademicYearValidators;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -77,13 +78,18 @@ namespace CollegeManagement.API.Services.Implementations
 
         public async Task<AcademicYearResponseDto> CreateAsync(CreateAcademicYearDto dto)
         {
-            ValidateDates(dto.StartDate, dto.EndDate, dto.AdmissionStartDate, dto.AdmissionEndDate);
+            var canonicalName = AcademicYearValidationRules.ValidateAndNormalize(
+                dto.AcademicYearName,
+                dto.StartDate,
+                dto.EndDate,
+                dto.AdmissionStartDate,
+                dto.AdmissionEndDate);
 
             var academicYear = new AcademicYear
             {
-                AcademicYearName = dto.AcademicYearName.Trim(),
-                CollegeId = dto.CollegeId ?? 0,
-                CampusId = dto.CampusId ?? 0,
+                AcademicYearName = canonicalName,
+                CollegeId = dto.CollegeId > 0 ? dto.CollegeId : null,
+                CampusId = dto.CampusId > 0 ? dto.CampusId : null,
                 BoardId = dto.BoardId,
                 StartDate = dto.StartDate,
                 EndDate = dto.EndDate,
@@ -101,7 +107,12 @@ namespace CollegeManagement.API.Services.Implementations
 
         public async Task<AcademicYearResponseDto?> UpdateAsync(int id, UpdateAcademicYearDto dto)
         {
-            ValidateDates(dto.StartDate, dto.EndDate, dto.AdmissionStartDate, dto.AdmissionEndDate);
+            var canonicalName = AcademicYearValidationRules.ValidateAndNormalize(
+                dto.AcademicYearName,
+                dto.StartDate,
+                dto.EndDate,
+                dto.AdmissionStartDate,
+                dto.AdmissionEndDate);
 
             var academicYear = await _repository.GetByIdAsync(id);
             if (academicYear == null)
@@ -109,8 +120,8 @@ namespace CollegeManagement.API.Services.Implementations
                 return null;
             }
 
-            academicYear.AcademicYearName = dto.AcademicYearName.Trim();
-            if (dto.CampusId.HasValue) academicYear.CampusId = dto.CampusId.Value;
+            academicYear.AcademicYearName = canonicalName;
+            if (dto.CampusId.HasValue && dto.CampusId.Value > 0) academicYear.CampusId = dto.CampusId.Value;
             academicYear.BoardId = dto.BoardId;
             academicYear.StartDate = dto.StartDate;
             academicYear.EndDate = dto.EndDate;
@@ -148,11 +159,13 @@ namespace CollegeManagement.API.Services.Implementations
 
             if (academicYear.IsActive)
             {
+                _cache.RemoveByPrefix("lookup:academicyears");
                 return true;
             }
 
             academicYear.IsActive = true;
             await _repository.UpdateAsync(academicYear);
+            _cache.RemoveByPrefix("lookup:academicyears");
             return true;
         }
 
@@ -166,6 +179,7 @@ namespace CollegeManagement.API.Services.Implementations
 
             academicYear.IsActive = false;
             await _repository.UpdateAsync(academicYear);
+            _cache.RemoveByPrefix("lookup:academicyears");
             return true;
         }
 
@@ -209,30 +223,6 @@ namespace CollegeManagement.API.Services.Implementations
             using var ms = new MemoryStream();
             await ms.SaveAsAsync(dataList, sheetName: "Academic Years");
             return ms.ToArray();
-        }
-
-        private void ValidateDates(DateOnly start, DateOnly end, DateOnly? admissionStart, DateOnly? admissionEnd)
-        {
-            if (start >= end)
-            {
-                throw new ArgumentException("Start Date must be before End Date.");
-            }
-
-            if (admissionStart.HasValue && admissionEnd.HasValue)
-            {
-                if (admissionStart.Value >= admissionEnd.Value)
-                {
-                    throw new ArgumentException("Admission Start Date must be before Admission End Date.");
-                }
-            }
-            else if (admissionStart.HasValue && !admissionEnd.HasValue)
-            {
-                throw new ArgumentException("Admission End Date is required when Admission Start Date is specified.");
-            }
-            else if (!admissionStart.HasValue && admissionEnd.HasValue)
-            {
-                throw new ArgumentException("Admission Start Date is required when Admission End Date is specified.");
-            }
         }
 
         private AcademicYearResponseDto MapToResponseDto(AcademicYear ay)

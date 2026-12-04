@@ -117,14 +117,13 @@ namespace CollegeManagement.API.Controllers.V1
                                 null,
                                 "/student/attendance");
 
-                            await _notificationService.SendToRolesAsync(
-                                new[] { "Parent" },
-                                null,
+                            await _notificationService.SendToStudentParentsAsync(
+                                sId,
                                 "Daily Student Absence Alert",
                                 $"Dear Parent, your ward (Student #{sId}) was marked ABSENT today ({dateStr}).",
                                 "Attendance",
                                 sId,
-                                "/parent/attendance");
+                                "/parent-dashboard/attendance");
                         }
                     }
                 }
@@ -319,14 +318,13 @@ namespace CollegeManagement.API.Controllers.V1
                                 null,
                                 "/student/attendance");
 
-                            await _notificationService.SendToRolesAsync(
-                                new[] { "Parent" },
-                                null,
+                            await _notificationService.SendToStudentParentsAsync(
+                                sId,
                                 "Daily Student Absence Alert",
                                 $"Dear Parent, your ward (Student #{sId}) was marked ABSENT for classes today ({dateStr}).",
                                 "Attendance",
                                 sId,
-                                "/parent/attendance");
+                                "/parent-dashboard/attendance");
                         }
                     }
                 }
@@ -387,14 +385,13 @@ namespace CollegeManagement.API.Controllers.V1
                                 d.StudentId,
                                 "/student/attendance");
 
-                            await _notificationService.SendToRolesAsync(
-                                new[] { "Parent" },
-                                null,
+                            await _notificationService.SendToStudentParentsAsync(
+                                d.StudentId,
                                 "Attendance Shortage Alert",
                                 $"Attendance Alert: Your ward {d.StudentName} (Roll: {d.RollNumber}) has {d.AttendancePercentage:F1}% attendance, which is below the mandatory 75% requirement.",
                                 "Attendance",
                                 d.StudentId,
-                                "/parent/attendance");
+                                "/parent-dashboard/attendance");
 
                             count++;
                         }

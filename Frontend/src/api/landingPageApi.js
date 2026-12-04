@@ -6,6 +6,9 @@ let inFlightGetConfig = null;
 let inFlightConfigToken = null;
 let inFlightGetPublic = null;
 
+const LANDING_CONFIG_CACHE_KEY = "cms_saas_landing_config_v1";
+const LANDING_CONFIG_UPDATED_KEY = "cms_saas_landing_config_updated_at";
+
 export const landingPageApi = {
   async getConfig(collegeId = null) {
     const token = getAuthToken();
@@ -17,8 +20,10 @@ export const landingPageApi = {
         // Try platform config first (/api/v1/landing-page-config) which has full HeaderBrandJson
         try {
           const configEndpoint = apiEndpoints.landingPageConfig?.get || "/api/v1/landing-page-config";
+          const cfgParams = { _t: Date.now() };
+          if (collegeId) cfgParams.campusId = collegeId;
           const cfgRes = await apiClient.get(configEndpoint, {
-            params: collegeId ? { campusId: collegeId } : {},
+            params: cfgParams,
           });
           if (cfgRes.data?.data) return cfgRes.data.data;
         } catch {
@@ -41,30 +46,35 @@ export const landingPageApi = {
   },
 
   async saveConfig(payload) {
-    try {
-      let res = null;
-      // 1. Save to SaaS platform configuration (/api/v1/landing-page-config) which persists HeaderBrandJson into LandingPageConfigs
-      try {
-        const configEndpoint = apiEndpoints.landingPageConfig?.save || "/api/v1/landing-page-config";
-        const configResponse = await apiClient.put(configEndpoint, payload);
-        if (configResponse.data?.data) res = configResponse.data.data;
-      } catch (err) {
-        console.warn("Saving to landing-page-config endpoint warning:", err?.message || err);
-      }
-
-      // 2. Also save to /api/v1/landing-page/config for college-level backward compatibility
-      try {
-        const response = await apiClient.put(apiEndpoints.landingPage.saveConfig, payload);
-        if (!res && response.data?.data) res = response.data.data;
-      } catch (err) {
-        console.warn("Saving to landing-page/config endpoint warning:", err?.message || err);
-      }
-
-      return res || payload;
-    } catch (err) {
-      console.error("Failed to save landing page config to server:", err);
-      throw err;
+    const configEndpoint = apiEndpoints.landingPageConfig?.save || "/api/v1/landing-page-config";
+    const configResponse = await apiClient.put(configEndpoint, payload);
+    if (configResponse.data?.success === false) {
+      throw new Error(configResponse.data?.message || "Failed to save landing page configuration.");
     }
+    const saved = configResponse.data?.data ?? configResponse.data ?? payload;
+
+    // Secondary sync to college-level config if available (best-effort)
+    try {
+      await apiClient.put(apiEndpoints.landingPage.saveConfig, payload);
+    } catch {
+      // Primary platform configuration is already persisted above
+    }
+
+    // Invalidate local cache & broadcast live update to any open Landing Page tab
+    try {
+      window.sessionStorage?.removeItem(LANDING_CONFIG_CACHE_KEY);
+      window.localStorage?.setItem(LANDING_CONFIG_UPDATED_KEY, String(Date.now()));
+      if (typeof BroadcastChannel !== "undefined") {
+        const channel = new BroadcastChannel("cms-landing-config");
+        channel.postMessage({ type: "landing-config-updated", data: saved });
+        channel.close();
+      }
+      window.dispatchEvent(new CustomEvent("cms-landing-config-updated", { detail: saved }));
+    } catch {
+      // Ignore storage/broadcast errors in restricted browser contexts
+    }
+
+    return saved;
   },
 
   async uploadImage(file, slot = "asset", collegeId = null) {
@@ -93,7 +103,9 @@ export const landingPageApi = {
         // First try platform config which stores HeaderBrandJson
         try {
           const configEndpoint = apiEndpoints.landingPageConfig?.get || "/api/v1/landing-page-config";
-          const cfgRes = await apiClient.get(configEndpoint);
+          const pubParams = { _t: Date.now() };
+          if (collegeId) pubParams.campusId = collegeId;
+          const cfgRes = await apiClient.get(configEndpoint, { params: pubParams });
           if (cfgRes.data?.data) return cfgRes.data.data;
         } catch {
           // Fall back to public endpoint

@@ -14,6 +14,7 @@ import {
 
 export default function SaaSHeroSection({
   heroConfig = {},
+  brandName = "CMS Central",
 }) {
   const scrollToFunctionality = () => {
     const el = document.getElementById("functionality");
@@ -28,6 +29,10 @@ export default function SaaSHeroSection({
     heroConfig.subtext ||
     "Run your entire intermediate college smoothly without paperwork or administrative confusion. CMS Central unifies student admissions, biometric attendance with instant parent SMS alerts, cashless UPI fee collections, and state board examination grading into one secure, intuitive cloud system.";
   const primaryCtaText = heroConfig.ctaText || "Explore Application Features";
+  const bullets = Array.isArray(heroConfig.trustBullets) ? heroConfig.trustBullets : [];
+  const bullet1Text = bullets[0] || "Multi-Campus Role-Based Portals";
+  const bullet2Text = bullets[1] || "Integrated UPI QR & Razorpay Fees";
+  const bullet3Text = bullets[2] || "Pre-Built for Intermediate Streams (MPC, BiPC, CEC, MEC, HEC)";
 
   return (
     <section id="overview" className="saas-hero-section">
@@ -40,6 +45,13 @@ export default function SaaSHeroSection({
       <div className="saas-container hero-layout">
         {/* Left Column: Value Proposition & Single Clean Action Button */}
         <div className="hero-content saas-reveal">
+          {badgeText && (
+            <div className="hero-badge">
+              <Sparkles size={14} />
+              <span>{badgeText}</span>
+            </div>
+          )}
+
           {/* Heading in ONE Solid Clean Color (No half-half colors) */}
           <h1 className="hero-headline">
             {headlineText}
@@ -65,15 +77,15 @@ export default function SaaSHeroSection({
           <div className="hero-trust-bullets">
             <div className="trust-item">
               <CheckCircle2 size={16} className="trust-icon" />
-              <span>Multi-Campus Role-Based Portals</span>
+              <span>{bullet1Text}</span>
             </div>
             <div className="trust-item">
               <ShieldCheck size={16} className="trust-icon" />
-              <span>Integrated UPI QR &amp; Razorpay Fees</span>
+              <span>{bullet2Text}</span>
             </div>
             <div className="trust-item">
               <Clock size={16} className="trust-icon" />
-              <span>Pre-Built for Intermediate Streams (MPC, BiPC, CEC, MEC, HEC)</span>
+              <span>{bullet3Text}</span>
             </div>
           </div>
         </div>
@@ -85,7 +97,7 @@ export default function SaaSHeroSection({
             <div className="arch-visual-header">
               <div className="arch-brand-pill">
                 <Building2 size={16} />
-                <strong>CMS Central</strong>
+                <strong>{brandName || "CMS Central"}</strong>
                 <span className="arch-divider-dot">•</span>
                 <span>Campus Hub</span>
               </div>
@@ -102,7 +114,7 @@ export default function SaaSHeroSection({
                 <div className="core-icon-wrap">
                   <Building2 size={26} />
                 </div>
-                <strong>CMS Central Core</strong>
+                <strong>{brandName || "CMS Central"} Core</strong>
                 <small>Unified Intermediate College Platform</small>
               </div>
 

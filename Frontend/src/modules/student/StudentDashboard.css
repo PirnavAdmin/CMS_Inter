@@ -451,9 +451,12 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  flex: 0 0 64px;
-  height: 64px;
-  padding: 0 22px;
+  flex: 0 0 auto;
+  min-height: 64px;
+  height: auto;
+  max-width: 100%;
+  min-width: 0;
+  padding: 6px 22px;
   border-bottom: 1px solid var(--sp-border);
   background: var(--sp-header);
   backdrop-filter: blur(8px)
@@ -478,7 +481,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-left: auto
+  margin-left: auto;
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .sp-icon-btn {
@@ -538,29 +543,40 @@
 .sp-profile-menu>button {
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-height: 44px;
+  gap: 8px;
+  min-height: 42px;
+  max-width: 195px;
+  min-width: 0;
   padding: 4px 10px 4px 5px;
   border: 1px solid var(--sp-border);
   border-radius: 999px;
   background: var(--sp-surface);
   color: var(--sp-text);
   box-shadow: 0 2px 7px rgba(28, 36, 22, .04);
-  cursor: pointer
+  cursor: pointer;
+  overflow: hidden;
 }
 
 .sp-profile-menu button>span:not(.sp-avatar) {
   display: grid;
-  text-align: left
+  text-align: left;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .sp-profile-menu strong {
-  font-size: 12px
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sp-profile-menu small {
   color: var(--sp-muted);
-  font-size: 10px
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sp-avatar {
@@ -2218,17 +2234,121 @@
   margin-left: 0
 }
 
-@media(max-width:1200px) {
-  .sp-readonly-board {
-    width: 190px
-  }
+.sp-context-compact-wrap {
+  display: none;
+  position: relative;
+  margin-left: auto;
+}
 
-  .sp-readonly-year {
-    width: 116px
+.sp-context-compact-btn {
+  cursor: pointer;
+  height: 40px;
+  padding: 4px 9px;
+  gap: 7px;
+  max-width: 170px;
+}
+
+.sp-context-compact-arrow {
+  color: var(--sp-muted);
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+}
+
+.sp-context-compact-btn.is-open .sp-context-compact-arrow {
+  transform: rotate(180deg);
+}
+
+.sp-context-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  left: auto;
+  width: min(295px, calc(100vw - 24px));
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-border);
+  border-radius: 12px;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.16);
+  padding: 10px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sp-context-popover-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--sp-border);
+}
+
+.sp-context-popover-section:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.sp-context-popover-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--sp-muted);
+  padding: 0 2px;
+}
+
+.sp-context-popover-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: var(--sp-primary-soft);
+  color: var(--sp-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sp-context-popover-item img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+@media(max-width:1200px) {
+  .sp-navbar {
+    padding: 6px 14px;
+    gap: 8px;
   }
 
   .sp-navbar-title {
     display: none
+  }
+
+  .sp-navbar-actions {
+    gap: 6px;
+    margin-left: 0;
+  }
+}
+
+@media(max-width:1120px) {
+  .sp-student-academic-context {
+    display: none !important;
+  }
+
+  .sp-context-compact-wrap {
+    display: block;
+  }
+
+  .sp-navbar {
+    flex-wrap: nowrap;
+    padding: 6px 12px;
+    gap: 8px;
+  }
+
+  .sp-profile-menu>button {
+    max-width: 165px;
   }
 }
 

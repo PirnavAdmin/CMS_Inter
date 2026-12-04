@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   PlusCircle,
   ChevronDown,
@@ -9,29 +9,16 @@ import {
   Save,
   CheckCircle2,
   AlertCircle,
-  Building2,
   Upload,
-  Globe,
   Mail,
-  Phone,
-  MessageCircle,
   HelpCircle,
   Plus,
   Trash2,
-  ShieldCheck,
   Layers,
-  ArrowRight,
   Eye,
   RefreshCw,
   Sliders,
-  Cloud,
   Zap,
-  Clock,
-  Database,
-  GraduationCap,
-  Calendar,
-  CreditCard,
-  Users,
 } from "lucide-react";
 import landingPageApi from "@/api/landingPageApi.js";
 import "./SuperAdminLandingConfigPage.css";
@@ -44,6 +31,168 @@ const CONFIG_TABS = [
   { id: "faq", label: "Client FAQ Accordion", icon: HelpCircle },
   { id: "contact", label: "Corporate Sales & Contact", icon: Mail },
 ];
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const PHONE_CHARS_REGEX = /^[+\d\s()-]+$/;
+const IMAGE_URL_REGEX = /^(https?:\/\/[^\s]+|\/[^\s]+|data:image\/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=]+)$/i;
+const ALLOWED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp", "image/svg+xml"]);
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+
+const CORE_FIELD_RULES = {
+  brandName: { tab: "branding", label: "Platform Brand Name", required: true, min: 2, max: 80 },
+  brandBadge: { tab: "branding", label: "Header Brand Badge", required: false, max: 30 },
+  brandLogoUrl: { tab: "branding", label: "Brand Logo URL", required: false, max: 500, isImageUrl: true },
+  demoButtonText: { tab: "branding", label: "Demo CTA Button Label", required: true, min: 2, max: 40 },
+  portalButtonText: { tab: "branding", label: "Portal Login Button Label", required: true, min: 2, max: 30 },
+
+  eyebrow: { tab: "hero", label: "Hero Eyebrow Tagline Badge", required: true, min: 3, max: 150 },
+  headline: { tab: "hero", label: "Main Hero Headline", required: true, min: 5, max: 180 },
+  subtitle: { tab: "hero", label: "Value Proposition Subtext", required: true, min: 15, max: 600 },
+  primaryCtaText: { tab: "hero", label: "Primary Action Button Label", required: true, min: 2, max: 50 },
+  bullet1: { tab: "hero", label: "Trust Bullet 1", required: true, min: 3, max: 120 },
+  bullet2: { tab: "hero", label: "Trust Bullet 2", required: true, min: 3, max: 120 },
+  bullet3: { tab: "hero", label: "Trust Bullet 3", required: true, min: 3, max: 120 },
+
+  timelineMetric: { tab: "feasibility", label: "Deployment Timeline Metric", required: true, min: 2, max: 60 },
+  uptimeMetric: { tab: "feasibility", label: "Cloud Availability Uptime", required: true, min: 2, max: 60 },
+  hardwareMetric: { tab: "feasibility", label: "Local Hardware Footprint", required: true, min: 2, max: 60 },
+  isolationMetric: { tab: "feasibility", label: "Data Isolation Standard", required: true, min: 2, max: 60 },
+
+  module1Title: { tab: "modules", label: "Module 1 Title", required: true, min: 2, max: 80 },
+  module1Desc: { tab: "modules", label: "Module 1 Description", required: true, min: 10, max: 300 },
+  module2Title: { tab: "modules", label: "Module 2 Title", required: true, min: 2, max: 80 },
+  module2Desc: { tab: "modules", label: "Module 2 Description", required: true, min: 10, max: 300 },
+  module3Title: { tab: "modules", label: "Module 3 Title", required: true, min: 2, max: 80 },
+  module3Desc: { tab: "modules", label: "Module 3 Description", required: true, min: 10, max: 300 },
+  module4Title: { tab: "modules", label: "Module 4 Title", required: true, min: 2, max: 80 },
+  module4Desc: { tab: "modules", label: "Module 4 Description", required: true, min: 10, max: 300 },
+  module5Title: { tab: "modules", label: "Module 5 Title", required: true, min: 2, max: 80 },
+  module5Desc: { tab: "modules", label: "Module 5 Description", required: true, min: 10, max: 300 },
+  module6Title: { tab: "modules", label: "Module 6 Title", required: true, min: 2, max: 80 },
+  module6Desc: { tab: "modules", label: "Module 6 Description", required: true, min: 10, max: 300 },
+
+  contactPhone: { tab: "contact", label: "Executive Sales Helpline", required: true, max: 50, isPhoneList: true },
+  contactEmail: { tab: "contact", label: "Official Sales Email", required: true, max: 150, isEmail: true },
+  whatsappNumber: { tab: "contact", label: "Direct WhatsApp Number", required: false, max: 20, isSinglePhone: true },
+  whatsappMessage: { tab: "contact", label: "WhatsApp Greeting Message", required: false, max: 300 },
+  contactAddress: { tab: "contact", label: "Corporate Address", required: true, min: 5, max: 300 },
+  officeHours: { tab: "contact", label: "Support & Operational Desk Hours", required: true, min: 4, max: 120 },
+};
+
+function validatePhoneNumberSegment(raw) {
+  const segment = raw.trim();
+  if (!segment || !PHONE_CHARS_REGEX.test(segment)) return false;
+  const digits = segment.replace(/\D/g, "");
+  return digits.length >= 10 && digits.length <= 15;
+}
+
+function validateCoreField(name, rawValue, allConfig) {
+  const rule = CORE_FIELD_RULES[name];
+  if (!rule) return "";
+  const val = String(rawValue ?? "").trim();
+
+  if (rule.required && !val) {
+    return `${rule.label} is required.`;
+  }
+  if (!val) {
+    return "";
+  }
+  if (rule.min && val.length < rule.min) {
+    return `${rule.label} must be at least ${rule.min} characters.`;
+  }
+  if (rule.max && val.length > rule.max) {
+    return `${rule.label} must not exceed ${rule.max} characters.`;
+  }
+  if (rule.isEmail && !EMAIL_REGEX.test(val)) {
+    return "Enter a valid email address (e.g., sales@cmscentral.com).";
+  }
+  if (rule.isPhoneList) {
+    const parts = val.split(/[/,]/).map((p) => p.trim()).filter(Boolean);
+    if (parts.length === 0 || !parts.every(validatePhoneNumberSegment)) {
+      return "Enter valid 10–15 digit phone number(s) separated by / if needed.";
+    }
+  }
+  if (rule.isSinglePhone && !validatePhoneNumberSegment(val)) {
+    return "Enter a valid 10–15 digit WhatsApp number (e.g., +91 9908364909).";
+  }
+  if (rule.isImageUrl && !IMAGE_URL_REGEX.test(val)) {
+    return "Enter a valid image URL (https://...) or upload a logo image.";
+  }
+  if (name === "whatsappMessage" && String(allConfig?.whatsappNumber ?? "").trim() && val.length < 5) {
+    return "WhatsApp Greeting Message must be at least 5 characters when WhatsApp number is set.";
+  }
+  return "";
+}
+
+function validateEntireConfig(cfg) {
+  const errors = {};
+  const tabByKey = {};
+
+  Object.keys(CORE_FIELD_RULES).forEach((name) => {
+    tabByKey[name] = CORE_FIELD_RULES[name].tab;
+    const msg = validateCoreField(name, cfg[name], cfg);
+    if (msg) errors[name] = msg;
+  });
+
+  if (String(cfg.whatsappNumber ?? "").trim()) {
+    const msg = String(cfg.whatsappMessage ?? "").trim();
+    if (!msg) {
+      errors.whatsappMessage = "WhatsApp Greeting Message is required when a WhatsApp number is configured.";
+      tabByKey.whatsappMessage = "contact";
+    } else if (msg.length < 5) {
+      errors.whatsappMessage = "WhatsApp Greeting Message must be at least 5 characters.";
+      tabByKey.whatsappMessage = "contact";
+    }
+  }
+
+  (cfg.faqs || []).forEach((faq, idx) => {
+    const qKey = `faq_${idx}_question`;
+    const aKey = `faq_${idx}_answer`;
+    tabByKey[qKey] = "faq";
+    tabByKey[aKey] = "faq";
+    const q = String(faq?.question ?? "").trim();
+    const a = String(faq?.answer ?? "").trim();
+
+    if (!q) errors[qKey] = `FAQ #${idx + 1} question is required.`;
+    else if (q.length < 5) errors[qKey] = `FAQ #${idx + 1} question must be at least 5 characters.`;
+    else if (q.length > 250) errors[qKey] = `FAQ #${idx + 1} question must not exceed 250 characters.`;
+
+    if (!a) errors[aKey] = `FAQ #${idx + 1} answer is required.`;
+    else if (a.length < 10) errors[aKey] = `FAQ #${idx + 1} answer must be at least 10 characters.`;
+    else if (a.length > 1200) errors[aKey] = `FAQ #${idx + 1} answer must not exceed 1200 characters.`;
+  });
+
+  CONFIG_TABS.forEach(({ id: sectionId }) => {
+    const sectionItems = cfg.customItems?.[sectionId] || [];
+    sectionItems.forEach((item, idx) => {
+      const labelKey = `custom_${sectionId}_${idx}_label`;
+      const valKey = `custom_${sectionId}_${idx}_value`;
+      tabByKey[labelKey] = sectionId;
+      tabByKey[valKey] = sectionId;
+      const lbl = String(item?.label ?? "").trim();
+      const val = String(item?.value ?? "").trim();
+
+      if (!lbl) errors[labelKey] = "Title / Label is required.";
+      else if (lbl.length < 2) errors[labelKey] = "Title / Label must be at least 2 characters.";
+      else if (lbl.length > 100) errors[labelKey] = "Title / Label must not exceed 100 characters.";
+
+      if (item?.type === "image") {
+        if (!val) errors[valKey] = "Provide a valid photo URL or upload an image.";
+        else if (val.length > 500) errors[valKey] = "Photo URL must not exceed 500 characters.";
+        else if (!IMAGE_URL_REGEX.test(val)) errors[valKey] = "Enter a valid image URL (https://...) or upload a photo.";
+      } else if (item?.type === "message") {
+        if (!val) errors[valKey] = "Description / Message Content is required.";
+        else if (val.length < 5) errors[valKey] = "Description must be at least 5 characters.";
+        else if (val.length > 1000) errors[valKey] = "Description must not exceed 1000 characters.";
+      } else {
+        if (!val) errors[valKey] = "Field Value / Content is required.";
+        else if (val.length > 250) errors[valKey] = "Field Value must not exceed 250 characters.";
+      }
+    });
+  });
+
+  return { errors, tabByKey };
+}
 
 const DEFAULT_FAQS = [
   {
@@ -82,6 +231,10 @@ function CustomSectionManager({
   onUpdate,
   onRemove,
   onUploadImage,
+  fieldErrors = {},
+  touchedFields = {},
+  submitAttempted = false,
+  onFieldBlur,
 }) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
@@ -213,82 +366,128 @@ function CustomSectionManager({
               </div>
 
               <div className="sa-custom-card-body">
-                <div className="sa-form-group">
-                  <label>Title / Label *</label>
-                  <input
-                    type="text"
-                    value={item.label || ""}
-                    onChange={(e) => onUpdate(idx, "label", e.target.value)}
-                    placeholder={
-                      item.type === "field"
-                        ? "e.g. Board Affiliation Code"
-                        : item.type === "message"
-                        ? "e.g. Special Principal's Message or Announcement"
-                        : "e.g. Campus Building or Laboratory Photo"
-                    }
-                  />
-                </div>
-
-                {item.type === "field" && (
-                  <div className="sa-form-group" style={{ marginTop: "10px" }}>
-                    <label>Field Value / Content *</label>
-                    <input
-                      type="text"
-                      value={item.value || ""}
-                      onChange={(e) => onUpdate(idx, "value", e.target.value)}
-                      placeholder="e.g. BIE-TS-HYD-2024"
-                    />
-                  </div>
-                )}
-
-                {item.type === "message" && (
-                  <div className="sa-form-group" style={{ marginTop: "10px" }}>
-                    <label>Description / Message Content *</label>
-                    <textarea
-                      rows={3}
-                      value={item.value || ""}
-                      onChange={(e) => onUpdate(idx, "value", e.target.value)}
-                      placeholder="Write your custom note or description here..."
-                    />
-                  </div>
-                )}
-
-                {item.type === "image" && (
-                  <div className="sa-custom-image-manager" style={{ marginTop: "10px" }}>
-                    <label>Photo Source (Upload or URL) *</label>
-                    <div className="sa-upload-row">
-                      <input
-                        type="text"
-                        value={item.value || ""}
-                        onChange={(e) => onUpdate(idx, "value", e.target.value)}
-                        placeholder="https://example.com/photo.jpg (or upload below)"
-                      />
-                      <label className="sa-upload-btn">
-                        <Upload size={14} /> Upload Photo
+                {(() => {
+                  const labelKey = `custom_${sectionId}_${idx}_label`;
+                  const valueKey = `custom_${sectionId}_${idx}_value`;
+                  const labelError = (submitAttempted || touchedFields[labelKey]) ? fieldErrors[labelKey] : "";
+                  const valueError = (submitAttempted || touchedFields[valueKey]) ? fieldErrors[valueKey] : "";
+                  return (
+                    <>
+                      <div className="sa-form-group">
+                        <label htmlFor={`field-${labelKey}`}>Title / Label *</label>
                         <input
-                          type="file"
-                          accept="image/*"
-                          onChange={(e) => onUploadImage(e, idx)}
-                          style={{ display: "none" }}
+                          id={`field-${labelKey}`}
+                          type="text"
+                          value={item.label || ""}
+                          onChange={(e) => onUpdate(idx, "label", e.target.value)}
+                          onBlur={() => onFieldBlur?.(labelKey)}
+                          aria-invalid={Boolean(labelError)}
+                          aria-describedby={labelError ? `err-${labelKey}` : undefined}
+                          placeholder={
+                            item.type === "field"
+                              ? "e.g. Board Affiliation Code"
+                              : item.type === "message"
+                              ? "e.g. Special Principal's Message or Announcement"
+                              : "e.g. Campus Building or Laboratory Photo"
+                          }
                         />
-                      </label>
-                    </div>
-
-                    {item.value && (
-                      <div className="sa-custom-img-preview-box">
-                        <img
-                          src={item.value}
-                          alt={item.label || "Custom upload preview"}
-                          className="sa-custom-img-preview"
-                          onError={(e) => {
-                            e.target.style.display = "none";
-                          }}
-                        />
-                        <span className="sa-preview-hint">Live Photo Preview</span>
+                        {labelError && (
+                          <span id={`err-${labelKey}`} className="sa-field-error">
+                            {labelError}
+                          </span>
+                        )}
                       </div>
-                    )}
-                  </div>
-                )}
+
+                      {item.type === "field" && (
+                        <div className="sa-form-group" style={{ marginTop: "10px" }}>
+                          <label htmlFor={`field-${valueKey}`}>Field Value / Content *</label>
+                          <input
+                            id={`field-${valueKey}`}
+                            type="text"
+                            value={item.value || ""}
+                            onChange={(e) => onUpdate(idx, "value", e.target.value)}
+                            onBlur={() => onFieldBlur?.(valueKey)}
+                            aria-invalid={Boolean(valueError)}
+                            aria-describedby={valueError ? `err-${valueKey}` : undefined}
+                            placeholder="e.g. BIE-TS-HYD-2024"
+                          />
+                          {valueError && (
+                            <span id={`err-${valueKey}`} className="sa-field-error">
+                              {valueError}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {item.type === "message" && (
+                        <div className="sa-form-group" style={{ marginTop: "10px" }}>
+                          <label htmlFor={`field-${valueKey}`}>Description / Message Content *</label>
+                          <textarea
+                            id={`field-${valueKey}`}
+                            rows={3}
+                            value={item.value || ""}
+                            onChange={(e) => onUpdate(idx, "value", e.target.value)}
+                            onBlur={() => onFieldBlur?.(valueKey)}
+                            aria-invalid={Boolean(valueError)}
+                            aria-describedby={valueError ? `err-${valueKey}` : undefined}
+                            placeholder="Write your custom note or description here..."
+                          />
+                          {valueError && (
+                            <span id={`err-${valueKey}`} className="sa-field-error">
+                              {valueError}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {item.type === "image" && (
+                        <div className="sa-custom-image-manager" style={{ marginTop: "10px" }}>
+                          <label htmlFor={`field-${valueKey}`}>Photo Source (Upload or URL) *</label>
+                          <div className="sa-upload-row">
+                            <input
+                              id={`field-${valueKey}`}
+                              type="text"
+                              value={item.value || ""}
+                              onChange={(e) => onUpdate(idx, "value", e.target.value)}
+                              onBlur={() => onFieldBlur?.(valueKey)}
+                              aria-invalid={Boolean(valueError)}
+                              aria-describedby={valueError ? `err-${valueKey}` : undefined}
+                              placeholder="https://example.com/photo.jpg (or upload below)"
+                            />
+                            <label className="sa-upload-btn">
+                              <Upload size={14} /> Upload Photo
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                                onChange={(e) => onUploadImage(e, idx)}
+                                style={{ display: "none" }}
+                              />
+                            </label>
+                          </div>
+                          {valueError && (
+                            <span id={`err-${valueKey}`} className="sa-field-error">
+                              {valueError}
+                            </span>
+                          )}
+
+                          {item.value && (
+                            <div className="sa-custom-img-preview-box">
+                              <img
+                                src={item.value}
+                                alt={item.label || "Custom upload preview"}
+                                className="sa-custom-img-preview"
+                                onError={(e) => {
+                                  e.target.style.display = "none";
+                                }}
+                              />
+                              <span className="sa-preview-hint">Live Photo Preview</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             </div>
           ))
@@ -303,6 +502,9 @@ export default function SuperAdminLandingConfigPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
+  const [toastPaused, setToastPaused] = useState(false);
+  const [touchedFields, setTouchedFields] = useState({});
+  const [submitAttempted, setSubmitAttempted] = useState(false);
 
   // Comprehensive SaaS Platform Marketing Configuration State
   const [config, setConfig] = useState({
@@ -310,7 +512,7 @@ export default function SuperAdminLandingConfigPage() {
     brandName: "CMS Central",
     brandBadge: "Cloud ERP",
     brandLogoUrl: "",
-    portalButtonText: "Find My Campus",
+    portalButtonText: "Login",
     demoButtonText: "Contact & Request Demo",
 
     // Tab 2: First Page (Hero Section)
@@ -366,6 +568,26 @@ export default function SuperAdminLandingConfigPage() {
   });
 
   useEffect(() => {
+    if (!toast || toastPaused) return undefined;
+    const duration = toast.type === "error" ? 4500 : 3000;
+    const timer = window.setTimeout(() => setToast(null), duration);
+    return () => window.clearTimeout(timer);
+  }, [toast, toastPaused]);
+
+  const validation = useMemo(() => validateEntireConfig(config), [config]);
+  const tabErrorCounts = useMemo(() => {
+    const counts = {};
+    Object.keys(validation.errors).forEach((key) => {
+      const tab = validation.tabByKey[key];
+      if (!tab) return;
+      if (submitAttempted || touchedFields[key]) {
+        counts[tab] = (counts[tab] || 0) + 1;
+      }
+    });
+    return counts;
+  }, [validation, submitAttempted, touchedFields]);
+
+  useEffect(() => {
     async function fetchConfig() {
       setLoading(true);
       try {
@@ -380,58 +602,69 @@ export default function SuperAdminLandingConfigPage() {
             }
           }
 
-          setConfig((prev) => ({
-            ...prev,
-            brandName: parsedHeaderBrand.brandName || data.collegeName || prev.brandName,
-            brandBadge: parsedHeaderBrand.brandBadge || prev.brandBadge,
-            brandLogoUrl: parsedHeaderBrand.brandLogoUrl || data.headerLogo || prev.brandLogoUrl,
-            portalButtonText: parsedHeaderBrand.portalButtonText || prev.portalButtonText,
-            demoButtonText: parsedHeaderBrand.demoButtonText || prev.demoButtonText,
+          const hasSaasBrandConfig = Boolean(parsedHeaderBrand && typeof parsedHeaderBrand === "object" && Object.keys(parsedHeaderBrand).length > 0);
+          if (!hasSaasBrandConfig) {
+            return;
+          }
 
-            eyebrow: parsedHeaderBrand.hero?.badge || data.landingBadge || prev.eyebrow,
-            headline: parsedHeaderBrand.hero?.headline || data.landingHeadline || prev.headline,
-            subtitle: parsedHeaderBrand.hero?.subtext || data.landingDescription || prev.subtitle,
-            primaryCtaText: parsedHeaderBrand.hero?.ctaText || prev.primaryCtaText,
-            bullet1: parsedHeaderBrand.hero?.trustBullets?.[0] || prev.bullet1,
-            bullet2: parsedHeaderBrand.hero?.trustBullets?.[1] || prev.bullet2,
-            bullet3: parsedHeaderBrand.hero?.trustBullets?.[2] || prev.bullet3,
+          setConfig((prev) => {
+            const rawPortalText = parsedHeaderBrand.portalButtonText?.trim();
+            const normalizedPortalText =
+              !rawPortalText || /find\s*my\s*campus/i.test(rawPortalText) ? "Login" : rawPortalText;
 
-            timelineMetric: parsedHeaderBrand.feasibility?.timeline || prev.timelineMetric,
-            uptimeMetric: parsedHeaderBrand.feasibility?.uptime || prev.uptimeMetric,
-            hardwareMetric: parsedHeaderBrand.feasibility?.hardware || prev.hardwareMetric,
-            isolationMetric: parsedHeaderBrand.feasibility?.isolation || prev.isolationMetric,
+            return {
+              ...prev,
+              brandName: parsedHeaderBrand.brandName || data.collegeName || prev.brandName,
+              brandBadge: parsedHeaderBrand.brandBadge ?? prev.brandBadge,
+              brandLogoUrl: parsedHeaderBrand.brandLogoUrl ?? data.headerLogo ?? prev.brandLogoUrl,
+              portalButtonText: normalizedPortalText,
+              demoButtonText: parsedHeaderBrand.demoButtonText || prev.demoButtonText,
 
-            module1Title: parsedHeaderBrand.modules?.module1Title || prev.module1Title,
-            module1Desc: parsedHeaderBrand.modules?.module1Desc || prev.module1Desc,
-            module2Title: parsedHeaderBrand.modules?.module2Title || prev.module2Title,
-            module2Desc: parsedHeaderBrand.modules?.module2Desc || prev.module2Desc,
-            module3Title: parsedHeaderBrand.modules?.module3Title || prev.module3Title,
-            module3Desc: parsedHeaderBrand.modules?.module3Desc || prev.module3Desc,
-            module4Title: parsedHeaderBrand.modules?.module4Title || prev.module4Title,
-            module4Desc: parsedHeaderBrand.modules?.module4Desc || prev.module4Desc,
-            module5Title: parsedHeaderBrand.modules?.module5Title || prev.module5Title,
-            module5Desc: parsedHeaderBrand.modules?.module5Desc || prev.module5Desc,
-            module6Title: parsedHeaderBrand.modules?.module6Title || prev.module6Title,
-            module6Desc: parsedHeaderBrand.modules?.module6Desc || prev.module6Desc,
+              eyebrow: parsedHeaderBrand.hero?.badge || data.landingBadge || prev.eyebrow,
+              headline: parsedHeaderBrand.hero?.headline || data.landingHeadline || prev.headline,
+              subtitle: parsedHeaderBrand.hero?.subtext || data.landingDescription || prev.subtitle,
+              primaryCtaText: parsedHeaderBrand.hero?.ctaText || prev.primaryCtaText,
+              bullet1: parsedHeaderBrand.hero?.trustBullets?.[0] || prev.bullet1,
+              bullet2: parsedHeaderBrand.hero?.trustBullets?.[1] || prev.bullet2,
+              bullet3: parsedHeaderBrand.hero?.trustBullets?.[2] || prev.bullet3,
 
-                        customItems: {
-              branding: parsedHeaderBrand.customItems?.branding || [],
-              hero: parsedHeaderBrand.customItems?.hero || [],
-              feasibility: parsedHeaderBrand.customItems?.feasibility || [],
-              modules: parsedHeaderBrand.customItems?.modules || [],
-              faq: parsedHeaderBrand.customItems?.faq || [],
-              contact: parsedHeaderBrand.customItems?.contact || [],
-            },
+              timelineMetric: parsedHeaderBrand.feasibility?.timeline || prev.timelineMetric,
+              uptimeMetric: parsedHeaderBrand.feasibility?.uptime || prev.uptimeMetric,
+              hardwareMetric: parsedHeaderBrand.feasibility?.hardware || prev.hardwareMetric,
+              isolationMetric: parsedHeaderBrand.feasibility?.isolation || prev.isolationMetric,
 
-            faqs: Array.isArray(parsedHeaderBrand.faqs) && parsedHeaderBrand.faqs.length > 0 ? parsedHeaderBrand.faqs : prev.faqs,
+              module1Title: parsedHeaderBrand.modules?.module1Title || prev.module1Title,
+              module1Desc: parsedHeaderBrand.modules?.module1Desc || prev.module1Desc,
+              module2Title: parsedHeaderBrand.modules?.module2Title || prev.module2Title,
+              module2Desc: parsedHeaderBrand.modules?.module2Desc || prev.module2Desc,
+              module3Title: parsedHeaderBrand.modules?.module3Title || prev.module3Title,
+              module3Desc: parsedHeaderBrand.modules?.module3Desc || prev.module3Desc,
+              module4Title: parsedHeaderBrand.modules?.module4Title || prev.module4Title,
+              module4Desc: parsedHeaderBrand.modules?.module4Desc || prev.module4Desc,
+              module5Title: parsedHeaderBrand.modules?.module5Title || prev.module5Title,
+              module5Desc: parsedHeaderBrand.modules?.module5Desc || prev.module5Desc,
+              module6Title: parsedHeaderBrand.modules?.module6Title || prev.module6Title,
+              module6Desc: parsedHeaderBrand.modules?.module6Desc || prev.module6Desc,
 
-            contactEmail: data.contactEmail || parsedHeaderBrand.contact?.email || prev.contactEmail,
-            contactPhone: data.contactPhone || parsedHeaderBrand.contact?.helpline || prev.contactPhone,
-            whatsappNumber: parsedHeaderBrand.contact?.whatsappNumber || prev.whatsappNumber,
-            whatsappMessage: parsedHeaderBrand.contact?.whatsappMessage || prev.whatsappMessage,
-            contactAddress: data.contactAddress || parsedHeaderBrand.contact?.address || prev.contactAddress,
-            officeHours: data.officeHours || parsedHeaderBrand.contact?.hours || prev.officeHours,
-          }));
+              customItems: {
+                branding: parsedHeaderBrand.customItems?.branding || [],
+                hero: parsedHeaderBrand.customItems?.hero || [],
+                feasibility: parsedHeaderBrand.customItems?.feasibility || [],
+                modules: parsedHeaderBrand.customItems?.modules || [],
+                faq: parsedHeaderBrand.customItems?.faq || [],
+                contact: parsedHeaderBrand.customItems?.contact || [],
+              },
+
+              faqs: Array.isArray(parsedHeaderBrand.faqs) && parsedHeaderBrand.faqs.length > 0 ? parsedHeaderBrand.faqs : prev.faqs,
+
+              contactEmail: data.contactEmail || parsedHeaderBrand.contact?.email || prev.contactEmail,
+              contactPhone: data.contactPhone || parsedHeaderBrand.contact?.helpline || prev.contactPhone,
+              whatsappNumber: parsedHeaderBrand.contact?.whatsappNumber ?? prev.whatsappNumber,
+              whatsappMessage: parsedHeaderBrand.contact?.whatsappMessage ?? prev.whatsappMessage,
+              contactAddress: data.contactAddress || parsedHeaderBrand.contact?.address || prev.contactAddress,
+              officeHours: data.officeHours || parsedHeaderBrand.contact?.hours || prev.officeHours,
+            };
+          });
         }
       } catch (err) {
         console.warn("Could not load existing config, using live defaults:", err);
@@ -445,6 +678,33 @@ export default function SuperAdminLandingConfigPage() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     setConfig((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleFieldBlur = (name) => {
+    setTouchedFields((prev) => (prev[name] ? prev : { ...prev, [name]: true }));
+  };
+
+  const getFieldError = (name) => ((submitAttempted || touchedFields[name]) ? validation.errors[name] || "" : "");
+
+  const getInputAriaProps = (name, hintId = null) => {
+    const errorMsg = getFieldError(name);
+    const ids = [hintId, errorMsg ? `err-${name}` : null].filter(Boolean);
+    return {
+      id: `field-${name}`,
+      onBlur: () => handleFieldBlur(name),
+      "aria-invalid": errorMsg ? "true" : "false",
+      ...(ids.length > 0 ? { "aria-describedby": ids.join(" ") } : {}),
+    };
+  };
+
+  const renderFieldError = (name) => {
+    const errorMsg = getFieldError(name);
+    if (!errorMsg) return null;
+    return (
+      <span id={`err-${name}`} className="sa-field-error">
+        {errorMsg}
+      </span>
+    );
   };
 
   const handleFaqChange = (index, field, value) => {
@@ -524,9 +784,26 @@ export default function SuperAdminLandingConfigPage() {
     });
   };
 
+  const validateImageFile = (file) => {
+    if (!file) return "Please select an image file.";
+    if (file.type && !ALLOWED_IMAGE_TYPES.has(file.type.toLowerCase())) {
+      return "Allowed image formats are PNG, JPG, WebP, and SVG.";
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      return "Image file size must be 2 MB or less.";
+    }
+    return "";
+  };
+
   const handleUploadCustomImage = async (e, sectionId, index) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+    const fileError = validateImageFile(file);
+    if (fileError) {
+      setToast({ type: "error", message: fileError });
+      return;
+    }
     try {
       const url = await landingPageApi.uploadImage(file, `custom_${sectionId}`, 1);
       if (url) {
@@ -540,7 +817,13 @@ export default function SuperAdminLandingConfigPage() {
 
   const handleImageUpload = async (e, slot) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
+    const fileError = validateImageFile(file);
+    if (fileError) {
+      setToast({ type: "error", message: fileError });
+      return;
+    }
 
     try {
       const url = await landingPageApi.uploadImage(file, slot, 1);
@@ -558,15 +841,35 @@ export default function SuperAdminLandingConfigPage() {
 
   const handleSave = async (e) => {
     if (e) e.preventDefault();
+    setSubmitAttempted(true);
+
+    const { errors, tabByKey } = validateEntireConfig(config);
+    const errorKeys = Object.keys(errors);
+    if (errorKeys.length > 0) {
+      const firstKey = errorKeys[0];
+      const firstTab = tabByKey[firstKey] || activeTab;
+      setActiveTab(firstTab);
+      setToast({
+        type: "error",
+        message: `Please fix ${errorKeys.length} validation ${errorKeys.length === 1 ? "issue" : "issues"} before saving.`,
+      });
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          document.getElementById(`field-${firstKey}`)?.focus();
+        });
+      });
+      return;
+    }
+
     setSaving(true);
     setToast(null);
 
     try {
       const fullPlatformConfig = {
         brandName: config.brandName.trim() || "CMS Central",
-        brandBadge: config.brandBadge.trim() || "Cloud ERP",
-        brandLogoUrl: config.brandLogoUrl,
-        portalButtonText: config.portalButtonText.trim() || "Find My Campus",
+        brandBadge: config.brandBadge.trim(),
+        brandLogoUrl: config.brandLogoUrl.trim(),
+        portalButtonText: config.portalButtonText.trim() || "Login",
         demoButtonText: config.demoButtonText.trim() || "Contact & Request Demo",
         hero: {
           badge: config.eyebrow.trim(),
@@ -600,7 +903,11 @@ export default function SuperAdminLandingConfigPage() {
           module6Desc: config.module6Desc.trim(),
         },
         customItems: config.customItems || {},
-        faqs: config.faqs.filter((f) => f.question && f.question.trim().length > 0),
+        faqs: config.faqs.map((f) => ({
+          ...f,
+          question: f.question.trim(),
+          answer: f.answer.trim(),
+        })),
         contact: {
           helpline: config.contactPhone.trim(),
           email: config.contactEmail.trim(),
@@ -618,7 +925,7 @@ export default function SuperAdminLandingConfigPage() {
         landingHeadline: config.headline.trim(),
         landingDescription: config.subtitle.trim(),
         footerDescription: `The Next-Generation Intermediate College Operating System. Powering academic excellence and synchronized operations.`,
-        headerLogo: config.brandLogoUrl,
+        headerLogo: config.brandLogoUrl.trim(),
         contactEmail: config.contactEmail.trim(),
         contactPhone: config.contactPhone.trim(),
         contactAddress: config.contactAddress.trim(),
@@ -629,12 +936,12 @@ export default function SuperAdminLandingConfigPage() {
       await landingPageApi.saveConfig(payload);
       setToast({
         type: "success",
-        message: "Landing Page Configuration saved successfully! Prospective clients will see these changes immediately.",
+        message: "Landing Page Configuration saved and published to the live landing page.",
       });
     } catch (err) {
       setToast({
         type: "error",
-        message: err.message || "Failed to save configuration.",
+        message: err?.response?.data?.message || err.message || "Failed to save configuration.",
       });
     } finally {
       setSaving(false);
@@ -676,10 +983,18 @@ export default function SuperAdminLandingConfigPage() {
 
       {/* Notifications Toast */}
       {toast && (
-        <div className={`sa-toast sa-toast-${toast.type}`} role="alert">
+        <div
+          className={`sa-toast sa-toast-${toast.type}`}
+          role={toast.type === "error" ? "alert" : "status"}
+          aria-live={toast.type === "error" ? "assertive" : "polite"}
+          onMouseEnter={() => setToastPaused(true)}
+          onMouseLeave={() => setToastPaused(false)}
+          onFocus={() => setToastPaused(true)}
+          onBlur={() => setToastPaused(false)}
+        >
           {toast.type === "success" ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
           <span>{toast.message}</span>
-          <button type="button" onClick={() => setToast(null)}>&times;</button>
+          <button type="button" onClick={() => setToast(null)} aria-label="Dismiss notification">&times;</button>
         </div>
       )}
 
@@ -689,6 +1004,7 @@ export default function SuperAdminLandingConfigPage() {
           {CONFIG_TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
+            const errCount = tabErrorCounts[tab.id] || 0;
             return (
               <button
                 key={tab.id}
@@ -700,6 +1016,7 @@ export default function SuperAdminLandingConfigPage() {
               >
                 <Icon size={16} className="sa-tab-icon" />
                 <span className="sa-tab-label">{tab.label}</span>
+                {errCount > 0 && <span className="sa-tab-error-badge">{errCount}</span>}
               </button>
             );
           })}
@@ -712,7 +1029,7 @@ export default function SuperAdminLandingConfigPage() {
           <span>Loading platform configuration...</span>
         </div>
       ) : (
-        <form onSubmit={handleSave} className="sa-config-form">
+        <form onSubmit={handleSave} className="sa-config-form" noValidate>
           {/* TAB 1: Header & Platform Branding */}
           {activeTab === "branding" && (
             <>
@@ -727,7 +1044,7 @@ export default function SuperAdminLandingConfigPage() {
 
               <div className="sa-form-grid">
                 <div className="sa-form-group">
-                  <label>Platform Brand Name *</label>
+                  <label htmlFor="field-brandName">Platform Brand Name *</label>
                   <input
                     type="text"
                     name="brandName"
@@ -735,24 +1052,28 @@ export default function SuperAdminLandingConfigPage() {
                     onChange={handleChange}
                     placeholder="CMS Central"
                     required
+                    {...getInputAriaProps("brandName", "hint-brandName")}
                   />
-                  <small className="form-hint">Displayed on the left side of the sticky header and footer.</small>
+                  {renderFieldError("brandName")}
+                  <small id="hint-brandName" className="form-hint">Displayed on the left side of the sticky header and footer.</small>
                 </div>
 
                 <div className="sa-form-group">
-                  <label>Header Brand Badge / Tagline</label>
+                  <label htmlFor="field-brandBadge">Header Brand Badge / Tagline</label>
                   <input
                     type="text"
                     name="brandBadge"
                     value={config.brandBadge}
                     onChange={handleChange}
                     placeholder="Cloud ERP"
+                    {...getInputAriaProps("brandBadge", "hint-brandBadge")}
                   />
-                  <small className="form-hint">Subtle pill badge next to the platform name.</small>
+                  {renderFieldError("brandBadge")}
+                  <small id="hint-brandBadge" className="form-hint">Subtle pill badge next to the platform name.</small>
                 </div>
 
                 <div className="sa-form-group full-width">
-                  <label>Brand Logo Image</label>
+                  <label htmlFor="field-brandLogoUrl">Brand Logo Image</label>
                   <div className="sa-upload-row">
                     <input
                       type="text"
@@ -760,21 +1081,23 @@ export default function SuperAdminLandingConfigPage() {
                       value={config.brandLogoUrl}
                       onChange={handleChange}
                       placeholder="https://example.com/logo.png (or upload below)"
+                      {...getInputAriaProps("brandLogoUrl")}
                     />
                     <label className="sa-upload-btn">
                       <Upload size={16} /> Upload Logo
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/png,image/jpeg,image/webp,image/svg+xml"
                         onChange={(e) => handleImageUpload(e, "logo")}
                         style={{ display: "none" }}
                       />
                     </label>
                   </div>
+                  {renderFieldError("brandLogoUrl")}
                 </div>
 
                 <div className="sa-form-group">
-                  <label>Special Demo CTA Button Label *</label>
+                  <label htmlFor="field-demoButtonText">Special Demo CTA Button Label *</label>
                   <input
                     type="text"
                     name="demoButtonText"
@@ -782,21 +1105,25 @@ export default function SuperAdminLandingConfigPage() {
                     onChange={handleChange}
                     placeholder="Contact & Request Demo"
                     required
+                    {...getInputAriaProps("demoButtonText", "hint-demoButtonText")}
                   />
-                  <small className="form-hint">The standout action button in the sticky header.</small>
+                  {renderFieldError("demoButtonText")}
+                  <small id="hint-demoButtonText" className="form-hint">The standout action button in the sticky header.</small>
                 </div>
 
                 <div className="sa-form-group">
-                  <label>Client Portal Gateway Button Label *</label>
+                  <label htmlFor="field-portalButtonText">Portal Login Button Label *</label>
                   <input
                     type="text"
                     name="portalButtonText"
                     value={config.portalButtonText}
                     onChange={handleChange}
-                    placeholder="Find My Campus"
+                    placeholder="Login"
                     required
+                    {...getInputAriaProps("portalButtonText", "hint-portalButtonText")}
                   />
-                  <small className="form-hint">Button that opens the college portal search popup.</small>
+                  {renderFieldError("portalButtonText")}
+                  <small id="hint-portalButtonText" className="form-hint">Button in the header and footer that navigates directly to the Login page.</small>
                 </div>
               </div>
             </div>
@@ -808,6 +1135,10 @@ export default function SuperAdminLandingConfigPage() {
               onUpdate={(index, key, val) => handleUpdateCustomItem("branding", index, key, val)}
               onRemove={(index) => handleRemoveCustomItem("branding", index)}
               onUploadImage={(e, index) => handleUploadCustomImage(e, "branding", index)}
+              fieldErrors={validation.errors}
+              touchedFields={touchedFields}
+              submitAttempted={submitAttempted}
+              onFieldBlur={handleFieldBlur}
             />
             </>
           )}
@@ -826,18 +1157,21 @@ export default function SuperAdminLandingConfigPage() {
 
               <div className="sa-form-grid">
                 <div className="sa-form-group full-width">
-                  <label>Hero Eyebrow Tagline Badge</label>
+                  <label htmlFor="field-eyebrow">Hero Eyebrow Tagline Badge *</label>
                   <input
                     type="text"
                     name="eyebrow"
                     value={config.eyebrow}
                     onChange={handleChange}
                     placeholder="Next-Gen Intermediate College Management Cloud ERP"
+                    required
+                    {...getInputAriaProps("eyebrow")}
                   />
+                  {renderFieldError("eyebrow")}
                 </div>
 
                 <div className="sa-form-group full-width">
-                  <label>Main Hero Headline *</label>
+                  <label htmlFor="field-headline">Main Hero Headline *</label>
                   <input
                     type="text"
                     name="headline"
@@ -845,12 +1179,14 @@ export default function SuperAdminLandingConfigPage() {
                     onChange={handleChange}
                     placeholder="The Complete College Management Software for Intermediate Colleges"
                     required
+                    {...getInputAriaProps("headline", "hint-headline")}
                   />
-                  <small className="form-hint">Displayed in a single, high-clarity solid color (no two-tone text).</small>
+                  {renderFieldError("headline")}
+                  <small id="hint-headline" className="form-hint">Displayed in a single, high-clarity solid color (no two-tone text).</small>
                 </div>
 
                 <div className="sa-form-group full-width">
-                  <label>Value Proposition Subtext *</label>
+                  <label htmlFor="field-subtitle">Value Proposition Subtext *</label>
                   <textarea
                     name="subtitle"
                     rows={3}
@@ -858,51 +1194,65 @@ export default function SuperAdminLandingConfigPage() {
                     onChange={handleChange}
                     placeholder="Run your entire intermediate college smoothly without paperwork..."
                     required
+                    {...getInputAriaProps("subtitle")}
                   />
+                  {renderFieldError("subtitle")}
                 </div>
 
                 <div className="sa-form-group full-width">
-                  <label>Primary Action Button Label</label>
+                  <label htmlFor="field-primaryCtaText">Primary Action Button Label *</label>
                   <input
                     type="text"
                     name="primaryCtaText"
                     value={config.primaryCtaText}
                     onChange={handleChange}
                     placeholder="Explore Application Features"
+                    required
+                    {...getInputAriaProps("primaryCtaText")}
                   />
+                  {renderFieldError("primaryCtaText")}
                 </div>
 
                 <div className="sa-form-group">
-                  <label>Trust Bullet 1</label>
+                  <label htmlFor="field-bullet1">Trust Bullet 1 *</label>
                   <input
                     type="text"
                     name="bullet1"
                     value={config.bullet1}
                     onChange={handleChange}
                     placeholder="Instant 3-Sec Parent SMS Alerts"
+                    required
+                    {...getInputAriaProps("bullet1")}
                   />
+                  {renderFieldError("bullet1")}
                 </div>
 
                 <div className="sa-form-group">
-                  <label>Trust Bullet 2</label>
+                  <label htmlFor="field-bullet2">Trust Bullet 2 *</label>
                   <input
                     type="text"
                     name="bullet2"
                     value={config.bullet2}
                     onChange={handleChange}
                     placeholder="100% Cashless Fee Collections"
+                    required
+                    {...getInputAriaProps("bullet2")}
                   />
+                  {renderFieldError("bullet2")}
                 </div>
 
                 <div className="sa-form-group full-width">
-                  <label>Trust Bullet 3</label>
+                  <label htmlFor="field-bullet3">Trust Bullet 3 *</label>
                   <input
                     type="text"
                     name="bullet3"
                     value={config.bullet3}
                     onChange={handleChange}
                     placeholder="Pre-Built for Intermediate Streams (MPC, BiPC, CEC, MEC, HEC)"
+                    required
+                    {...getInputAriaProps("bullet3")}
                   />
+                  {renderFieldError("bullet3")}
                 </div>
               </div>
             </div>
@@ -914,6 +1264,10 @@ export default function SuperAdminLandingConfigPage() {
               onUpdate={(index, key, val) => handleUpdateCustomItem("hero", index, key, val)}
               onRemove={(index) => handleRemoveCustomItem("hero", index)}
               onUploadImage={(e, index) => handleUploadCustomImage(e, "hero", index)}
+              fieldErrors={validation.errors}
+              touchedFields={touchedFields}
+              submitAttempted={submitAttempted}
+              onFieldBlur={handleFieldBlur}
             />
             </>
           )}
@@ -932,51 +1286,63 @@ export default function SuperAdminLandingConfigPage() {
 
               <div className="sa-form-grid">
                 <div className="sa-form-group">
-                  <label>Deployment Timeline Metric</label>
+                  <label htmlFor="field-timelineMetric">Deployment Timeline Metric *</label>
                   <input
                     type="text"
                     name="timelineMetric"
                     value={config.timelineMetric}
                     onChange={handleChange}
                     placeholder="7 Days Turnkey"
+                    required
+                    {...getInputAriaProps("timelineMetric", "hint-timelineMetric")}
                   />
-                  <small className="form-hint">Label: Typical Deployment Timeline</small>
+                  {renderFieldError("timelineMetric")}
+                  <small id="hint-timelineMetric" className="form-hint">Label: Typical Deployment Timeline</small>
                 </div>
 
                 <div className="sa-form-group">
-                  <label>Cloud Availability Uptime</label>
+                  <label htmlFor="field-uptimeMetric">Cloud Availability Uptime *</label>
                   <input
                     type="text"
                     name="uptimeMetric"
                     value={config.uptimeMetric}
                     onChange={handleChange}
                     placeholder="99.9% Cloud SLA"
+                    required
+                    {...getInputAriaProps("uptimeMetric", "hint-uptimeMetric")}
                   />
-                  <small className="form-hint">Label: Cloud Availability Uptime</small>
+                  {renderFieldError("uptimeMetric")}
+                  <small id="hint-uptimeMetric" className="form-hint">Label: Cloud Availability Uptime</small>
                 </div>
 
                 <div className="sa-form-group">
-                  <label>Local Hardware Footprint</label>
+                  <label htmlFor="field-hardwareMetric">Local Hardware Footprint *</label>
                   <input
                     type="text"
                     name="hardwareMetric"
                     value={config.hardwareMetric}
                     onChange={handleChange}
                     placeholder="0 Local Servers"
+                    required
+                    {...getInputAriaProps("hardwareMetric", "hint-hardwareMetric")}
                   />
-                  <small className="form-hint">Label: Local Hardware Footprint</small>
+                  {renderFieldError("hardwareMetric")}
+                  <small id="hint-hardwareMetric" className="form-hint">Label: Local Hardware Footprint</small>
                 </div>
 
                 <div className="sa-form-group">
-                  <label>Data Isolation Standard</label>
+                  <label htmlFor="field-isolationMetric">Data Isolation Standard *</label>
                   <input
                     type="text"
                     name="isolationMetric"
                     value={config.isolationMetric}
                     onChange={handleChange}
                     placeholder="100% Isolated Data"
+                    required
+                    {...getInputAriaProps("isolationMetric", "hint-isolationMetric")}
                   />
-                  <small className="form-hint">Label: Isolated Tenant Data Sovereignty</small>
+                  {renderFieldError("isolationMetric")}
+                  <small id="hint-isolationMetric" className="form-hint">Label: Isolated Tenant Data Sovereignty</small>
                 </div>
               </div>
             </div>
@@ -988,6 +1354,10 @@ export default function SuperAdminLandingConfigPage() {
               onUpdate={(index, key, val) => handleUpdateCustomItem("feasibility", index, key, val)}
               onRemove={(index) => handleRemoveCustomItem("feasibility", index)}
               onUploadImage={(e, index) => handleUploadCustomImage(e, "feasibility", index)}
+              fieldErrors={validation.errors}
+              touchedFields={touchedFields}
+              submitAttempted={submitAttempted}
+              onFieldBlur={handleFieldBlur}
             />
             </>
           )}
@@ -1005,125 +1375,38 @@ export default function SuperAdminLandingConfigPage() {
               </div>
 
               <div className="sa-form-grid">
-                {/* Module 1 */}
-                <div className="sa-form-group">
-                  <label>Module 1 Title</label>
-                  <input
-                    type="text"
-                    name="module1Title"
-                    value={config.module1Title}
-                    onChange={handleChange}
-                  />
-                </div>
-                <div className="sa-form-group">
-                  <label>Module 1 Highlight Description</label>
-                  <input
-                    type="text"
-                    name="module1Desc"
-                    value={config.module1Desc}
-                    onChange={handleChange}
-                  />
-                </div>
-
-                {/* Module 2 */}
-                <div className="sa-form-group">
-                  <label>Module 2 Title</label>
-                  <input
-                    type="text"
-                    name="module2Title"
-                    value={config.module2Title}
-                    onChange={handleChange}
-                  />
-                </div>
-                <div className="sa-form-group">
-                  <label>Module 2 Highlight Description</label>
-                  <input
-                    type="text"
-                    name="module2Desc"
-                    value={config.module2Desc}
-                    onChange={handleChange}
-                  />
-                </div>
-
-                {/* Module 3 */}
-                <div className="sa-form-group">
-                  <label>Module 3 Title</label>
-                  <input
-                    type="text"
-                    name="module3Title"
-                    value={config.module3Title}
-                    onChange={handleChange}
-                  />
-                </div>
-                <div className="sa-form-group">
-                  <label>Module 3 Highlight Description</label>
-                  <input
-                    type="text"
-                    name="module3Desc"
-                    value={config.module3Desc}
-                    onChange={handleChange}
-                  />
-                </div>
-
-                {/* Module 4 */}
-                <div className="sa-form-group">
-                  <label>Module 4 Title</label>
-                  <input
-                    type="text"
-                    name="module4Title"
-                    value={config.module4Title}
-                    onChange={handleChange}
-                  />
-                </div>
-                <div className="sa-form-group">
-                  <label>Module 4 Highlight Description</label>
-                  <input
-                    type="text"
-                    name="module4Desc"
-                    value={config.module4Desc}
-                    onChange={handleChange}
-                  />
-                </div>
-
-                {/* Module 5 */}
-                <div className="sa-form-group">
-                  <label>Module 5 Title</label>
-                  <input
-                    type="text"
-                    name="module5Title"
-                    value={config.module5Title}
-                    onChange={handleChange}
-                  />
-                </div>
-                <div className="sa-form-group">
-                  <label>Module 5 Highlight Description</label>
-                  <input
-                    type="text"
-                    name="module5Desc"
-                    value={config.module5Desc}
-                    onChange={handleChange}
-                  />
-                </div>
-
-                {/* Module 6 */}
-                <div className="sa-form-group">
-                  <label>Module 6 Title</label>
-                  <input
-                    type="text"
-                    name="module6Title"
-                    value={config.module6Title}
-                    onChange={handleChange}
-                  />
-                </div>
-                <div className="sa-form-group">
-                  <label>Module 6 Highlight Description</label>
-                  <input
-                    type="text"
-                    name="module6Desc"
-                    value={config.module6Desc}
-                    onChange={handleChange}
-                  />
-                </div>
+                {[1, 2, 3, 4, 5, 6].map((num) => {
+                  const titleName = `module${num}Title`;
+                  const descName = `module${num}Desc`;
+                  return (
+                    <React.Fragment key={num}>
+                      <div className="sa-form-group">
+                        <label htmlFor={`field-${titleName}`}>Module {num} Title *</label>
+                        <input
+                          type="text"
+                          name={titleName}
+                          value={config[titleName]}
+                          onChange={handleChange}
+                          required
+                          {...getInputAriaProps(titleName)}
+                        />
+                        {renderFieldError(titleName)}
+                      </div>
+                      <div className="sa-form-group">
+                        <label htmlFor={`field-${descName}`}>Module {num} Highlight Description *</label>
+                        <input
+                          type="text"
+                          name={descName}
+                          value={config[descName]}
+                          onChange={handleChange}
+                          required
+                          {...getInputAriaProps(descName)}
+                        />
+                        {renderFieldError(descName)}
+                      </div>
+                    </React.Fragment>
+                  );
+                })}
               </div>
             </div>
             <CustomSectionManager
@@ -1134,6 +1417,10 @@ export default function SuperAdminLandingConfigPage() {
               onUpdate={(index, key, val) => handleUpdateCustomItem("modules", index, key, val)}
               onRemove={(index) => handleRemoveCustomItem("modules", index)}
               onUploadImage={(e, index) => handleUploadCustomImage(e, "modules", index)}
+              fieldErrors={validation.errors}
+              touchedFields={touchedFields}
+              submitAttempted={submitAttempted}
+              onFieldBlur={handleFieldBlur}
             />
             </>
           )}
@@ -1167,43 +1454,51 @@ export default function SuperAdminLandingConfigPage() {
                     <p>No FAQs configured. Click &ldquo;Add New FAQ Question&rdquo; above to create one.</p>
                   </div>
                 ) : (
-                  config.faqs.map((faq, idx) => (
-                    <div key={faq.id || idx} className="sa-faq-item-card">
-                      <div className="sa-faq-card-top">
-                        <span className="sa-faq-badge">Question #{idx + 1}</span>
-                        <button
-                          type="button"
-                          className="sa-faq-delete-btn"
-                          onClick={() => handleRemoveFaq(idx)}
-                          title="Delete this question"
-                        >
-                          <Trash2 size={15} /> Remove
-                        </button>
-                      </div>
+                  config.faqs.map((faq, idx) => {
+                    const qKey = `faq_${idx}_question`;
+                    const aKey = `faq_${idx}_answer`;
+                    return (
+                      <div key={faq.id || idx} className="sa-faq-item-card">
+                        <div className="sa-faq-card-top">
+                          <span className="sa-faq-badge">Question #{idx + 1}</span>
+                          <button
+                            type="button"
+                            className="sa-faq-delete-btn"
+                            onClick={() => handleRemoveFaq(idx)}
+                            title="Delete this question"
+                          >
+                            <Trash2 size={15} /> Remove
+                          </button>
+                        </div>
 
-                      <div className="sa-form-group">
-                        <label>Question *</label>
-                        <input
-                          type="text"
-                          value={faq.question}
-                          onChange={(e) => handleFaqChange(idx, "question", e.target.value)}
-                          placeholder="e.g. Can we import our existing student rosters from Excel?"
-                          required
-                        />
-                      </div>
+                        <div className="sa-form-group">
+                          <label htmlFor={`field-${qKey}`}>Question *</label>
+                          <input
+                            type="text"
+                            value={faq.question}
+                            onChange={(e) => handleFaqChange(idx, "question", e.target.value)}
+                            placeholder="e.g. Can we import our existing student rosters from Excel?"
+                            required
+                            {...getInputAriaProps(qKey)}
+                          />
+                          {renderFieldError(qKey)}
+                        </div>
 
-                      <div className="sa-form-group" style={{ marginTop: "12px" }}>
-                        <label>Answer Explanation *</label>
-                        <textarea
-                          rows={3}
-                          value={faq.answer}
-                          onChange={(e) => handleFaqChange(idx, "answer", e.target.value)}
-                          placeholder="Provide a clear, reassuring answer for prospective college correspondents..."
-                          required
-                        />
+                        <div className="sa-form-group" style={{ marginTop: "12px" }}>
+                          <label htmlFor={`field-${aKey}`}>Answer Explanation *</label>
+                          <textarea
+                            rows={3}
+                            value={faq.answer}
+                            onChange={(e) => handleFaqChange(idx, "answer", e.target.value)}
+                            placeholder="Provide a clear, reassuring answer for prospective college correspondents..."
+                            required
+                            {...getInputAriaProps(aKey)}
+                          />
+                          {renderFieldError(aKey)}
+                        </div>
                       </div>
-                    </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             </div>
@@ -1215,6 +1510,10 @@ export default function SuperAdminLandingConfigPage() {
               onUpdate={(index, key, val) => handleUpdateCustomItem("faq", index, key, val)}
               onRemove={(index) => handleRemoveCustomItem("faq", index)}
               onUploadImage={(e, index) => handleUploadCustomImage(e, "faq", index)}
+              fieldErrors={validation.errors}
+              touchedFields={touchedFields}
+              submitAttempted={submitAttempted}
+              onFieldBlur={handleFieldBlur}
             />
             </>
           )}
@@ -1233,7 +1532,7 @@ export default function SuperAdminLandingConfigPage() {
 
               <div className="sa-form-grid">
                 <div className="sa-form-group">
-                  <label>Executive Sales Helpline *</label>
+                  <label htmlFor="field-contactPhone">Executive Sales Helpline *</label>
                   <input
                     type="text"
                     name="contactPhone"
@@ -1241,12 +1540,14 @@ export default function SuperAdminLandingConfigPage() {
                     onChange={handleChange}
                     placeholder="+91 9908364909 / +91 9398649798"
                     required
+                    {...getInputAriaProps("contactPhone", "hint-contactPhone")}
                   />
-                  <small className="form-hint">Displayed in the direct sales desk and footer.</small>
+                  {renderFieldError("contactPhone")}
+                  <small id="hint-contactPhone" className="form-hint">Displayed in the direct sales desk and footer.</small>
                 </div>
 
                 <div className="sa-form-group">
-                  <label>Official Sales &amp; Inquiries Email *</label>
+                  <label htmlFor="field-contactEmail">Official Sales &amp; Inquiries Email *</label>
                   <input
                     type="email"
                     name="contactEmail"
@@ -1254,36 +1555,42 @@ export default function SuperAdminLandingConfigPage() {
                     onChange={handleChange}
                     placeholder="sales@cmscentral.com"
                     required
+                    {...getInputAriaProps("contactEmail", "hint-contactEmail")}
                   />
-                  <small className="form-hint">Official email displayed across the landing page.</small>
+                  {renderFieldError("contactEmail")}
+                  <small id="hint-contactEmail" className="form-hint">Official email displayed across the landing page.</small>
                 </div>
 
                 <div className="sa-form-group">
-                  <label>Direct WhatsApp Consultation Number</label>
+                  <label htmlFor="field-whatsappNumber">Direct WhatsApp Consultation Number</label>
                   <input
                     type="text"
                     name="whatsappNumber"
                     value={config.whatsappNumber}
                     onChange={handleChange}
                     placeholder="+91 9908364909"
+                    {...getInputAriaProps("whatsappNumber", "hint-whatsappNumber")}
                   />
-                  <small className="form-hint">Enables 1-click WhatsApp consultation desk and floating pill.</small>
+                  {renderFieldError("whatsappNumber")}
+                  <small id="hint-whatsappNumber" className="form-hint">Enables 1-click WhatsApp consultation desk and floating pill.</small>
                 </div>
 
                 <div className="sa-form-group">
-                  <label>WhatsApp Default Greeting Message</label>
+                  <label htmlFor="field-whatsappMessage">WhatsApp Default Greeting Message</label>
                   <input
                     type="text"
                     name="whatsappMessage"
                     value={config.whatsappMessage}
                     onChange={handleChange}
                     placeholder="Hello, I am interested in scheduling a 1-on-1 demo of CMS Central for our Intermediate College."
+                    {...getInputAriaProps("whatsappMessage", "hint-whatsappMessage")}
                   />
-                  <small className="form-hint">Pre-filled text when a college client taps WhatsApp.</small>
+                  {renderFieldError("whatsappMessage")}
+                  <small id="hint-whatsappMessage" className="form-hint">Pre-filled text when a college client taps WhatsApp.</small>
                 </div>
 
                 <div className="sa-form-group full-width">
-                  <label>Corporate Headquarters / Registered Address *</label>
+                  <label htmlFor="field-contactAddress">Corporate Headquarters / Registered Address *</label>
                   <input
                     type="text"
                     name="contactAddress"
@@ -1291,18 +1598,23 @@ export default function SuperAdminLandingConfigPage() {
                     onChange={handleChange}
                     placeholder="Educational Tech District, Hyderabad / Vijayawada"
                     required
+                    {...getInputAriaProps("contactAddress")}
                   />
+                  {renderFieldError("contactAddress")}
                 </div>
 
                 <div className="sa-form-group full-width">
-                  <label>Support &amp; Operational Desk Hours</label>
+                  <label htmlFor="field-officeHours">Support &amp; Operational Desk Hours *</label>
                   <input
                     type="text"
                     name="officeHours"
                     value={config.officeHours}
                     onChange={handleChange}
                     placeholder="Monday – Saturday: 9:00 AM – 6:00 PM IST"
+                    required
+                    {...getInputAriaProps("officeHours")}
                   />
+                  {renderFieldError("officeHours")}
                 </div>
               </div>
             </div>
@@ -1314,21 +1626,13 @@ export default function SuperAdminLandingConfigPage() {
               onUpdate={(index, key, val) => handleUpdateCustomItem("contact", index, key, val)}
               onRemove={(index) => handleRemoveCustomItem("contact", index)}
               onUploadImage={(e, index) => handleUploadCustomImage(e, "contact", index)}
+              fieldErrors={validation.errors}
+              touchedFields={touchedFields}
+              submitAttempted={submitAttempted}
+              onFieldBlur={handleFieldBlur}
             />
             </>
           )}
-
-          {/* Bottom Save Action Bar */}
-          <div className="sa-bottom-save-bar">
-            <button
-              type="submit"
-              className="sa-btn is-primary"
-              disabled={saving}
-            >
-              {saving ? <RefreshCw className="animate-spin" size={16} /> : <Save size={16} />}
-              {saving ? "Saving Changes..." : "Save Landing Page Configuration"}
-            </button>
-          </div>
         </form>
       )}
     </div>

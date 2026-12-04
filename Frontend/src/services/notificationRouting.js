@@ -1,47 +1,64 @@
 import { getAuthUser } from "@/modules/auth/authStorage.js";
 
-const ROLE_ATTENDANCE_PATHS = [
-  { match: (r) => r.includes("accountant") || r.includes("finance") || r.includes("cashier"), path: "/accountant-dashboard/my-attendance" },
-  { match: (r) => r.includes("exam"), path: "/exam-cell-dashboard/check-in-out" },
-  { match: (r) => r.includes("transport"), path: "/transport-manager/my-attendance" },
-  { match: (r) => r.includes("driver") || r.includes("attendant"), path: "/driver/attendance" },
-  { match: (r) => r.includes("non-teaching") || r.includes("nonteaching"), path: "/non-teaching-dashboard/attendance" },
-  { match: (r) => r.includes("warden"), path: "/warden-dashboard" },
-  { match: (r) => r.includes("admin") || r.includes("principal"), path: "/admin-dashboard/attendance/staff?tab=my-attendance" },
-];
+function getPrimaryRoleLower(user) {
+  const primary = user?.role ?? user?.Role ?? user?.roleName ?? "";
+  const primaryStr = String(primary).trim().toLowerCase();
+  if (primaryStr) return primaryStr;
+  const fallback = user?.designation ?? user?.Designation ?? user?.designationName ?? user?.staffType ?? user?.StaffType ?? "";
+  return String(fallback).trim().toLowerCase();
+}
 
-const ROLE_LEAVE_PATHS = [
-  { match: (r) => r.includes("admin") || r.includes("principal"), path: "/admin-dashboard/leave-management?tab=all" },
-  { match: (r) => r.includes("accountant") || r.includes("finance") || r.includes("cashier"), path: "/accountant-dashboard/leave" },
-  { match: (r) => r.includes("non-teaching") || r.includes("nonteaching"), path: "/non-teaching-dashboard/staff-leave" },
-  { match: (r) => r.includes("inventory"), path: "/inventory-dashboard/leave" },
-  { match: (r) => r.includes("transport"), path: "/transport-manager/leave" },
-  { match: (r) => r.includes("driver") || r.includes("attendant"), path: "/driver/leave" },
-];
+function isSuperAdminRole(roleLower) {
+  return roleLower === "super admin" || roleLower === "super_admin" || roleLower === "superadmin" || roleLower === "platform admin";
+}
 
-const ROLE_PAYSLIP_PATHS = [
-  { match: (r) => r.includes("admin") || r.includes("principal"), path: "/admin-dashboard/payroll/payslips" },
-  { match: (r) => r.includes("non-teaching") || r.includes("nonteaching"), path: "/non-teaching-dashboard/payslips" },
-  { match: (r) => r.includes("inventory"), path: "/inventory-dashboard/payslips" },
-  { match: (r) => r.includes("driver") || r.includes("attendant"), path: "/driver/payslips" },
-  { match: (r) => r.includes("accountant") || r.includes("finance") || r.includes("cashier"), path: "/accountant-dashboard/payroll" },
-];
+function isCanteenAdminRole(roleLower) {
+  return roleLower === "canteen admin" || roleLower === "canteen_admin" || roleLower === "canteen-admin";
+}
 
-const ROLE_REIMBURSEMENT_PATHS = [
-  { match: (r) => r.includes("admin") || r.includes("principal"), path: "/admin-dashboard/reimbursement" },
-  { match: (r) => r.includes("accountant") || r.includes("finance") || r.includes("cashier"), path: "/accountant-dashboard/reimbursements" },
-];
+function isCanteenStaffRole(roleLower) {
+  return roleLower === "canteen staff" || roleLower === "canteen_staff" || roleLower === "canteen-staff";
+}
 
-function getRoleLower(user) {
-  const raw = user?.role ?? user?.Role ?? user?.roleName ?? user?.designation ?? user?.staffType ?? "";
-  const roleStr = String(raw).trim().toLowerCase();
-  const desigStr = String(user?.designation || user?.Designation || user?.designationName || "").trim().toLowerCase();
-  const staffTypeStr = String(user?.staffType || user?.StaffType || user?.roleType || "").trim().toLowerCase();
-  return `${roleStr} ${desigStr} ${staffTypeStr}`.trim();
+function isCashierRole(roleLower) {
+  return roleLower === "cashier";
+}
+
+function isAccountantRole(roleLower) {
+  return roleLower.includes("accountant") || roleLower === "accounts" || roleLower.includes("finance");
+}
+
+function isTransportManagerRole(roleLower) {
+  return roleLower.includes("transport manager") || roleLower.includes("transport_manager") || roleLower.includes("transport-manager");
+}
+
+function isDriverRole(roleLower) {
+  return roleLower === "driver" || roleLower === "bus driver" || roleLower === "bus_driver" || roleLower === "attendant" || roleLower === "bus attendant";
+}
+
+function isWardenRole(roleLower) {
+  return roleLower.includes("warden");
+}
+
+function isInventoryRole(roleLower) {
+  return roleLower.includes("inventory");
+}
+
+function isNonTeachingRole(roleLower) {
+  return roleLower.includes("non-teaching") || roleLower.includes("non_teaching") || roleLower.includes("nonteaching") || roleLower.includes("reception");
+}
+
+function isExamCellRole(roleLower) {
+  return roleLower.includes("exam");
 }
 
 function isAdminRole(roleLower) {
-  return roleLower.includes("admin") || roleLower === "principal";
+  if (isSuperAdminRole(roleLower) || isCanteenAdminRole(roleLower)) return false;
+  return roleLower === "admin" || roleLower === "administrator" || roleLower === "college admin" || roleLower === "principal" || roleLower === "dean";
+}
+
+function isFacultyRole(roleLower) {
+  return roleLower.includes("faculty") || roleLower.includes("teacher") || roleLower.includes("teaching") || roleLower === "hod";
 }
 
 function isStudentRole(roleLower) {
@@ -52,9 +69,42 @@ function isParentRole(roleLower) {
   return roleLower === "parent";
 }
 
-function isExamCellRole(roleLower) {
-  return roleLower.includes("exam");
-}
+const ROLE_ATTENDANCE_PATHS = [
+  { match: isAccountantRole, path: "/accountant-dashboard/my-attendance" },
+  { match: isExamCellRole, path: "/exam-cell-dashboard/check-in-out" },
+  { match: isTransportManagerRole, path: "/transport-manager/my-attendance" },
+  { match: isDriverRole, path: "/driver/attendance" },
+  { match: isNonTeachingRole, path: "/non-teaching-dashboard/attendance" },
+  { match: isWardenRole, path: "/warden-dashboard/my-attendance" },
+  { match: isInventoryRole, path: "/inventory-dashboard" },
+  { match: isAdminRole, path: "/admin-dashboard/attendance/staff?tab=my-attendance" },
+];
+
+const ROLE_LEAVE_PATHS = [
+  { match: isAdminRole, path: "/admin-dashboard/leave-management?tab=requests" },
+  { match: isAccountantRole, path: "/accountant-dashboard/leave" },
+  { match: isTransportManagerRole, path: "/transport-manager/leave" },
+  { match: isDriverRole, path: "/driver/leave" },
+  { match: isNonTeachingRole, path: "/non-teaching-dashboard/leave" },
+  { match: isInventoryRole, path: "/inventory-dashboard/leave" },
+  { match: isWardenRole, path: "/warden-dashboard/my-leaves" },
+];
+
+const ROLE_PAYSLIP_PATHS = [
+  { match: isAdminRole, path: "/admin-dashboard/payroll/payslips" },
+  { match: isAccountantRole, path: "/accountant-dashboard/payroll" },
+  { match: isTransportManagerRole, path: "/transport-manager/payslips" },
+  { match: isDriverRole, path: "/driver/payslips" },
+  { match: isNonTeachingRole, path: "/non-teaching-dashboard/payslips" },
+  { match: isInventoryRole, path: "/inventory-dashboard/payslips" },
+];
+
+const ROLE_REIMBURSEMENT_PATHS = [
+  { match: isAdminRole, path: "/admin-dashboard/reimbursement?tab=review&action=view" },
+  { match: isAccountantRole, path: "/accountant-dashboard/reimbursement?tab=history&action=view" },
+  { match: isTransportManagerRole, path: "/transport-manager/reimbursements" },
+  { match: isWardenRole, path: "/warden-dashboard/expenses" },
+];
 
 function resolveFromList(list, roleLower, fallback) {
   const hit = list.find((entry) => entry.match(roleLower));
@@ -80,44 +130,83 @@ function appendQueryParams(baseUrl, extraParams = {}) {
  */
 export function resolveNotificationTarget(notif, authUser = null) {
   const user = authUser || getAuthUser() || {};
-  const roleLower = getRoleLower(user);
+  const roleLower = getPrimaryRoleLower(user);
   const rawUrl = String(notif?.actionUrl || "").trim();
-  const [rawPath, rawSearch = ""] = rawUrl.split("?");
+  const [rawPathRaw, rawSearch = ""] = rawUrl.split("?");
+  const rawPath = rawPathRaw.toLowerCase();
   const existingParams = new URLSearchParams(rawSearch);
   const typeLower = String(notif?.type || "").toLowerCase();
   const titleLower = String(notif?.title || "").toLowerCase();
   const isGroupedMultiple = Boolean(notif?.isGrouped || Number(notif?.groupCount || 1) > 1);
   const refId = !isGroupedMultiple && notif?.referenceId != null && Number(notif.referenceId) > 0 ? Number(notif.referenceId) : null;
-
   const existingQueryObj = Object.fromEntries(existingParams.entries());
 
-  // 0. Visitor Enquiries (Landing Page / Front Desk) - Role-Aware Routing
-  if (
-    typeLower.includes("enquir") ||
-    rawPath.includes("enquir") ||
-    titleLower.includes("enquiry")
-  ) {
-    if (roleLower.includes("super_admin") || roleLower.includes("superadmin")) {
+  // 0. Super Admin Portal routing
+  if (isSuperAdminRole(roleLower)) {
+    if (typeLower.includes("enquir") || rawPath.includes("enquir") || titleLower.includes("enquiry")) {
       return appendQueryParams("/super-admin/enquiries", {
         ...existingQueryObj,
         ...(refId ? { enquiryId: refId } : {}),
       });
     }
+    if (rawPath.includes("landing")) return "/super-admin/landing-config";
+    if (rawPath.includes("college")) return "/super-admin/colleges";
+    if (rawPath.includes("subscription") || rawPath.includes("renewal")) return "/super-admin/subscriptions";
+    if (rawPath.startsWith("/super-admin")) return rawUrl;
+    return "/super-admin/dashboard";
+  }
+
+  // Non-SuperAdmin users cannot access Enquiry Management
+  if (typeLower.includes("enquir") || rawPath.includes("enquir") || titleLower.includes("enquiry")) {
     return null;
   }
 
-  // 1. Staff Attendance Regularization / My Attendance
+  // 1. Canteen Orders
+  if (typeLower.includes("canteen") || typeLower === "order" || rawPath.includes("/canteen") || rawPath.includes("/cashier") || rawPath.startsWith("/staff/board")) {
+    if (isStudentRole(roleLower)) return "/student-dashboard/canteen/orders";
+    if (isFacultyRole(roleLower)) return "/faculty-dashboard/canteen/orders";
+    if (isCashierRole(roleLower)) return "/cashier-dashboard/orders";
+    if (isCanteenStaffRole(roleLower) || rawPath.startsWith("/staff/board") || rawPath.startsWith("/canteen-staff-dashboard")) {
+      return rawPath.includes("board") ? "/canteen-staff-dashboard/board" : "/canteen-staff-dashboard/kitchen";
+    }
+    if (isCanteenAdminRole(roleLower) || isAdminRole(roleLower)) {
+      return "/admin-dashboard/canteen/orders";
+    }
+  }
+
+  // 2. Certificates (Student <-> Admin / Principal / Exam Cell <-> Parent)
+  if (rawPath.includes("certificate") || typeLower.includes("certif")) {
+    if (isStudentRole(roleLower)) {
+      return appendQueryParams("/student-dashboard/certificates", {
+        ...existingQueryObj,
+        ...(refId ? { certificateId: refId } : {}),
+      });
+    }
+    if (isParentRole(roleLower)) {
+      return appendQueryParams("/parent-dashboard/documents", {
+        ...existingQueryObj,
+        ...(refId ? { certificateId: refId } : {}),
+      });
+    }
+    const certBase = isExamCellRole(roleLower) ? "/exam-cell-dashboard/certificates" : "/admin-dashboard/certificates";
+    return appendQueryParams(certBase, {
+      tab: existingQueryObj.tab || "actions",
+      ...existingQueryObj,
+      ...(refId ? { requestId: existingQueryObj.requestId || refId, certificateId: refId } : {}),
+    });
+  }
+
+  // 3. Staff Attendance Regularization / My Attendance / Student Attendance
   if (
-    rawPath.includes("/attendance/staff") ||
+    rawPath.includes("/attendance") ||
     rawPath.includes("/my-attendance") ||
-    rawPath === "/staff/attendance" ||
     rawPath.includes("/check-in-out") ||
-    (typeLower.includes("attend") && !rawPath.includes("/student") && !rawPath.includes("/parent"))
+    typeLower.includes("attend")
   ) {
-    // Admin review notification (new regularization request submitted by staff)
+    // Admin review notification for staff regularization request
     if (
       isAdminRole(roleLower) &&
-      (rawUrl.includes("view=regularize") || titleLower.includes("regularization request"))
+      (rawUrl.includes("view=regularize") || rawPath.includes("/attendance/staff") || titleLower.includes("regularization request"))
     ) {
       return appendQueryParams("/admin-dashboard/attendance/staff", {
         ...existingQueryObj,
@@ -128,7 +217,13 @@ export function resolveNotificationTarget(notif, authUser = null) {
       });
     }
 
-    // Staff/employee personal attendance route (approved/rejected regularization or late arrival)
+    if (isStudentRole(roleLower)) {
+      return appendQueryParams("/student-dashboard/attendance", existingQueryObj);
+    }
+    if (isParentRole(roleLower)) {
+      return appendQueryParams("/parent-dashboard/attendance", existingQueryObj);
+    }
+
     const staffBase = resolveFromList(ROLE_ATTENDANCE_PATHS, roleLower, "/faculty-dashboard/my-attendance");
     return appendQueryParams(staffBase, {
       ...existingQueryObj,
@@ -136,8 +231,11 @@ export function resolveNotificationTarget(notif, authUser = null) {
     });
   }
 
-  // 2. Student Admissions
-  if (rawPath === "/admin-dashboard/admissions" || rawPath === "/admin-dashboard/admission" || typeLower === "admission") {
+  // 4. Student Admissions
+  if (rawPath.includes("/admission") || typeLower === "admission") {
+    if (isAccountantRole(roleLower)) {
+      return "/accountant-dashboard/fees";
+    }
     if (refId) {
       return appendQueryParams("/admin-dashboard/admission", {
         ...existingQueryObj,
@@ -145,80 +243,159 @@ export function resolveNotificationTarget(notif, authUser = null) {
         admissionId: existingQueryObj.admissionId || refId,
       });
     }
-    return appendQueryParams("/admin-dashboard/admission", { ...existingQueryObj, view: existingQueryObj.view || "requests" });
-  }
-
-  // 3. Leave Management
-  if (rawPath === "/admin-dashboard/leave" || rawPath === "/admin-dashboard/leave-management" || rawPath.includes("/leave") || typeLower === "leave") {
-    const leaveBase = resolveFromList(ROLE_LEAVE_PATHS, roleLower, "/faculty-dashboard/leave");
-    return appendQueryParams(leaveBase, {
+    return appendQueryParams("/admin-dashboard/admission", {
       ...existingQueryObj,
-      ...(refId ? { leaveId: refId } : {}),
+      view: existingQueryObj.view || "requests",
     });
   }
 
-  // 4. Marks & Results
-  if (rawPath === "/admin-dashboard/faculty/marks" || rawPath.includes("/marks") || typeLower === "marks") {
-    if (isStudentRole(roleLower) || rawPath.startsWith("/student")) {
+  // 5. Leave Management
+  if (rawPath.includes("/leave") || typeLower === "leave") {
+    if (isParentRole(roleLower)) {
+      return "/parent-dashboard";
+    }
+    const leaveBase = resolveFromList(ROLE_LEAVE_PATHS, roleLower, "/faculty-dashboard/leave");
+    const extraIdParams = isAdminRole(roleLower)
+      ? (refId ? { view: existingQueryObj.leaveId || existingQueryObj.view || refId } : {})
+      : (refId ? { leaveId: existingQueryObj.leaveId || refId } : {});
+    return appendQueryParams(leaveBase, {
+      ...existingQueryObj,
+      ...extraIdParams,
+    });
+  }
+
+  // 6. Marks & Results
+  if (rawPath.includes("/marks") || rawPath.includes("/results") || typeLower === "marks" || typeLower === "results") {
+    if (isStudentRole(roleLower)) {
       return appendQueryParams("/student-dashboard/results", { ...existingQueryObj, ...(refId ? { examinationId: refId } : {}) });
     }
-    if (isParentRole(roleLower) || rawPath.startsWith("/parent")) {
-      return appendQueryParams("/parent-dashboard/academics", { tab: "results", ...existingQueryObj, ...(refId ? { examinationId: refId } : {}) });
+    if (isParentRole(roleLower)) {
+      return appendQueryParams("/parent-dashboard/academics", {
+        tab: "results",
+        ...existingQueryObj,
+        ...(refId ? { exam: existingQueryObj.exam || refId, examinationId: refId } : {}),
+      });
     }
-    if (isAdminRole(roleLower) || isExamCellRole(roleLower)) {
-      const adminMarksBase = isExamCellRole(roleLower) ? "/exam-cell-dashboard/results" : "/admin-dashboard/results";
-      return appendQueryParams(adminMarksBase, { ...existingQueryObj, ...(refId ? { examinationId: refId } : {}) });
+    if (isExamCellRole(roleLower)) {
+      const target = rawPath.includes("/marks") && !rawPath.includes("/results")
+        ? "/exam-cell-dashboard/marks-entry"
+        : "/exam-cell-dashboard/results";
+      return appendQueryParams(target, { ...existingQueryObj, ...(refId ? { examinationId: refId } : {}) });
+    }
+    if (isAdminRole(roleLower)) {
+      return appendQueryParams("/admin-dashboard/results", { ...existingQueryObj, ...(refId ? { examinationId: refId } : {}) });
     }
     return appendQueryParams("/faculty-dashboard/marks", { ...existingQueryObj, ...(refId ? { examinationId: refId } : {}) });
   }
 
-  // 5. Examinations & Duties
-  if (rawPath === "/admin-dashboard/examinations/duties" || titleLower.includes("duty") || titleLower.includes("invigilation")) {
+  // 7. Examinations & Invigilation Duties
+  if (rawPath.includes("duties") || titleLower.includes("duty") || titleLower.includes("invigilation")) {
     const dutyBase = isExamCellRole(roleLower) ? "/exam-cell-dashboard/duties" : "/faculty-dashboard/exam-duties";
     return appendQueryParams(dutyBase, { ...existingQueryObj, ...(refId ? { examinationId: refId } : {}) });
   }
-  if (rawPath === "/student/examinations" || rawPath === "/student-dashboard/examinations" || typeLower.includes("exam")) {
-    if (isParentRole(roleLower) || rawPath.startsWith("/parent")) {
-      return appendQueryParams("/parent-dashboard/examinations", { ...existingQueryObj, ...(refId ? { examinationId: refId } : {}) });
+  if (rawPath.includes("examinations") || typeLower.includes("exam")) {
+    if (isParentRole(roleLower)) {
+      return appendQueryParams("/parent-dashboard/examinations", {
+        ...existingQueryObj,
+        ...(refId ? { examId: existingQueryObj.examId || refId, examinationId: refId } : {}),
+      });
+    }
+    if (isStudentRole(roleLower)) {
+      return appendQueryParams("/student-dashboard/examinations", { ...existingQueryObj, ...(refId ? { examinationId: refId } : {}) });
+    }
+    if (isExamCellRole(roleLower)) {
+      return appendQueryParams("/exam-cell-dashboard/exams", { ...existingQueryObj, ...(refId ? { examinationId: refId } : {}) });
     }
     if (isAdminRole(roleLower)) {
       return appendQueryParams("/admin-dashboard/examinations", { ...existingQueryObj, ...(refId ? { examinationId: refId } : {}) });
     }
-    return appendQueryParams("/student-dashboard/examinations", { ...existingQueryObj, ...(refId ? { examinationId: refId } : {}) });
+    return appendQueryParams("/faculty-dashboard/exam-duties", { ...existingQueryObj, ...(refId ? { examinationId: refId } : {}) });
   }
 
-  // 6. Certificates
-  if (rawPath.includes("certificate") || typeLower.includes("certif")) {
-    if (isStudentRole(roleLower) || rawPath.startsWith("/student")) {
-      return appendQueryParams("/student-dashboard/certificates", { ...existingQueryObj, ...(refId ? { certificateId: refId } : {}) });
-    }
-    if (isParentRole(roleLower) || rawPath.startsWith("/parent")) {
-      return appendQueryParams("/parent-dashboard/documents", { ...existingQueryObj, ...(refId ? { certificateId: refId } : {}) });
-    }
-    const certBase = isExamCellRole(roleLower) ? "/exam-cell-dashboard/certificates" : "/admin-dashboard/certificates";
-    return appendQueryParams(certBase, { ...existingQueryObj, ...(refId ? { certificateId: refId } : {}) });
-  }
-
-  // 7. Reimbursements
-  if (rawPath === "/admin-dashboard/reimbursements" || rawPath === "/admin-dashboard/reimbursement" || typeLower.includes("reimburse")) {
+  // 8. Reimbursements
+  if (rawPath.includes("reimburse") || typeLower.includes("reimburse")) {
     const reimbBase = resolveFromList(ROLE_REIMBURSEMENT_PATHS, roleLower, "/faculty-dashboard/reimbursements");
     return appendQueryParams(reimbBase, { ...existingQueryObj, ...(refId ? { claimId: refId } : {}) });
   }
 
-  // 8. Payroll / Payslips
-  if (rawPath.startsWith("/admin-dashboard/payroll/payslips") || typeLower === "payroll") {
+  // 9. Payroll / Payslips
+  if (rawPath.includes("payroll") || rawPath.includes("payslip") || typeLower === "payroll") {
+    if (isAdminRole(roleLower) && (rawPath.endsWith("/payroll") || titleLower.includes("revision"))) {
+      return "/admin-dashboard/payroll/revisions";
+    }
     const payslipBase = resolveFromList(ROLE_PAYSLIP_PATHS, roleLower, "/faculty-dashboard/payslips");
     return appendQueryParams(payslipBase, { ...existingQueryObj, ...(refId ? { payslipId: refId } : {}) });
   }
 
-  // 9. Offer Letter / Staff Onboarding
-  if (typeLower === "offerletter" || rawPath === "/faculty-dashboard/profile") {
-    return appendQueryParams("/faculty-dashboard/profile", existingQueryObj);
+  // 10. Fee Management / Fee Alerts
+  if (typeLower === "fee" || rawPath.includes("fee")) {
+    if (isStudentRole(roleLower)) return "/student-dashboard/fees";
+    if (isParentRole(roleLower)) return "/parent-dashboard/fees";
+    if (isAccountantRole(roleLower)) return "/accountant-dashboard/fees";
+    if (isAdminRole(roleLower)) return "/admin-dashboard/fee-structure";
   }
 
-  // 10. Legacy Student / Parent prefix normalization
+  // 11. Holidays & Academic Calendar
+  if (typeLower === "holiday" || typeLower === "academiccalendar" || rawPath.includes("holiday") || rawPath.includes("academic-calendar")) {
+    if (isStudentRole(roleLower)) return "/student-dashboard/holidays";
+    if (isParentRole(roleLower)) return "/parent-dashboard/announcements?tab=events";
+    if (isFacultyRole(roleLower)) return "/faculty-dashboard/holidays";
+    if (isAccountantRole(roleLower)) return "/accountant-dashboard/holidays";
+    if (isExamCellRole(roleLower)) return "/exam-cell-dashboard/holidays";
+    if (isTransportManagerRole(roleLower)) return "/transport-manager/holidays";
+    if (isDriverRole(roleLower)) return "/driver/holidays";
+    if (isWardenRole(roleLower)) return "/warden-dashboard/holidays";
+    if (isAdminRole(roleLower)) {
+      return (typeLower === "academiccalendar" || rawPath.includes("academic-calendar"))
+        ? "/admin-dashboard/academic-calendar"
+        : "/admin-dashboard/holidays";
+    }
+  }
+
+  // 12. Timetable
+  if (typeLower === "timetable" || rawPath.includes("timetable")) {
+    if (isStudentRole(roleLower)) return "/student-dashboard/timetable";
+    if (isParentRole(roleLower)) return "/parent-dashboard/timetable";
+    if (isFacultyRole(roleLower)) return "/faculty-dashboard/timetable";
+    if (isAdminRole(roleLower)) return "/admin-dashboard/timetable";
+  }
+
+  // 13. Hostel
+  if (typeLower === "hostel" || rawPath.includes("hostel")) {
+    if (isStudentRole(roleLower)) return "/student-dashboard/hostel";
+    if (isParentRole(roleLower)) return "/parent-dashboard/children";
+    if (isWardenRole(roleLower)) return "/warden-dashboard/leave-requests";
+    if (isAdminRole(roleLower)) return "/admin-dashboard/hostel";
+  }
+
+  // 14. Transport
+  if (typeLower === "transport" || rawPath.includes("transport")) {
+    if (isStudentRole(roleLower)) return "/student-dashboard/transport";
+    if (isTransportManagerRole(roleLower)) return "/transport-manager/operations";
+    if (isDriverRole(roleLower)) return "/driver";
+    if (isAdminRole(roleLower)) return "/admin-dashboard/transport";
+  }
+
+  // 15. Promotions
+  if (typeLower === "promotion" || rawPath.includes("promotion")) {
+    if (isStudentRole(roleLower)) return "/student-dashboard/profile";
+    if (isParentRole(roleLower)) return "/parent-dashboard/academics?tab=results";
+    if (isExamCellRole(roleLower)) return "/exam-cell-dashboard/promotions";
+    if (isAdminRole(roleLower)) return "/admin-dashboard/promotion";
+  }
+
+  // 16. Offer Letter / Staff Onboarding
+  if (typeLower === "offerletter" || rawPath === "/faculty-dashboard/profile") {
+    return appendQueryParams(isAdminRole(roleLower) ? "/admin-dashboard/faculty" : "/faculty-dashboard/profile", existingQueryObj);
+  }
+
+  // 17. Legacy prefix normalization
+  if (rawPath.startsWith("/dashboard/")) {
+    return rawUrl.replace(/^\/dashboard\//i, "/admin-dashboard/");
+  }
+
   if (rawPath.startsWith("/student/")) {
-    const mapped = rawPath
+    const mapped = rawPathRaw
       .replace(/^\/student\/fees\/receipt\/.+$/i, "/student-dashboard/fees")
       .replace(/^\/student\/halltickets\/.+$/i, "/student-dashboard/examinations")
       .replace(/^\/student\/dashboard$/i, typeLower.includes("holiday") ? "/student-dashboard/holidays" : "/student-dashboard")
@@ -227,7 +404,7 @@ export function resolveNotificationTarget(notif, authUser = null) {
   }
 
   if (rawPath.startsWith("/parent/")) {
-    const mapped = rawPath
+    const mapped = rawPathRaw
       .replace(/^\/parent\/dashboard$/i, "/parent-dashboard")
       .replace(/^\/parent\/results$/i, "/parent-dashboard/academics?tab=results")
       .replace(/^\/parent\/hostel$/i, "/parent-dashboard/children")
@@ -243,6 +420,15 @@ export function resolveNotificationTarget(notif, authUser = null) {
   // Safe portal landing fallback if ActionUrl was null on old/manual test notifications
   if (isStudentRole(roleLower)) return "/student-dashboard";
   if (isParentRole(roleLower)) return "/parent-dashboard";
-  if (isAdminRole(roleLower)) return "/admin-dashboard";
+  if (isAccountantRole(roleLower)) return "/accountant-dashboard";
+  if (isExamCellRole(roleLower)) return "/exam-cell-dashboard";
+  if (isTransportManagerRole(roleLower)) return "/transport-manager/overview";
+  if (isDriverRole(roleLower)) return "/driver";
+  if (isWardenRole(roleLower)) return "/warden-dashboard";
+  if (isInventoryRole(roleLower)) return "/inventory-dashboard";
+  if (isNonTeachingRole(roleLower)) return "/non-teaching-dashboard";
+  if (isCashierRole(roleLower)) return "/cashier-dashboard";
+  if (isCanteenStaffRole(roleLower)) return "/canteen-staff-dashboard";
+  if (isAdminRole(roleLower)) return roleLower === "principal" ? "/principal-dashboard" : "/admin-dashboard";
   return "/faculty-dashboard";
 }

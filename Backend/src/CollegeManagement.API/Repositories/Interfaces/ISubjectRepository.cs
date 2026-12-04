@@ -15,6 +15,16 @@ namespace CollegeManagement.API.Repositories
             bool? isActive = null,
             int? collegeId = null,
             CancellationToken cancellationToken = default);
+        Task<List<SubjectDto>> GetScopedAsync(
+            int? collegeId = null,
+            IReadOnlyCollection<int>? campusIds = null,
+            IReadOnlyCollection<int>? boardIds = null,
+            int? academicYearId = null,
+            int? groupId = null,
+            int? academicLevelId = null,
+            bool? isActive = null,
+            string? search = null,
+            CancellationToken cancellationToken = default);
 
         Task<SubjectDto?> GetByIdAsync(int subjectId, CancellationToken cancellationToken = default);
 

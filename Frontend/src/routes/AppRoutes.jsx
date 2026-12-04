@@ -54,7 +54,6 @@ import ReimbursementPage from "@/modules/admin/AdminReimbursements/Reimbursement
 import AdminProfilePage from "@/modules/admin/AdminProfile/AdminProfilePage.jsx";
 const CampusConfigurationPage = lazy(() => import("@/modules/admin/AdminSettings/CampusConfigurationPage.jsx"));
 const AuditLogsPage = lazy(() => import("@/modules/admin/AdminAuditLogs/AuditLogsPage.jsx"));
-const EnquiryManagementPage = lazy(() => import("@/modules/admin/AdminEnquiry/EnquiryManagementPage.jsx"));
 
 const SettingsFallback = () => (
   <div className="cms-page-content" aria-label="Loading settings">
@@ -422,11 +421,9 @@ export default function AppRoutes() {
           <Route path="/admin-dashboard/reports" element={<ReportsAnalyticsPage />} />
           <Route path="/admin-dashboard/reports-analytics" element={<Navigate to="/dashboard/reports" replace />} />
         </Route>
-        {/* Enquiry Management Module */}
-        <Route element={<ProtectedRoute requiredModule="enquiry-management" />}>
-          <Route path="/admin-dashboard/enquiry-management" element={<Navigate to="/admin-dashboard" replace />} />
-          <Route path="/admin-dashboard/enquiries" element={<Navigate to="/admin-dashboard" replace />} />
-        </Route>
+        {/* Enquiry Management moved exclusively to Super Admin */}
+        <Route path="/admin-dashboard/enquiry-management" element={<Navigate to="/admin-dashboard" replace />} />
+        <Route path="/admin-dashboard/enquiries" element={<Navigate to="/admin-dashboard" replace />} />
 
         {/* Settings General & Admin Profile */}
         <Route element={<ProtectedRoute requiredModule="settings" />}>

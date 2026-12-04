@@ -387,14 +387,14 @@ export const FoodItemCard = ({ item }) => {
                   alignItems: 'center',
                   gap: '3px',
                   padding: '5px 10px',
-                  backgroundColor: '#f59e0b',
+                  backgroundColor: 'var(--color-primary)',
                   color: '#ffffff',
                   border: 'none',
                   borderRadius: 'var(--border-radius-sm)',
                   fontSize: '12px',
                   fontWeight: 700,
                   cursor: 'pointer',
-                  boxShadow: '0 1px 3px rgba(245, 158, 11, 0.25)',
+                  boxShadow: 'var(--shadow-xs)',
                   transition: 'background-color var(--transition-fast)'
                 }}
                 title="Buy now and proceed straight to checkout"

@@ -30,10 +30,24 @@ namespace CollegeManagement.API.Services.Implementations.Reimbursement
             if (_hubContext == null) return;
             try
             {
-                var groups = new List<string> { "Role_admin", "Role_superadmin", "Role_super admin", "Role_accountant", "Role_principal" };
-                if (campusId.HasValue && campusId.Value > 0) groups.Add($"Campus_{campusId.Value}");
+                var groups = new List<string>();
+                if (campusId.HasValue && campusId.Value > 0)
+                {
+                    groups.Add($"Campus_{campusId.Value}_Role_admin");
+                    groups.Add($"Campus_{campusId.Value}_Role_principal");
+                    groups.Add($"Campus_{campusId.Value}_Role_accountant");
+                }
+                else
+                {
+                    groups.Add("College_1_Role_admin");
+                    groups.Add("College_1_Role_principal");
+                    groups.Add("College_1_Role_accountant");
+                }
                 if (staffId.HasValue && staffId.Value > 0) groups.Add($"Staff_{staffId.Value}");
-                await _hubContext.Clients.Groups(groups.Distinct().ToList()).SendAsync("NotificationReceived", new { type = eventType, campusId });
+                if (groups.Count > 0)
+                {
+                    await _hubContext.Clients.Groups(groups.Distinct().ToList()).SendAsync("DomainDataChanged", new { module = "Reimbursements", type = eventType, campusId, staffId });
+                }
             }
             catch { }
         }
