@@ -787,6 +787,13 @@ export default function DashboardLayout({
   const isPrincipal = !isWarden && (isPrincipalRole(user?.role) || pathname.startsWith("/principal-dashboard"));
   const isExamCell = !isWarden && (isExamCellRole(user?.role) || pathname.startsWith("/exam-cell-dashboard"));
   const isCanteenAdmin = !isWarden && isCanteenAdminRole(user?.role, user);
+  const isAdminPortalUser =
+    !isWarden &&
+    !isParent &&
+    !isPrincipal &&
+    !isExamCell &&
+    !isCanteenAdmin &&
+    (!user || hasRole("ADMIN", user) || hasRole("SUPER_ADMIN", user));
   const activeMenu = useMemo(() => {
     let base = menuOverride;
     if (!base) {
@@ -1653,7 +1660,13 @@ export default function DashboardLayout({
             )}
             <ThemeToggle variant="dashboard" />
             <NotificationBell />
-            <button className="cms-profile-btn" onClick={() => { setProfileOpen((v) => !v); setNotifOpen(false); }}>
+            <button
+              type="button"
+              className={`cms-profile-btn${isAdminPortalUser ? " is-pill" : ""}`}
+              aria-label={profileName || "Profile"}
+              title={profileName}
+              onClick={() => { setProfileOpen((v) => !v); setNotifOpen(false); }}
+            >
               {activeAdminPhoto && !adminPhotoError && !isInvalidOrBrokenPhoto(activeAdminPhoto) ? (
                 <img
                   src={activeAdminPhoto}
@@ -1667,6 +1680,9 @@ export default function DashboardLayout({
                 />
               ) : (
                 <TransparentAvatar size={34} className="cms-avatar" />
+              )}
+              {isAdminPortalUser && (
+                <span className="cms-profile-meta"><strong>{profileName}</strong><span>{profileRole}</span></span>
               )}
             </button>
 
