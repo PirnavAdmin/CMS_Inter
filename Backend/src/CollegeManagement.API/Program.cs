@@ -324,6 +324,9 @@ builder.Services.AddScoped<ICanteenInventoryRepository, CanteenInventoryReposito
 builder.Services.AddScoped<ICanteenFeedbackRepository, CanteenFeedbackRepository>();
 builder.Services.AddScoped<ICanteenReportRepository, CanteenReportRepository>();
 builder.Services.AddScoped<ICanteenSettingsRepository, CanteenSettingsRepository>();
+
+// Syllabus Management Repository
+builder.Services.AddScoped<ISyllabusRepository, SyllabusRepository>();
 #endregion
 
 #region Services
@@ -480,6 +483,9 @@ builder.Services.AddScoped<ICanteenInventoryService, CanteenInventoryService>();
 builder.Services.AddScoped<ICanteenFeedbackService, CanteenFeedbackService>();
 builder.Services.AddScoped<ICanteenReportService, CanteenReportService>();
 builder.Services.AddScoped<ICanteenSettingsService, CanteenSettingsService>();
+
+// Syllabus Management Service
+builder.Services.AddScoped<ISyllabusService, SyllabusService>();
 #endregion
 
 #region Email Configuration
