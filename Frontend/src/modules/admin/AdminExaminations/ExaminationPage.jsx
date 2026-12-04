@@ -31,6 +31,7 @@ import {
   RefreshCw,
   FileSpreadsheet,
   MoreVertical,
+  Upload,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import apiClient, { getApiErrorMessage } from "@/api/axios.js";
@@ -40,6 +41,13 @@ import { useCampusContext } from "@/context/CampusContext.jsx";
 import DashboardLayout from "../../../shared/layouts/DashboardLayout/DashboardLayout.jsx";
 import Search3DIcon from "@/shared/components/Search3DIcon.jsx";
 import { ConfirmDialog, Modal, SkeletonRow, StatusBadge, Toast } from "../../../shared/components/Ui.jsx";
+import PreviousYearPapers from "./PreviousYearPapers/PreviousYearPapers.jsx";
+import UploadExamPaper from "./PreviousYearPapers/UploadExamPaper.jsx";
+import {
+  deleteExamPaperFile,
+  getPreviousYearPapers,
+  replaceExamPaperFile,
+} from "./PreviousYearPapers/examPaperService.js";
 import "./ExaminationPage.css";
 import useLiveModuleSync from "@/hooks/useLiveModuleSync.js";
 
@@ -1901,24 +1909,23 @@ function validateScheduleReadiness(
     }
   } else {
     const selIds = ensureArray(exam.selectedSubjectIds).map(normalizeId).filter(Boolean);
-    let selectedSubs = subjectsList;
-    if (selIds.length > 0) {
-      if (subjectsList.length > 0) {
-        selectedSubs = subjectsList.filter((s) => selIds.includes(normalizeId(s.id ?? s.subjectId)));
-      }
-      if (selectedSubs.length === 0) {
-        selectedSubs = selIds.map((id) => {
-          const matched = subjectsList.find((s) => normalizeId(s.id ?? s.subjectId) === id);
-          return matched || { id, name: `Subject ${id}` };
-        });
-      }
-    }
     groupIds.forEach((gid) => {
       const groupName = nameOf(groupsList, gid, `Group ${gid}`);
-      const groupSubs = selectedSubs.filter((s) => {
-        const sGroupIds = (s.groupIds || (s.groupId ? [s.groupId] : [])).map(normalizeId);
-        return !sGroupIds.length || sGroupIds.includes(gid);
+      const groupSubs = getSelectedSubjectsForExam(exam, gid, subjectsList);
+      const hasScheduledSecondLanguage = entries.some((s) => {
+        const matchesGroup =
+          !s.groupId ||
+          normalizeId(s.groupId) === gid ||
+          matchesScheduleGroup(s, gid, exam, subjectsList) ||
+          groupIds.length <= 1;
+        if (!matchesGroup) return false;
+        const matchedSub = subjectsList.find(
+          (sub) => normalizeId(sub.id ?? sub.subjectId) === normalizeId(s.subjectId)
+        );
+        const subName = matchedSub?.name || s.subjectName || "";
+        return (matchedSub ? isLanguageSubject(matchedSub) : false) && !/^english/i.test(subName.trim());
       });
+
       groupSubs.forEach((subject) => {
         const subId = normalizeId(subject.id ?? subject.subjectId);
         const isScheduled = entries.some(
@@ -1929,7 +1936,14 @@ function validateScheduleReadiness(
             (!s.groupId || normalizeId(s.groupId) === gid || matchesScheduleGroup(s, gid, exam, subjectsList) || groupIds.length <= 1),
         );
         if (!isScheduled) {
-          messages.push(`[${groupName}] ${subject.name || "Subject " + subId} has not been scheduled.`);
+          const isOptionalSecondLanguage =
+            selIds.length === 0 &&
+            isLanguageSubject(subject) &&
+            !/^english/i.test(String(subject.name || "").trim()) &&
+            hasScheduledSecondLanguage;
+          if (!isOptionalSecondLanguage) {
+            messages.push(`[${groupName}] ${subject.name || "Subject " + subId} has not been scheduled.`);
+          }
         }
       });
     });
@@ -3417,7 +3431,16 @@ export default function ExaminationPage() {
   const requestedEditId = searchParams.get("examId") || "";
   const editingExamId = queryTab === "edit" && /^[1-9]\d*$/.test(requestedEditId) ? requestedEditId : null;
   const viewMode = queryTab === "create" ? "add" : editingExamId ? "edit" : "list";
-  const activeTab = queryTab === "schedule" ? "schedule" : "exams";
+  const activeTab =
+    queryTab === "schedule"
+      ? "schedule"
+      : queryTab === "previous-papers"
+      ? "previous-papers"
+      : "exams";
+  const isUploadPaperView = activeTab === "previous-papers" && routeAction === "upload-paper";
+  const [previousYearPapers, setPreviousYearPapers] = useState([]);
+  const [loadingPreviousPapers, setLoadingPreviousPapers] = useState(false);
+  const [editingPaperRecord, setEditingPaperRecord] = useState(null);
   const editingIdRef = useRef(editingExamId);
   useEffect(() => { editingIdRef.current = editingExamId; }, [editingExamId]);
   const setEditingExamId = useCallback((id) => { editingIdRef.current = id; }, []);
@@ -3437,10 +3460,78 @@ export default function ExaminationPage() {
   }, [searchParams, setSearchParams]);
   const setActiveTab = useCallback((tab) => updateExamNavigation((next) => {
     if (tab === "schedule") next.set("tab", "schedule");
+    else if (tab === "previous-papers") next.set("tab", "previous-papers");
     else if (location.pathname.endsWith("/add")) next.set("tab", "exams");
     else next.delete("tab");
     next.delete("examId"); next.delete("action"); next.delete("scheduleId");
   }), [location.pathname, updateExamNavigation]);
+
+  const openUploadPaperScreen = useCallback(() => {
+    setEditingPaperRecord(null);
+    updateExamNavigation((next) => {
+      next.set("tab", "previous-papers");
+      next.set("action", "upload-paper");
+      next.delete("examId"); next.delete("scheduleId");
+    });
+  }, [updateExamNavigation]);
+
+  const handleEditPaperRecord = useCallback((record) => {
+    setEditingPaperRecord(record);
+    updateExamNavigation((next) => {
+      next.set("tab", "previous-papers");
+      next.set("action", "upload-paper");
+      next.delete("examId"); next.delete("scheduleId");
+    });
+  }, [updateExamNavigation]);
+
+  const backToPreviousPapers = useCallback((savedRecord = null) => {
+    if (savedRecord) {
+      setPreviousYearPapers((prev) => {
+        const exists = prev.some((item) => String(item.id) === String(savedRecord.id));
+        return exists
+          ? prev.map((item) => (String(item.id) === String(savedRecord.id) ? savedRecord : item))
+          : [savedRecord, ...prev];
+      });
+    }
+    setEditingPaperRecord(null);
+    updateExamNavigation((next) => {
+      next.set("tab", "previous-papers");
+      next.delete("action"); next.delete("examId"); next.delete("scheduleId");
+    });
+  }, [updateExamNavigation]);
+
+  const handleDeletePaperFile = useCallback(async (recordId, fileId) => {
+    await deleteExamPaperFile(fileId);
+    setPreviousYearPapers((prev) =>
+      prev
+        .map((record) => {
+          if (String(record.id) !== String(recordId)) return record;
+          const remainingFiles = (record.files || []).filter(
+            (f) => String(f.id) !== String(fileId)
+          );
+          return { ...record, files: remainingFiles };
+        })
+        .filter((record) => (record.files || []).length > 0)
+    );
+  }, []);
+
+  const handleReplacePaperFile = useCallback(async (recordId, fileId, newFile) => {
+    const updatedFile = await replaceExamPaperFile(fileId, newFile);
+    const now = updatedFile?.uploadedAt || new Date().toISOString();
+    setPreviousYearPapers((prev) =>
+      prev.map((record) => {
+        if (String(record.id) !== String(recordId)) return record;
+        return {
+          ...record,
+          lastUploadedAt: now,
+          files: (record.files || []).map((f) =>
+            String(f.id) === String(fileId) ? { ...f, ...updatedFile } : f
+          ),
+        };
+      })
+    );
+    return updatedFile;
+  }, []);
   const setViewMode = useCallback((mode) => updateExamNavigation((next) => {
     if (mode === "add") { next.set("tab", "examinations"); next.set("action", "create"); next.delete("examId"); }
     else if (mode === "edit" && editingIdRef.current) { next.set("tab", "examinations"); next.set("action", "edit"); next.set("examId", String(editingIdRef.current)); }
@@ -3583,6 +3674,35 @@ export default function ExaminationPage() {
     const rawId = selectedCampusId ?? selectedCampus?.id ?? selectedCampus?.campusId ?? effectiveCampus?.campusId ?? effectiveCampus?.id;
     return normalizeId(rawId || "1");
   }, [effectiveCampus, selectedCampus, selectedCampusId]);
+
+  useEffect(() => {
+    if (activeTab !== "previous-papers" || isUploadPaperView) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    setLoadingPreviousPapers(true);
+    getPreviousYearPapers(
+      {
+        campusId: effectiveCampusId,
+        boardId: selectedBoardId,
+        academicYearId: selectedAcademicYearId,
+      },
+      controller.signal
+    )
+      .then((rows) => {
+        if (active) setPreviousYearPapers(rows);
+      })
+      .catch((err) => {
+        if (!active || err?.name === "CanceledError" || err?.code === "ERR_CANCELED") return;
+        showToast?.(getApiErrorMessage(err, "Failed to load previous year question papers."), "error");
+      })
+      .finally(() => {
+        if (active) setLoadingPreviousPapers(false);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [activeTab, isUploadPaperView, effectiveCampusId, selectedBoardId, selectedAcademicYearId, showToast]);
 
   const campusAffiliatedBoardIds = useMemo(() => {
     if (!effectiveCampus) return EMPTY_ARRAY;
@@ -5821,13 +5941,33 @@ export default function ExaminationPage() {
 
   return (
     <DashboardLayout
-      title={activeTab === "schedule" ? "Exam Schedule" : "Examination Management"}
+      title={
+        activeTab === "schedule"
+          ? "Exam Schedule"
+          : isUploadPaperView
+          ? "Upload Exam Paper"
+          : activeTab === "previous-papers"
+          ? "Previous Year Papers"
+          : "Examination Management"
+      }
       subtitle={
         activeTab === "schedule"
           ? "Configure subject-wise or pattern-wise examination dates, timings, halls and invigilators."
+          : isUploadPaperView
+          ? "Upload previous year question paper files for an examination and subject."
+          : activeTab === "previous-papers"
+          ? "Browse, preview, download, and upload previous year examination question papers."
           : "Create and manage academic examinations for Intermediate students."
       }
-      breadcrumb={activeTab === "schedule" ? ["Examinations", "Exam Schedule"] : ["Examinations"]}
+      breadcrumb={
+        activeTab === "schedule"
+          ? ["Examinations", "Exam Schedule"]
+          : isUploadPaperView
+          ? ["Examinations", "Previous Year Papers", "Upload Exam Paper"]
+          : activeTab === "previous-papers"
+          ? ["Examinations", "Previous Year Papers"]
+          : ["Examinations"]
+      }
     >
       <div className="exam-tabs-row">
         <div className="exam-tabs" role="tablist" aria-label="Examination modules">
@@ -5853,6 +5993,14 @@ export default function ExaminationPage() {
           >
             Exam Schedule
           </button>
+          <button
+            role="tab"
+            aria-selected={activeTab === "previous-papers"}
+            className={activeTab === "previous-papers" ? "active" : ""}
+            onClick={() => setActiveTab("previous-papers")}
+          >
+            Previous Year Papers
+          </button>
         </div>
         {activeTab === "exams" && (
           <button
@@ -5865,9 +6013,45 @@ export default function ExaminationPage() {
             <Plus size={16} /> Create Examination
           </button>
         )}
+        {activeTab === "previous-papers" && !isUploadPaperView && (
+          <button
+            className="cms-btn cms-btn-primary exam-header-create-btn"
+            onClick={openUploadPaperScreen}
+          >
+            <Upload size={16} /> Upload Exam Paper
+          </button>
+        )}
       </div>
 
-      {activeTab === "exams" ? (
+      {activeTab === "previous-papers" ? (
+        isUploadPaperView ? (
+          <UploadExamPaper
+            key={editingPaperRecord?.id || "new-paper"}
+            effectiveCampusId={effectiveCampusId}
+            selectedBoardId={selectedBoardId}
+            selectedAcademicYearId={selectedAcademicYearId}
+            academicYears={academicYears}
+            groups={groups}
+            programs={programs}
+            academicLevels={academicLevels}
+            subjects={eligibleSubjects}
+            editingRecord={editingPaperRecord}
+            onBack={() => backToPreviousPapers(null)}
+            onUploadSuccess={(savedRecord) => backToPreviousPapers(savedRecord)}
+            showToast={showToast}
+          />
+        ) : (
+          <PreviousYearPapers
+            records={previousYearPapers}
+            loading={loadingPreviousPapers}
+            onOpenUpload={openUploadPaperScreen}
+            onEditRecord={handleEditPaperRecord}
+            onDeleteFile={handleDeletePaperFile}
+            onReplaceFile={handleReplacePaperFile}
+            showToast={showToast}
+          />
+        )
+      ) : activeTab === "exams" ? (
         <div className="cms-card exam-list-card">
           <div className="exam-table-toolbar">
             <div className="exam-search">

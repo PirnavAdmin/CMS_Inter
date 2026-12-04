@@ -673,7 +673,18 @@ export default function CampusConfigurationPage() {
                       </td>
                       <td style={{ textAlign: "right" }}>
                         <div className="campus-actions-row" style={{ justifyContent: "flex-end" }}>
-                          {!isSelected && (
+                          {isSelected ? (
+                            <span className="campus-selected-action" title="Already selected in top navbar" tabIndex={0} role="group" aria-label="Already selected in top navbar">
+                              <button
+                                type="button"
+                                className="campus-action-btn select-branch is-selected"
+                                disabled
+                                aria-label="Already selected in top navbar"
+                              >
+                                <Check size={15} />
+                              </button>
+                            </span>
+                          ) : (
                             <button
                               type="button"
                               className="campus-action-btn select-branch"

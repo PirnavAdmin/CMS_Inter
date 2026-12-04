@@ -8,9 +8,11 @@ using CollegeManagement.API.Models.Fee;
 using CollegeManagement.API.Models.Timetable;
 using CollegeManagement.API.Models.Reports;
 using CollegeManagement.API.Models.Holiday;
+using CollegeManagement.API.Models.Syllabus;
 using CollegeManagement.API.Models.Transport;
 using CollegeManagement.API.Models.Inventory;
 using CollegeManagement.API.Models.Canteen;
+using CollegeManagement.API.Models.Examinations;
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -462,6 +464,19 @@ namespace CollegeManagement.API.Data
         public DbSet<CanteenFeedbackTicket> CanteenFeedbackTickets => Set<CanteenFeedbackTicket>();
         public DbSet<CanteenFeedbackHistory> CanteenFeedbackHistories => Set<CanteenFeedbackHistory>();
         public DbSet<CanteenSetting> CanteenSettings => Set<CanteenSetting>();
+
+        // Syllabus Management
+        public DbSet<Syllabus> Syllabi => Set<Syllabus>();
+        public DbSet<SyllabusChapter> SyllabusChapters => Set<SyllabusChapter>();
+        public DbSet<SyllabusTopic> SyllabusTopics => Set<SyllabusTopic>();
+        public DbSet<SyllabusTeachingPlan> SyllabusTeachingPlans => Set<SyllabusTeachingPlan>();
+        public DbSet<SyllabusTeachingPlanTopicProgress> SyllabusTeachingPlanTopicProgressItems => Set<SyllabusTeachingPlanTopicProgress>();
+
+        // Previous Year Examination Papers
+        public DbSet<PreviousYearPaper> PreviousYearPapers => Set<PreviousYearPaper>();
+        public DbSet<PreviousYearPaperProgram> PreviousYearPaperPrograms => Set<PreviousYearPaperProgram>();
+        public DbSet<PreviousYearPaperAcademicLevel> PreviousYearPaperAcademicLevels => Set<PreviousYearPaperAcademicLevel>();
+        public DbSet<PreviousYearPaperFile> PreviousYearPaperFiles => Set<PreviousYearPaperFile>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -1724,6 +1739,45 @@ namespace CollegeManagement.API.Data
                 entity.HasKey(e => e.AcademicYear);
                 entity.Property(e => e.AcademicYear).HasMaxLength(20);
             });
+
+            modelBuilder.Entity<PreviousYearPaper>(entity =>
+            {
+                entity.HasKey(x => x.PaperRecordId);
+                entity.HasIndex(x => new { x.CollegeId, x.IsDeleted, x.LastUploadedAt });
+                entity.HasIndex(x => new { x.CollegeId, x.BoardId, x.AcademicYearId, x.ExaminationYear });
+                entity.HasIndex(x => new { x.CollegeId, x.GroupId, x.SubjectId });
+            });
+
+            modelBuilder.Entity<PreviousYearPaperProgram>(entity =>
+            {
+                entity.HasKey(x => x.Id);
+                entity.HasIndex(x => new { x.PaperRecordId, x.ProgramId });
+                entity.HasOne(x => x.PaperRecord)
+                    .WithMany(p => p.Programs)
+                    .HasForeignKey(x => x.PaperRecordId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<PreviousYearPaperAcademicLevel>(entity =>
+            {
+                entity.HasKey(x => x.Id);
+                entity.HasIndex(x => new { x.PaperRecordId, x.AcademicLevelId });
+                entity.HasOne(x => x.PaperRecord)
+                    .WithMany(p => p.AcademicLevels)
+                    .HasForeignKey(x => x.PaperRecordId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<PreviousYearPaperFile>(entity =>
+            {
+                entity.HasKey(x => x.FileId);
+                entity.HasIndex(x => new { x.PaperRecordId, x.IsDeleted });
+                entity.HasIndex(x => new { x.CollegeId, x.FileId });
+                entity.HasOne(x => x.PaperRecord)
+                    .WithMany(p => p.Files)
+                    .HasForeignKey(x => x.PaperRecordId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
             #endregion
 
             #region Settings Templates & Number Series
@@ -2348,6 +2402,63 @@ private static void ConfigureVehicleMaintenance(ModelBuilder modelBuilder)
                 entity.ToTable("CanteenSettings");
                 entity.HasIndex(s => new { s.CampusId, s.Category, s.SettingKey }).IsUnique();
             });
+
+            // Syllabus Management
+            modelBuilder.Entity<Syllabus>(entity =>
+            {
+                entity.ToTable("Syllabi");
+                entity.HasKey(s => s.SyllabusId);
+                entity.HasIndex(s => new { s.CollegeId, s.CampusId, s.BoardId, s.AcademicYearId, s.IsDeleted });
+            });
+
+            modelBuilder.Entity<SyllabusChapter>(entity =>
+            {
+                entity.ToTable("SyllabusChapters");
+                entity.HasKey(c => c.ChapterId);
+                entity.HasOne(c => c.Syllabus)
+                      .WithMany(s => s.Chapters)
+                      .HasForeignKey(c => c.SyllabusId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<SyllabusTopic>(entity =>
+            {
+                entity.ToTable("SyllabusTopics");
+                entity.HasKey(t => t.TopicId);
+                entity.HasOne(t => t.Chapter)
+                      .WithMany(c => c.Topics)
+                      .HasForeignKey(t => t.ChapterId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<SyllabusTeachingPlan>(entity =>
+            {
+                entity.ToTable("SyllabusTeachingPlans");
+                entity.HasKey(p => p.TeachingPlanId);
+                entity.HasOne(p => p.Syllabus)
+                      .WithMany(s => s.TeachingPlans)
+                      .HasForeignKey(p => p.SyllabusId)
+                      .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(p => p.Chapter)
+                      .WithMany()
+                      .HasForeignKey(p => p.ChapterId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<SyllabusTeachingPlanTopicProgress>(entity =>
+            {
+                entity.ToTable("SyllabusTeachingPlanTopicProgress");
+                entity.HasKey(tp => tp.ProgressId);
+                entity.HasIndex(tp => new { tp.TeachingPlanId, tp.TopicId }).IsUnique();
+                entity.HasOne(tp => tp.TeachingPlan)
+                      .WithMany(p => p.TopicProgressItems)
+                      .HasForeignKey(tp => tp.TeachingPlanId)
+                      .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(tp => tp.Topic)
+                      .WithMany()
+                      .HasForeignKey(tp => tp.TopicId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
         }
 
         public override int SaveChanges()
@@ -2537,6 +2648,7 @@ private static void ConfigureVehicleMaintenance(ModelBuilder modelBuilder)
                 "Notification" => "Notifications",
                 "TransportRoute" or "TransportVehicle" => "Transport",
                 "CanteenOutlet" or "CanteenCategory" or "CanteenMenuItem" or "CanteenOrder" or "CanteenInventoryItem" or "CanteenStockRequest" or "CanteenSupplier" or "CanteenPurchaseOrder" or "CanteenFeedbackTicket" or "CanteenSetting" => "Canteen",
+                "Syllabus" or "SyllabusChapter" or "SyllabusTopic" or "SyllabusTeachingPlan" or "SyllabusTeachingPlanTopicProgress" => "Syllabus",
                 _ => "System"
             };
         }

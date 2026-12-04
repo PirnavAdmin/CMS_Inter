@@ -52,6 +52,19 @@ export const CustomerDashboardPage = () => {
   const [searchFilter, setSearchFilter] = useState('');
   const [selectedDiet, setSelectedDiet] = useState('ALL'); // 'ALL' | 'VEG' | 'NON_VEG'
 
+  const todayOrdersCount = useMemo(() => {
+    if (!Array.isArray(orders) || orders.length === 0) return 0;
+    const todayKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    return orders.filter((ord) => {
+      const rawDate = ord?.orderDate || ord?.OrderDate || ord?.createdAt || ord?.CreatedAt || ord?.date;
+      if (!rawDate) return false;
+      const d = new Date(rawDate);
+      if (Number.isNaN(d.getTime())) return false;
+      const ordKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(d);
+      return ordKey === todayKey;
+    }).length;
+  }, [orders]);
+
   // Rating modal state
   const [isRatingModalOpen, setIsRatingModalOpen] = useState(false);
   const [orderToRate, setOrderToRate] = useState(null);
@@ -467,7 +480,7 @@ export const CustomerDashboardPage = () => {
         >
           <Clock size={14} />
           <span>My Orders</span>
-          {orders.length > 0 && (
+          {todayOrdersCount > 0 && (
             <span style={{
               minWidth: '18px',
               height: '18px',
@@ -481,7 +494,7 @@ export const CustomerDashboardPage = () => {
               alignItems: 'center',
               justifyContent: 'center'
             }}>
-              {orders.length}
+              {todayOrdersCount}
             </span>
           )}
         </button>

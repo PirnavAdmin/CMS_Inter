@@ -713,11 +713,18 @@
     width: 100% !important;
     max-width: 100% !important;
     box-shadow: none !important;
-    overflow: hidden !important;
+    overflow: visible !important;
     border: none !important;
   }
-  .payroll-modal-body, .payslip-paper, .payslip-paper * {
+  .payroll-modal-body,
+  .payslip-paper,
+  .payslip-paper * {
     visibility: visible !important;
+  }
+  .payroll-modal-body {
+    display: block !important;
+    overflow: visible !important;
+    padding: 0 !important;
   }
   .payslip-paper {
     position: relative !important;
