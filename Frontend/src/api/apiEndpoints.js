@@ -594,8 +594,12 @@ export const apiEndpoints = {
     // - GET  previousYearPaperFile(paperId) / downloadPreviousYearPaper(paperId): authenticated file/blob stream
     previousYearPapers: "/api/v1/examinations/previous-year-papers",
     uploadPreviousYearPapers: "/api/v1/examinations/previous-year-papers",
+    updatePreviousYearPaper: (id) => `/api/v1/examinations/previous-year-papers/${id}`,
+    deletePreviousYearPaper: (id) => `/api/v1/examinations/previous-year-papers/${id}`,
     previousYearPaperFile: (paperId) => `/api/v1/examinations/previous-year-papers/${paperId}/file`,
     downloadPreviousYearPaper: (paperId) => `/api/v1/examinations/previous-year-papers/${paperId}/download`,
+    replacePreviousYearPaperFile: (fileId) => `/api/v1/examinations/previous-year-papers/files/${fileId}/replace`,
+    deletePreviousYearPaperFile: (fileId) => `/api/v1/examinations/previous-year-papers/files/${fileId}`,
   },
   timetable: {
     getAll: "/api/v1/timetable",

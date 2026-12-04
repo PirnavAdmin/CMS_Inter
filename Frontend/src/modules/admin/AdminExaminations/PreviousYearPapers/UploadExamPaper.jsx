@@ -18,6 +18,8 @@ import {
   MAX_PAPER_FILE_SIZE_BYTES,
   buildPaperDownloadFilename,
   buildSequentialPaperFilename,
+  downloadExamPaper,
+  fetchExamPaperBlob,
   formatFileSize,
   getAcademicLevelsForBoard,
   getApiErrorMessage,
@@ -114,6 +116,11 @@ export default function UploadExamPaper({
   );
   const [loadingLevels, setLoadingLevels] = useState(false);
 
+  const [existingFiles, setExistingFiles] = useState(() =>
+    Array.isArray(editingRecord?.files)
+      ? editingRecord.files.filter((f) => f && !f.rawFile)
+      : []
+  );
   const [selectedFiles, setSelectedFiles] = useState(() =>
     Array.isArray(editingRecord?.files)
       ? editingRecord.files.map((f) => f.rawFile).filter(Boolean)
@@ -418,8 +425,46 @@ export default function UploadExamPaper({
     setFileError("");
   };
 
+  const handleRemoveExistingFile = (fileIdToRemove) => {
+    setExistingFiles((prev) => prev.filter((f) => String(f.id) !== String(fileIdToRemove)));
+    setFileError("");
+  };
+
+  const openExistingFilePreview = async (file, index) => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    try {
+      const blob = await fetchExamPaperBlob(file);
+      const objectUrl = URL.createObjectURL(blob);
+      previewUrlRef.current = objectUrl;
+      setPreviewTarget({
+        file,
+        url: objectUrl,
+        index,
+        displayName: file.fileName,
+      });
+    } catch (err) {
+      showToast?.(getApiErrorMessage(err, "Failed to load file preview."), "error");
+    }
+  };
+
+  const handleDownloadExistingFile = async (file, index = 0) => {
+    try {
+      await downloadExamPaper(file, examinationName, index);
+    } catch (err) {
+      showToast?.(getApiErrorMessage(err, "Failed to download question paper."), "error");
+    }
+  };
+
   const getResolvedFileName = (file, index) =>
-    buildSequentialPaperFilename(fileName, index, selectedFiles.length, file?.name);
+    buildSequentialPaperFilename(
+      fileName,
+      existingFiles.length + index,
+      existingFiles.length + selectedFiles.length,
+      file?.name
+    );
 
   const openFilePreview = (file, index) => {
     if (previewUrlRef.current) {
@@ -494,7 +539,7 @@ export default function UploadExamPaper({
     if (!fileName.trim()) {
       errs.fileName = "File Name is required.";
     }
-    if (selectedFiles.length === 0) {
+    if (selectedFiles.length === 0 && existingFiles.length === 0) {
       errs.files = "Select at least one PDF question paper file.";
     }
     setFieldErrors(errs);
@@ -563,6 +608,11 @@ export default function UploadExamPaper({
             : "",
         },
         files: selectedFiles,
+        retainedFileIds: editingRecord
+          ? existingFiles
+              .map((f) => Number(f.fileId ?? f.id))
+              .filter((n) => Number.isFinite(n) && n > 0)
+          : null,
         onUploadProgress: (pct) => setUploadProgress(pct),
       });
 
@@ -988,6 +1038,59 @@ export default function UploadExamPaper({
 
             {fieldErrors.files && <div className="pyp-field-error">{fieldErrors.files}</div>}
             {fileError && <div className="pyp-field-error">{fileError}</div>}
+
+            {existingFiles.length > 0 && (
+              <div className="pyp-selected-files">
+                {existingFiles.map((file, idx) => (
+                  <div key={`existing-${file.id}`} className="pyp-selected-file-row">
+                    <div className="pyp-selected-file-meta">
+                      <FileText size={18} className="pyp-selected-file-icon" />
+                      <div className="pyp-selected-file-info">
+                        <div className="pyp-selected-file-title" title={file.fileName}>
+                          {file.fileName}
+                        </div>
+                        <div className="pyp-selected-file-sub">
+                          Saved on server • {file.mimeType || "application/pdf"} •{" "}
+                          {formatFileSize(file.fileSize)}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="pyp-file-action-row">
+                      <button
+                        type="button"
+                        className="pyp-icon-btn"
+                        onClick={() => openExistingFilePreview(file, idx)}
+                        disabled={uploading}
+                        title={`Preview: ${file.fileName}`}
+                        aria-label={`Preview ${file.fileName}`}
+                      >
+                        <Eye size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="pyp-icon-btn"
+                        onClick={() => handleDownloadExistingFile(file, idx)}
+                        disabled={uploading}
+                        title={`Download: ${file.fileName}`}
+                        aria-label={`Download ${file.fileName}`}
+                      >
+                        <Download size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        className="pyp-icon-btn"
+                        onClick={() => handleRemoveExistingFile(file.id)}
+                        disabled={uploading}
+                        title={`Remove: ${file.fileName}`}
+                        aria-label={`Remove ${file.fileName}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {selectedFiles.length > 0 && (
               <div className="pyp-selected-files">
