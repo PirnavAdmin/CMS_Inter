@@ -5,8 +5,28 @@ export const ALLOWED_PAPER_EXTENSIONS = [".pdf"];
 export const ALLOWED_PAPER_MIME_TYPES = new Set(["application/pdf"]);
 export const MAX_PAPER_FILE_SIZE_BYTES = 20 * 1024 * 1024; // 20 MB per file
 
+const REAL_BACKEND_OPT = { requireRealBackend: true };
+const MUTATION_OPT = {
+  requireRealBackend: true,
+  skipNetworkRetry: true,
+  transformRequest: [
+    (body, headers) => {
+      if (headers) {
+        delete headers["Content-Type"];
+        delete headers["content-type"];
+      }
+      return body;
+    },
+  ],
+};
+
 const unwrapPayload = (response) => {
   const body = response?.data;
+  if (body && typeof body === "object" && body.success === false) {
+    const err = new Error(body.message || "Request failed.");
+    err.response = response;
+    throw err;
+  }
   if (body && typeof body === "object" && "data" in body) {
     return body.data;
   }
@@ -63,94 +83,240 @@ export function buildPaperDownloadFilename(file, examinationName = "", index = 0
 export const sortPapersByRecentUpload = (records = []) =>
   [...records].sort((a, b) => toTimestamp(b.lastUploadedAt) - toTimestamp(a.lastUploadedAt));
 
-/**
- * In-memory upload handler for frontend testing while backend endpoints are pending.
- * Returns a normalized record containing the selected File objects and sequential names.
- */
-export async function uploadExamPapers({ metadata = {}, files = [], onUploadProgress } = {}) {
-  if (typeof onUploadProgress === "function") {
-    onUploadProgress(100);
-  }
-
-  const now = new Date().toISOString();
-  const baseFileName = metadata?.fileName ? String(metadata.fileName).trim() : "";
-
-  const normalizedFiles = files.map((file, index) => {
-    const resolvedName = buildSequentialPaperFilename(
-      baseFileName,
-      index,
-      files.length,
-      file.name
-    );
-    return {
-      id: `local-file-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
-      fileName: resolvedName,
-      originalName: file.name,
-      mimeType: file.type || "application/pdf",
-      fileSize: Number(file.size) || 0,
-      rawFile: file,
-      uploadedAt: now,
-    };
-  });
-
-  const programIds = Array.isArray(metadata.programIds)
-    ? metadata.programIds.map(String)
-    : metadata.programId
-    ? [String(metadata.programId)]
-    : [];
-  const programNames = Array.isArray(metadata.programNames)
-    ? metadata.programNames.filter(Boolean)
-    : metadata.programName
-    ? [metadata.programName]
-    : [];
-  const academicLevelIds = Array.isArray(metadata.academicLevelIds)
-    ? metadata.academicLevelIds.map(String)
-    : metadata.academicLevelId
-    ? [String(metadata.academicLevelId)]
-    : [];
-  const academicLevelNames = Array.isArray(metadata.academicLevelNames)
-    ? metadata.academicLevelNames.filter(Boolean)
-    : metadata.academicLevelName
-    ? [metadata.academicLevelName]
-    : [];
-
-  const record = {
-    id: metadata.existingId || `local-paper-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    baseFileName,
-    campusId: metadata.campusId || "",
-    boardId: metadata.boardId || "",
-    academicYearId: metadata.academicYearId || "",
-    academicYearName: metadata.academicYearName || "—",
-    examCategory: metadata.examCategory || "—",
-    examCategoryType: metadata.examCategoryType || metadata.examCategory || "",
-    examinationYear: metadata.examinationYear || "—",
-    examinationName: metadata.examinationName || "—",
-    examinationCode: "",
-    groupId: metadata.groupId || "",
-    groupName: metadata.groupName || "",
-    programIds,
-    programNames,
-    programName: programNames.join(", "),
-    academicLevelIds,
-    academicLevelNames,
-    academicLevelName: academicLevelNames.join(", ") || "—",
-    subjectId: metadata.subjectId || "",
-    subjectName: metadata.subjectName || "—",
-    subjectCode: metadata.subjectCode || "",
-    files: normalizedFiles,
-    uploadStatus: normalizedFiles.length > 0 ? "Uploaded" : "Not Uploaded",
-    lastUploadedAt: now,
-  };
-
+export function normalizePaperFile(file) {
+  if (!file) return null;
+  const id = String(file.id ?? file.fileId ?? "");
   return {
-    record,
-    uploadedFiles: normalizedFiles,
-    failedFiles: [],
-    message: `Uploaded ${normalizedFiles.length} question paper(s) successfully.`,
+    ...file,
+    id,
+    fileId: String(file.fileId ?? id),
+    paperRecordId: file.paperRecordId != null ? String(file.paperRecordId) : "",
+    fileName: file.fileName || "paper.pdf",
+    originalName: file.originalName || file.fileName || "paper.pdf",
+    mimeType: file.mimeType || "application/pdf",
+    fileSize: Number(file.fileSize ?? file.fileSizeBytes ?? 0) || 0,
+    fileUrl:
+      file.fileUrl ||
+      (id ? apiEndpoints.examinations.previousYearPaperFile(id) : ""),
+    downloadUrl:
+      file.downloadUrl ||
+      (id ? apiEndpoints.examinations.downloadPreviousYearPaper(id) : ""),
+    uploadedAt: file.uploadedAt || null,
   };
 }
 
-export async function fetchExamPaperBlob(file) {
+export function normalizePaperRecord(raw) {
+  if (!raw) return null;
+  const id = String(raw.id ?? raw.paperRecordId ?? "");
+  const programIds = Array.isArray(raw.programIds) ? raw.programIds.map(String) : [];
+  const programNames = Array.isArray(raw.programNames) ? raw.programNames.filter(Boolean) : [];
+  const academicLevelIds = Array.isArray(raw.academicLevelIds)
+    ? raw.academicLevelIds.map(String)
+    : [];
+  const academicLevelNames = Array.isArray(raw.academicLevelNames)
+    ? raw.academicLevelNames.filter(Boolean)
+    : [];
+  const files = Array.isArray(raw.files)
+    ? raw.files.map(normalizePaperFile).filter(Boolean)
+    : [];
+
+  return {
+    id,
+    paperRecordId: id,
+    baseFileName: raw.baseFileName || "",
+    campusId: raw.campusId != null ? String(raw.campusId) : "",
+    boardId: raw.boardId != null ? String(raw.boardId) : "",
+    academicYearId: raw.academicYearId != null ? String(raw.academicYearId) : "",
+    academicYearName: raw.academicYearName || "—",
+    examCategory: raw.examCategory || "—",
+    examCategoryType: raw.examCategoryType || raw.examCategory || "",
+    examinationYear:
+      raw.examinationYear != null && raw.examinationYear !== ""
+        ? String(raw.examinationYear)
+        : "—",
+    examinationName: raw.examinationName || "—",
+    examinationCode: raw.examinationCode || "",
+    groupId: raw.groupId != null ? String(raw.groupId) : "",
+    groupName: raw.groupName || "",
+    programIds,
+    programNames,
+    programName: raw.programName || programNames.join(", "),
+    academicLevelIds,
+    academicLevelNames,
+    academicLevelName: raw.academicLevelName || academicLevelNames.join(", ") || "—",
+    subjectId: raw.subjectId != null ? String(raw.subjectId) : "",
+    subjectName: raw.subjectName || "—",
+    subjectCode: raw.subjectCode || "",
+    files,
+    uploadStatus: raw.uploadStatus || (files.length > 0 ? "Uploaded" : "Not Uploaded"),
+    lastUploadedAt: raw.lastUploadedAt || null,
+  };
+}
+
+export async function getPreviousYearPapers(filters = {}, signal) {
+  const params = {};
+  if (filters.campusId && Number(filters.campusId) > 0) params.campusId = filters.campusId;
+  if (filters.boardId && Number(filters.boardId) > 0) params.boardId = filters.boardId;
+  if (filters.academicYearId && Number(filters.academicYearId) > 0) {
+    params.academicYearId = filters.academicYearId;
+  }
+  if (filters.examinationYear && Number(filters.examinationYear) > 0) {
+    params.examinationYear = filters.examinationYear;
+  }
+  if (filters.groupId && Number(filters.groupId) > 0) params.groupId = filters.groupId;
+  if (filters.programId && Number(filters.programId) > 0) params.programId = filters.programId;
+  if (filters.academicLevelId && Number(filters.academicLevelId) > 0) {
+    params.academicLevelId = filters.academicLevelId;
+  }
+  if (filters.examCategory) params.examCategory = filters.examCategory;
+  if (filters.status) params.status = filters.status;
+  if (filters.search) params.search = filters.search;
+
+  const response = await apiClient.get(apiEndpoints.examinations.previousYearPapers, {
+    ...REAL_BACKEND_OPT,
+    params,
+    signal,
+  });
+  const payload = unwrapPayload(response);
+  const rows = Array.isArray(payload) ? payload : extractArrayFromResponse(response);
+  return rows.map(normalizePaperRecord).filter(Boolean);
+}
+
+export async function uploadExamPapers({
+  metadata = {},
+  files = [],
+  retainedFileIds = null,
+  onUploadProgress,
+} = {}) {
+  const formData = new FormData();
+
+  const appendIfPresent = (key, value) => {
+    if (value !== undefined && value !== null && String(value).trim() !== "") {
+      formData.append(key, String(value).trim());
+    }
+  };
+
+  appendIfPresent("campusId", metadata.campusId);
+  appendIfPresent("boardId", metadata.boardId);
+  appendIfPresent("academicYearId", metadata.academicYearId);
+  appendIfPresent("academicYearName", metadata.academicYearName);
+  appendIfPresent("examCategory", metadata.examCategory);
+  appendIfPresent("examCategoryType", metadata.examCategoryType || metadata.examCategory);
+  appendIfPresent("examinationYear", metadata.examinationYear);
+  appendIfPresent("examinationName", metadata.examinationName);
+  appendIfPresent("examinationCode", metadata.examinationCode);
+  appendIfPresent("groupId", metadata.groupId);
+  appendIfPresent("groupName", metadata.groupName);
+  appendIfPresent("subjectId", metadata.subjectId);
+  appendIfPresent("subjectName", metadata.subjectName);
+  appendIfPresent("subjectCode", metadata.subjectCode);
+  appendIfPresent("fileName", metadata.fileName);
+
+  const programIds = Array.isArray(metadata.programIds) ? metadata.programIds : [];
+  const programNames = Array.isArray(metadata.programNames) ? metadata.programNames : [];
+  programIds.forEach((id) => {
+    if (id !== undefined && id !== null && String(id).trim() !== "") {
+      formData.append("programIds", String(id).trim());
+    }
+  });
+  programNames.forEach((name) => {
+    formData.append("programNames", String(name ?? "").trim());
+  });
+
+  const levelIds = Array.isArray(metadata.academicLevelIds) ? metadata.academicLevelIds : [];
+  const levelNames = Array.isArray(metadata.academicLevelNames) ? metadata.academicLevelNames : [];
+  levelIds.forEach((id) => {
+    if (id !== undefined && id !== null && String(id).trim() !== "") {
+      formData.append("academicLevelIds", String(id).trim());
+    }
+  });
+  levelNames.forEach((name) => {
+    formData.append("academicLevelNames", String(name ?? "").trim());
+  });
+
+  if (Array.isArray(retainedFileIds)) {
+    formData.append("hasRetainedFileIds", "true");
+    retainedFileIds.forEach((fid) => {
+      if (fid !== undefined && fid !== null && String(fid).trim() !== "") {
+        formData.append("retainedFileIds", String(fid).trim());
+      }
+    });
+  }
+
+  (Array.isArray(files) ? files : []).forEach((file) => {
+    if (file instanceof Blob) {
+      formData.append("files", file, file.name || "paper.pdf");
+    }
+  });
+
+  const requestConfig = {
+    ...MUTATION_OPT,
+    onUploadProgress: (progressEvent) => {
+      if (typeof onUploadProgress === "function") {
+        const total = progressEvent.total || 0;
+        const pct = total > 0 ? Math.min(100, Math.round((progressEvent.loaded * 100) / total)) : 100;
+        onUploadProgress(pct);
+      }
+    },
+  };
+
+  const isEdit = Boolean(metadata.existingId && /^\d+$/.test(String(metadata.existingId)));
+  const response = isEdit
+    ? await apiClient.put(
+        apiEndpoints.examinations.updatePreviousYearPaper(metadata.existingId),
+        formData,
+        requestConfig
+      )
+    : await apiClient.post(
+        apiEndpoints.examinations.uploadPreviousYearPapers,
+        formData,
+        requestConfig
+      );
+
+  const payload = unwrapPayload(response);
+  const rawRecord = payload?.record ?? payload;
+  const record = normalizePaperRecord(rawRecord);
+  const uploadedFiles = Array.isArray(payload?.uploadedFiles)
+    ? payload.uploadedFiles.map(normalizePaperFile).filter(Boolean)
+    : record?.files || [];
+
+  return {
+    record,
+    uploadedFiles,
+    failedFiles: payload?.failedFiles || [],
+    message:
+      response?.data?.message ||
+      payload?.message ||
+      `Uploaded ${uploadedFiles.length} question paper(s) successfully.`,
+  };
+}
+
+export async function replaceExamPaperFile(fileId, newFile) {
+  if (!fileId) throw new Error("Missing file ID.");
+  if (!(newFile instanceof Blob)) throw new Error("Select a valid PDF file.");
+
+  const formData = new FormData();
+  formData.append("file", newFile, newFile.name || "paper.pdf");
+
+  const response = await apiClient.put(
+    apiEndpoints.examinations.replacePreviousYearPaperFile(fileId),
+    formData,
+    MUTATION_OPT
+  );
+  const payload = unwrapPayload(response);
+  return normalizePaperFile(payload);
+}
+
+export async function deleteExamPaperFile(fileId) {
+  if (!fileId) throw new Error("Missing file ID.");
+  const response = await apiClient.delete(
+    apiEndpoints.examinations.deletePreviousYearPaperFile(fileId),
+    { requireRealBackend: true, skipNetworkRetry: true }
+  );
+  return unwrapPayload(response);
+}
+
+export async function fetchExamPaperBlob(file, { download = false } = {}) {
   if (file?.rawFile instanceof Blob) {
     return file.rawFile;
   }
@@ -158,11 +324,41 @@ export async function fetchExamPaperBlob(file) {
     const res = await fetch(file.fileUrl);
     return res.blob();
   }
-  throw new Error("Question paper file is unavailable for preview.");
+
+  const fileId = file?.fileId || file?.id;
+  const endpoint = download
+    ? file?.downloadUrl || apiEndpoints.examinations.downloadPreviousYearPaper(fileId)
+    : file?.fileUrl || apiEndpoints.examinations.previousYearPaperFile(fileId);
+
+  if (!endpoint) {
+    throw new Error("Question paper file is unavailable for preview.");
+  }
+
+  try {
+    const response = await apiClient.get(endpoint, {
+      ...REAL_BACKEND_OPT,
+      responseType: "blob",
+      headers: { Accept: "application/pdf" },
+    });
+    if (!(response.data instanceof Blob) || response.data.size === 0) {
+      throw new Error("Question paper file returned empty content.");
+    }
+    return response.data;
+  } catch (error) {
+    if (error?.response?.data instanceof Blob) {
+      try {
+        const text = await error.response.data.text();
+        error.response.data = JSON.parse(text);
+      } catch {
+        // preserve original error
+      }
+    }
+    throw error;
+  }
 }
 
 export async function downloadExamPaper(file, examinationName = "", index = 0) {
-  const blob = await fetchExamPaperBlob(file);
+  const blob = await fetchExamPaperBlob(file, { download: true });
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = objectUrl;

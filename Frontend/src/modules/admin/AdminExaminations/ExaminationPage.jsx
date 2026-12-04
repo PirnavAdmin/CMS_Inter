@@ -43,6 +43,11 @@ import Search3DIcon from "@/shared/components/Search3DIcon.jsx";
 import { ConfirmDialog, Modal, SkeletonRow, StatusBadge, Toast } from "../../../shared/components/Ui.jsx";
 import PreviousYearPapers from "./PreviousYearPapers/PreviousYearPapers.jsx";
 import UploadExamPaper from "./PreviousYearPapers/UploadExamPaper.jsx";
+import {
+  deleteExamPaperFile,
+  getPreviousYearPapers,
+  replaceExamPaperFile,
+} from "./PreviousYearPapers/examPaperService.js";
 import "./ExaminationPage.css";
 import useLiveModuleSync from "@/hooks/useLiveModuleSync.js";
 
@@ -3434,6 +3439,7 @@ export default function ExaminationPage() {
       : "exams";
   const isUploadPaperView = activeTab === "previous-papers" && routeAction === "upload-paper";
   const [previousYearPapers, setPreviousYearPapers] = useState([]);
+  const [loadingPreviousPapers, setLoadingPreviousPapers] = useState(false);
   const [editingPaperRecord, setEditingPaperRecord] = useState(null);
   const editingIdRef = useRef(editingExamId);
   useEffect(() => { editingIdRef.current = editingExamId; }, [editingExamId]);
@@ -3481,9 +3487,9 @@ export default function ExaminationPage() {
   const backToPreviousPapers = useCallback((savedRecord = null) => {
     if (savedRecord) {
       setPreviousYearPapers((prev) => {
-        const exists = prev.some((item) => item.id === savedRecord.id);
+        const exists = prev.some((item) => String(item.id) === String(savedRecord.id));
         return exists
-          ? prev.map((item) => (item.id === savedRecord.id ? savedRecord : item))
+          ? prev.map((item) => (String(item.id) === String(savedRecord.id) ? savedRecord : item))
           : [savedRecord, ...prev];
       });
     }
@@ -3494,40 +3500,37 @@ export default function ExaminationPage() {
     });
   }, [updateExamNavigation]);
 
-  const handleDeletePaperFile = useCallback((recordId, fileId) => {
+  const handleDeletePaperFile = useCallback(async (recordId, fileId) => {
+    await deleteExamPaperFile(fileId);
     setPreviousYearPapers((prev) =>
       prev
         .map((record) => {
-          if (record.id !== recordId) return record;
-          const remainingFiles = (record.files || []).filter((f) => f.id !== fileId);
+          if (String(record.id) !== String(recordId)) return record;
+          const remainingFiles = (record.files || []).filter(
+            (f) => String(f.id) !== String(fileId)
+          );
           return { ...record, files: remainingFiles };
         })
         .filter((record) => (record.files || []).length > 0)
     );
   }, []);
 
-  const handleReplacePaperFile = useCallback((recordId, fileId, newFile) => {
-    const now = new Date().toISOString();
+  const handleReplacePaperFile = useCallback(async (recordId, fileId, newFile) => {
+    const updatedFile = await replaceExamPaperFile(fileId, newFile);
+    const now = updatedFile?.uploadedAt || new Date().toISOString();
     setPreviousYearPapers((prev) =>
       prev.map((record) => {
-        if (record.id !== recordId) return record;
+        if (String(record.id) !== String(recordId)) return record;
         return {
           ...record,
           lastUploadedAt: now,
           files: (record.files || []).map((f) =>
-            f.id === fileId
-              ? {
-                  ...f,
-                  fileSize: Number(newFile.size) || 0,
-                  mimeType: newFile.type || "application/pdf",
-                  rawFile: newFile,
-                  uploadedAt: now,
-                }
-              : f
+            String(f.id) === String(fileId) ? { ...f, ...updatedFile } : f
           ),
         };
       })
     );
+    return updatedFile;
   }, []);
   const setViewMode = useCallback((mode) => updateExamNavigation((next) => {
     if (mode === "add") { next.set("tab", "examinations"); next.set("action", "create"); next.delete("examId"); }
@@ -3671,6 +3674,35 @@ export default function ExaminationPage() {
     const rawId = selectedCampusId ?? selectedCampus?.id ?? selectedCampus?.campusId ?? effectiveCampus?.campusId ?? effectiveCampus?.id;
     return normalizeId(rawId || "1");
   }, [effectiveCampus, selectedCampus, selectedCampusId]);
+
+  useEffect(() => {
+    if (activeTab !== "previous-papers" || isUploadPaperView) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    setLoadingPreviousPapers(true);
+    getPreviousYearPapers(
+      {
+        campusId: effectiveCampusId,
+        boardId: selectedBoardId,
+        academicYearId: selectedAcademicYearId,
+      },
+      controller.signal
+    )
+      .then((rows) => {
+        if (active) setPreviousYearPapers(rows);
+      })
+      .catch((err) => {
+        if (!active || err?.name === "CanceledError" || err?.code === "ERR_CANCELED") return;
+        showToast?.(getApiErrorMessage(err, "Failed to load previous year question papers."), "error");
+      })
+      .finally(() => {
+        if (active) setLoadingPreviousPapers(false);
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [activeTab, isUploadPaperView, effectiveCampusId, selectedBoardId, selectedAcademicYearId, showToast]);
 
   const campusAffiliatedBoardIds = useMemo(() => {
     if (!effectiveCampus) return EMPTY_ARRAY;
@@ -6011,6 +6043,7 @@ export default function ExaminationPage() {
         ) : (
           <PreviousYearPapers
             records={previousYearPapers}
+            loading={loadingPreviousPapers}
             onOpenUpload={openUploadPaperScreen}
             onEditRecord={handleEditPaperRecord}
             onDeleteFile={handleDeletePaperFile}
