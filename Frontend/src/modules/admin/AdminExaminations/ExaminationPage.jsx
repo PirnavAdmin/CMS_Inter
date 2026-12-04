@@ -1904,24 +1904,23 @@ function validateScheduleReadiness(
     }
   } else {
     const selIds = ensureArray(exam.selectedSubjectIds).map(normalizeId).filter(Boolean);
-    let selectedSubs = subjectsList;
-    if (selIds.length > 0) {
-      if (subjectsList.length > 0) {
-        selectedSubs = subjectsList.filter((s) => selIds.includes(normalizeId(s.id ?? s.subjectId)));
-      }
-      if (selectedSubs.length === 0) {
-        selectedSubs = selIds.map((id) => {
-          const matched = subjectsList.find((s) => normalizeId(s.id ?? s.subjectId) === id);
-          return matched || { id, name: `Subject ${id}` };
-        });
-      }
-    }
     groupIds.forEach((gid) => {
       const groupName = nameOf(groupsList, gid, `Group ${gid}`);
-      const groupSubs = selectedSubs.filter((s) => {
-        const sGroupIds = (s.groupIds || (s.groupId ? [s.groupId] : [])).map(normalizeId);
-        return !sGroupIds.length || sGroupIds.includes(gid);
+      const groupSubs = getSelectedSubjectsForExam(exam, gid, subjectsList);
+      const hasScheduledSecondLanguage = entries.some((s) => {
+        const matchesGroup =
+          !s.groupId ||
+          normalizeId(s.groupId) === gid ||
+          matchesScheduleGroup(s, gid, exam, subjectsList) ||
+          groupIds.length <= 1;
+        if (!matchesGroup) return false;
+        const matchedSub = subjectsList.find(
+          (sub) => normalizeId(sub.id ?? sub.subjectId) === normalizeId(s.subjectId)
+        );
+        const subName = matchedSub?.name || s.subjectName || "";
+        return (matchedSub ? isLanguageSubject(matchedSub) : false) && !/^english/i.test(subName.trim());
       });
+
       groupSubs.forEach((subject) => {
         const subId = normalizeId(subject.id ?? subject.subjectId);
         const isScheduled = entries.some(
@@ -1932,7 +1931,14 @@ function validateScheduleReadiness(
             (!s.groupId || normalizeId(s.groupId) === gid || matchesScheduleGroup(s, gid, exam, subjectsList) || groupIds.length <= 1),
         );
         if (!isScheduled) {
-          messages.push(`[${groupName}] ${subject.name || "Subject " + subId} has not been scheduled.`);
+          const isOptionalSecondLanguage =
+            selIds.length === 0 &&
+            isLanguageSubject(subject) &&
+            !/^english/i.test(String(subject.name || "").trim()) &&
+            hasScheduledSecondLanguage;
+          if (!isOptionalSecondLanguage) {
+            messages.push(`[${groupName}] ${subject.name || "Subject " + subId} has not been scheduled.`);
+          }
         }
       });
     });
