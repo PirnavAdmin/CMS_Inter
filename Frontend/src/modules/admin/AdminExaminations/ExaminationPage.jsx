@@ -3484,13 +3484,20 @@ export default function ExaminationPage() {
     });
   }, [updateExamNavigation]);
 
-  const backToPreviousPapers = useCallback((savedRecord = null) => {
-    if (savedRecord) {
+  const backToPreviousPapers = useCallback((savedResult = null) => {
+    if (savedResult) {
+      const incomingList = Array.isArray(savedResult) ? savedResult : [savedResult];
       setPreviousYearPapers((prev) => {
-        const exists = prev.some((item) => String(item.id) === String(savedRecord.id));
-        return exists
-          ? prev.map((item) => (String(item.id) === String(savedRecord.id) ? savedRecord : item))
-          : [savedRecord, ...prev];
+        let next = [...prev];
+        incomingList.forEach((savedRecord) => {
+          const idx = next.findIndex((item) => String(item.id) === String(savedRecord.id));
+          if (idx >= 0) {
+            next[idx] = savedRecord;
+          } else {
+            next = [savedRecord, ...next];
+          }
+        });
+        return next;
       });
     }
     setEditingPaperRecord(null);
@@ -5880,7 +5887,7 @@ export default function ExaminationPage() {
     if (examsLoading || examsError) return;
     setDetailState(null); setGlobalPreviewModalState(null); setRemoveState(null); setRemoveScheduleState(null); setCancelExamTargetState(null); setEditingExamState(null);
     if (activeTab === "schedule") setExamIdState(requestedEditId);
-    if (!routeAction || ["create", "edit"].includes(routeAction)) {
+    if (!routeAction || activeTab === "previous-papers" || ["create", "edit", "upload-paper"].includes(routeAction)) {
       if (activeTab === "schedule" && requestedEditId) {
         if (!exams.length) return;
         if (!exams.some((exam) => String(exam.id) === requestedEditId)) showToast("Selected examination is unavailable in this context.", "error");
