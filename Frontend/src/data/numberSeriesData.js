@@ -236,10 +236,10 @@ export function normalizeNumberSeriesItem(item = {}) {
   }));
   const description = item.description || item.Description || "";
   const isActive = item.isActive ?? item.IsActive ?? true;
-  const dynamicPreview = buildNumberFromFormat(format, currentSequence + 1, numberLength);
+  const dynamicPreview = buildNumberFromFormat(format, Math.max(currentSequence + 1, startNumber), numberLength, { PREFIX: prefix });
   
   const currentExample = (item.CurrentSequence !== undefined || item.currentSequence !== undefined) 
-      ? buildNumberFromFormat(format, currentSequence > 0 ? currentSequence : startNumber, numberLength) 
+      ? buildNumberFromFormat(format, currentSequence > 0 ? currentSequence : startNumber, numberLength, { PREFIX: prefix }) 
       : (item.currentExample || dynamicPreview);
       
   const livePreview = (item.LivePreview || item.livePreview) 
@@ -570,14 +570,33 @@ export function resetNumberSeriesSequence(id, newCurrentNumber = 0) {
 export function getNextNumberPreview(series, overrideConfig = null, customTokens = {}) {
   if (!series) return "—";
   const cfg = overrideConfig || series;
-  const nextSeqNum = Number(cfg.currentSequence ?? cfg.currentNumber ?? 0) + 1;
-  return buildNumberFromFormat(cfg.format, nextSeqNum, cfg.numberLength, customTokens);
+  const cur = Number(cfg.currentSequence ?? cfg.currentNumber ?? 0);
+  const start = Number(cfg.startNumber || 1);
+  const nextSeqNum = cur < start ? start : cur + 1;
+  const mergedTokens = {
+    ...(cfg.prefix !== undefined ? { PREFIX: cfg.prefix } : {}),
+    ...customTokens,
+  };
+  return buildNumberFromFormat(cfg.format, nextSeqNum, cfg.numberLength, mergedTokens);
 }
 
 // --- FORMAT VALIDATION ENGINE ---
-export function validateNumberSeries(format, numberLength, currentNumber, allowedTokens = []) {
+export function validateNumberSeries(format, numberLength, currentNumber, allowedTokens = [], options = {}) {
   if (!format || !format.trim()) {
     return { valid: false, message: "Format cannot be empty." };
+  }
+
+  const { prefix, startNumber, requirePrefix } = options || {};
+  const usesPrefixToken = /\{PREFIX\}/i.test(format);
+  if ((requirePrefix || usesPrefixToken) && (!prefix || !String(prefix).trim())) {
+    return { valid: false, message: "Prefix is required when {PREFIX} is used in the format." };
+  }
+
+  if (startNumber !== undefined) {
+    const startVal = Number(startNumber);
+    if (!Number.isFinite(startVal) || !Number.isInteger(startVal) || startVal < 1) {
+      return { valid: false, message: "Start number must be a whole number of at least 1." };
+    }
   }
 
   // Check sequence length overflow

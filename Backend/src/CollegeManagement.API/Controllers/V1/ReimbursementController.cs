@@ -174,11 +174,12 @@ namespace CollegeManagement.API.Controllers.V1
 
             if (!IsAdminOrFinance())
             {
-                var resolvedStaff = ResolveStaffId();
-                if (resolvedStaff.HasValue && resolvedStaff.Value > 0)
+                var resolvedStaff = await ResolveStaffIdAsync();
+                if (!resolvedStaff.HasValue || resolvedStaff.Value <= 0)
                 {
-                    request.StaffId = resolvedStaff.Value;
+                    return Unauthorized(new { Status = false, Message = "Unable to resolve your staff profile for claim submission." });
                 }
+                request.StaffId = resolvedStaff.Value;
             }
             else if (request.StaffId <= 0)
             {
@@ -191,7 +192,12 @@ namespace CollegeManagement.API.Controllers.V1
 
             if (request.CampusId <= 0)
             {
-                request.CampusId = ResolveCampusId() ?? 1;
+                var resolvedCampus = ResolveCampusId();
+                if (!resolvedCampus.HasValue || resolvedCampus.Value <= 0)
+                {
+                    return BadRequest(new { Status = false, Message = "CampusId is required to submit a reimbursement claim." });
+                }
+                request.CampusId = resolvedCampus.Value;
             }
 
             var result = await _service.CreateClaimAsync(request);
@@ -314,14 +320,15 @@ namespace CollegeManagement.API.Controllers.V1
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetClaimById(int id)
         {
-            var (userId, staffId, isPrivileged) = GetCallerIdentity();
+            var (userId, syncStaffId, isPrivileged) = GetCallerIdentity();
+            var staffId = syncStaffId ?? await ResolveStaffIdAsync();
             var result = await _service.GetClaimByIdAsync(id);
             if (result == null)
             {
                 return NotFound(new { Status = false, Message = "Reimbursement claim not found." });
             }
 
-            if (!isPrivileged && staffId.HasValue && result.StaffId != staffId.Value)
+            if (!isPrivileged && (!staffId.HasValue || result.StaffId != staffId.Value))
             {
                 return Forbid();
             }
@@ -509,14 +516,15 @@ namespace CollegeManagement.API.Controllers.V1
                 return BadRequest(new { Status = false, Message = "A valid receipt or invoice file is required." });
             }
 
-            var (userId, staffId, isPrivileged) = GetCallerIdentity();
+            var (userId, syncStaffId, isPrivileged) = GetCallerIdentity();
+            var staffId = syncStaffId ?? await ResolveStaffIdAsync();
             var existing = await _service.GetClaimByIdAsync(id);
             if (existing == null)
             {
                 return NotFound(new { Status = false, Message = "Reimbursement claim not found." });
             }
 
-            if (!isPrivileged && staffId.HasValue && existing.StaffId != staffId.Value)
+            if (!isPrivileged && (!staffId.HasValue || existing.StaffId != staffId.Value))
             {
                 return Forbid();
             }

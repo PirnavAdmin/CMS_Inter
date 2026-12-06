@@ -27,6 +27,7 @@ import {
 import { money } from "@/modules/admin/AdminInventory/inventoryModel.js";
 import { formatMonthLabel, payrollMonth } from "./lopModel.js";
 import {
+  defaultPolicy,
   POLICY_PRESETS,
   getFormulaSummary,
   getLateExample,
@@ -193,20 +194,31 @@ export default function CommonLOPPolicy({
       controller.signal,
     )
       .then((policyData) => {
-        if (!policyData) {
+        if (!policyData || typeof policyData !== "object" || (policyData.policyId === undefined && policyData.enabled === undefined)) {
+          const initialBaseline = {
+            ...defaultPolicy,
+            campusId: scopeCampusId ? Number(scopeCampusId) : null,
+            staffType: "All",
+            maxLopDaysPerMonth: "",
+            effectiveFrom: payrollMonth(),
+          };
           setIsConfigured(false);
-          setIsEditingNew(false);
-          setSaved(null);
-          setDraft(null);
+          setIsEditingNew(true);
+          setSaved(initialBaseline);
+          setDraft(initialBaseline);
+          setActivePresetId("");
           return;
         }
         setIsConfigured(true);
+        setIsEditingNew(false);
         const normalized = {
+          ...defaultPolicy,
           ...policyData,
           campusId: scopeCampusId ? Number(scopeCampusId) : (policyData.campusId ?? null),
           staffType: "All",
           maxLopDaysPerMonth: policyData.maxLopDaysPerMonth ?? "",
           effectiveFrom: policyData.effectiveFrom || payrollMonth(),
+          shiftStart: policyData.shiftStart ? String(policyData.shiftStart).slice(0, 5) : "09:00",
         };
         setSaved(normalized);
         setDraft(normalized);
@@ -290,9 +302,11 @@ export default function CommonLOPPolicy({
 
   const formulaSummary = useMemo(() => {
     if (!draft) return null;
-    const sample = sim.salary ? Number(sim.salary) : 30000;
+    const sample = draft.deductionComponent === "Basic"
+      ? (sim.basicPay ? Number(sim.basicPay) : 20000)
+      : (sim.salary ? Number(sim.salary) : 35000);
     return getFormulaSummary(draft, sample, simResult?.periodDays || 30);
-  }, [draft, sim.salary, simResult?.periodDays]);
+  }, [draft, sim.salary, sim.basicPay, simResult?.periodDays]);
 
   const handleApplyPreset = (preset) => {
     if (!draft) return;
@@ -391,8 +405,12 @@ export default function CommonLOPPolicy({
               </div>
               {isDirty ? (
                 <span className="lop-pill is-warn">Unsaved Changes</span>
+              ) : !isConfigured ? (
+                <span className="lop-pill is-warn">Not Configured (Draft)</span>
               ) : (
-                <span className="lop-pill is-success">Saved &amp; Active</span>
+                <span className={`lop-pill ${draft.enabled ? "is-success" : "is-muted"}`}>
+                  {draft.enabled ? "Saved & Active" : "Saved · Paused"}
+                </span>
               )}
             </div>
 
@@ -850,11 +868,15 @@ export default function CommonLOPPolicy({
             )}
 
             {/* Bottom Action / Save Bar */}
-            <div className={`lop-save-bar ${isDirty ? "is-dirty" : ""}`}>
+            <div className={`lop-save-bar ${isDirty || !isConfigured ? "is-dirty" : ""}`}>
               <div className="lop-save-status">
                 {isDirty ? (
                   <span className="lop-save-dirty-text">
                     <AlertTriangle size={15} /> You have unsaved changes to this policy.
+                  </span>
+                ) : !isConfigured ? (
+                  <span className="lop-save-dirty-text">
+                    <Info size={15} /> Not saved yet — review rules and click &quot;Save &amp; Apply Policy&quot; to activate for this campus.
                   </span>
                 ) : (
                   <span className="lop-save-clean-text">
@@ -910,17 +932,25 @@ export default function CommonLOPPolicy({
                 <div className="lop-eco-hero-card">
                   <div className="lop-eco-hero-grid">
                     <div className="lop-eco-metric-box is-takehome">
-                      <span className="lop-eco-metric-label">Estimated Take-Home</span>
+                      <span className="lop-eco-metric-label">
+                        {draft.enabled && !draft.autoApplyToPayroll ? "Simulated Pay (No Auto-Cut)" : "Estimated Take-Home"}
+                      </span>
                       <strong className="lop-eco-metric-val">{money(simResult.salaryAfterLOP)}</strong>
-                      <small className="lop-eco-metric-sub">Gross: {money(simResult.monthlySalary)}</small>
+                      <small className="lop-eco-metric-sub">
+                        Gross: {money(simResult.grossSalary ?? sim.salary ?? 0)}
+                      </small>
                     </div>
                     <div className={`lop-eco-metric-box ${simResult.deduction > 0 ? "is-penalty" : "is-clean"}`}>
-                      <span className="lop-eco-metric-label">Total LOP Penalty</span>
+                      <span className="lop-eco-metric-label">
+                        {draft.enabled && !draft.autoApplyToPayroll ? "Tracked LOP Impact" : "Total LOP Penalty"}
+                      </span>
                       <strong className="lop-eco-metric-val">
                         {simResult.deduction > 0 ? `−${money(simResult.deduction)}` : "₹0.00"}
                       </strong>
                       <span className="lop-eco-pill">
-                        {simResult.lopDays > 0 ? `${simResult.lopDays} LOP Days` : "0 Days · Clean"}
+                        {simResult.lopDays > 0
+                          ? `${simResult.lopDays} LOP Days${draft.enabled && !draft.autoApplyToPayroll ? " · Track Only" : ""}`
+                          : "0 Days · Clean"}
                       </span>
                     </div>
                   </div>
@@ -1126,6 +1156,14 @@ export default function CommonLOPPolicy({
                             <CalendarX size={12} className="is-indigo" /> Half-Day Attendances ({sim.halfDayCount} half days)
                           </span>
                           <strong>{simResult.halfDayLopDays}d LOP ({money((simResult.perDayRate || 0) * simResult.halfDayLopDays)})</strong>
+                        </div>
+                      )}
+                      {simResult.isCapped && (
+                        <div className="lop-eco-receipt-row" style={{ background: "#fffbeb", borderRadius: "6px", padding: "6px 8px" }}>
+                          <span className="lop-receipt-title">
+                            <ShieldCheck size={12} className="is-amber" /> Monthly Cap Applied (Max {simResult.cappedAt}d/mo)
+                          </span>
+                          <strong>Capped {simResult.uncappedLopDays}d → {simResult.lopDays}d</strong>
                         </div>
                       )}
                     </div>

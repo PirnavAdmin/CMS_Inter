@@ -187,10 +187,21 @@ namespace CollegeManagement.API.Repositories.Implementations
         public async Task<Designation> AddAsync(Designation designation)
         {
             var conn = await GetOpenConnectionAsync();
-            int resolvedCollegeId = designation.CollegeId.HasValue && designation.CollegeId.Value > 0 
-                ? designation.CollegeId.Value 
-                : (designation.CampusId.HasValue ? await conn.ExecuteScalarAsync<int>("SELECT COALESCE((SELECT CollegeId FROM Campuses WHERE CampusId = @CampusId), 1);", new { CampusId = designation.CampusId }) : 1);
-            designation.CollegeId = resolvedCollegeId;
+            int? resolvedCollegeId = designation.CollegeId.HasValue && designation.CollegeId.Value > 0
+                ? designation.CollegeId.Value
+                : null;
+            if (!resolvedCollegeId.HasValue && designation.CampusId.HasValue && designation.CampusId.Value > 0)
+            {
+                resolvedCollegeId = await conn.ExecuteScalarAsync<int?>(
+                    "SELECT CollegeId FROM Campuses WHERE CampusId = @CampusId LIMIT 1;",
+                    new { CampusId = designation.CampusId });
+            }
+            resolvedCollegeId ??= ResolveCollegeId();
+            if (!resolvedCollegeId.HasValue || resolvedCollegeId.Value <= 0)
+            {
+                throw new InvalidOperationException("College context is required to create a designation.");
+            }
+            designation.CollegeId = resolvedCollegeId.Value;
 
             var id = await conn.ExecuteScalarAsync<int>(
                 "sp_CreateDesignation",

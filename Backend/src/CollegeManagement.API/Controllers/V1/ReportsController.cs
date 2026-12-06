@@ -58,6 +58,12 @@ public class ReportsController : ControllerBase
     private ReportFilterDto PrepareFilter(ReportFilterDto? filter)
     {
         filter ??= new ReportFilterDto();
+        filter.CollegeId ??= GetCollegeIdFromUser();
+        if (filter.AllCampuses)
+        {
+            filter.CampusId = null;
+            return filter;
+        }
         filter.CampusId = GetCampusIdFromRequest(filter.CampusId);
         return filter;
     }
@@ -67,17 +73,18 @@ public class ReportsController : ControllerBase
     // =========================================================================
 
     [HttpGet("filters/boards")]
-    public async Task<IActionResult> GetBoards([FromQuery] int? campusId = null, CancellationToken ct = default)
+    public async Task<IActionResult> GetBoards([FromQuery] int? campusId = null, [FromQuery] bool allCampuses = false, CancellationToken ct = default)
     {
-        campusId = GetCampusIdFromRequest(campusId);
-        var result = await _reportService.GetFilterBoardsAsync(campusId, ct);
+        campusId = allCampuses ? null : GetCampusIdFromRequest(campusId);
+        var collegeId = GetCollegeIdFromUser();
+        var result = await _reportService.GetFilterBoardsAsync(campusId, collegeId, ct);
         return Ok(result);
     }
 
     [HttpGet("filters/academic-years")]
-    public async Task<IActionResult> GetAcademicYears([FromQuery] int? boardId = null, [FromQuery] int? campusId = null, CancellationToken ct = default)
+    public async Task<IActionResult> GetAcademicYears([FromQuery] int? boardId = null, [FromQuery] int? campusId = null, [FromQuery] bool allCampuses = false, CancellationToken ct = default)
     {
-        campusId = GetCampusIdFromRequest(campusId);
+        campusId = allCampuses ? null : GetCampusIdFromRequest(campusId);
         var collegeId = GetCollegeIdFromUser();
         var result = await _reportService.GetFilterAcademicYearsAsync(boardId, campusId, collegeId, ct);
         return Ok(result);
@@ -108,10 +115,12 @@ public class ReportsController : ControllerBase
         [FromQuery] int? boardId = null,
         [FromQuery] int? academicYearId = null,
         [FromQuery] int? academicLevelId = null,
+        [FromQuery] bool allCampuses = false,
         CancellationToken ct = default)
     {
-        campusId = GetCampusIdFromRequest(campusId);
-        var result = await _reportService.GetFilterSectionsAsync(campusId, groupId, boardId, academicYearId, academicLevelId, ct);
+        campusId = allCampuses ? null : GetCampusIdFromRequest(campusId);
+        var collegeId = GetCollegeIdFromUser();
+        var result = await _reportService.GetFilterSectionsAsync(campusId, groupId, boardId, academicYearId, academicLevelId, collegeId, ct);
         return Ok(result);
     }
 

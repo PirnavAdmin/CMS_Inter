@@ -36,22 +36,18 @@ namespace CollegeManagement.API.Controllers.V1
 
         private int? ResolveCollegeId(int? queryCollegeId = null)
         {
-            if (queryCollegeId.HasValue && queryCollegeId.Value > 0)
-            {
-                return queryCollegeId.Value;
-            }
             if (User?.Identity?.IsAuthenticated != true) return null;
             var role = _jwtTokenHelper.GetRole(User);
             if (User.IsInRole("Super Admin") || string.Equals(role, "Super Admin", System.StringComparison.OrdinalIgnoreCase))
             {
-                return null;
+                return queryCollegeId.HasValue && queryCollegeId.Value > 0 ? queryCollegeId.Value : null;
             }
             var collegeId = _jwtTokenHelper.GetCollegeId(User);
             if (collegeId.HasValue && collegeId.Value > 0)
             {
                 return collegeId.Value;
             }
-            return null;
+            return queryCollegeId.HasValue && queryCollegeId.Value > 0 ? queryCollegeId.Value : null;
         }
 
         /// <summary>

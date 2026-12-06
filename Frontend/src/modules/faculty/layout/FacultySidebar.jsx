@@ -93,14 +93,23 @@ export default function FacultySidebar() {
   const isPendingOnboarding = isFaculty && !isCompleted;
 
   const [supportContact, setSupportContact] = useState({
-    name: "Central HR Administration",
-    email: campusContentDefaults.contactEmail || "support@pirnavcollege.com",
-    phone: campusContentDefaults.contactPhone || "+91 9398649798",
+    name: authUser?.collegeName ? `${authUser.collegeName} HR Helpdesk` : "HR Helpdesk",
+    email: "",
+    phone: "",
   });
 
   useEffect(() => {
     let active = true;
-    const campusId = authUser?.campusId || profileData?.campusId || 1;
+    const campusId = authUser?.campusId || profileData?.campusId || null;
+    if (!campusId) {
+      if (authUser?.collegeName || profileData?.collegeName) {
+        setSupportContact((prev) => ({
+          ...prev,
+          name: `${authUser?.collegeName || profileData?.collegeName} HR Helpdesk`,
+        }));
+      }
+      return undefined;
+    }
     readCampusImages(campusId)
       .then((cfg) => {
         if (active && cfg) {

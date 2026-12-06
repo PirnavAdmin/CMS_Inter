@@ -239,9 +239,9 @@ namespace CollegeManagement.API.Services.Implementations
             return await _designationRepository.GetSummaryAsync(campusId, collegeId);
         }
 
-        public async Task<bool> ValidateNameAsync(string name, int? excludeId = null, int? campusId = null)
+        public async Task<bool> ValidateNameAsync(string name, int? excludeId = null, int? campusId = null, int? collegeId = null)
         {
-            return await _designationRepository.IsNameUniqueAsync(name, excludeId, campusId);
+            return await _designationRepository.IsNameUniqueAsync(name, excludeId, campusId, collegeId);
         }
 
         public async Task<MasterImportResultDto> ImportDesignationsFromExcelAsync(Microsoft.AspNetCore.Http.IFormFile file, string? defaultStaffType = null, int? defaultDepartmentId = null, int? campusId = null, int? collegeId = null)

@@ -31,7 +31,6 @@ export default function FacultyLayout({ children }) {
       {sidebarOpen && (
         <div
           className="cms-backdrop-mobile is-open"
-          style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", zIndex: 55 }}
           onClick={() => setSidebarOpen(false)}
         />
       )}

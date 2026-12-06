@@ -4,6 +4,7 @@ import { Plus, Calendar, X, Loader2, AlertCircle, CheckCircle2, RefreshCw } from
 import "../styles/FacultyLeave.css";
 import { useFacultySafe } from "../FacultyContext.jsx";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
+import { useCampusContext } from "@/context/CampusContext.jsx";
 import apiClient, { getApiErrorMessage } from "@/api/apiClient.js";
 import { getAuthUser, getAuthToken } from "@/modules/auth/authStorage.js";
 
@@ -19,8 +20,9 @@ export default function FacultyLeave() {
   const context = useFacultySafe();
   const profileData = context?.profileData || {};
   const academicCtx = useAcademicContext?.() || {};
+  const campusCtx = useCampusContext?.() || {};
   const selectedAcademicYearId = academicCtx.selectedAcademicYearId;
-  const selectedCampusId = academicCtx.selectedCampusId;
+  const selectedCampusId = campusCtx.selectedCampusId ?? academicCtx.selectedCampusId;
 
   const [leaveList, setLeaveList] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -87,11 +89,13 @@ export default function FacultyLeave() {
 
   const effectiveCampusId = useMemo(() => {
     const a = getAuthUser();
-    return Number(selectedCampusId || profileData?.campusId || a?.campusId || 1);
+    const c = Number(selectedCampusId || profileData?.campusId || a?.campusId || 0);
+    return c > 0 ? c : null;
   }, [selectedCampusId, profileData?.campusId]);
 
   const effectiveAcademicYearId = useMemo(() => {
-    return Number(selectedAcademicYearId || 1);
+    const y = Number(selectedAcademicYearId || 0);
+    return y > 0 ? y : null;
   }, [selectedAcademicYearId]);
 
   // Fetch real leave data and categories from backend
@@ -129,7 +133,9 @@ export default function FacultyLeave() {
 
       // Fetch official holidays to exclude from working days
       try {
-        const holRes = await apiClient.get("/api/v1/holidays", { params: { pageSize: 100 } });
+        const holParams = { pageSize: 100 };
+        if (effectiveCampusId) holParams.campusId = effectiveCampusId;
+        const holRes = await apiClient.get("/api/v1/holidays", { params: holParams });
         const hList = holRes?.data?.data || holRes?.data || [];
         if (Array.isArray(hList)) setHolidays(hList);
       } catch {}
@@ -139,16 +145,7 @@ export default function FacultyLeave() {
       let balanceObj = null;
 
       try {
-        let histRes;
-        try {
-          histRes = await apiClient.get("/api/v1/staff-attendance/leave/my-history");
-        } catch {
-          if (effectiveStaffId) {
-            histRes = await apiClient.get(
-              `/api/v1/staff-attendance/leave/history/staff/${effectiveStaffId}`
-            );
-          }
-        }
+        const histRes = await apiClient.get("/api/v1/staff-attendance/leave/my-history");
         const histData = histRes?.data?.data || histRes?.data?.Data;
         if (histData) {
           balanceObj = histData.balance || null;
@@ -158,21 +155,6 @@ export default function FacultyLeave() {
         }
       } catch (histErr) {
         console.warn("Could not fetch staff leave history:", histErr);
-      }
-
-      // 3. Fallback to /api/v1/staff-attendance/leave?staffId=... if history is empty
-      if (leaves.length === 0) {
-        try {
-          const leaveRes = await apiClient.get("/api/v1/staff-attendance/leave", {
-            params: { staffId: effectiveStaffId, campusId: effectiveCampusId },
-          });
-          const leaveData = leaveRes?.data?.data || leaveRes?.data?.Data || leaveRes?.data;
-          if (Array.isArray(leaveData) && leaveData.length > 0) {
-            leaves = leaveData;
-          }
-        } catch (leaveErr) {
-          console.warn("Could not fetch leaves list:", leaveErr);
-        }
       }
 
       // Sort newest first
@@ -414,9 +396,9 @@ export default function FacultyLeave() {
               setCategories(catList);
             }
           } catch (createErr) {
-            console.warn("Could not create leave category on server, submitting directly:", createErr);
-            targetCategoryId = categories[0]?.leaveCategoryId || 1;
-            targetLeaveType = customName;
+            notify(getApiErrorMessage(createErr) || "Could not create custom leave category.", "error");
+            setLeaveSubmitting(false);
+            return;
           }
         }
       } else {
@@ -444,12 +426,12 @@ export default function FacultyLeave() {
       const payload = {
         staffId: effectiveStaffId,
         leaveType: targetLeaveType,
-        leaveCategoryId: Number(targetCategoryId || 1),
+        ...(Number(targetCategoryId) > 0 ? { leaveCategoryId: Number(targetCategoryId) } : {}),
         startDate: new Date(leaveForm.fromDate).toISOString(),
         endDate: new Date(leaveForm.toDate).toISOString(),
         reason: leaveForm.reason.trim(),
         departmentId: effectiveDepartmentId,
-        academicYearId: effectiveAcademicYearId,
+        ...(effectiveAcademicYearId ? { academicYearId: effectiveAcademicYearId } : {}),
       };
 
       const res = await apiClient.post("/api/v1/staff-attendance/leave", payload);
@@ -457,7 +439,7 @@ export default function FacultyLeave() {
         notify("Leave application submitted successfully!");
         setShowLeaveModal(false);
         setLeaveForm({
-          categoryId: categories[0]?.leaveCategoryId || 1,
+          categoryId: categories[0]?.leaveCategoryId || "",
           customLeaveType: "",
           fromDate: "",
           toDate: "",

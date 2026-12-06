@@ -168,6 +168,20 @@
   border-color: rgba(46, 125, 50, 0.45) !important;
 }
 
+.sp-check-status-badge.absent {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+[data-theme="dark"] .sp-check-status-badge.absent,
+:root[data-theme="dark"] .sp-check-status-badge.absent,
+.dark-theme .sp-check-status-badge.absent {
+  background: rgba(185, 28, 28, 0.2) !important;
+  color: #fca5a5 !important;
+  border-color: rgba(239, 68, 68, 0.45) !important;
+}
+
 .sp-check-status-badge.in {
   background: #eaf4dc;
   color: #3b5a10;

@@ -8,7 +8,7 @@ import { Field, SkeletonPage, SkeletonRow, SkeletonText, Toast, useConfirmDialog
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import { useCampusContext } from "@/context/CampusContext.jsx";
 import apiClient, { getApiErrorMessage } from "@/api/axios.js";
-import {  getStoredCertificateTemplates, DEFAULT_CERTIFICATE_TEMPLATES, normalizeApiTemplate, extractCleanCertificateBody  } from "@/modules/admin/AdminTemplates/TemplatesPage.jsx";
+import { getActiveInstitutionBranding, getStoredCertificateTemplates, DEFAULT_CERTIFICATE_TEMPLATES, normalizeApiTemplate, extractCleanCertificateBody } from "@/modules/admin/AdminTemplates/TemplatesPage.jsx";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
 import pirnavCollegeCrest from "@/assets/pirnav-college-crest.png";
 import principalSignatureImg from "@/assets/signature.png";
@@ -424,6 +424,9 @@ const normalizeStudentRecord = (raw) => {
   const status = String(pick(raw, ["status", "Status"]) || "").trim();
   const isActive = pick(raw, ["isActive", "IsActive"]) !== false;
 
+  const feeClearanceStatus = String(pick(raw, ["feeClearanceStatus", "FeeClearanceStatus"]) || "").trim();
+  const feeDueAmount = Number(pick(raw, ["feeDueAmount", "FeeDueAmount"]) ?? 0) || 0;
+
   return {
     id: studentId || null,
     studentId: cleanStudentId,
@@ -440,6 +443,8 @@ const normalizeStudentRecord = (raw) => {
     sectionId,
     board: String(pick(raw, ["boardName", "BoardName", "board", "Board"]) || "").trim(),
     boardId,
+    feeClearanceStatus,
+    feeDueAmount,
     status,
     isActive,
   };
@@ -846,7 +851,7 @@ export const FALLBACK_PLACEHOLDERS = {
   course_name: "Intermediate (MPC)",
   certificate_number: "BC/2026/001",
   issue_date: "11 Sep 2026",
-  place: "Vijayawada",
+  place: "Campus",
   purpose: "Higher Education / Official Purpose",
   principal_name: "Principal",
   study_from: "June 2025",
@@ -1026,8 +1031,8 @@ export function renderTemplateWithRecord(text, record = {}) {
     requestdate: requestDateStr,
     RequestDate: requestDateStr,
 
-    place: record.place || record.Place || "Vijayawada",
-    Place: record.place || record.Place || "Vijayawada",
+    place: record.place || record.Place || getActiveInstitutionBranding().place,
+    Place: record.place || record.Place || getActiveInstitutionBranding().place,
     purpose: purposeStr,
     Purpose: purposeStr,
     remarks: remarksStr,
@@ -1099,10 +1104,10 @@ export function renderTemplateWithRecord(text, record = {}) {
     ScholarshipConcession: record.scholarshipConcession || record.ScholarshipConcession || "No (All Dues Cleared)",
     identification_marks: record.identificationMarks || record.IdentificationMarks || "1. A mole on the left cheek; 2. A scar on right index finger",
     IdentificationMarks: record.identificationMarks || record.IdentificationMarks || "1. A mole on the left cheek; 2. A scar on right index finger",
-    college_name: "Pirnav College",
-    CollegeName: "Pirnav College",
-    college_address: "D.No. 12-3-45, College Road, Vijayawada - 520 001, Andhra Pradesh",
-    CollegeAddress: "D.No. 12-3-45, College Road, Vijayawada - 520 001, Andhra Pradesh",
+    college_name: record.collegeName || getActiveInstitutionBranding().collegeName,
+    CollegeName: record.collegeName || getActiveInstitutionBranding().collegeName,
+    college_address: record.collegeAddress || getActiveInstitutionBranding().campusAddress,
+    CollegeAddress: record.collegeAddress || getActiveInstitutionBranding().campusAddress,
     custom_body: record.customBody || record.CustomBody || record.purpose || "has demonstrated commendable academic performance and exemplary conduct",
     CustomBody: record.customBody || record.CustomBody || record.purpose || "has demonstrated commendable academic performance and exemplary conduct",
   };
@@ -1236,9 +1241,10 @@ function getCertificateTemplate(type, record) {
   const leavingDate = record?.leavingDate || record?.LeavingDate || record?.issueDate || (record?.date ? String(record.date) : "Present Date");
 
   if (target.includes("bonafide") || presentation?.template === "bonafide") {
+    const branding = getActiveInstitutionBranding();
     return {
       heading: "Bonafide Certificate",
-      paragraphOne: `This is to certify that Mr./Ms. ${studentName} (S/o / D/o ${fatherName}) bearing Student ID ${studentIdStr} and Admission Number ${admissionNo} is a bonafide student of Pirnav College (Intermediate / Junior College), Vijayawada. He/She is studying in ${group} Group, ${year} during the academic year ${academicYear}.`,
+      paragraphOne: `This is to certify that Mr./Ms. ${studentName} (S/o / D/o ${fatherName}) bearing Student ID ${studentIdStr} and Admission Number ${admissionNo} is a bonafide student of ${branding.collegeName}, ${branding.place}. He/She is studying in ${group} Group, ${year} during the academic year ${academicYear}.`,
       paragraphTwo: `This certificate is issued for the purpose of ${safePurpose}.`,
       borderColor: "#1e3a8a",
       badgeBgColor: "#1e3a8a",
@@ -1560,8 +1566,39 @@ const CERTIFICATE_PRINT_CSS = `
   }
 `;
 
+const resolveCertToastProps = (toastVal) => {
+  if (!toastVal) return { message: "", type: "success" };
+  if (typeof toastVal === "object") {
+    return { message: toastVal.message || "", type: toastVal.type || "success" };
+  }
+  const msg = String(toastVal);
+  const lower = msg.toLowerCase();
+  const isErr =
+    lower.includes("fail") ||
+    lower.includes("error") ||
+    lower.includes("unable") ||
+    lower.includes("invalid") ||
+    lower.includes("unsupported") ||
+    lower.includes("no certificates were generated") ||
+    lower.includes("could not be generated") ||
+    lower.includes("not available") ||
+    lower.includes("already has");
+  return { message: msg, type: isErr ? "error" : "success" };
+};
+
+const getCertVerifyOrigin = () =>
+  typeof window !== "undefined" && window.location?.origin ? window.location.origin : "";
+
+const formatSealLines = (collegeName = "") => {
+  const words = String(collegeName || "Institution").trim().split(/\s+/).filter(Boolean);
+  if (words.length <= 1) return [words[0]?.toUpperCase() || "INSTITUTION", "SEAL"];
+  if (words.length === 2) return [words[0].toUpperCase(), words[1].toUpperCase()];
+  return [words.slice(0, Math.ceil(words.length / 2)).join(" ").toUpperCase(), words.slice(Math.ceil(words.length / 2)).join(" ").toUpperCase()];
+};
+
 function buildPrintHtml(record) {
   if (!record) return "";
+  const branding = getActiveInstitutionBranding();
   const certificateNo = escapeHtml(record.number || "CERT-001");
   const student = escapeHtml(record.student || "");
   const template = getCertificateTemplate(record.type, record) || {
@@ -1578,7 +1615,15 @@ function buildPrintHtml(record) {
   const templateParaOne = escapeHtml(template.paragraphOne || "");
   const templateParaTwo = escapeHtml(template.paragraphTwo || "");
   const issueDate = escapeHtml(formatDateDdMmYyyy(record.issue || record.requestDate || todayIso()));
-  const place = escapeHtml(record.place || "Vijayawada");
+  const place = escapeHtml(record.place || branding.place || "Campus");
+  const collegeUpper = escapeHtml((record.collegeName || branding.collegeName).toUpperCase());
+  const collegeTitle = escapeHtml(record.collegeName || branding.collegeName);
+  const collegeAddress = escapeHtml(record.collegeAddress || branding.campusAddress);
+  const boardTitle = escapeHtml(record.board || branding.boardName || "Board of Intermediate Education");
+  const collegeCodeStr = escapeHtml(record.collegeCode || branding.collegeCode || "");
+  const tagline = escapeHtml(branding.tagline || "(Academic Administration)");
+  const [sealLine1, sealLine2] = formatSealLines(record.collegeName || branding.collegeName);
+  const verifyUrl = `${getCertVerifyOrigin()}/verify-certificate/${encodeURIComponent(certificateNo)}`;
   const remarks = ""; // Remarks are internal and should not be printed on the certificate
   const orientation = getCertificateOrientation(record.type, record.orientation) || "landscape";
 
@@ -1587,6 +1632,9 @@ function buildPrintHtml(record) {
   const badgeTextColor = template.badgeTextColor || "#ffffff";
   const signatureType = escapeHtml(template.signatureType || "Principal");
   const signatureHtml = renderSignatureHtml(record.signature) || `<span class="sig-handwritten style-cursive-hand">${signatureType} Signature</span>`;
+  const crestMarkup = branding.isTenantCollege
+    ? `<div style="width:52px;height:52px;border-radius:50%;background:${borderColor};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;letter-spacing:1px;">${escapeHtml(branding.initials || "IC")}</div>`
+    : `<img src="${pirnavCollegeCrest}" alt="${collegeTitle}" class="cert-logo-img" />`;
 
   return `<!doctype html>
 <html>
@@ -1603,18 +1651,17 @@ function buildPrintHtml(record) {
         <header class="cert-header">
           <div class="cert-header-grid">
             <div class="cert-header-left">
-              <img src="${pirnavCollegeCrest}" alt="Pirnav College" class="cert-logo-img" />
+              ${crestMarkup}
             </div>
             <div class="cert-header-center">
-              <h1 class="cert-institution-name" style="color: ${borderColor}">PIRNAV COLLEGE</h1>
-              <p class="cert-tagline" style="color: ${borderColor}">(Intermediate / Junior College)</p>
-              <p class="cert-address">D.No. 12-3-45, College Road, Vijayawada - 520 001, Andhra Pradesh</p>
+              <h1 class="cert-institution-name" style="color: ${borderColor}">${collegeUpper}</h1>
+              <p class="cert-tagline" style="color: ${borderColor}">${tagline}</p>
+              <p class="cert-address">${collegeAddress}</p>
             </div>
             <div class="cert-header-right">
               <small>Affiliated to</small>
-              <strong>Board of Intermediate Education</strong>
-              <small>Andhra Pradesh (BIEAP)</small>
-              <small>College Code: 12345</small>
+              <strong>${boardTitle}</strong>
+              ${collegeCodeStr ? `<small>Code: ${collegeCodeStr}</small>` : ""}
             </div>
           </div>
 
@@ -1643,7 +1690,7 @@ function buildPrintHtml(record) {
             ${template.qrEnabled !== false ? `
               <div class="cert-qr-placeholder">
                 <div class="cert-qr-svg-wrap" style="width: 48px; height: 48px;">
-                  ${generateQrCodeSvg(`https://pirnavcollege.edu.in/verify-certificate/${encodeURIComponent(certificateNo)}`, 48, borderColor)}
+                  ${generateQrCodeSvg(verifyUrl, 48, borderColor)}
                 </div>
                 <span>Scan to verify</span>
               </div>
@@ -1652,7 +1699,7 @@ function buildPrintHtml(record) {
 
           <div class="cert-footer-col center">
             <div class="cert-seal-stamp" style="border-color: ${borderColor}; color: ${borderColor};">
-              <span>PIRNAV<br/>COLLEGE</span>
+              <span>${escapeHtml(sealLine1)}<br/>${escapeHtml(sealLine2)}</span>
             </div>
           </div>
 
@@ -1660,7 +1707,7 @@ function buildPrintHtml(record) {
             <div class="cert-sig-line">
               ${signatureHtml}
               <strong class="sig-title">${signatureType}</strong>
-              <small>Pirnav College</small>
+              <small>${collegeTitle}</small>
             </div>
           </div>
         </footer>
@@ -1674,10 +1721,27 @@ function buildPrintHtml(record) {
 export default function CertificatesManagementView({ Layout = DashboardLayout, pageSize: initialPageSize = 10 }) {
   const PAGE_SIZE = initialPageSize;
   const { confirm, confirmationDialog } = useConfirmDialog();
-  const { selectedBoard, selectedAcademicYear, selectedBoardId, selectedAcademicYearId } = useAcademicContext();
-  const { selectedCampusId } = useCampusContext();
+  const {
+    selectedBoard,
+    selectedAcademicYear,
+    selectedBoardId,
+    selectedAcademicYearId,
+    boardsLoading,
+    academicYearsLoading,
+  } = useAcademicContext();
+  const { selectedCampus, selectedCampusId, loading: campusLoading } = useCampusContext();
   const navbarBoardName = selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.code || "";
   const navbarYearName = selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code || "";
+  const institutionBranding = useMemo(
+    () => getActiveInstitutionBranding(selectedCampus, selectedBoard, selectedAcademicYear),
+    [selectedCampus, selectedBoard, selectedAcademicYear]
+  );
+  const academicYearCampusId = selectedAcademicYear?.campusId ?? selectedAcademicYear?.CampusId;
+  const isAcademicYearSyncedToCampus =
+    !selectedCampusId ||
+    !academicYearCampusId ||
+    String(academicYearCampusId) === String(selectedCampusId);
+  const isContextReady = !campusLoading && !boardsLoading && !academicYearsLoading && isAcademicYearSyncedToCampus;
 
   const [rows, setRows] = useState([]);
   const [studentRows, setStudentRows] = useState([]);
@@ -1767,14 +1831,21 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
   const bulkStudentRequestRef = useRef(0);
   const detailsRequestRef = useRef(0);
   const filtersReadyRef = useRef(false);
+  const generatingInFlightRef = useRef(false);
 
   const [activeTemplatesList, setActiveTemplatesList] = useState([]);
 
   useEffect(() => {
+    if (!isContextReady) return undefined;
     let active = true;
     const loadConfiguredTemplates = async () => {
       try {
-        const res = await apiClient.get(CERTIFICATE_API.activeTemplates, { skipGlobalLoader: true, silent: true, skipErrorLog: true });
+        const res = await apiClient.get(CERTIFICATE_API.activeTemplates, {
+          params: selectedCampusId ? { campusId: selectedCampusId } : undefined,
+          skipGlobalLoader: true,
+          silent: true,
+          skipErrorLog: true,
+        });
         const list = unwrapListPayload(res?.data);
         if (active) {
           setActiveTemplatesList(Array.isArray(list) ? list : []);
@@ -1785,21 +1856,30 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
     };
     loadConfiguredTemplates();
     return () => { active = false; };
-  }, []);
+  }, [isContextReady, selectedCampusId, selectedBoardId]);
 
   const availableCertificateTypes = useMemo(() => {
     const fromRequestType = fromRequestMeta?.type ? [fromRequestMeta.type] : [];
     const currentFormType = form?.type ? [form.type] : [];
+    const boardMeta = `${selectedBoard?.code || ""} ${selectedBoard?.name || selectedBoard?.boardName || ""}`.toLowerCase();
+    const isTsbieBoard = boardMeta.includes("tsbie") || boardMeta.includes("telangana");
+    const isBieapBoard = boardMeta.includes("bieap") || boardMeta.includes("andhra");
 
     // Load strictly from the current college's configured active certificate templates (empty when unconfigured)
     const dynamicTypes = Array.isArray(activeTemplatesList)
       ? activeTemplatesList
-          .filter((t) => t?.isActive !== false && String(t?.status || "").toLowerCase() !== "inactive")
+          .filter((t) => {
+            if (t?.isActive === false || String(t?.status || "").toLowerCase() === "inactive") return false;
+            const label = String(t.title || t.name || t.certificateType || t.templateName || "").toLowerCase();
+            if (isBieapBoard && label.includes("tsbie")) return false;
+            if (isTsbieBoard && label.includes("bieap")) return false;
+            return true;
+          })
           .map((t) => t.title || t.name || t.certificateType || t.templateName)
           .filter((title) => Boolean(title) && !String(title).toLowerCase().includes("upload") && !String(title).toLowerCase().includes("card"))
       : [];
     return Array.from(new Set([...dynamicTypes, ...fromRequestType, ...currentFormType])).filter(Boolean);
-  }, [activeTemplatesList, fromRequestMeta?.type, form?.type]);
+  }, [activeTemplatesList, fromRequestMeta?.type, form?.type, selectedBoard]);
 
   const formFields = useMemo(
     () => baseFormFields.map((field) => {
@@ -1903,7 +1983,12 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
 
   const loadActiveTemplates = async () => {
     try {
-      const response = await apiClient.get(CERTIFICATE_API.activeTemplates, { skipGlobalLoader: true, silent: true, skipErrorLog: true });
+      const response = await apiClient.get(CERTIFICATE_API.activeTemplates, {
+        params: selectedCampusId ? { campusId: selectedCampusId } : undefined,
+        skipGlobalLoader: true,
+        silent: true,
+        skipErrorLog: true,
+      });
       const list = unwrapListPayload(response?.data);
       const serverList = Array.isArray(list) ? list.map((item) => normalizeApiTemplate(item)).filter(Boolean) : [];
       setActiveTemplates(serverList);
@@ -2059,13 +2144,19 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
   };
 
   useEffect(() => {
-    (async () => {
-      await Promise.allSettled([loadActiveTemplates(), loadStudents()]);
-      await Promise.allSettled([loadCertificates(), loadWorkflowStats()]);
-      filtersReadyRef.current = true;
-    })();
+    if (!isContextReady) return undefined;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      if (!active) return;
+      await Promise.allSettled([loadActiveTemplates(), loadStudents(), loadCertificates(), loadWorkflowStats()]);
+      if (active) filtersReadyRef.current = true;
+    }, filtersReadyRef.current ? 200 : 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isContextReady, selectedCampusId, selectedBoardId, selectedAcademicYearId]);
 
   // Real-time listener for incoming student certificate requests
   useEffect(() => {
@@ -2173,22 +2264,11 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
   }, [selectedBoardId, selectedAcademicYearId]);
 
   useEffect(() => {
-    if (!filtersReadyRef.current) return undefined;
-    const timer = window.setTimeout(() => {
-      loadStudents();
-      loadCertificates();
-      loadWorkflowStats();
-    }, 300);
+    if (!isContextReady || generationMode !== "bulk") return undefined;
+    const timer = window.setTimeout(loadBulkEligibleStudents, 250);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCampusId, selectedBoardId, selectedAcademicYearId]);
-
-  useEffect(() => {
-    if (generationMode !== "bulk") return undefined;
-    const timer = window.setTimeout(loadBulkEligibleStudents, 300);
-    return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [generationMode, selectedCampusId, selectedBoardId, selectedAcademicYearId]);
+  }, [isContextReady, generationMode, selectedCampusId, selectedBoardId, selectedAcademicYearId]);
 
   useEffect(() => {
     if (!printPreview) return;
@@ -2429,7 +2509,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
 
   const generateCertificate = async () => {
     if (!validate()) return;
-    if (creating) return;
+    if (generatingInFlightRef.current || creating) return;
 
     const admissionNo = String(form.admissionNo || "").trim();
     const purpose = normalizeText(form.purpose);
@@ -2437,7 +2517,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
     const remarks = normalizeText(form.remarks);
     const certificateRequest = resolveCertificateRequest(form);
     if (!certificateRequest) {
-      setToast("Unsupported certificate type.");
+      setToast({ message: "Unsupported certificate type.", type: "error" });
       return;
     }
     const matchedStudent = findStudentByAdmission(admissionNo) ||
@@ -2447,7 +2527,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
       return;
     }
 
-    const canonicalAdmissionNo = matchedStudent?.admissionNo || admissionNo || "MADM-0068";
+    const canonicalAdmissionNo = matchedStudent?.admissionNo || admissionNo;
     const studentName = matchedStudent?.name || form.student || "Student";
 
     if (fromRequestMeta?.feeClearanceStatus === "Dues Pending" && Number(fromRequestMeta.feeDueAmount) > 0) {
@@ -2463,6 +2543,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
       }
     }
 
+    generatingInFlightRef.current = true;
     setCreating(true);
     try {
       if (fromRequestMeta?.id) {
@@ -2487,7 +2568,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
           await refreshCertificateData({ showLoader: false });
           setActiveTab("actions");
           setWorkflowStatusFilter("Generated");
-    
+
           return;
         } catch (patchErr) {
           console.warn("generateFromRequest failed, falling back to standard generate", patchErr);
@@ -2502,84 +2583,22 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
         requestDate: normalizedRequestDate,
         remarks: remarks || "",
       };
-      let createdCertificate = null;
-      try {
-        const response = await apiClient.post(CERTIFICATE_API.generate, specializedPayload, { skipGlobalLoader: true });
-        const createdRecord = unwrapSinglePayload(response?.data);
-        if (hasCertificateShape(createdRecord)) {
-          createdCertificate = normalizeCertificate(createdRecord);
-        }
-      } catch (apiError) {
-        console.warn("Server generation offline/fallback:", apiError);
+
+      const response = await apiClient.post(CERTIFICATE_API.generate, specializedPayload, { skipGlobalLoader: true });
+      const createdRecord = unwrapSinglePayload(response?.data);
+      if (!hasCertificateShape(createdRecord)) {
+        throw new Error("Server did not return a generated certificate record.");
       }
-      if (!createdCertificate) {
-        const certCount = rows.length + 1;
-        const certNumber = `CERT-${new Date().getFullYear()}-${String(certCount).padStart(3, "0")}`;
-        const derivedFather = matchedStudent?.fatherName || deriveFatherNameFromStudent(studentName);
-        const derivedStudentId = matchedStudent?.studentId || (canonicalAdmissionNo ? canonicalAdmissionNo.replace(/\D/g, "") : "") || "518";
+      const createdCertificate = normalizeCertificate(createdRecord);
 
-        createdCertificate = {
-          id: `cert-local-${Date.now()}`,
-          backendId: null,
-          number: certNumber,
-          certificateNumber: certNumber,
-          student: studentName,
-          studentName: studentName,
-          admissionNo: canonicalAdmissionNo,
-          admissionNumber: canonicalAdmissionNo,
-          studentId: derivedStudentId,
-          rollNo: matchedStudent?.rollNo || form.rollNo || "101",
-          fatherName: derivedFather,
-          motherName: matchedStudent?.motherName || "Anita Devi",
-          group: matchedStudent?.group || form.group || "MPC",
-          level: matchedStudent?.level || form.level || "Intermediate 1st Year",
-          academicYear: matchedStudent?.academicYear || form.academicYear || navbarYearName || "2025-2026",
-          type: certificateRequest.type,
-          certificateType: certificateRequest.type,
-          orientation: form.orientation || "landscape",
-          purpose: purpose || "Official Purpose",
-          requestDate: form.requestDate || todayIso(),
-          issue: "",
-          issueDate: "",
-          status: "Requested",
-          remarks: remarks || "",
-          signature: getBackendPrincipalSignatureUrl(),
-        };
-      }
+      setRows((currentRows) => [
+        createdCertificate,
+        ...currentRows.filter((row) => (
+          String(row.backendId || row.id) !== String(createdCertificate.backendId || createdCertificate.id)
+          && String(row.number) !== String(createdCertificate.number)
+        )),
+      ]);
 
-      setRows((currentRows) => {
-        const next = [
-          createdCertificate,
-          ...currentRows.filter((row) => (
-            String(row.backendId || row.id) !== String(createdCertificate.backendId || createdCertificate.id)
-            && String(row.number) !== String(createdCertificate.number)
-          )),
-        ];
-        try {
-          localStorage.setItem("cms_certificates", JSON.stringify(next));
-        } catch {
-          // Ignore storage write error
-        }
-        return next;
-      });
-
-      // Live certificate created and tracked
-
-      setWorkflowStats((prev) => ({
-        ...prev,
-        totalCount: (prev.totalCount || 0) + 1,
-        requestedCount: (prev.requestedCount || 0) + 1,
-      }));
-
-      if (createdCertificate) {
-        setRows((currentRows) => [
-          createdCertificate,
-          ...currentRows.filter((row) => (
-            String(row.backendId || row.id) !== String(createdCertificate.backendId || createdCertificate.id)
-            && String(row.number) !== String(createdCertificate.number)
-          )),
-        ]);
-      }
       try {
         const channel = new BroadcastChannel("cms_notifications");
         channel.postMessage({
@@ -2597,19 +2616,20 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
       resetForm();
       setActiveTab("certificates");
       setPage(1);
-      setToast(`${certificateRequest.type} (${createdCertificate.number}) generated successfully.`);
+      setToast({ message: `${certificateRequest.type} (${createdCertificate.number}) generated successfully.`, type: "success" });
     } catch (error) {
-      setToast(getFriendlyErrorMessage(error, "Failed to generate certificate. Please try again."));
+      setToast({ message: getFriendlyErrorMessage(error, "Failed to generate certificate. Please try again."), type: "error" });
     } finally {
+      generatingInFlightRef.current = false;
       setCreating(false);
     }
   };
 
   const generateBulkCertificates = async () => {
-    if (!validate({ bulk: true }) || creating) return;
+    if (!validate({ bulk: true }) || generatingInFlightRef.current || creating) return;
 
     const certificateRequest = resolveCertificateRequest(form);
-    if (!certificateRequest) return setToast("Unsupported certificate type.");
+    if (!certificateRequest) return setToast({ message: "Unsupported certificate type.", type: "error" });
     const requestDate = toApiDateTime(form.requestDate);
     if (!requestDate) {
       setErrors((current) => ({ ...current, requestDate: "Enter a valid request date" }));
@@ -2637,63 +2657,37 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
     });
     if (!confirmed) return;
 
+    generatingInFlightRef.current = true;
     setCreating(true);
     try {
       const purpose = normalizeText(form.purpose);
       const remarks = normalizeText(form.remarks);
-      let backendSuccess = false;
-      try {
-        await apiClient.post(CERTIFICATE_API.bulkGenerate, {
-          admissionNos: selectedAdmissionNos,
-          certificateType: certificateRequest.type,
-          purpose,
-          requestDate,
-          remarks,
+      const bulkRes = await apiClient.post(CERTIFICATE_API.bulkGenerate, {
+        admissionNos: selectedAdmissionNos,
+        certificateType: certificateRequest.type,
+        purpose,
+        requestDate,
+        remarks,
+      });
+      const createdList = unwrapListPayload(bulkRes?.data);
+      const generatedCount = Array.isArray(createdList) ? createdList.length : 0;
+      if (generatedCount === 0) {
+        setToast({
+          message: "No certificates were generated on the server. Please verify the selected students and CERTIFICATE_NO number series configuration.",
+          type: "error",
         });
-        backendSuccess = true;
-      } catch {
-        // Fallback to creating records locally
+        return;
       }
 
-      if (!backendSuccess) {
-        const newRows = selectedAdmissionNos.map((adm, idx) => {
-          const studentObj = findStudentByAdmission(adm);
-          const derivedFather = studentObj?.fatherName || deriveFatherNameFromStudent(studentObj?.name || adm);
-          const derivedStudentId = studentObj?.studentId || (adm ? adm.replace(/\D/g, "") : "") || "518";
-          return {
-            id: `cert-local-${Date.now()}-${idx}`,
-            backendId: null,
-            number: `CERT-${new Date().getFullYear()}-${String(rows.length + 1 + idx).padStart(3, "0")}`,
-            student: studentObj?.name || adm,
-            admissionNo: adm,
-            studentId: derivedStudentId,
-            rollNo: studentObj?.rollNo || "-",
-            fatherName: derivedFather,
-            motherName: studentObj?.motherName || "Anita Devi",
-            group: studentObj?.group || "-",
-            level: studentObj?.level || "-",
-            academicYear: studentObj?.academicYear || navbarYearName || "2025-2026",
-            type: certificateRequest.type,
-            purpose,
-            requestDate: form.requestDate || todayIso(),
-            issue: "",
-            status: "Generated",
-            remarks,
-            signature: getBackendPrincipalSignatureUrl(),
-          };
-        });
-        setRows((currentRows) => [...newRows, ...currentRows]);
-      }
-
-      const generatedCount = selectedAdmissionNos.length;
       await refreshCertificateData({ showLoader: false });
       setPage(1);
       resetForm();
       setActiveTab("certificates");
-      setToast(`${generatedCount} certificate${generatedCount === 1 ? "" : "s"} generated successfully.`);
+      setToast({ message: `${generatedCount} certificate${generatedCount === 1 ? "" : "s"} generated successfully.`, type: "success" });
     } catch (error) {
-      setToast(getFriendlyErrorMessage(error, "Failed to generate bulk certificates. Please try again."));
+      setToast({ message: getFriendlyErrorMessage(error, "Failed to generate bulk certificates. Please try again."), type: "error" });
     } finally {
+      generatingInFlightRef.current = false;
       setCreating(false);
     }
   };
@@ -2720,7 +2714,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
       setInspectingFeeRow(null);
       await refreshCertificateData({ showLoader: false });
     } catch (err) {
-      setToast(getFriendlyErrorMessage(err, "Failed to record Principal permission."));
+      setToast({ message: getFriendlyErrorMessage(err, "Failed to record Principal permission."), type: "error" });
     } finally {
       setSavingFeeClearance(false);
     }
@@ -2742,7 +2736,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
       setInspectingFeeRow(null);
       await refreshCertificateData({ showLoader: false });
     } catch (err) {
-      setToast(getFriendlyErrorMessage(err, "Failed to update fee clearance status."));
+      setToast({ message: getFriendlyErrorMessage(err, "Failed to update fee clearance status."), type: "error" });
     } finally {
       setSavingFeeClearance(false);
     }
@@ -2876,7 +2870,10 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
     if ((action === "approve" || action === "issue") && (row.feeClearanceStatus === "Dues Pending" || Number(row.feeDueAmount) > 0)) {
       const isPermitted = row.feeClearanceStatus === "Principal Permitted" || Boolean(row.feeExemptionReason);
       if (!isPermitted) {
-        setToast(`Cannot ${action} certificate for "${row.student || row.admissionNo}". Student has pending fee dues of ₹${Number(row.feeDueAmount).toLocaleString('en-IN')}. Principal Permission or fee clearance is required.`);
+        setToast({
+          message: `Cannot ${action} certificate for "${row.student || row.admissionNo}". Student has pending fee dues of ₹${Number(row.feeDueAmount).toLocaleString('en-IN')}. Principal Permission or fee clearance is required.`,
+          type: "error",
+        });
         openFeeInspector(row);
         return;
       }
@@ -2889,13 +2886,12 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
       if (actionId) {
         try {
           const issuer = action === "issue" ? getIssuedBy() : "";
-          const requestConfig = issuer ? { params: { issuedBy: issuer } } : undefined;
           const url = typeof selected.endpoint === "function" ? selected.endpoint(actionId, issuer) : selected.endpoint(actionId);
-          await apiClient.patch(url, null, requestConfig);
+          await apiClient.patch(url);
           await verifyPersistedCertificateType(actionId, row.type);
         } catch (apiErr) {
           const errMsg = getFriendlyErrorMessage(apiErr, `Failed to ${action} certificate.`);
-          setToast(errMsg);
+          setToast({ message: errMsg, type: "error" });
           return;
         }
       }
@@ -2973,36 +2969,29 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
 
     setBulkAction(action);
     try {
+      let issuedOrProcessedCount = eligibleRows.length;
       const serverEligible = eligibleRows.filter((r) => hasServerCertificateId(r));
       if (serverEligible.length) {
-        try {
-          const params = {};
-          if (selectedCampusId) params.campusId = selectedCampusId;
-          if (action === "issue" && getIssuedBy()) params.issuedBy = getIssuedBy();
-          const requestConfig = Object.keys(params).length ? { params } : undefined;
-          const url = typeof selected.endpoint === "function" 
-            ? (action === "issue" ? selected.endpoint(getIssuedBy(), selectedCampusId) : selected.endpoint(selectedCampusId))
-            : selected.endpoint;
-          await apiClient.patch(url, null, requestConfig);
-        } catch {
-          // Graceful fallback to local update
+        const issuer = action === "issue" ? getIssuedBy() : "";
+        const url = typeof selected.endpoint === "function"
+          ? (action === "issue" ? selected.endpoint(issuer, selectedCampusId) : selected.endpoint(selectedCampusId))
+          : selected.endpoint;
+        const bulkRes = await apiClient.patch(url);
+        const serverCount = Number(bulkRes?.data?.count ?? bulkRes?.data?.data?.count);
+        if (Number.isFinite(serverCount)) {
+          issuedOrProcessedCount = serverCount;
         }
       }
 
-      setRows((currentRows) =>
-        currentRows.map((r) => {
-          if (r.status === selected.currentStatus) {
-            return {
-              ...r,
-              status: selected.nextStatus,
-              issue: action === "issue" ? todayIso() : r.issue,
-            };
-          }
-          return r;
-        })
-      );
+      if (issuedOrProcessedCount === 0) {
+        await refreshCertificateData({ showLoader: false });
+        setToast({
+          message: `No eligible certificates were ${selected.label}. Please verify fee clearance or certificate status.`,
+          type: "error",
+        });
+        return;
+      }
 
-      const completedCount = eligibleRows.length;
       await refreshCertificateData({ showLoader: false });
       if (action === "approve" || action === "issue") {
         try {
@@ -3026,9 +3015,9 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
           // Ignore broadcast notification error
         }
       }
-      setToast(`${completedCount} eligible certificate${completedCount === 1 ? "" : "s"} ${selected.label}.`);
+      setToast(`${issuedOrProcessedCount} eligible certificate${issuedOrProcessedCount === 1 ? "" : "s"} ${selected.label}.`);
     } catch (error) {
-      setToast(getFriendlyErrorMessage(error, `Failed to bulk ${action} certificates.`));
+      setToast({ message: getFriendlyErrorMessage(error, `Failed to bulk ${action} certificates.`), type: "error" });
     } finally {
       setBulkAction("");
     }
@@ -3162,32 +3151,38 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
     const heading = (template.heading || record.type || "Certificate").toUpperCase();
     const issueDateStr = formatDateDdMmYyyy(record.issue || record.issueDate || record.requestDate || todayIso());
     const refNo = record.number || record.certificateNo || "CERT-001";
-    const place = record.place || "Vijayawada";
-    const sigType = template.signatureType || record.issuedBy || "Principal";
+    const place = escapeHtml(record.place || institutionBranding.place || "Campus");
+    const collegeUpper = escapeHtml((record.collegeName || institutionBranding.collegeName).toUpperCase());
+    const collegeTitle = escapeHtml(record.collegeName || institutionBranding.collegeName);
+    const collegeAddress = escapeHtml(record.collegeAddress || institutionBranding.campusAddress);
+    const boardTitle = escapeHtml(record.board || institutionBranding.boardName || "Board of Intermediate Education");
+    const collegeCodeStr = escapeHtml(record.collegeCode || institutionBranding.collegeCode || "");
+    const tagline = escapeHtml(institutionBranding.tagline || "(Academic Administration)");
+    const [sealLine1, sealLine2] = formatSealLines(record.collegeName || institutionBranding.collegeName);
+    const sigType = escapeHtml(template.signatureType || record.issuedBy || "Principal");
+    const verifyUrl = `${getCertVerifyOrigin()}/verify-certificate/${encodeURIComponent(refNo)}`;
 
-    const qrSvg = generateQrCodeSvg(
-      `https://pirnavcollege.edu.in/verify-certificate/${encodeURIComponent(refNo)}`,
-      44,
-      borderColor
-    );
+    const qrSvg = generateQrCodeSvg(verifyUrl, 44, borderColor);
+    const crestHtml = institutionBranding.isTenantCollege
+      ? `<div style="width:52px;height:52px;border-radius:50%;background:${borderColor};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;letter-spacing:1px;">${escapeHtml(institutionBranding.initials || "IC")}</div>`
+      : `<img src="${pirnavCollegeCrest}" alt="${collegeTitle}" class="cert-logo-img" style="height: 52px; width: 52px; object-fit: contain;" />`;
 
     container.innerHTML = `
       <div class="cert-inner-border" style="border: 4px double ${borderColor}; min-height: 480px; padding: 20px 24px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; background: #ffffff;">
         <header class="cert-header">
           <div class="cert-header-grid" style="display: grid; grid-template-columns: 70px 1fr 160px; align-items: center; gap: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px;">
             <div class="cert-header-left" style="display: flex; align-items: center; justify-content: center;">
-              <img src="${pirnavCollegeCrest}" alt="Pirnav College" class="cert-logo-img" style="height: 52px; width: 52px; object-fit: contain;" />
+              ${crestHtml}
             </div>
             <div class="cert-header-center" style="text-align: center;">
-              <h1 class="cert-institution-name" style="margin: 0; font-size: 22px; font-weight: 900; letter-spacing: 1px; color: ${borderColor}; text-transform: uppercase;">PIRNAV COLLEGE</h1>
-              <p class="cert-tagline" style="margin: 2px 0 0 0; font-size: 11px; font-weight: 700; color: #b45309;">(Intermediate / Junior College)</p>
-              <p class="cert-address" style="margin: 2px 0 0 0; font-size: 10.5px; color: #64748b;">D.No. 12-3-45, College Road, Vijayawada - 520 001, Andhra Pradesh</p>
+              <h1 class="cert-institution-name" style="margin: 0; font-size: 22px; font-weight: 900; letter-spacing: 1px; color: ${borderColor}; text-transform: uppercase;">${collegeUpper}</h1>
+              <p class="cert-tagline" style="margin: 2px 0 0 0; font-size: 11px; font-weight: 700; color: #b45309;">${tagline}</p>
+              <p class="cert-address" style="margin: 2px 0 0 0; font-size: 10.5px; color: #64748b;">${collegeAddress}</p>
             </div>
             <div class="cert-header-right" style="text-align: right; font-size: 9px; color: #64748b; display: flex; flex-direction: column; line-height: 1.35;">
               <small>Affiliated to</small>
-              <strong style="color: #1e293b; font-size: 9.5px;">Board of Intermediate Education</strong>
-              <small>Andhra Pradesh (BIEAP)</small>
-              <small>College Code: 12345</small>
+              <strong style="color: #1e293b; font-size: 9.5px;">${boardTitle}</strong>
+              ${collegeCodeStr ? `<small>Code: ${collegeCodeStr}</small>` : ""}
             </div>
           </div>
 
@@ -3225,7 +3220,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
 
           <div class="cert-footer-col center" style="flex: 1; text-align: center; display: flex; justify-content: center; align-items: center;">
             <div class="cert-seal-stamp" style="border: 2px dashed ${borderColor}; color: ${borderColor}; border-radius: 50%; width: 76px; height: 76px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; font-size: 9px; font-weight: 800; text-transform: uppercase;">
-              <span>PIRNAV<br/>COLLEGE</span>
+              <span>${escapeHtml(sealLine1)}<br/>${escapeHtml(sealLine2)}</span>
             </div>
           </div>
 
@@ -3235,7 +3230,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
                 ${sigType} Signature
               </span>
               <strong class="sig-title" style="font-size: 11.5px; color: #1e293b; font-weight: 700;">${sigType}</strong>
-              <small style="font-size: 10px; color: #64748b;">Pirnav College</small>
+              <small style="font-size: 10px; color: #64748b;">${collegeTitle}</small>
             </div>
           </div>
         </footer>
@@ -3378,6 +3373,12 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
 
     const template = getCertificateTemplate(record.type, record);
     if (serverData) {
+      const payload = { ...(serverData.dataPayload || {}) };
+      if (institutionBranding.isTenantCollege) {
+        if (!payload.collegeName || /pirnav/i.test(payload.collegeName)) payload.collegeName = institutionBranding.collegeName;
+        if (!payload.collegeAddress || /vijayawada/i.test(payload.collegeAddress)) payload.collegeAddress = institutionBranding.campusAddress;
+        if (!payload.place || /vijayawada/i.test(payload.place)) payload.place = institutionBranding.place;
+      }
       setPrintPreview({
         ...record,
         heading: template?.heading || record.type || "Certificate",
@@ -3396,7 +3397,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
         signature: serverData.signature || record.signature || principalSignatureImg,
         paragraphOne: serverData.paragraphOne || template?.paragraphOne || "",
         paragraphTwo: serverData.paragraphTwo || template?.paragraphTwo || "",
-        ...(serverData.dataPayload || {})
+        ...payload
       });
     } else {
       setPrintPreview({
@@ -3430,8 +3431,14 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
     });
   }, [rows, query, status, typeFilter, yearFilter, fromDate, toDate]);
 
-  const recordTypes = useMemo(() => [...new Set(rows.map((row) => row.type).filter(Boolean))].sort(), [rows]);
-  const recordYears = useMemo(() => [...new Set(rows.map((row) => row.academicYear).filter(Boolean))].sort().reverse(), [rows]);
+  const recordTypes = useMemo(
+    () => [...new Set([...rows.map((row) => row.type), ...availableCertificateTypes].filter(Boolean))].sort(),
+    [rows, availableCertificateTypes]
+  );
+  const recordYears = useMemo(
+    () => [...new Set([...rows.map((row) => row.academicYear), navbarYearName].filter(Boolean))].sort().reverse(),
+    [rows, navbarYearName]
+  );
 
   const clearRecordFilters = () => {
     setStatus("All");
@@ -3469,7 +3476,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
           "Issued By": row.issuedBy || "Principal",
           "Purpose": row.purpose || "-",
           "Remarks": row.remarks || "-",
-          "Verification Link": `https://pirnavcollege.edu.in/verify-certificate/${encodeURIComponent(row.number || "")}`,
+          "Verification Link": `${getCertVerifyOrigin()}/verify-certificate/${encodeURIComponent(row.number || "")}`,
         }));
 
         const ws = XLSX.utils.json_to_sheet(exportData);
@@ -3531,7 +3538,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
           doc.setFont("helvetica", "bold");
           doc.setFontSize(15);
           doc.setTextColor(0, 0, 0);
-          doc.text("PIRNAV COLLEGE - CERTIFICATE RECORDS", 10, 14);
+          doc.text(`${institutionBranding.collegeName.toUpperCase()} - CERTIFICATE RECORDS`, 10, 14);
 
           doc.setFont("helvetica", "normal");
           doc.setFontSize(9);
@@ -3617,7 +3624,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
               doc.setFont("helvetica", "normal");
               doc.setTextColor(80, 80, 80);
               doc.text(
-                "Pirnav College Management System — Official Certificate Records Report",
+                `${institutionBranding.collegeName} Management System — Official Certificate Records Report`,
                 10,
                 doc.internal.pageSize.getHeight() - 6
               );
@@ -3708,7 +3715,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
   return (
     <Layout
       title="Certificate Management"
-      subtitle="Generate certificates, view requests, and process approval ."
+      subtitle="Generate certificates, view requests, and process approvals."
       breadcrumb={["Administration"]}
     >
       <div className="cert-page">
@@ -3986,32 +3993,68 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
                 ) : null}
               </div>
 
-              {generationMode === "single" ? <div className="cms-form-grid cert-student-fields cert-space-top-12">
-                <div className="cms-field cert-readonly">
-                  <label>Student Name</label>
-                  <input type="text" value={form.student} readOnly placeholder="Auto-filled from admission number" />
-                </div>
-                <div className="cms-field cert-readonly">
-                  <label>Academic Year</label>
-                  <input type="text" value={form.academicYear} readOnly placeholder="Auto-filled" />
-                </div>
-                <div className="cms-field cert-readonly">
-                  <label>Group</label>
-                  <input type="text" value={form.group} readOnly placeholder="Auto-filled" />
-                </div>
-                <div className="cms-field cert-readonly">
-                  <label>Year</label>
-                  <input type="text" value={form.level} readOnly placeholder="Auto-filled" />
-                </div>
-                <div className="cms-field cert-readonly">
-                  <label>Roll Number</label>
-                  <input type="text" value={form.rollNo} readOnly placeholder="Auto-filled" />
-                </div>
-                <div className="cms-field cert-readonly">
-                  <label>Section</label>
-                  <input type="text" value={form.section} readOnly placeholder="Auto-filled" />
-                </div>
-              </div> : null}
+              {generationMode === "single" ? (
+                <>
+                  <div className="cms-form-grid cert-student-fields cert-space-top-12">
+                    <div className="cms-field cert-readonly">
+                      <label>Student Name</label>
+                      <input type="text" value={form.student} readOnly placeholder="Auto-filled from admission number" />
+                    </div>
+                    <div className="cms-field cert-readonly">
+                      <label>Academic Year</label>
+                      <input type="text" value={form.academicYear} readOnly placeholder="Auto-filled" />
+                    </div>
+                    <div className="cms-field cert-readonly">
+                      <label>Group</label>
+                      <input type="text" value={form.group} readOnly placeholder="Auto-filled" />
+                    </div>
+                    <div className="cms-field cert-readonly">
+                      <label>Year</label>
+                      <input type="text" value={form.level} readOnly placeholder="Auto-filled" />
+                    </div>
+                    <div className="cms-field cert-readonly">
+                      <label>Roll Number</label>
+                      <input type="text" value={form.rollNo} readOnly placeholder="Auto-filled" />
+                    </div>
+                    <div className="cms-field cert-readonly">
+                      <label>Section</label>
+                      <input type="text" value={form.section} readOnly placeholder="Auto-filled" />
+                    </div>
+                  </div>
+                  {(() => {
+                    const matched = form.admissionNo ? findStudentByAdmission(form.admissionNo) : null;
+                    if (!matched) return null;
+                    const hasDues = matched.feeClearanceStatus === "Dues Pending" || Number(matched.feeDueAmount) > 0;
+                    if (!hasDues) return null;
+                    return (
+                      <div
+                        role="status"
+                        style={{
+                          marginTop: "12px",
+                          padding: "10px 14px",
+                          borderRadius: "8px",
+                          background: "#fffbeb",
+                          border: "1px solid #fcd34d",
+                          color: "#92400e",
+                          fontSize: "12.5px",
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "8px",
+                          fontWeight: 500,
+                        }}
+                      >
+                        <span>
+                          <strong>Fee Clearance Notice:</strong> {matched.name || matched.admissionNo} has pending fee dues
+                          {Number(matched.feeDueAmount) > 0 ? ` of ₹${Number(matched.feeDueAmount).toLocaleString("en-IN")}` : ""}.{" "}
+                          {String(form.type || "").toLowerCase().includes("transfer") || String(form.type || "").toLowerCase().includes("tc")
+                            ? "Fee clearance or Principal permission is recommended before issuing a Transfer Certificate (TC)."
+                            : "Principal permission or fee clearance can be updated from the Workflow tab before issuance."}
+                        </span>
+                      </div>
+                    );
+                  })()}
+                </>
+              ) : null}
               <div className="cms-form-actions">
                 <button type="button" className="cms-btn cms-btn-ghost" onClick={resetForm} disabled={creating} title="Clear certificate form" aria-label="Clear certificate form">
                   <FaEraser size={14} aria-hidden="true" /> Clear
@@ -4060,11 +4103,11 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
                       position: "absolute",
                       top: "calc(100% + 4px)",
                       right: 0,
-                      backgroundColor: "var(--cms-card-bg, #ffffff)",
+                      backgroundColor: "var(--cms-surface, #ffffff)",
                       border: "1px solid var(--cms-border, #e2e8f0)",
                       borderRadius: "8px",
-                      boxShadow: "0 10px 25px -5px rgba(0,0,0,0.15)",
-                      zIndex: 100,
+                      boxShadow: "0 10px 25px -5px rgba(0,0,0,0.18)",
+                      zIndex: 300,
                       minWidth: "190px",
                       padding: "6px",
                       display: "flex",
@@ -4489,6 +4532,17 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
             <div className="cert-print-topbar">
               <strong>{printPreview.status === "Generated" ? "Review Preview" : "Print Preview"} - {printPreview.number}</strong>
               <div className="cert-print-actions">
+                <button
+                  type="button"
+                  className="cms-btn cms-btn-secondary"
+                  onClick={() => downloadCertificate(printPreview)}
+                  disabled={isRowBusy(printPreview.id)}
+                  title="Download PDF"
+                  aria-label="Download PDF"
+                >
+                  <FaDownload size={14} aria-hidden="true" />
+                  <span>{isRowBusy(printPreview.id, "download") ? "Downloading..." : "Download PDF"}</span>
+                </button>
                 {printPreview.status === "Generated" ? (
                   <button
                     type="button"
@@ -4514,18 +4568,43 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
                   <header className="cert-header">
                     <div className="cert-header-grid">
                       <div className="cert-header-left">
-                        <img src={pirnavCollegeCrest} alt="Pirnav College" className="cert-logo-img" />
+                        {institutionBranding.isTenantCollege ? (
+                          <div
+                            style={{
+                              width: 52,
+                              height: 52,
+                              borderRadius: "50%",
+                              background: printTemplate.borderColor || "#1e3a8a",
+                              color: "#ffffff",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              fontWeight: 800,
+                              fontSize: 18,
+                              letterSpacing: "1px",
+                            }}
+                          >
+                            {institutionBranding.initials || "IC"}
+                          </div>
+                        ) : (
+                          <img src={pirnavCollegeCrest} alt={institutionBranding.collegeName} className="cert-logo-img" />
+                        )}
                       </div>
                       <div className="cert-header-center">
-                        <h1 className="cert-institution-name" style={{ color: printTemplate.borderColor || "#1e3a8a" }}>PIRNAV COLLEGE</h1>
-                        <p className="cert-tagline" style={{ color: printTemplate.borderColor || "#b45309" }}>(Intermediate / Junior College)</p>
-                        <p className="cert-address">D.No. 12-3-45, College Road, Vijayawada - 520 001, Andhra Pradesh</p>
+                        <h1 className="cert-institution-name" style={{ color: printTemplate.borderColor || "#1e3a8a" }}>
+                          {(printPreview.collegeName || institutionBranding.collegeName).toUpperCase()}
+                        </h1>
+                        <p className="cert-tagline" style={{ color: printTemplate.borderColor || "#b45309" }}>
+                          {institutionBranding.tagline || "(Academic Administration)"}
+                        </p>
+                        <p className="cert-address">{printPreview.collegeAddress || institutionBranding.campusAddress}</p>
                       </div>
                       <div className="cert-header-right">
                         <small>Affiliated to</small>
-                        <strong>Board of Intermediate Education</strong>
-                        <small>Andhra Pradesh (BIEAP)</small>
-                        <small>College Code: 12345</small>
+                        <strong>{printPreview.board || institutionBranding.boardName || "Board of Intermediate Education"}</strong>
+                        {(printPreview.collegeCode || institutionBranding.collegeCode) ? (
+                          <small>Code: {printPreview.collegeCode || institutionBranding.collegeCode}</small>
+                        ) : null}
                       </div>
                     </div>
 
@@ -4551,7 +4630,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
 
                   <footer className="cert-footer-area">
                     <div className="cert-footer-col left">
-                      <p>Place: <strong>{printPreview.place || "Vijayawada"}</strong></p>
+                      <p>Place: <strong>{printPreview.place || institutionBranding.place || "Campus"}</strong></p>
                       <p>Date: <strong>{formatDateDdMmYyyy(printPreview.issue || printPreview.requestDate || todayIso())}</strong></p>
                       {printTemplate.qrEnabled !== false && (
                         <div className="cert-qr-placeholder">
@@ -4559,7 +4638,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
                             className="cert-qr-svg-wrap"
                             dangerouslySetInnerHTML={{
                               __html: generateQrCodeSvg(
-                                `https://pirnavcollege.edu.in/verify-certificate/${encodeURIComponent(printPreview.number || "CERT-2026-001")}`,
+                                `${getCertVerifyOrigin()}/verify-certificate/${encodeURIComponent(printPreview.number || "CERT-2026-001")}`,
                                 44,
                                 printTemplate.borderColor || "#1e3a8a"
                               ),
@@ -4572,7 +4651,10 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
 
                     <div className="cert-footer-col center">
                       <div className="cert-seal-stamp" style={{ borderColor: printTemplate.borderColor || "#1e3a8a", color: printTemplate.borderColor || "#1e3a8a" }}>
-                        <span>PIRNAV<br/>COLLEGE</span>
+                        {(() => {
+                          const [s1, s2] = formatSealLines(printPreview.collegeName || institutionBranding.collegeName);
+                          return <span>{s1}<br />{s2}</span>;
+                        })()}
                       </div>
                     </div>
 
@@ -4587,7 +4669,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
                           }}
                         />
                         <strong className="sig-title">{printTemplate.signatureType || "Principal"}</strong>
-                        <small>Pirnav College</small>
+                        <small>{printPreview.collegeName || institutionBranding.collegeName}</small>
                       </div>
                     </div>
                   </footer>
@@ -4729,7 +4811,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
       ) : null}
 
       {confirmationDialog}
-      <Toast message={toast} onClose={() => setToast("")} />
+      <Toast {...resolveCertToastProps(toast)} onClose={() => setToast("")} />
     </Layout>
   );
 }

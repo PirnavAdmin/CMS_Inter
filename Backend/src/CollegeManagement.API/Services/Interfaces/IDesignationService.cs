@@ -13,7 +13,7 @@ namespace CollegeManagement.API.Services.Interfaces
         Task<(bool Success, string Message)> DeleteAsync(int id);
         Task<bool> DeleteByIdAsync(int id);
         Task<DesignationSummaryDto> GetSummaryAsync(int? campusId = null, int? collegeId = null);
-        Task<bool> ValidateNameAsync(string name, int? excludeId = null, int? campusId = null);
+        Task<bool> ValidateNameAsync(string name, int? excludeId = null, int? campusId = null, int? collegeId = null);
         Task<MasterImportResultDto> ImportDesignationsFromExcelAsync(Microsoft.AspNetCore.Http.IFormFile file, string? defaultStaffType = null, int? defaultDepartmentId = null, int? campusId = null, int? collegeId = null);
         Task<MasterImportResultDto> BulkImportDesignationsAsync(IEnumerable<CreateDesignationDto> dtos, string? defaultStaffType = null, int? campusId = null, int? collegeId = null);
         Task<(byte[] Bytes, string ContentType, string FileName)> GenerateDesignationTemplateExcelAsync(string? staffType = null, int? campusId = null, int? collegeId = null);

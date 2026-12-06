@@ -391,6 +391,123 @@ const read = (key, fallback = []) => fallback;
 const write = () => { };
 const boardOptions = [];
 
+const toIsoDateOnly = (val) => {
+  if (!val || val === "—") return "";
+  const str = String(val).trim();
+  if (!str || str === "—") return "";
+  const datePart = str.split("T")[0].trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(datePart) ? datePart : "";
+};
+
+const stripPlaceholderDash = (val) => {
+  if (val === undefined || val === null) return "";
+  if (typeof val === "string" && val.trim() === "—") return "";
+  return val;
+};
+
+const toEditableStaffValues = (rec) => {
+  if (!rec || typeof rec !== "object") return rec;
+  const cleaned = { ...rec };
+  for (const key of Object.keys(cleaned)) {
+    if (typeof cleaned[key] === "string" && cleaned[key].trim() === "—") {
+      cleaned[key] = "";
+    }
+  }
+  const dob = toIsoDateOnly(cleaned.dateOfBirth || cleaned.dob);
+  const doj = toIsoDateOnly(cleaned.dateOfJoining || cleaned.joiningDate);
+  const dlExp = toIsoDateOnly(cleaned.drivingLicenseExpiryDate || cleaned.licenseExpiryDate);
+  const expFrom = toIsoDateOnly(cleaned.experienceFrom);
+  const expTo = toIsoDateOnly(cleaned.experienceTo);
+  return {
+    ...cleaned,
+    dateOfBirth: dob,
+    dob,
+    dateOfJoining: doj,
+    joiningDate: doj,
+    drivingLicenseExpiryDate: dlExp,
+    licenseExpiryDate: dlExp,
+    experienceFrom: expFrom,
+    experienceTo: expTo,
+    aadhaar: stripPlaceholderDash(cleaned.aadhaar || cleaned.aadhaarNumber),
+    aadhaarNumber: stripPlaceholderDash(cleaned.aadhaarNumber || cleaned.aadhaar),
+    pan: stripPlaceholderDash(cleaned.pan || cleaned.panNumber),
+    panNumber: stripPlaceholderDash(cleaned.panNumber || cleaned.pan),
+    highestQualification: stripPlaceholderDash(cleaned.highestQualification || cleaned.qualification),
+    qualification: stripPlaceholderDash(cleaned.qualification || cleaned.highestQualification),
+  };
+};
+
+const getStaffCampusScopeInfo = (rec) => {
+  if (!rec || typeof rec !== "object") {
+    return { isMulti: false, isGlobal: false, campusCount: 1 };
+  }
+  const campusSet = new Set();
+  if (Array.isArray(rec.assignedCampusIds)) {
+    rec.assignedCampusIds.forEach((cid) => {
+      const n = Number(cid);
+      if (n > 0) campusSet.add(n);
+    });
+  }
+  if (Array.isArray(rec.assignedCampuses)) {
+    rec.assignedCampuses.forEach((c) => {
+      const cid = typeof c === "object" && c !== null ? (c.id ?? c.campusId) : c;
+      const n = Number(cid);
+      if (n > 0) campusSet.add(n);
+      else if (typeof c === "string" && c.trim() && c.trim() !== "—") campusSet.add(c.trim().toLowerCase());
+    });
+  }
+  if (rec.campusBoardAssignmentsJson && typeof rec.campusBoardAssignmentsJson === "string") {
+    try {
+      const parsed = JSON.parse(rec.campusBoardAssignmentsJson);
+      if (Array.isArray(parsed)) {
+        parsed.forEach((entry) => {
+          const cid = Number(entry?.campusId ?? entry?.id);
+          if (cid > 0) campusSet.add(cid);
+        });
+      }
+    } catch { }
+  }
+  const primaryId = Number(rec.campusId);
+  if (primaryId > 0) campusSet.add(primaryId);
+
+  const isGlobal = rec.isGlobal === true || String(rec.scope || "").toLowerCase() === "global" || rec.campusId === null;
+  const isMulti = isGlobal || campusSet.size > 1;
+  return {
+    isMulti,
+    isGlobal,
+    campusCount: Math.max(campusSet.size, isMulti ? 2 : 1),
+  };
+};
+
+const resolveToastProps = (toastVal) => {
+  if (!toastVal) return null;
+  if (typeof toastVal === "object") {
+    return {
+      message: toastVal.message || "",
+      type: toastVal.type || "success",
+    };
+  }
+  const msg = String(toastVal);
+  const lower = msg.toLowerCase();
+  const isErr =
+    lower.includes("fail") ||
+    lower.includes("unable") ||
+    lower.includes("invalid") ||
+    lower.includes("please fill") ||
+    lower.includes("cannot") ||
+    lower.includes("must be") ||
+    lower.includes("must follow") ||
+    lower.includes("already exists") ||
+    lower.includes("already registered") ||
+    lower.includes("not match") ||
+    lower.includes("required") ||
+    lower.includes("error");
+  return {
+    message: msg,
+    type: isErr ? "error" : "success",
+  };
+};
+
 export const normalizeStaffRecord = (raw) => {
   if (!raw) return raw;
   const r = typeof raw === "object" ? { ...raw } : {};
@@ -458,8 +575,8 @@ export const normalizeStaffRecord = (raw) => {
     // Personal Info
     guardianName: r.guardianName || personal.guardianName || r.fatherName || "—",
     gender: r.gender || personal.gender || "—",
-    dateOfBirth: r.dateOfBirth || personal.dateOfBirth || "—",
-    maritalStatus: r.maritalStatus || personal.maritalStatus || "Single",
+    dateOfBirth: r.dateOfBirth || r.dob || personal.dateOfBirth || personal.dob || "—",
+    maritalStatus: r.maritalStatus || personal.maritalStatus || "—",
     nationality: r.nationality || personal.nationality || "Indian",
     bloodGroup: r.bloodGroup || personal.bloodGroup || "—",
     aadhaar: r.aadhaar || personal.aadhaar || r.aadhaarNumber || "—",
@@ -480,7 +597,7 @@ export const normalizeStaffRecord = (raw) => {
     // Education & Experience
     education: edu,
     highestQualification: (() => {
-      const rawQ = r.highestQualification || edu[0]?.highestQualification || edu[0]?.degreeName || "—";
+      const rawQ = r.highestQualification || r.qualification || personal.highestQualification || personal.qualification || edu[0]?.highestQualification || edu[0]?.degreeName || edu[0]?.degree || "—";
       const rawS = r.specialization || edu[0]?.specialization || "—";
       const isInter = String(rawQ).toLowerCase().includes("intermediate") || String(rawQ).includes("10+2");
       const isBtech = String(rawS).toLowerCase().replace(/[^a-z]/g, "").includes("btech");
@@ -493,7 +610,7 @@ export const normalizeStaffRecord = (raw) => {
     })(),
     university: r.university || edu[0]?.university || "—",
     specialization: (() => {
-      const rawQ = r.highestQualification || edu[0]?.highestQualification || edu[0]?.degreeName || "—";
+      const rawQ = r.highestQualification || r.qualification || personal.highestQualification || personal.qualification || edu[0]?.highestQualification || edu[0]?.degreeName || edu[0]?.degree || "—";
       const rawS = r.specialization || edu[0]?.specialization || "—";
       const isInter = String(rawQ).toLowerCase().includes("intermediate") || String(rawQ).includes("10+2");
       const isBtech = String(rawS).toLowerCase().replace(/[^a-z]/g, "").includes("btech");
@@ -527,7 +644,7 @@ export const normalizeStaffRecord = (raw) => {
     accountNumber: r.accountNumber || bank.accountNumber || "—",
     ifsc: r.ifsc || bank.ifsc || r.ifscCode || "—",
     branch: r.branch || bank.branch || "—",
-    accountType: r.accountType || bank.accountType || "Savings",
+    accountType: r.accountType || bank.accountType || "—",
     pfNumber: r.pfNumber || bank.pfNumber || "—",
     esiNumber: r.esiNumber || bank.esiNumber || "—",
     uanNumber: r.uanNumber || bank.uanNumber || "—",
@@ -2256,11 +2373,14 @@ export function PrincipalCampusBoardAssignment({
 }
 
 function useStaffTypeOptions(staffType) {
+  const { selectedCampus, loading: campusLoading } = useCampusContext();
+  const activeCampusId = selectedCampus?.campusId ?? selectedCampus?.id ?? null;
   const [departments, setDepartments] = useState([]);
   const [designations, setDesignations] = useState([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    if (campusLoading) return;
     let isMounted = true;
     async function loadOptions() {
       setLoading(true);
@@ -2271,11 +2391,16 @@ function useStaffTypeOptions(staffType) {
       let deptOpts = [];
       let desigOpts = [];
 
+      const queryBase = {
+        ...(staffType ? { staffType: apiStaffType } : {}),
+        ...(activeCampusId ? { campusId: activeCampusId } : {}),
+      };
+
       try {
         let deptData = [];
         try {
           const deptRes = await apiClient.get(apiEndpoints.departments.getAll, {
-            params: staffType ? { staffType: apiStaffType } : {},
+            params: queryBase,
             skipGlobalLoader: true,
             silent: true,
             skipErrorLog: true,
@@ -2284,7 +2409,7 @@ function useStaffTypeOptions(staffType) {
         } catch {
           try {
             const lookupRes = await apiClient.get(apiEndpoints.faculty.lookupDepartments, {
-              params: staffType ? { staffType: apiStaffType } : {},
+              params: queryBase,
               skipGlobalLoader: true,
               silent: true,
               skipErrorLog: true,
@@ -2302,6 +2427,7 @@ function useStaffTypeOptions(staffType) {
         const filteredDepts = (Array.isArray(deptData) ? deptData : []).filter((d) => {
           if (!d) return false;
           if (d.isActive === false || d.status === "Inactive") return false;
+          if (activeCampusId && d.campusId && String(d.campusId) !== String(activeCampusId)) return false;
           const deptName = typeof d === "object" ? d.name || d.departmentName || "" : String(d || "");
           if (!deptName) return false;
           const st = typeof d === "object" ? (d.staffType || d.StaffType) : null;
@@ -2322,7 +2448,7 @@ function useStaffTypeOptions(staffType) {
           const desigRes = await apiClient.get(apiEndpoints.designations.getAll, {
             params: {
               includeInactive: false,
-              ...(staffType ? { staffType: apiStaffType } : {}),
+              ...queryBase,
             },
             skipGlobalLoader: true,
             silent: true,
@@ -2332,7 +2458,7 @@ function useStaffTypeOptions(staffType) {
         } catch {
           try {
             const lookupRes = await apiClient.get(apiEndpoints.faculty.lookupDesignations, {
-              params: staffType ? { staffType: apiStaffType } : {},
+              params: queryBase,
               skipGlobalLoader: true,
               silent: true,
               skipErrorLog: true,
@@ -2350,6 +2476,7 @@ function useStaffTypeOptions(staffType) {
         const filteredDesigs = (Array.isArray(desigData) ? desigData : []).filter((d) => {
           if (!d) return false;
           if (d.isActive === false || d.status === "Inactive") return false;
+          if (activeCampusId && d.campusId && String(d.campusId) !== String(activeCampusId)) return false;
           const desigName = typeof d === "object" ? d.name || d.designationName || "" : String(d || "");
           if (!desigName) return false;
           const st = typeof d === "object" ? (d.staffType || d.StaffType) : null;
@@ -2390,40 +2517,6 @@ function useStaffTypeOptions(staffType) {
         desigOpts = isTeaching ? teachingDesignations : nonTeachingDesignations;
       }
 
-      if (!isTeaching) {
-        for (const departmentName of ["Transport", "Transportation"]) {
-          const hasTransportManager = desigOpts.some((designation) =>
-            typeof designation === "object" &&
-            String(designation.name || designation.designationName || "").trim().toLowerCase() === "transport manager" &&
-            String(designation.departmentName || "").trim().toLowerCase() === departmentName.toLowerCase()
-          );
-          if (!hasTransportManager) {
-            desigOpts = [...desigOpts, {
-              name: "Transport Manager",
-              designationName: "Transport Manager",
-              departmentName,
-              staffType: "NonTeaching",
-            }];
-          }
-        }
-        if (!deptOpts.some((name) => String(name).trim().toLowerCase() === "stores & inventory")) {
-          deptOpts = [...deptOpts, "Stores & Inventory"];
-        }
-        const hasInventoryManager = desigOpts.some((d) =>
-          typeof d === "object" &&
-          String(d.name || d.designationName || "").trim().toLowerCase() === "inventory manager" &&
-          String(d.departmentName || "").trim().toLowerCase() === "stores & inventory"
-        );
-        if (!hasInventoryManager) {
-          desigOpts = [...desigOpts, {
-            name: "Inventory Manager",
-            designationName: "Inventory Manager",
-            departmentName: "Stores & Inventory",
-            staffType: "NonTeaching",
-          }];
-        }
-      }
-
       if (isMounted) {
         setDepartments(Array.from(new Set(deptOpts)));
         setDesignations(desigOpts);
@@ -2435,7 +2528,7 @@ function useStaffTypeOptions(staffType) {
     return () => {
       isMounted = false;
     };
-  }, [staffType]);
+  }, [staffType, activeCampusId, campusLoading]);
 
   return { departments, designations, loading };
 }
@@ -2524,7 +2617,7 @@ function validateStepFields(fieldsList = [], values = {}, activeBoardName = "") 
     const isEmpty =
       val === undefined ||
       val === null ||
-      (typeof val === "string" && val.trim() === "") ||
+      (typeof val === "string" && (val.trim() === "" || val.trim() === "—")) ||
       (Array.isArray(val) && val.length === 0);
 
     if (isRequired && isEmpty) {
@@ -2642,10 +2735,9 @@ function validateStepFields(fieldsList = [], values = {}, activeBoardName = "") 
         }
       }
 
-      // Aadhaar
-      if (name === "aadhaar" || name === "aadhaarDocument" || name === "aadhaarNumber") {
-        const isFile = typeof val === "object" || (typeof val === "string" && /\.(pdf|jpe?g|png|webp|doc|docx)$/i.test(val));
-        if (!isFile && strVal) {
+      // Aadhaar (numeric ID input only; never validate file upload slots)
+      if (type !== "file" && (name === "aadhaar" || name === "aadhaarNumber")) {
+        if (strVal) {
           const cleanAadhaar = strVal.replace(/\D/g, "");
           if (cleanAadhaar.length !== 12) {
             newErrors[name] = "Aadhaar number must contain exactly 12 digits";
@@ -2653,10 +2745,9 @@ function validateStepFields(fieldsList = [], values = {}, activeBoardName = "") 
         }
       }
 
-      // PAN
-      if (name === "pan" || name === "panDocument" || name === "panNumber") {
-        const isFile = typeof val === "object" || (typeof val === "string" && /\.(pdf|jpe?g|png|webp|doc|docx)$/i.test(val));
-        if (!isFile && strVal) {
+      // PAN (text ID input only; never validate file upload slots)
+      if (type !== "file" && (name === "pan" || name === "panNumber")) {
+        if (strVal) {
           const cleanPan = strVal.toUpperCase().replace(/[^A-Z0-9]/g, "");
           if (!/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/.test(cleanPan)) {
             newErrors[name] = "PAN must follow standard format (e.g. ABCDE1234F)";
@@ -3052,9 +3143,11 @@ function Field({
     change(raw);
   };
 
-  const val = safeValues[name] !== undefined && safeValues[name] !== ""
+  const rawFieldVal = safeValues[name] !== undefined && safeValues[name] !== ""
     ? safeValues[name]
     : (name === "board" ? activeBoardName : (name === "allocatedSubjects" ? (safeValues.subjects || []) : ""));
+  const sanitizedFieldVal = typeof rawFieldVal === "string" && rawFieldVal.trim() === "—" ? "" : rawFieldVal;
+  const val = type === "date" ? toIsoDateOnly(sanitizedFieldVal) : sanitizedFieldVal;
 
   const hasError = Boolean(error);
   const errorStyle = hasError ? { borderColor: "#ef4444", boxShadow: "0 0 0 1px #ef4444" } : undefined;
@@ -3065,11 +3158,11 @@ function Field({
   let inputMaxLength = undefined;
   if (name === "mobile" || name === "alternateMobile" || name === "emergencyMobile" || name === "emergencyAlternate") {
     inputMaxLength = 10;
-  } else if (name === "aadhaar" || name === "aadhaarDocument" || name === "aadhaarNumber") {
+  } else if (name === "aadhaar" || name === "aadhaarNumber") {
     inputMaxLength = 12;
   } else if (name === "pin") {
     inputMaxLength = 6;
-  } else if (name === "pan" || name === "panDocument" || name === "panNumber") {
+  } else if (name === "pan" || name === "panNumber") {
     inputMaxLength = 10;
   } else if (name === "ifsc") {
     inputMaxLength = 11;
@@ -3079,7 +3172,7 @@ function Field({
     inputMaxLength = 16;
   }
 
-  const placeholderText = undefined;
+  const placeholderText = name === "employeeId" && !val ? "Generating Employee ID..." : undefined;
 
   const fileAccept = type === "file"
     ? (name.toLowerCase().includes("photo") || name === "signature" ? "image/jpeg,image/png,image/webp" : ".pdf,application/pdf")
@@ -4015,10 +4108,11 @@ function StaffImportValidationModal({ state, onClose, onConfirm, isSubmitting })
 function StaffList({ records = [], setRecords, forced }) {
   const n = useNavigate();
   const { boards, selectedBoard } = useAcademicContext();
-  const { selectedCampus } = useCampusContext();
+  const { selectedCampus, campuses, loading: campusLoading } = useCampusContext();
   const activeCampusId = selectedCampus?.campusId ?? selectedCampus?.id;
   const list = Array.isArray(records) ? records : [];
   const importInputRef = useRef(null);
+  const deleteInFlightRef = useRef(false);
   const [tab, setTab] = useState(forced || "All");
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState(q);
@@ -4046,9 +4140,9 @@ function StaffList({ records = [], setRecords, forced }) {
   });
   const [toast, setToast] = useState(null);
   const [remove, setRemove] = useState(null);
+  const [deleting, setDeleting] = useState(false);
   const [listTransferTarget, setListTransferTarget] = useState(null);
   const [showListTransferModal, setShowListTransferModal] = useState(false);
-  const { campuses } = useCampusContext();
   const [apiItems, setApiItems] = useState(null);
   const [totalApiCount, setTotalApiCount] = useState(0);
   const [loadingList, setLoadingList] = useState(true);
@@ -4941,15 +5035,20 @@ function StaffList({ records = [], setRecords, forced }) {
 
   // DELETE /api/v1/staff/{id}
   const handleConfirmDelete = async () => {
-    if (!remove) return;
+    if (!remove?.id || deleteInFlightRef.current || deleting) return;
+    deleteInFlightRef.current = true;
+    const target = remove;
+    setDeleting(true);
     try {
-      await apiClient.delete(apiEndpoints.faculty.delete(remove.id));
-      setToast(`Staff member ${remove.fullName} deleted successfully.`);
+      await apiClient.delete(apiEndpoints.faculty.delete(target.id));
+      setToast({ message: `Staff member ${target.fullName} deleted successfully.`, type: "success" });
     } catch (err) {
       console.warn("DELETE /api/v1/staff/{id} API failed, removing locally");
     } finally {
-      setRecords((prev) => prev.filter((r) => String(r.id) !== String(remove.id)));
-      setApiItems((prev) => Array.isArray(prev) ? prev.filter((r) => String(r.id) !== String(remove.id)) : null);
+      deleteInFlightRef.current = false;
+      setDeleting(false);
+      setRecords((prev) => prev.filter((r) => String(r.id) !== String(target.id)));
+      setApiItems((prev) => Array.isArray(prev) ? prev.filter((r) => String(r.id) !== String(target.id)) : null);
       setTotalApiCount((prev) => Math.max(0, prev - 1));
       setRemove(null);
       try {
@@ -5040,13 +5139,17 @@ function StaffList({ records = [], setRecords, forced }) {
   const [apiFilterDesigs, setApiFilterDesigs] = useState([]);
 
   useEffect(() => {
+    if (campusLoading) return;
     let isMounted = true;
     async function fetchFilterOptions() {
       try {
         const staffTypeParam = forced === "Teaching" || forced === "Non-Teaching"
           ? (forced === "Non-Teaching" ? "NonTeaching" : "Teaching")
           : (tab === "Teaching" || tab === "Non-Teaching" ? (tab === "Non-Teaching" ? "NonTeaching" : "Teaching") : undefined);
-        const params = staffTypeParam ? { staffType: staffTypeParam } : {};
+        const params = {
+          ...(staffTypeParam ? { staffType: staffTypeParam } : {}),
+          ...(activeCampusId ? { campusId: activeCampusId } : {}),
+        };
 
         let deptItems = [];
         let desigItems = [];
@@ -5074,9 +5177,16 @@ function StaffList({ records = [], setRecords, forced }) {
           desigItems = loadCachedDesignations();
         }
 
+        const scopedDepts = (Array.isArray(deptItems) ? deptItems : []).filter((d) =>
+          !activeCampusId || !d?.campusId || String(d.campusId) === String(activeCampusId)
+        );
+        const scopedDesigs = (Array.isArray(desigItems) ? desigItems : []).filter((d) =>
+          !activeCampusId || !d?.campusId || String(d.campusId) === String(activeCampusId)
+        );
+
         if (isMounted) {
-          setApiFilterDepts(deptItems);
-          setApiFilterDesigs(desigItems);
+          setApiFilterDepts(scopedDepts);
+          setApiFilterDesigs(scopedDesigs);
         }
       } catch (err) {
         console.warn("Failed to load department/designation filter options from API:", err);
@@ -5084,15 +5194,26 @@ function StaffList({ records = [], setRecords, forced }) {
     }
     fetchFilterOptions();
     return () => { isMounted = false; };
-  }, [forced, tab]);
+  }, [forced, tab, activeCampusId, campusLoading]);
 
   const departmentOptions = useMemo(() => {
     const isTeaching = forced === "Teaching" || (!forced && tab === "Teaching");
     const isNonTeaching = forced === "Non-Teaching" || (!forced && tab === "Non-Teaching");
+    const apiNames = apiFilterDepts
+      .filter((d) => {
+        if (!d) return false;
+        const st = typeof d === "object" ? String(d.staffType || "").toLowerCase().replace(/[-_\s]/g, "") : "";
+        if (isTeaching && st && st !== "teaching" && st !== "both") return false;
+        if (isNonTeaching && st && st !== "nonteaching" && st !== "both") return false;
+        return true;
+      })
+      .map((d) => (typeof d === "object" ? d.name || d.departmentName : d))
+      .filter(Boolean);
+    const listNames = list.map((r) => r?.department).filter((v) => Boolean(v) && v !== "—");
+    const liveCombined = [...new Set([...apiNames, ...listNames])];
+    if (liveCombined.length > 0) return liveCombined;
     const fallbackList = isTeaching ? teachingDepartments : isNonTeaching ? nonTeachingDepartments : [...teachingDepartments, ...nonTeachingDepartments];
-    const apiNames = apiFilterDepts.map((d) => (typeof d === "object" ? d.name || d.departmentName : d)).filter(Boolean);
-    const listNames = list.map((r) => r?.department).filter(Boolean);
-    return [...new Set([...apiNames, ...fallbackList, ...listNames])];
+    return [...new Set(fallbackList)];
   }, [apiFilterDepts, forced, tab, list]);
 
   const designationOptions = useMemo(() => {
@@ -5115,32 +5236,42 @@ function StaffList({ records = [], setRecords, forced }) {
         .map((d) => (typeof d === "object" ? d.name || d.designationName : d))
         .filter(Boolean);
 
-      // 2. Static / fallback designation mapping for this department
-      const activeMap = isTeaching ? teachingDesignationMap : isNonTeaching ? nonTeachingDesignationMap : { ...teachingDesignationMap, ...nonTeachingDesignationMap };
-      let mapDesigs = [];
-      for (const [deptKey, desigs] of Object.entries(activeMap)) {
-        const keyNorm = deptKey.toLowerCase().replace(/[-_\s&]/g, "");
-        if (keyNorm === currentDeptNorm || currentDeptNorm.includes(keyNorm) || keyNorm.includes(currentDeptNorm)) {
-          if (Array.isArray(desigs)) mapDesigs = desigs;
-          break;
-        }
-      }
-
-      // 3. Fallback from local list items matching this department
+      // 2. Live records in list matching this department
       const localMatching = list
         .filter((r) => r && String(r.department || "").trim().toLowerCase().replace(/[-_\s&]/g, "") === currentDeptNorm)
         .map((r) => r.designation)
-        .filter(Boolean);
+        .filter((v) => Boolean(v) && v !== "—");
 
-      const combined = [...new Set([...matchingApi, ...mapDesigs, ...localMatching])];
-      if (combined.length > 0) return combined;
+      const liveCombined = [...new Set([...matchingApi, ...localMatching])];
+      if (liveCombined.length > 0) return liveCombined;
+
+      // Fallback only if no live API/list data matches
+      const activeMap = isTeaching ? teachingDesignationMap : isNonTeaching ? nonTeachingDesignationMap : { ...teachingDesignationMap, ...nonTeachingDesignationMap };
+      for (const [deptKey, desigs] of Object.entries(activeMap)) {
+        const keyNorm = deptKey.toLowerCase().replace(/[-_\s&]/g, "");
+        if (keyNorm === currentDeptNorm || currentDeptNorm.includes(keyNorm) || keyNorm.includes(currentDeptNorm)) {
+          if (Array.isArray(desigs) && desigs.length > 0) return [...new Set(desigs)];
+        }
+      }
+      return [];
     }
 
-    // When no department is selected, return all designations for this staff type
+    // When no department is selected, prefer live campus API + existing staff designations
+    const apiNames = apiFilterDesigs
+      .filter((d) => {
+        if (!d) return false;
+        const st = typeof d === "object" ? String(d.staffType || "").toLowerCase().replace(/[-_\s]/g, "") : "";
+        if (isTeaching && st && st !== "teaching" && st !== "both") return false;
+        if (isNonTeaching && st && st !== "nonteaching" && st !== "both") return false;
+        return true;
+      })
+      .map((d) => (typeof d === "object" ? d.name || d.designationName : d))
+      .filter(Boolean);
+    const listNames = list.map((r) => r?.designation).filter((v) => Boolean(v) && v !== "—");
+    const liveAll = [...new Set([...apiNames, ...listNames])];
+    if (liveAll.length > 0) return liveAll;
     const fallbackList = isTeaching ? teachingDesignations : isNonTeaching ? nonTeachingDesignations : [...teachingDesignations, ...nonTeachingDesignations];
-    const apiNames = apiFilterDesigs.map((d) => (typeof d === "object" ? d.name || d.designationName : d)).filter(Boolean);
-    const listNames = list.map((r) => r?.designation).filter(Boolean);
-    return [...new Set([...apiNames, ...fallbackList, ...listNames])];
+    return [...new Set(fallbackList)];
   }, [apiFilterDesigs, departmentFilter, forced, tab, list]);
 
   const handleDepartmentFilterChange = (newDept) => {
@@ -5327,10 +5458,7 @@ function StaffList({ records = [], setRecords, forced }) {
                       <td>{r.employeeId}</td>
                       <td>
                         {(() => {
-                          const isMulti = (Array.isArray(r.assignedCampusIds) && r.assignedCampusIds.length > 1) ||
-                            (Array.isArray(r.assignedCampuses) && r.assignedCampuses.length > 1) ||
-                            (r.campusBoardAssignmentsJson && r.campusBoardAssignmentsJson.includes('campusId'));
-                          const campusCount = r.assignedCampusIds?.length || r.assignedCampuses?.length || (isMulti ? "Multi" : 1);
+                          const { isMulti, campusCount } = getStaffCampusScopeInfo(r);
 
                           return (
                             <div>
@@ -5349,7 +5477,7 @@ function StaffList({ records = [], setRecords, forced }) {
                                     padding: "1px 7px",
                                     borderRadius: "10px",
                                     whiteSpace: "nowrap"
-                                  }} title={`Teaching across ${campusCount} campuses`}>
+                                  }} title={`Assigned across ${campusCount} campuses`}>
                                     🌐 Global ({campusCount} Campuses)
                                   </span>
                                 ) : (
@@ -5385,18 +5513,19 @@ function StaffList({ records = [], setRecords, forced }) {
                           const isTransferredOut = r.status === "Transferred" || (activeCampusId && String(r.transferredFromCampusId) === String(activeCampusId));
                           return (
                             <div className="row-actions">
-                              <button title="View Details (GET /api/v1/staff/{id})" onClick={() => n(`/admin-dashboard/staff/${r.id}`)}>
+                              <button title="View Details" aria-label={`View Details for ${r.fullName || r.employeeId}`} onClick={() => n(`/admin-dashboard/staff/${r.id}`)}>
                                 <Eye />
                               </button>
                               <button 
                                 title={isTransferredOut ? `Staff already transferred to ${r.transferredToCampusName || "another campus"}` : "Transfer Campus"} 
+                                aria-label="Transfer Campus"
                                 disabled={isTransferredOut}
                                 style={isTransferredOut ? { opacity: 0.35, cursor: "not-allowed" } : undefined}
                                 onClick={() => { if (!isTransferredOut) { setListTransferTarget(r); setShowListTransferModal(true); } }}
                               >
                                 <ArrowRightLeft />
                               </button>
-                              <button title="Print QuestPDF (GET /api/v1/staff/{id}/print-pdf)" onClick={async () => {
+                              <button title="Print Staff Profile (PDF)" aria-label={`Print PDF for ${r.fullName || r.employeeId}`} onClick={async () => {
                                 try {
                                   const response = await apiClient.get(apiEndpoints.faculty.printPdf(r.id), { responseType: "blob" });
                                   const url = window.URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }));
@@ -5408,7 +5537,7 @@ function StaffList({ records = [], setRecords, forced }) {
                               }}>
                                 <Printer />
                               </button>
-                              <button title="Delete Staff (DELETE /api/v1/staff/{id})" onClick={() => setRemove(r)}>
+                              <button title="Delete Staff" aria-label={`Delete ${r.fullName || r.employeeId}`} onClick={() => setRemove(r)}>
                                 <Trash2 />
                               </button>
                             </div>
@@ -5505,6 +5634,10 @@ function StaffList({ records = [], setRecords, forced }) {
         <ConfirmDialog
           title="Delete staff?"
           message={`Staff member ${remove.fullName} will be deleted from the database.`}
+          confirmLabel="Delete"
+          loadingLabel="Deleting..."
+          loading={deleting}
+          danger
           onCancel={() => setRemove(null)}
           onConfirm={handleConfirmDelete}
         />
@@ -5515,7 +5648,7 @@ function StaffList({ records = [], setRecords, forced }) {
         onConfirm={handleConfirmImport}
         isSubmitting={isImportSubmitting}
       />
-      {toast ? <Toast message={toast} onClose={() => setToast(null)} /> : null}
+      {toast ? <Toast {...resolveToastProps(toast)} onClose={() => setToast(null)} /> : null}
       <StaffTransferModal
         staff={listTransferTarget}
         campuses={campuses}
@@ -5569,7 +5702,7 @@ function TypeSelect() {
 // ----------------------------------------------------------------------
 function TeachingForm({ records, setRecords, existing }) {
   const n = useNavigate();
-  const { selectedCampus, campuses } = useCampusContext();
+  const { selectedCampus, campuses, loading: campusLoading } = useCampusContext();
   const { boards, selectedBoard, selectedAcademicYearId } = useAcademicContext();
   const { departments: apiDepts, designations: apiDesigs } = useStaffTypeOptions("Teaching");
   const { roles: apiRoles, roleObjects: apiRoleObjects } = useStaffRoles("Teaching");
@@ -5581,25 +5714,27 @@ function TeachingForm({ records, setRecords, existing }) {
   const activeBoardCode = selectedBoard?.code || selectedBoard?.boardCode || "";
   const activeBoardName = selectedBoard?.name || selectedBoard?.boardName || activeBoardCode || "";
   const activeBoardId = selectedBoard?.id || selectedBoard?.boardId || undefined;
-  const [values, setValues] = useState(
-    existing || {
-      staffType: "Teaching",
-      role: "",
-      roleName: "",
-      roleId: undefined,
-      employeeId: "",
-      campusId: activeCampusId ? Number(activeCampusId) || activeCampusId : undefined,
-      campusName: activeCampusName,
-      campusCode: activeCampusCode,
-      board: activeBoardName,
-      boardName: activeBoardName,
-      boardCode: activeBoardCode,
-      ...(activeBoardId ? { boardId: Number(activeBoardId) || activeBoardId } : {}),
-      status: "Active",
-      employmentType: "Full Time",
-      allocatedSubjects: [],
-      subjects: [],
-    },
+  const [values, setValues] = useState(() =>
+    existing
+      ? toEditableStaffValues(existing)
+      : {
+          staffType: "Teaching",
+          role: "",
+          roleName: "",
+          roleId: undefined,
+          employeeId: "",
+          campusId: activeCampusId ? Number(activeCampusId) || activeCampusId : undefined,
+          campusName: activeCampusName,
+          campusCode: activeCampusCode,
+          board: activeBoardName,
+          boardName: activeBoardName,
+          boardCode: activeBoardCode,
+          ...(activeBoardId ? { boardId: Number(activeBoardId) || activeBoardId } : {}),
+          status: "Active",
+          employmentType: "Full Time",
+          allocatedSubjects: [],
+          subjects: [],
+        }
   );
   const [errors, setErrors] = useState({});
   const [toast, setToast] = useState("");
@@ -5652,6 +5787,7 @@ function TeachingForm({ records, setRecords, existing }) {
 
   // Build the next employee ID from existing staff without advancing a series on form load.
   useEffect(() => {
+    if (existing || campusLoading) return undefined;
     let isMounted = true;
     async function fetchNextId() {
       const nextId = await resolveNextStaffEmployeeId("Teaching", records, selectedCampus);
@@ -5659,9 +5795,9 @@ function TeachingForm({ records, setRecords, existing }) {
         setValues((v) => ({ ...v, employeeId: nextId }));
       }
     }
-    if (!existing) fetchNextId();
+    fetchNextId();
     return () => { isMounted = false; };
-  }, [existing, records, activeCampusId]);
+  }, [existing, records, activeCampusId, campusLoading, selectedCampus]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -5669,7 +5805,7 @@ function TeachingForm({ records, setRecords, existing }) {
     const formErrors = validateStepFields(teachingFields, values, activeBoardName);
     if (Object.keys(formErrors).length > 0) {
       setErrors(formErrors);
-      setToast("Please fill in all mandatory fields marked with an asterisk (*).");
+      setToast({ message: "Please fill in all mandatory fields marked with an asterisk (*).", type: "error" });
       return;
     }
     setErrors({});
@@ -5689,32 +5825,39 @@ function TeachingForm({ records, setRecords, existing }) {
       ? [...new Set(values.assignedBoardIds.map(Number).filter(Boolean))]
       : (values.boardId ? [Number(values.boardId)] : (activeBoardId ? [Number(activeBoardId)] : []));
 
+    const cleanedValues = toEditableStaffValues(values);
     const payload = {
-      ...values,
-      campusId: values.campusId || finalAssignedCampusIds[0] || (activeCampusId ? Number(activeCampusId) || activeCampusId : undefined),
-      campusName: values.campusName || activeCampusName,
-      campusCode: values.campusCode || activeCampusCode,
+      ...cleanedValues,
+      aadhaar: cleanedValues.aadhaar || undefined,
+      aadhaarNumber: cleanedValues.aadhaarNumber || cleanedValues.aadhaar || undefined,
+      pan: cleanedValues.pan || undefined,
+      panNumber: cleanedValues.panNumber || cleanedValues.pan || undefined,
+      dateOfBirth: toIsoDateOnly(cleanedValues.dateOfBirth || cleanedValues.dob) || undefined,
+      dateOfJoining: toIsoDateOnly(cleanedValues.dateOfJoining || cleanedValues.joiningDate) || undefined,
+      campusId: cleanedValues.campusId || finalAssignedCampusIds[0] || (activeCampusId ? Number(activeCampusId) || activeCampusId : undefined),
+      campusName: cleanedValues.campusName || activeCampusName,
+      campusCode: cleanedValues.campusCode || activeCampusCode,
       assignedCampusIds: finalAssignedCampusIds,
-      assignedCampuses: values.assignedCampuses || [],
+      assignedCampuses: cleanedValues.assignedCampuses || [],
       assignedBoardIds: finalAssignedBoardIds,
-      assignedBoards: values.assignedBoards || [],
-      campusBoardAssignmentsJson: values.campusBoardAssignmentsJson || "",
-      board: values.board || activeBoardName,
-      boardName: values.boardName || activeBoardName,
-      boardCode: resolvedCode !== "—" ? resolvedCode : (values.boardCode || activeBoardCode),
-      boardId: values.boardId || finalAssignedBoardIds[0] || (activeBoardId ? Number(activeBoardId) || activeBoardId : undefined),
-      academicYearId: values.academicYearId || (selectedAcademicYearId ? Number(selectedAcademicYearId) || selectedAcademicYearId : undefined),
-      role: values.role || (isPrincipal ? "Principal" : "Faculty"),
-      roleName: values.roleName || values.role || (isPrincipal ? "Principal" : "Faculty"),
+      assignedBoards: cleanedValues.assignedBoards || [],
+      campusBoardAssignmentsJson: cleanedValues.campusBoardAssignmentsJson || "",
+      board: cleanedValues.board || activeBoardName,
+      boardName: cleanedValues.boardName || activeBoardName,
+      boardCode: resolvedCode !== "—" ? resolvedCode : (cleanedValues.boardCode || activeBoardCode),
+      boardId: cleanedValues.boardId || finalAssignedBoardIds[0] || (activeBoardId ? Number(activeBoardId) || activeBoardId : undefined),
+      academicYearId: cleanedValues.academicYearId || (selectedAcademicYearId ? Number(selectedAcademicYearId) || selectedAcademicYearId : undefined),
+      role: cleanedValues.role || (isPrincipal ? "Principal" : "Faculty"),
+      roleName: cleanedValues.roleName || cleanedValues.role || (isPrincipal ? "Principal" : "Faculty"),
       roleId: Number(resolvedRoleId) || (isPrincipal ? 15 : 4),
-      designation: isPrincipal && !values.designation ? "Principal" : (values.designation || (isPrincipal ? "Principal" : "Assistant Professor")),
+      designation: isPrincipal && !cleanedValues.designation ? "Principal" : (cleanedValues.designation || (isPrincipal ? "Principal" : "Assistant Professor")),
       fullName,
       staffType: "Teaching",
       profileStatus: existing?.profileStatus || "Link Sent",
-      linkSentAt: existing?.linkSentAt || new Date().toISOString().split("T")[0],
-      status: values.status || "Active",
-      allocatedSubjects: values.allocatedSubjects || values.subjects || [],
-      subjects: values.allocatedSubjects || values.subjects || [],
+      linkSentAt: (existing?.linkSentAt && existing.linkSentAt !== "—") ? existing.linkSentAt : new Date().toISOString().split("T")[0],
+      status: cleanedValues.status || "Active",
+      allocatedSubjects: cleanedValues.allocatedSubjects || cleanedValues.subjects || [],
+      subjects: cleanedValues.allocatedSubjects || cleanedValues.subjects || [],
     };
 
     setSubmitting(true);
@@ -5841,7 +5984,7 @@ function TeachingForm({ records, setRecords, existing }) {
       subtitle="Admin enters basic details only."
       breadcrumb={["People", "Staff Management"]}
     >
-      <Toast message={toast} onClose={() => setToast("")} />
+      {toast ? <Toast {...resolveToastProps(toast)} onClose={() => setToast("")} /> : null}
       <main className="staff-mock-page">
         <Back />
         <form className="staff-form-panel teaching-basic-form" onSubmit={submit}>
@@ -5995,7 +6138,7 @@ function TeachingForm({ records, setRecords, existing }) {
 // ----------------------------------------------------------------------
 function NonTeachingForm({ records, setRecords, existing }) {
   const n = useNavigate();
-  const { selectedCampus } = useCampusContext();
+  const { selectedCampus, loading: campusLoading } = useCampusContext();
   const { boards, selectedBoard } = useAcademicContext();
   const { departments: apiDepts, designations: apiDesigs } = useStaffTypeOptions("Non-Teaching");
   const { roles: apiRoles, roleObjects: apiRoleObjects } = useStaffRoles("Non-Teaching");
@@ -6018,24 +6161,26 @@ function NonTeachingForm({ records, setRecords, existing }) {
     "Preview",
   ];
   const [step, setStep] = useState(0);
-  const [values, setValues] = useState(
-    existing || {
-      staffType: "Non-Teaching",
-      role: "",
-      roleName: "",
-      roleId: undefined,
-      employeeId: "",
-      campusId: activeCampusId ? Number(activeCampusId) || activeCampusId : undefined,
-      campusName: activeCampusName,
-      campusCode: activeCampusCode,
-      board: activeBoardName,
-      boardName: activeBoardName,
-      boardCode: activeBoardCode,
-      ...(activeBoardId ? { boardId: Number(activeBoardId) || activeBoardId } : {}),
-      status: "Active",
-      nationality: "Indian",
-      country: "India",
-    },
+  const [values, setValues] = useState(() =>
+    existing
+      ? toEditableStaffValues(existing)
+      : {
+          staffType: "Non-Teaching",
+          role: "",
+          roleName: "",
+          roleId: undefined,
+          employeeId: "",
+          campusId: activeCampusId ? Number(activeCampusId) || activeCampusId : undefined,
+          campusName: activeCampusName,
+          campusCode: activeCampusCode,
+          board: activeBoardName,
+          boardName: activeBoardName,
+          boardCode: activeBoardCode,
+          ...(activeBoardId ? { boardId: Number(activeBoardId) || activeBoardId } : {}),
+          status: "Active",
+          nationality: "Indian",
+          country: "India",
+        }
   );
   const [errors, setErrors] = useState({});
   const [toast, setToast] = useState("");
@@ -6060,6 +6205,7 @@ function NonTeachingForm({ records, setRecords, existing }) {
 
   // Fetch next employee ID dynamically from Settings Number Series / Staff API
   useEffect(() => {
+    if (existing || campusLoading) return undefined;
     let isMounted = true;
     async function fetchNextId() {
       const nextId = await resolveNextStaffEmployeeId("Non-Teaching", records, selectedCampus);
@@ -6067,9 +6213,9 @@ function NonTeachingForm({ records, setRecords, existing }) {
         setValues((v) => ({ ...v, employeeId: nextId }));
       }
     }
-    if (!existing) fetchNextId();
+    fetchNextId();
     return () => { isMounted = false; };
-  }, [existing, records, activeCampusId]);
+  }, [existing, records, activeCampusId, campusLoading, selectedCampus]);
 
   useEffect(() => {
     const pincode = String(values.pin || "").replace(/\D/g, "").slice(0, 6);
@@ -6213,19 +6359,26 @@ function NonTeachingForm({ records, setRecords, existing }) {
     }
     const resolvedRoleId = isInventoryManager ? inventoryRoleId : values.roleId || (matchedRole ? (matchedRole.roleId || matchedRole.id) : (values.role === "Accountant" ? 7 : values.role === "Cleaner" ? 13 : values.role === "Driver" || values.role === "Bus Driver" ? 12 : values.role === "Hostel Warden" ? 10 : values.role === "Attendant" ? 14 : 13));
 
+    const cleanedValues = toEditableStaffValues(values);
     const payload = {
-      ...values,
-      campusId: values.campusId || (activeCampusId ? Number(activeCampusId) || activeCampusId : undefined),
-      campusName: values.campusName || activeCampusName,
-      campusCode: values.campusCode || activeCampusCode,
-      board: values.board || activeBoardName,
-      boardName: values.boardName || activeBoardName,
-      boardCode: resolvedCode !== "—" ? resolvedCode : (values.boardCode || activeBoardCode),
-      boardId: values.boardId || (activeBoardId ? Number(activeBoardId) || activeBoardId : undefined),
-      email: values.email?.trim() ? values.email.trim() : null,
-      qualification: values.qualification?.trim() ? values.qualification.trim() : null,
-      role: values.role || "Cleaner",
-      roleName: values.role || "Cleaner",
+      ...cleanedValues,
+      aadhaar: cleanedValues.aadhaar || undefined,
+      aadhaarNumber: cleanedValues.aadhaarNumber || cleanedValues.aadhaar || undefined,
+      pan: cleanedValues.pan || undefined,
+      panNumber: cleanedValues.panNumber || cleanedValues.pan || undefined,
+      dateOfBirth: toIsoDateOnly(cleanedValues.dateOfBirth || cleanedValues.dob) || undefined,
+      dateOfJoining: toIsoDateOnly(cleanedValues.dateOfJoining || cleanedValues.joiningDate) || undefined,
+      campusId: cleanedValues.campusId || (activeCampusId ? Number(activeCampusId) || activeCampusId : undefined),
+      campusName: cleanedValues.campusName || activeCampusName,
+      campusCode: cleanedValues.campusCode || activeCampusCode,
+      board: cleanedValues.board || activeBoardName,
+      boardName: cleanedValues.boardName || activeBoardName,
+      boardCode: resolvedCode !== "—" ? resolvedCode : (cleanedValues.boardCode || activeBoardCode),
+      boardId: cleanedValues.boardId || (activeBoardId ? Number(activeBoardId) || activeBoardId : undefined),
+      email: cleanedValues.email?.trim() ? cleanedValues.email.trim() : null,
+      qualification: cleanedValues.qualification?.trim() ? cleanedValues.qualification.trim() : null,
+      role: cleanedValues.role || "Cleaner",
+      roleName: cleanedValues.role || "Cleaner",
       roleId: Number(resolvedRoleId),
       fullName,
       staffType: "Non-Teaching",
@@ -6316,6 +6469,10 @@ function NonTeachingForm({ records, setRecords, existing }) {
           if (lower.includes("license") || lower.includes("licence")) nextErrors.drivingLicenseNumber = errMsg;
           errorStep = 2;
         }
+        try {
+          window.getSelection?.()?.removeAllRanges?.();
+          document.activeElement?.blur?.();
+        } catch { }
         setErrors(nextErrors);
         setStep(errorStep);
         return;
@@ -6334,7 +6491,7 @@ function NonTeachingForm({ records, setRecords, existing }) {
       subtitle="Admin completes the entire profile."
       breadcrumb={["People", "Staff Management"]}
     >
-      <Toast message={toast} onClose={() => setToast("")} />
+      {toast ? <Toast {...resolveToastProps(toast)} onClose={() => setToast("")} /> : null}
       <main className="staff-mock-page">
         <Back />
         <Steps labels={labels} step={step} />
@@ -8721,18 +8878,24 @@ function Details({ record, records, setRecords, id }) {
   }
 
   const handleSaveCard = async (updatedRecord) => {
-    // 1. Ensure firstName and lastName are properly derived from fullName if needed
+    // 1. Ensure firstName and lastName stay in sync with inline fullName edits
+    const editedFullName = String(updatedRecord.fullName || "").trim();
+    const prevFullName = String(activeRecord.fullName || "").trim();
+    const fullNameChanged = Boolean(editedFullName && editedFullName !== prevFullName);
+
     let firstName = updatedRecord.firstName;
     let lastName = updatedRecord.lastName;
     let middleName = updatedRecord.middleName;
 
-    if ((!firstName || !lastName) && updatedRecord.fullName) {
-      const parts = String(updatedRecord.fullName).trim().split(/\s+/);
+    if (fullNameChanged || ((!firstName || !lastName) && editedFullName)) {
+      const parts = editedFullName.split(/\s+/).filter(Boolean);
       if (parts.length === 1) {
         firstName = parts[0];
+        middleName = "";
         lastName = ".";
       } else if (parts.length === 2) {
         firstName = parts[0];
+        middleName = "";
         lastName = parts[1];
       } else {
         firstName = parts[0];
@@ -8786,17 +8949,21 @@ function Details({ record, records, setRecords, id }) {
       campusId = updatedRecord.campusId || updatedRecord.assignedCampusIds[0];
     }
 
-    const qualification = updatedRecord.highestQualification || updatedRecord.qualification || activeRecord.highestQualification || activeRecord.qualification || "Graduate";
+    const qualification = stripPlaceholderDash(updatedRecord.highestQualification) || stripPlaceholderDash(updatedRecord.qualification) || stripPlaceholderDash(activeRecord.highestQualification) || stripPlaceholderDash(activeRecord.qualification) || "Graduate";
 
+    const mergedClean = toEditableStaffValues({ ...activeRecord, ...updatedRecord });
     const payload = {
-      ...activeRecord,
-      ...updatedRecord,
-      firstName: firstName || activeRecord.firstName || "Staff",
-      middleName: middleName || activeRecord.middleName || null,
-      lastName: lastName || activeRecord.lastName || ".",
+      ...mergedClean,
+      aadhaar: mergedClean.aadhaar || undefined,
+      aadhaarNumber: mergedClean.aadhaarNumber || mergedClean.aadhaar || undefined,
+      pan: mergedClean.pan || undefined,
+      panNumber: mergedClean.panNumber || mergedClean.pan || undefined,
+      firstName: firstName || stripPlaceholderDash(activeRecord.firstName) || "Staff",
+      middleName: middleName || stripPlaceholderDash(activeRecord.middleName) || null,
+      lastName: lastName || stripPlaceholderDash(activeRecord.lastName) || ".",
       fullName,
-      gender: updatedRecord.gender || activeRecord.gender || "Other",
-      mobile: updatedRecord.mobile || activeRecord.mobile || "",
+      gender: stripPlaceholderDash(updatedRecord.gender) || stripPlaceholderDash(activeRecord.gender) || "Other",
+      mobile: stripPlaceholderDash(updatedRecord.mobile) || stripPlaceholderDash(activeRecord.mobile) || "",
       dateOfBirth,
       qualification,
       highestQualification: qualification,
@@ -8919,39 +9086,40 @@ function Details({ record, records, setRecords, id }) {
             ) : null}
             <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "4px", flexWrap: "wrap" }}>
               <Badge value={activeRecord.status || "Active"} />
-              {((Array.isArray(activeRecord.assignedCampusIds) && activeRecord.assignedCampusIds.length > 1) ||
-                (Array.isArray(activeRecord.assignedCampuses) && activeRecord.assignedCampuses.length > 1) ||
-                Boolean(activeRecord.campusBoardAssignmentsJson)) ? (
-                <span style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "4px",
-                  padding: "3px 10px",
-                  borderRadius: "12px",
-                  fontSize: "11px",
-                  fontWeight: "700",
-                  background: "#eff6ff",
-                  color: "#1e40af",
-                  border: "1px solid #bfdbfe"
-                }}>
-                  🌐 Global / Multi-Campus Staff ({activeRecord.assignedCampusIds?.length || activeRecord.assignedCampuses?.length || "Multi"} Campuses)
-                </span>
-              ) : (
-                <span style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "4px",
-                  padding: "3px 10px",
-                  borderRadius: "12px",
-                  fontSize: "11px",
-                  fontWeight: "600",
-                  background: "#f8fafc",
-                  color: "#475569",
-                  border: "1px solid #e2e8f0"
-                }}>
-                  📍 Single-Campus ({activeRecord.campusName || "Main Campus"})
-                </span>
-              )}
+              {(() => {
+                const { isMulti, campusCount } = getStaffCampusScopeInfo(activeRecord);
+                return isMulti ? (
+                  <span style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "4px",
+                    padding: "3px 10px",
+                    borderRadius: "12px",
+                    fontSize: "11px",
+                    fontWeight: "700",
+                    background: "#eff6ff",
+                    color: "#1e40af",
+                    border: "1px solid #bfdbfe"
+                  }}>
+                    🌐 Global / Multi-Campus Staff ({campusCount} Campuses)
+                  </span>
+                ) : (
+                  <span style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "4px",
+                    padding: "3px 10px",
+                    borderRadius: "12px",
+                    fontSize: "11px",
+                    fontWeight: "600",
+                    background: "#f8fafc",
+                    color: "#475569",
+                    border: "1px solid #e2e8f0"
+                  }}>
+                    📍 Single-Campus ({activeRecord.campusName || "Main Campus"})
+                  </span>
+                );
+              })()}
             </div>
           </div>
         </section>
@@ -8975,7 +9143,7 @@ function Details({ record, records, setRecords, id }) {
           }}
         />
       </main>
-      {toast ? <Toast message={toast} onClose={() => setToast(null)} /> : null}
+      {toast ? <Toast {...resolveToastProps(toast)} onClose={() => setToast(null)} /> : null}
     </DashboardLayout>
   );
 }
@@ -9715,27 +9883,45 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
     }));
   }, [institutionalCampuses]);
 
-  // Department options based on staff type and master data
-  const departmentOptions = useMemo(() => {
-    try {
-      const cached = loadCachedDepartments();
-      if (Array.isArray(cached) && cached.length > 0) {
-        return cached.map(d => d.departmentName || d.name).filter(Boolean);
-      }
-    } catch { }
-    return record?.staffType === "Non-Teaching" ? nonTeachingDepartments : teachingDepartments;
-  }, [record]);
+  const { departments: liveStaffDepts, designations: liveStaffDesigs } = useStaffTypeOptions(
+    record?.staffType === "Non-Teaching" ? "Non-Teaching" : "Teaching"
+  );
 
-  // Designation options based on staff type and master data
-  const designationOptions = useMemo(() => {
-    try {
-      const cached = loadCachedDesignations();
-      if (Array.isArray(cached) && cached.length > 0) {
-        return cached.map(d => d.name || d.designationName).filter(Boolean);
+  // Department options scoped by staff type & live campus DB
+  const departmentOptions = useMemo(() => {
+    const liveDepts = (Array.isArray(liveStaffDepts) ? liveStaffDepts : [])
+      .map((d) => (typeof d === "object" ? d.departmentName || d.name : d))
+      .filter(Boolean);
+    if (liveDepts.length > 0) {
+      if (record?.department && record.department !== "—" && !liveDepts.includes(record.department)) {
+        return Array.from(new Set([...liveDepts, record.department]));
       }
-    } catch { }
+      return Array.from(new Set(liveDepts));
+    }
+    return record?.staffType === "Non-Teaching" ? nonTeachingDepartments : teachingDepartments;
+  }, [liveStaffDepts, record]);
+
+  // Designation options scoped by staff type, campus DB, and selected department
+  const designationOptions = useMemo(() => {
+    const currentDept = String(formData.department !== undefined ? formData.department : (record?.department || "")).trim().toLowerCase().replace(/[-_\s&]/g, "");
+    const liveList = Array.isArray(liveStaffDesigs) ? liveStaffDesigs : [];
+    if (liveList.length > 0) {
+      const matched = currentDept
+        ? liveList.filter((d) => {
+            if (typeof d !== "object") return false;
+            const dDept = String(d.departmentName || d.department || "").trim().toLowerCase().replace(/[-_\s&]/g, "");
+            return dDept && (dDept === currentDept || currentDept.includes(dDept) || dDept.includes(currentDept));
+          })
+        : [];
+      const source = matched.length > 0 ? matched : liveList;
+      const names = source.map((d) => (typeof d === "object" ? d.name || d.designationName : d)).filter(Boolean);
+      if (record?.designation && record.designation !== "—" && !names.includes(record.designation)) {
+        names.push(record.designation);
+      }
+      return Array.from(new Set(names));
+    }
     return record?.staffType === "Non-Teaching" ? nonTeachingDesignations : teachingDesignations;
-  }, [record]);
+  }, [liveStaffDesigs, formData.department, record]);
 
   const resolvedCampusList = useMemo(() => {
     let rawList = [];
@@ -9829,8 +10015,9 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
   }, [record, institutionalCampuses]);
 
   const hasMultipleCampuses = useMemo(() => {
-    return isPrincipalRecord || (Array.isArray(resolvedCampusList) && resolvedCampusList.length > 1);
-  }, [isPrincipalRecord, resolvedCampusList]);
+    const scopeInfo = getStaffCampusScopeInfo(record);
+    return isPrincipalRecord || scopeInfo.isMulti || (Array.isArray(resolvedCampusList) && resolvedCampusList.length > 1);
+  }, [isPrincipalRecord, record, resolvedCampusList]);
 
   const resolvedBoardList = useMemo(() => {
     if (Array.isArray(record?.assignedBoards) && record.assignedBoards.length > 0) {
@@ -10004,7 +10191,7 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
       onEdit(groupIndex);
       return;
     }
-    const initData = { ...record };
+    const initData = toEditableStaffValues(record);
 
     // Resolve existing assigned board IDs
     let existingBoardIds = [];
@@ -10051,20 +10238,21 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
 
       for (const f of fields) {
         const k = f[0];
+        const fType = f[2] || "text";
         const val = formData[k] !== undefined ? formData[k] : record[k];
-        const strVal = val === null || val === undefined ? "" : String(val).trim();
-        const isFile = typeof val === "object" || (typeof val === "string" && /\.(pdf|jpe?g|png|webp|doc|docx)$/i.test(val));
+        const strVal = val === null || val === undefined || String(val).trim() === "—" ? "" : String(val).trim();
+        const isFile = fType === "file" || typeof val === "object" || (typeof val === "string" && /\.(pdf|jpe?g|png|webp|doc|docx)$/i.test(val));
 
-        // Aadhaar validation: exactly 12 digits
-        if ((k === "aadhaar" || k === "aadhaarDocument" || k === "aadhaarNumber") && strVal && !isFile) {
+        // Aadhaar validation: exactly 12 digits (numeric ID fields only)
+        if ((k === "aadhaar" || k === "aadhaarNumber") && strVal && !isFile) {
           const cleanAadhaar = strVal.replace(/\D/g, "");
           if (cleanAadhaar.length !== 12) {
             errors[k] = "Aadhaar number must contain exactly 12 digits.";
           }
         }
 
-        // PAN validation: standard Indian format
-        if ((k === "pan" || k === "panDocument" || k === "panNumber") && strVal && !isFile) {
+        // PAN validation: standard Indian format (text ID fields only)
+        if ((k === "pan" || k === "panNumber") && strVal && !isFile) {
           const cleanPan = strVal.toUpperCase().replace(/[^A-Z0-9]/g, "");
           if (!PAN_REGEX.test(cleanPan)) {
             errors[k] = "PAN must follow standard 10-character format (5 uppercase letters, 4 digits, 1 uppercase letter, e.g. ABCDE1234F).";
@@ -10263,10 +10451,12 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
         }));
       };
 
+      const availableBoardsToAdd = activeBoardOptions.filter((opt) => !currentBoardIds.includes(Number(opt.id)));
+
       return (
-        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+        <span style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
           {assignedBoardObjs.length > 0 && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "5px" }}>
+            <span style={{ display: "flex", flexWrap: "wrap", gap: "5px" }}>
               {assignedBoardObjs.map(b => (
                 <span
                   key={b.id}
@@ -10302,21 +10492,26 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
                   </button>
                 </span>
               ))}
-            </div>
+            </span>
           )}
           <select
             value=""
+            disabled={availableBoardsToAdd.length === 0}
             onChange={(e) => handleAddBoard(e.target.value)}
             style={{ fontSize: "12px", padding: "4px 8px", borderRadius: "4px", border: "1px solid var(--cms-border, #cbd5e1)" }}
           >
-            <option value="">+ Assign Board ({activeBoardOptions.length} available)</option>
-            {activeBoardOptions.map(opt => (
-              <option key={opt.id || opt.value} value={opt.id} disabled={currentBoardIds.includes(opt.id)}>
-                {opt.label} {currentBoardIds.includes(opt.id) ? "(Assigned)" : ""}
+            <option value="">
+              {availableBoardsToAdd.length > 0
+                ? `+ Assign Board (${availableBoardsToAdd.length} available)`
+                : "All configured boards assigned"}
+            </option>
+            {availableBoardsToAdd.map(opt => (
+              <option key={opt.id || opt.value} value={opt.id}>
+                {opt.label}
               </option>
             ))}
           </select>
-        </div>
+        </span>
       );
     }
 
@@ -10373,9 +10568,11 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
         }));
       };
 
+      const availableCampusesToAdd = activeCampusOptions.filter((c) => !currentCampIds.includes(Number(c.id)));
+
       return (
-        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+        <span style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+          <span style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
             {assignedCampObjs.map((c) => (
               <span
                 key={c.id}
@@ -10411,28 +10608,33 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
                 </button>
               </span>
             ))}
-          </div>
-          <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", marginTop: "2px" }}>
+          </span>
+          <span style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", marginTop: "2px" }}>
             <select
               value=""
+              disabled={availableCampusesToAdd.length === 0}
               onChange={(e) => handleAddCampus(e.target.value)}
               style={{ fontSize: "12px", padding: "4px 8px", borderRadius: "4px", border: "1px solid var(--cms-border, #cbd5e1)" }}
             >
-              <option value="">+ Assign Campus ({activeCampusOptions.length} available)</option>
-              {activeCampusOptions.map(c => (
-                <option key={c.id || c.value} value={c.id} disabled={currentCampIds.includes(c.id)}>
-                  {c.label} {currentCampIds.includes(c.id) ? "(Assigned)" : ""}
+              <option value="">
+                {availableCampusesToAdd.length > 0
+                  ? `+ Assign Campus (${availableCampusesToAdd.length} available)`
+                  : "All configured campuses assigned"}
+              </option>
+              {availableCampusesToAdd.map(c => (
+                <option key={c.id || c.value} value={c.id}>
+                  {c.label}
                 </option>
               ))}
             </select>
 
-          </div>
-        </div>
+          </span>
+        </span>
       );
     }
 
     const rawVal = formData[key] !== undefined ? formData[key] : record[key];
-    const val = rawVal === null || rawVal === undefined ? "" : rawVal;
+    const cleanRaw = rawVal === null || rawVal === undefined || (typeof rawVal === "string" && rawVal.trim() === "—") ? "" : rawVal;
 
     if (specType === "search-select") {
       const opts = specOpts || [];
@@ -10440,7 +10642,7 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
         <SearchSelectInput
           label={label}
           opts={opts}
-          value={String(val)}
+          value={String(cleanRaw)}
           onChange={(v) => setFormData((prev) => ({ ...prev, [key]: v }))}
         />
       );
@@ -10450,13 +10652,21 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
       ? [specType, specOpts]
       : (fieldTypes[key] || ["text"]);
     const [type, options] = config;
+    const val = type === "date" ? toIsoDateOnly(cleanRaw) : cleanRaw;
 
     if (type === "select") {
       const opts = specOpts || options || [];
       return (
         <select
           value={val}
-          onChange={(e) => setFormData((prev) => ({ ...prev, [key]: e.target.value }))}
+          onChange={(e) => {
+            const nextVal = e.target.value;
+            setFormData((prev) => ({
+              ...prev,
+              [key]: nextVal,
+              ...(key === "department" && nextVal !== (prev.department ?? record.department) ? { designation: "" } : {}),
+            }));
+          }}
         >
           <option value="">Select {label}</option>
           {opts.map((opt, oi) => {
@@ -10469,12 +10679,12 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
     }
     if (type === "textarea") {
       return (
-        <div style={{ width: "100%" }}>
+        <span style={{ display: "block", width: "100%" }}>
           <textarea
             value={val}
             onChange={(e) => setFormData((prev) => ({ ...prev, [key]: e.target.value }))}
           />
-        </div>
+        </span>
       );
     }
 
@@ -10501,7 +10711,7 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
       const isInconsistent = isInter && isDegreeSpec;
 
       return (
-        <div style={{ width: "100%" }}>
+        <span style={{ display: "block", width: "100%" }}>
           <select
             value={val}
             style={isInconsistent || cardErrors[key] ? { borderColor: "#dc2626", background: "#fef2f2" } : {}}
@@ -10531,7 +10741,7 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
               {cardErrors[key] || `Specialization '${val}' is inconsistent with '${selectedQual || "Intermediate"}'. Please choose a valid stream (e.g. MPC, BiPC, CEC, MEC, or HEC).`}
             </span>
           )}
-        </div>
+        </span>
       );
     }
 
@@ -11220,17 +11430,17 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
                   return (
                     <div key={key} style={{ gridColumn: "1 / -1", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "10px", marginTop: "8px", borderTop: "1px dashed var(--cms-border, #e5e7eb)", paddingTop: "8px" }}>
                       {dynamicEntries.map(([dynKey, dynVal]) => (
-                        <p key={dynKey}>
+                        <div className="staff-summary-row" key={dynKey}>
                           <small>{dynKey.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase())}</small>
                           <strong>{dynVal === null || dynVal === undefined || String(dynVal).trim() === "" ? "—" : String(dynVal)}</strong>
-                        </p>
+                        </div>
                       ))}
                     </div>
                   );
                 }
 
                 return (
-                  <p key={key}>
+                  <div className="staff-summary-row" key={key}>
                     <small>{label}</small>
                     {isEditing ? (
                       renderFieldInput(key, label, [key, label, type, options])
@@ -11249,7 +11459,7 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
                             "—"
                           )
                         ) : key === "board" && resolvedBoardList.length > 0 ? (
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "2px" }}>
+                          <span style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "2px" }}>
                             {resolvedBoardList.map((bName, i) => (
                               <span
                                 key={i}
@@ -11270,9 +11480,9 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
                                 <GraduationCap size={12} /> {bName}
                               </span>
                             ))}
-                          </div>
+                          </span>
                         ) : (key === "assignedCampusesDisplay" || (key === "campusName" && isPrincipalRecord)) && resolvedCampusList.length > 0 ? (
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "2px" }}>
+                          <span style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "2px" }}>
                             {resolvedCampusList.map((c, i) => (
                               <span
                                 key={c.id || i}
@@ -11293,13 +11503,13 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
                                 <Building2 size={12} /> {c.name}{c.code ? ` (${c.code})` : ""} {c.isPrimary ? "[PRIMARY]" : ""}
                               </span>
                             ))}
-                          </div>
+                          </span>
                         ) : (
                           renderFieldValue(key, label, record[key])
                         )}
                       </strong>
                     )}
-                  </p>
+                  </div>
                 );
               })
             )}
@@ -11704,7 +11914,7 @@ export default function StaffManagementPage() {
   return (
     <>
       {page}
-      {toast ? <Toast message={toast} onClose={() => setToast("")} /> : null}
+      {toast ? <Toast {...resolveToastProps(toast)} onClose={() => setToast("")} /> : null}
     </>
   );
 }

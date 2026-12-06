@@ -31,25 +31,18 @@ export const STAFF_SEARCH_INDEX = [
   { id: "profile-documents", label: "Uploaded Documents", group: "MY PROFILE", moduleId: "profile", step: 5, keywords: "certificates pdf files verification id proof attachments degree pan aadhaar upload" },
   { id: "profile-preview", label: "Profile Preview & Submit", group: "MY PROFILE", moduleId: "profile", step: 6, keywords: "preview review submit final submission verification summary review employee details" },
   { id: "timetable", label: "My Timetable", group: "ACADEMICS", moduleId: "timetable", keywords: "schedule classes routine periods lecture room slot monday tuesday wednesday thursday friday saturday weekly timetable" },
+  { id: "classes", label: "My Classes", group: "ACADEMICS", moduleId: "classes", keywords: "classes sections workload teaching hours allocated subjects weekly schedule" },
   { id: "attendance", label: "Student Attendance", group: "ACADEMICS", moduleId: "attendance", keywords: "roll call mark attendance students present absent morning afternoon daily register student attendance student management" },
+  { id: "monthly-report", label: "Attendance Monthly Report", group: "ACADEMICS", moduleId: "monthly-report", keywords: "monthly report attendance defaulters percentage export matrix shortage" },
   { id: "marks", label: "Marks Entry", group: "ACADEMICS", moduleId: "marks", keywords: "marks evaluation exam marks entry evaluation score grades examination results test student marks subject test" },
-  { id: "examduties", label: "Exam Duties", group: "ACADEMICS", moduleId: "examduties", keywords: "invigilation hall superintendent exam duty evaluation camp practical external chief invigilator bieap duties center" },
+  { id: "examduties", label: "Exam Duties", group: "ACADEMICS", moduleId: "examduties", keywords: "invigilation hall superintendent exam duty evaluation camp practical external chief invigilator duties center" },
   { id: "myattendance", label: "My Attendance", group: "HR & FINANCE", moduleId: "myattendance", keywords: "biometric punch logs clock in check in history hours worked faculty attendance daily log punch status biometric machine" },
   { id: "leave", label: "Leave Management", group: "HR & FINANCE", moduleId: "leave", keywords: "apply leave casual leave sick leave earned leave on duty od balance leave history cl sl el leave request permissions" },
   { id: "salary", label: "Salary & Payslips", group: "HR & FINANCE", moduleId: "salary", keywords: "payslip download salary slip ctc gross net pay deductions hra da pf allowances earnings payroll tax tds" },
   { id: "reimbursements", label: "Reimbursements", group: "HR & FINANCE", moduleId: "reimbursements", keywords: "reimbursements claim expenses bills travel food transport allowance settlement refund" },
   { id: "holidays", label: "Holidays", group: "HR & FINANCE", moduleId: "holidays", keywords: "holidays calendar vacation festivals public holiday academic calendar" },
-];
-
-const FALLBACK_ACADEMIC_YEARS = [
-  { id: "2026-2027", code: "2026-2027", name: "2026-2027", label: "2026-2027" },
-  { id: "2025-2026", code: "2025-2026", name: "2025-2026", label: "2025-2026" },
-  { id: "2024-2025", code: "2024-2025", name: "2024-2025", label: "2024-2025" },
-];
-
-const FALLBACK_BOARDS = [
-  { id: "1", boardId: 1, code: "BIEAP", name: "Board of Intermediate Education, Andhra Pradesh", boardName: "Board of Intermediate Education, Andhra Pradesh" },
-  { id: "2", boardId: 2, code: "CBSE", name: "Central Board of Secondary Education", boardName: "Central Board of Secondary Education" },
+  { id: "canteen", label: "Campus Canteen", group: "CAMPUS SERVICES", moduleId: "canteen", keywords: "canteen food menu order lunch breakfast tea snacks outlets cart" },
+  { id: "settings", label: "Settings", group: "ADMINISTRATION", moduleId: "settings", keywords: "settings password change preferences notifications theme palette dark mode" },
 ];
 
 export default function FacultyNavbar() {
@@ -126,12 +119,12 @@ export default function FacultyNavbar() {
     if (singleId) {
       const matched = all.filter((c) => String(c.id ?? c.campusId) === String(singleId));
       if (matched.length > 0) return matched;
-      const cName = profileData?.campusName || authUser?.campusName || "Main Campus (HQ)";
-      return [{ id: singleId, campusId: singleId, name: cName, campusName: cName, code: "MAIN" }];
+      const cName = profileData?.campusName || authUser?.campusName || `Campus #${singleId}`;
+      return [{ id: singleId, campusId: singleId, name: cName, campusName: cName, code: profileData?.campusCode || "" }];
     }
 
-    // Default: allow available active campuses
-    return all.length > 0 ? all : [{ id: 1, campusId: 1, name: "Main Campus (HQ)", campusName: "Main Campus (HQ)", code: "MAIN" }];
+    // Default: strictly live active campuses from backend (never fabricate Campus #1)
+    return all;
   }, [activeCampuses, campuses, profileData]);
 
   // Active Campus Resolution
@@ -142,14 +135,19 @@ export default function FacultyNavbar() {
       );
       if (match) return match;
     }
+    try {
+      const storedCampusId = localStorage.getItem("cms_selected_campus_id");
+      if (storedCampusId) {
+        const match = availableCampuses.find((c) => String(c.id ?? c.campusId) === String(storedCampusId));
+        if (match) return match;
+      }
+    } catch {}
     return availableCampuses[0] || selectedCampus || null;
   }, [selectedCampus, availableCampuses]);
 
   // 2. Staff Assigned Boards Resolution
   const availableBoards = useMemo(() => {
-    const allBoards = (Array.isArray(boards) && boards.length > 0)
-      ? boards
-      : FALLBACK_BOARDS;
+    const allBoards = Array.isArray(boards) ? boards : [];
 
     const authUser = getAuthUser();
 
@@ -161,9 +159,9 @@ export default function FacultyNavbar() {
       return profileData.assignedBoards.map((b) => ({
         id: b.id ?? b.boardId,
         boardId: b.id ?? b.boardId,
-        name: b.name === "BIEAP" ? "Board of Intermediate Education, Andhra Pradesh" : (b.name || b.boardName || "Assigned Board"),
-        boardName: b.name === "BIEAP" ? "Board of Intermediate Education, Andhra Pradesh" : (b.name || b.boardName || "Assigned Board"),
-        code: b.code || "BIEAP",
+        name: b.name || b.boardName || b.code || "Assigned Board",
+        boardName: b.boardName || b.name || b.code || "Assigned Board",
+        code: b.code || "",
       }));
     }
 
@@ -189,8 +187,9 @@ export default function FacultyNavbar() {
         (singleBoardName && (b.name === singleBoardName || b.code === singleBoardName || b.boardName === singleBoardName))
       );
       if (matched.length > 0) return matched;
-      const bName = singleBoardName === "BIEAP" ? "Board of Intermediate Education, Andhra Pradesh" : (singleBoardName || "Board of Intermediate Education, Andhra Pradesh");
-      return [{ id: singleBoardId || "1", boardId: singleBoardId || 1, name: bName, boardName: bName, code: profileData?.boardCode || "BIEAP" }];
+      if (singleBoardId || singleBoardName) {
+        return [{ id: singleBoardId, boardId: singleBoardId, name: singleBoardName || `Board #${singleBoardId}`, boardName: singleBoardName || `Board #${singleBoardId}`, code: profileData?.boardCode || "" }];
+      }
     }
 
     return allBoards;
@@ -224,7 +223,7 @@ export default function FacultyNavbar() {
 
   // 3. Staff Assigned Academic Years Resolution
   const availableAcademicYears = useMemo(() => {
-    const allYears = Array.isArray(academicYears) && academicYears.length > 0 ? academicYears : FALLBACK_ACADEMIC_YEARS;
+    const allYears = Array.isArray(academicYears) ? academicYears : [];
     const authUser = getAuthUser();
 
     // Array of academic year objects on profileData
@@ -256,12 +255,14 @@ export default function FacultyNavbar() {
         (singleYearName && (y.name === singleYearName || y.code === singleYearName || y.label === singleYearName))
       );
       if (matched.length > 0) return matched;
-      return [{
-        id: singleYearId || "2026-2027",
-        code: singleYearName || "2026-2027",
-        name: singleYearName || "2026-2027",
-        label: singleYearName || "2026-2027",
-      }];
+      if (singleYearName || singleYearId) {
+        return [{
+          id: singleYearId || singleYearName,
+          code: singleYearName || String(singleYearId),
+          name: singleYearName || `Academic Year #${singleYearId}`,
+          label: singleYearName || `Academic Year #${singleYearId}`,
+        }];
+      }
     }
 
     return allYears;
@@ -425,9 +426,9 @@ export default function FacultyNavbar() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const campusDisplayName = activeCampus?.name || activeCampus?.campusName || activeCampus?.code || selectedCampus?.name || "Main Campus (HQ)";
-  const boardDisplayName = activeBoard?.name || activeBoard?.boardName || activeBoard?.code || (boardsLoading ? "Loading boards..." : "Board of Intermediate Education, Andhra Pradesh");
-  const yearDisplayName = activeAcademicYear?.name || activeAcademicYear?.label || activeAcademicYear?.code || "2026-2027";
+  const campusDisplayName = activeCampus?.name || activeCampus?.campusName || activeCampus?.code || selectedCampus?.name || (campusLoading ? "Loading campuses..." : "Select Campus");
+  const boardDisplayName = activeBoard?.name || activeBoard?.boardName || activeBoard?.code || (boardsLoading ? "Loading boards..." : "Select Board");
+  const yearDisplayName = activeAcademicYear?.name || activeAcademicYear?.label || activeAcademicYear?.code || (academicYearsLoading ? "Loading years..." : "Select Year");
 
   const [photoOverride, setPhotoOverride] = useState(null);
   const [navPhotoError, setNavPhotoError] = useState(false);
@@ -449,7 +450,6 @@ export default function FacultyNavbar() {
       profileData?.photoPath ||
       profileData?.profilePhoto ||
       cachedStaffPhoto ||
-      (typeof window !== "undefined" ? localStorage.getItem("staff_profile_photo") : null) ||
       null
     );
   }, [photoOverride, profileData?.photoUrl, profileData?.photoPath, profileData?.profilePhoto, profileData?.id, profileData?.facultyId]);

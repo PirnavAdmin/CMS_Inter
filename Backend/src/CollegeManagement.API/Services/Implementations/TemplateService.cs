@@ -222,6 +222,10 @@ namespace CollegeManagement.API.Services.Implementations
             };
 
             var created = await _repository.CreateAsync(template, ct);
+            if (created.CollegeId <= 0 && template.CollegeId > 0)
+            {
+                created.CollegeId = template.CollegeId;
+            }
             return MapToDto(created);
         }
 
@@ -247,7 +251,7 @@ namespace CollegeManagement.API.Services.Implementations
                 existing.CertificateType = string.IsNullOrWhiteSpace(dto.CertificateType) ? null : dto.CertificateType.Trim();
 
             if (!string.IsNullOrWhiteSpace(dto.ContentBody))
-                existing.ContentBody = dto.ContentBody;
+                existing.ContentBody = SanitizeHtml(dto.ContentBody);
 
             if (dto.LogoPath != null)
                 existing.LogoPath = string.IsNullOrWhiteSpace(dto.LogoPath) ? null : dto.LogoPath.Trim();
@@ -273,6 +277,10 @@ namespace CollegeManagement.API.Services.Implementations
             existing.UpdatedAt = DateTime.UtcNow;
 
             var updated = await _repository.UpdateAsync(id, existing, campusId, ct, collegeId);
+            if (updated != null && updated.CollegeId <= 0)
+            {
+                updated.CollegeId = (collegeId.HasValue && collegeId.Value > 0) ? collegeId.Value : existing.CollegeId;
+            }
             return updated == null ? null : MapToDto(updated);
         }
 
@@ -437,14 +445,21 @@ namespace CollegeManagement.API.Services.Implementations
                 : $"CERT-{DateTime.UtcNow.Year}-" + new Random().Next(1000, 9999);
             var studentIdStr = studentDto != null ? studentDto.StudentId.ToString() : (request.StudentId?.ToString() ?? "518");
 
+            var branding = await _repository.GetBrandingAsync(collegeId, campusId, ct);
+            var resolvedCollegeName = !string.IsNullOrWhiteSpace(branding.CollegeName) ? branding.CollegeName : "College";
+            var resolvedCollegeAddress = !string.IsNullOrWhiteSpace(branding.CampusAddress) ? branding.CampusAddress : "Campus Address";
+            var resolvedPlace = !string.IsNullOrWhiteSpace(branding.CampusName) ? branding.CampusName : "Campus";
+
             var placeholderValues = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
-                ["{{college_name}}"] = "Pirnav College",
-                ["{{college_address}}"] = "D.No. 12-3-45, College Road, Vijayawada - 520 001, Andhra Pradesh",
+                ["{{college_name}}"] = resolvedCollegeName,
+                ["{{college_code}}"] = branding.CollegeCode,
+                ["{{campus_name}}"] = branding.CampusName,
+                ["{{college_address}}"] = resolvedCollegeAddress,
                 ["{{board_name}}"] = boardName,
                 ["{{certificate_no}}"] = certNo,
                 ["{{certificate_number}}"] = certNo,
-                ["{{place}}"] = "Vijayawada",
+                ["{{place}}"] = resolvedPlace,
                 ["{{issue_date}}"] = issueDateStr,
                 ["{{student_name}}"] = studentName,
                 ["{{student_id}}"] = studentIdStr,

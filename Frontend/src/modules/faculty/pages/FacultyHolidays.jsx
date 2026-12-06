@@ -104,27 +104,43 @@ export default function FacultyHolidays() {
     try {
       setLoading(true);
       const [summaryRes, listRes] = await Promise.allSettled([
-        holidayApi.getSummary({ academicYearId: selectedAcademicYearId || undefined, boardId: selectedBoardId || undefined }),
-        holidayApi.getHolidays({ academicYearId: selectedAcademicYearId || undefined, boardId: selectedBoardId || undefined, page: 1, pageSize: 100 }),
+        holidayApi.getSummary({
+          campusId: selectedCampusId || undefined,
+          academicYearId: selectedAcademicYearId || undefined,
+          boardId: selectedBoardId || undefined,
+        }),
+        holidayApi.getHolidays({
+          campusId: selectedCampusId || undefined,
+          academicYearId: selectedAcademicYearId || undefined,
+          boardId: selectedBoardId || undefined,
+          page: 1,
+          pageSize: 100,
+        }),
       ]);
 
       if (summaryRes.status === "fulfilled" && summaryRes.value && typeof summaryRes.value.total === "number" && summaryRes.value.total > 0) {
         setApiSummary(summaryRes.value);
+      } else {
+        setApiSummary(null);
       }
 
       if (listRes.status === "fulfilled" && Array.isArray(listRes.value?.data) && listRes.value.data.length > 0) {
         const filteredList = listRes.value.data.filter((holiday) => {
           const campusId = holiday?.campusId ?? holiday?.CampusId;
-          return campusId == null || String(campusId) === String(selectedCampusId);
+          return campusId == null || !selectedCampusId || String(campusId) === String(selectedCampusId);
         });
         const nonSunday = filteredList.filter(h => !isSundayHoliday(h));
         setHolidays(nonSunday);
       } else {
         setHolidays([]);
+        if (listRes.status === "rejected") {
+          setToast({ message: "Failed to load holidays from server.", type: "error" });
+        }
       }
     } catch (err) {
-      console.warn("Using local holiday data fallback:", err);
+      console.error("Failed to fetch holidays:", err);
       setHolidays([]);
+      setToast({ message: "Failed to load holidays from server.", type: "error" });
     } finally {
       setLoading(false);
     }
@@ -134,12 +150,12 @@ export default function FacultyHolidays() {
     loadData();
   }, [loadData]);
 
-  // Derived Summary Counts matching theme
+  // Derived Summary Counts matching non-Sunday holidays displayed in the table
   const summary = useMemo(() => {
-    if (apiSummary && apiSummary.total > 0) {
+    const total = holidays.length;
+    if (apiSummary && apiSummary.total === total && total > 0) {
       return apiSummary;
     }
-    const total = holidays.length;
     const national = holidays.filter((h) => (h.holidayType || "").toLowerCase().includes("national")).length;
     const festival = holidays.filter((h) => (h.holidayType || "").toLowerCase().includes("festival")).length;
     const completed = holidays.filter((h) => getHolidayLifecycleStatus(h).toLowerCase() === "completed").length;
