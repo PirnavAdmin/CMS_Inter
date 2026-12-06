@@ -42,6 +42,49 @@ namespace CollegeManagement.API.Repositories.Implementations.Payroll
             return null;
         }
 
+        private int? ResolveCampusId(int? explicitlyProvided = null)
+        {
+            if (explicitlyProvided.HasValue && explicitlyProvided.Value > 0)
+                return explicitlyProvided.Value;
+
+            var httpContext = _httpContextAccessor?.HttpContext;
+            if (httpContext == null) return null;
+
+            if (httpContext.Request.Headers.TryGetValue("X-Campus-Id", out var headerVal) &&
+                int.TryParse(headerVal, out var campusId) && campusId > 0)
+            {
+                return campusId;
+            }
+
+            if (httpContext.Request.Headers.TryGetValue("Campus-Id", out var headerVal2) &&
+                int.TryParse(headerVal2, out var campusId2) && campusId2 > 0)
+            {
+                return campusId2;
+            }
+
+            if (httpContext.Request.Query.TryGetValue("campusId", out var queryVal) &&
+                int.TryParse(queryVal, out var qCampusId) && qCampusId > 0)
+            {
+                return qCampusId;
+            }
+
+            if (httpContext.Request.Cookies.TryGetValue("cms_selected_campus_id", out var cookieVal) &&
+                int.TryParse(cookieVal, out var cCampusId) && cCampusId > 0)
+            {
+                return cCampusId;
+            }
+
+            var campusClaim = httpContext.User?.FindFirst("CampusId")?.Value
+                           ?? httpContext.User?.FindFirst("campus_id")?.Value
+                           ?? httpContext.User?.FindFirst("campusId")?.Value;
+            if (int.TryParse(campusClaim, out var claimCampusId) && claimCampusId > 0)
+            {
+                return claimCampusId;
+            }
+
+            return null;
+        }
+
         private async Task<IDbConnection> GetOpenConnectionAsync()
         {
             if (_context != null)
@@ -110,6 +153,24 @@ namespace CollegeManagement.API.Repositories.Implementations.Payroll
         public async Task<int> CreateSalaryStructureAsync(
             CreateSalaryStructureRequest request)
         {
+            int? campusId = ResolveCampusId(request.CampusId);
+            if (!campusId.HasValue && request.DepartmentId.HasValue && request.DepartmentId.Value > 0)
+            {
+                var conn = await GetOpenConnectionAsync();
+                campusId = await conn.QueryFirstOrDefaultAsync<int?>(
+                    "SELECT CampusId FROM Departments WHERE DepartmentId = @DepartmentId LIMIT 1;",
+                    new { DepartmentId = request.DepartmentId.Value });
+            }
+
+            int? collegeId = request.CollegeId is > 0 ? request.CollegeId : ResolveCollegeId();
+            if (!collegeId.HasValue && campusId.HasValue && campusId.Value > 0)
+            {
+                var conn = await GetOpenConnectionAsync();
+                collegeId = await conn.QueryFirstOrDefaultAsync<int?>(
+                    "SELECT CollegeId FROM Campuses WHERE CampusId = @CampusId LIMIT 1;",
+                    new { CampusId = campusId.Value });
+            }
+
             var parameters = new DynamicParameters();
 
             parameters.Add("p_StructureName", request.StructureName);
@@ -138,6 +199,8 @@ namespace CollegeManagement.API.Repositories.Implementations.Payroll
                 "p_InsuranceOtherDeduction",
                 request.InsuranceOtherDeduction);
             parameters.Add("p_Status", request.Status);
+            parameters.Add("p_CollegeId", collegeId);
+            parameters.Add("p_CampusId", campusId);
 
             return await QuerySingleAsync<int>(
                 "sp_PayrollSalaryStructure_Create",

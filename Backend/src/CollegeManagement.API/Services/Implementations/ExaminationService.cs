@@ -271,6 +271,10 @@ namespace CollegeManagement.API.Services.Implementations
             }
 
             var exam = _mapper.Map<Examination>(request);
+            if (request.CollegeId.HasValue && request.CollegeId.Value > 0)
+            {
+                exam.CollegeId = request.CollegeId.Value;
+            }
             exam.AcademicLevelId = resolvedLevelId;
             exam.GroupId = resolvedGroupId;
             exam.ProgramId = resolvedProgramId;

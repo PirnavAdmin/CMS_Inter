@@ -4,7 +4,7 @@ import Search3DIcon from "./Search3DIcon.jsx";
 import { StatusBadge, SkeletonRow } from "./Ui.jsx";
 
 const DEFAULT_PAGE_SIZE = 10;
-const PAGE_SIZE = DEFAULT_PAGE_SIZE;
+const PAGE_SIZE_OPTIONS = [5, 10, 25, 50, 100];
 
 const textValue = (value) => {
   if (value == null) return "";
@@ -41,7 +41,6 @@ export default function DataTable({
   searchPlaceholder,
   toolbarExtra,
   emptyMessage,
-  paginationCurrentOnly = false,
   pageSize = DEFAULT_PAGE_SIZE,
   enableExport = true,
   enablePdfExport = false,
@@ -49,9 +48,10 @@ export default function DataTable({
 }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [rowsPerPage, setRowsPerPage] = useState(Math.max(1, Number(pageSize) || DEFAULT_PAGE_SIZE));
   const [exportOpen, setExportOpen] = useState(false);
 
-  const effectivePageSize = Math.max(1, Number(pageSize) || DEFAULT_PAGE_SIZE);
+  const effectivePageSize = rowsPerPage;
   const safeColumns = useMemo(() => (Array.isArray(columns) ? columns : []), [columns]);
   const hasActions = useMemo(() => Boolean(onView || onPrint || onEdit || onDelete), [onView, onPrint, onEdit, onDelete]);
   const colCount = useMemo(() => safeColumns.length + (hasActions ? 1 : 0), [safeColumns.length, hasActions]);
@@ -280,24 +280,26 @@ export default function DataTable({
           Showing {filtered.length === 0 ? 0 : (current - 1) * effectivePageSize + 1}-
           {Math.min(current * effectivePageSize, filtered.length)} of {filtered.length} records
         </span>
+        <label className="cms-page-size-label">
+          Per page:
+          <select
+            className="cms-page-size-select"
+            value={effectivePageSize}
+            onChange={(event) => {
+              setRowsPerPage(Number(event.target.value));
+              setPage(1);
+            }}
+            aria-label="Rows per page"
+          >
+            {[...new Set([...PAGE_SIZE_OPTIONS, effectivePageSize])].sort((a, b) => a - b).map((size) => (
+              <option key={size} value={size}>{size}</option>
+            ))}
+          </select>
+        </label>
         <button className="cms-page-btn" disabled={current === 1} onClick={() => setPage(current - 1)}>
-          Prev
+          Previous
         </button>
-        {paginationCurrentOnly ? (
-          <button className="cms-page-btn is-active" aria-current="page">
-            {current}
-          </button>
-        ) : (
-          Array.from({ length: totalPages }).map((_, i) => (
-            <button
-              key={i}
-              className={`cms-page-btn ${current === i + 1 ? "is-active" : ""}`}
-              onClick={() => setPage(i + 1)}
-            >
-              {i + 1}
-            </button>
-          ))
-        )}
+        <span className="cms-page-count" aria-live="polite">{current} / {totalPages}</span>
         <button className="cms-page-btn" disabled={current === totalPages} onClick={() => setPage(current + 1)}>
           Next
         </button>

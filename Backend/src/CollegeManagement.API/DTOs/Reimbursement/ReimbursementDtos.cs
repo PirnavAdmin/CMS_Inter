@@ -65,12 +65,23 @@ namespace CollegeManagement.API.DTOs.Reimbursement
     public class CreateReimbursementClaimRequest
     {
         public int StaffId { get; set; }
+        public int? SubmittedByUserId { get; set; }
+        public string? ClaimantEmployeeId { get; set; }
+        public string? ClaimantName { get; set; }
+        public string? ClaimantDepartment { get; set; }
+        public string? ClaimantDesignation { get; set; }
+        public string? ClaimantEmail { get; set; }
 
         [JsonPropertyName("facultyId")]
         public string? FacultyIdSetter
         {
+            get => ClaimantEmployeeId;
             set
             {
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    ClaimantEmployeeId = value.Trim();
+                }
                 if (int.TryParse(value, out int fid) && fid > 0)
                 {
                     StaffId = fid;
@@ -78,7 +89,41 @@ namespace CollegeManagement.API.DTOs.Reimbursement
             }
         }
 
-        public int CampusId { get; set; } = 1;
+        [JsonPropertyName("facultyName")]
+        public string? FacultyNameProp
+        {
+            get => ClaimantName;
+            set { if (!string.IsNullOrWhiteSpace(value)) ClaimantName = value.Trim(); }
+        }
+
+        [JsonPropertyName("staffName")]
+        public string? StaffNameProp
+        {
+            set { if (!string.IsNullOrWhiteSpace(value) && string.IsNullOrWhiteSpace(ClaimantName)) ClaimantName = value.Trim(); }
+        }
+
+        [JsonPropertyName("department")]
+        public string? DepartmentProp
+        {
+            get => ClaimantDepartment;
+            set { if (!string.IsNullOrWhiteSpace(value)) ClaimantDepartment = value.Trim(); }
+        }
+
+        [JsonPropertyName("designation")]
+        public string? DesignationProp
+        {
+            get => ClaimantDesignation;
+            set { if (!string.IsNullOrWhiteSpace(value)) ClaimantDesignation = value.Trim(); }
+        }
+
+        [JsonPropertyName("email")]
+        public string? EmailProp
+        {
+            get => ClaimantEmail;
+            set { if (!string.IsNullOrWhiteSpace(value)) ClaimantEmail = value.Trim(); }
+        }
+
+        public int CampusId { get; set; }
         public string? AcademicYear { get; set; }
         public string ExpenseCategory { get; set; } = string.Empty;
 

@@ -38,6 +38,90 @@ namespace CollegeManagement.API.Repositories.Implementations.Reimbursement
         public async Task<CreateClaimResponseDto> CreateClaimAsync(CreateReimbursementClaimRequest request)
         {
             var conn = await GetOpenConnectionAsync();
+
+            int? targetCollegeId = null;
+            if (request.CampusId > 0)
+            {
+                targetCollegeId = await conn.QueryFirstOrDefaultAsync<int?>(
+                    "SELECT CollegeId FROM Campuses WHERE CampusId = @CampusId LIMIT 1;",
+                    new { CampusId = request.CampusId });
+            }
+
+            if (request.StaffId > 0)
+            {
+                var staffMatch = await conn.QueryFirstOrDefaultAsync<(int Id, int CampusId, int? CollegeId, string? Email)>(
+                    @"SELECT s.Id, s.CampusId, c.CollegeId, s.Email
+                      FROM Staff s
+                      LEFT JOIN Campuses c ON c.CampusId = s.CampusId
+                      WHERE s.Id = @StaffId AND (s.IsDeleted = 0 OR s.IsDeleted IS NULL)
+                      LIMIT 1;",
+                    new { StaffId = request.StaffId });
+
+                bool validStaff = staffMatch.Id > 0 &&
+                    (!targetCollegeId.HasValue || targetCollegeId.Value <= 0 || staffMatch.CollegeId == targetCollegeId.Value);
+
+                // Reject accidental UserId -> StaffId collision (e.g. Admin UserId passed as facultyId)
+                if (validStaff && request.SubmittedByUserId.HasValue && request.StaffId == request.SubmittedByUserId.Value)
+                {
+                    var callerUser = await conn.QueryFirstOrDefaultAsync<(int? StaffId, string? Email)>(
+                        "SELECT StaffId, Email FROM Users WHERE UserId = @UserId LIMIT 1;",
+                        new { UserId = request.SubmittedByUserId.Value });
+                    bool explicitlyLinked = callerUser.StaffId.HasValue && callerUser.StaffId.Value == request.StaffId;
+                    bool emailMatches = !string.IsNullOrWhiteSpace(staffMatch.Email) &&
+                        (string.Equals(staffMatch.Email, callerUser.Email, StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(staffMatch.Email, request.ClaimantEmail, StringComparison.OrdinalIgnoreCase));
+                    if (!explicitlyLinked && !emailMatches)
+                    {
+                        validStaff = false;
+                    }
+                }
+
+                if (!validStaff)
+                {
+                    request.StaffId = 0;
+                }
+            }
+
+            if (request.StaffId <= 0 && (!string.IsNullOrWhiteSpace(request.ClaimantEmployeeId) || !string.IsNullOrWhiteSpace(request.ClaimantEmail)))
+            {
+                var resolvedByEmpOrEmail = await conn.QueryFirstOrDefaultAsync<int?>(
+                    @"SELECT s.Id
+                      FROM Staff s
+                      LEFT JOIN Campuses c ON c.CampusId = s.CampusId
+                      WHERE (s.IsDeleted = 0 OR s.IsDeleted IS NULL)
+                        AND (@CollegeId IS NULL OR c.CollegeId = @CollegeId)
+                        AND (
+                            (@EmployeeId IS NOT NULL AND @EmployeeId <> '' AND s.EmployeeId = @EmployeeId)
+                            OR (@Email IS NOT NULL AND @Email <> '' AND LOWER(s.Email) = LOWER(@Email))
+                        )
+                      ORDER BY (s.CampusId = @CampusId) DESC, s.Id ASC
+                      LIMIT 1;",
+                    new
+                    {
+                        CollegeId = targetCollegeId,
+                        CampusId = request.CampusId,
+                        EmployeeId = request.ClaimantEmployeeId,
+                        Email = request.ClaimantEmail
+                    });
+                if (resolvedByEmpOrEmail.HasValue && resolvedByEmpOrEmail.Value > 0)
+                {
+                    request.StaffId = resolvedByEmpOrEmail.Value;
+                }
+            }
+
+            if (request.StaffId <= 0 && request.SubmittedByUserId.HasValue && request.SubmittedByUserId.Value > 0)
+            {
+                var callerInfo = await conn.QueryFirstOrDefaultAsync<(string? FullName, string? Email)>(
+                    "SELECT FullName, Email FROM Users WHERE UserId = @UserId LIMIT 1;",
+                    new { UserId = request.SubmittedByUserId.Value });
+                if (string.IsNullOrWhiteSpace(request.ClaimantName) && !string.IsNullOrWhiteSpace(callerInfo.FullName))
+                    request.ClaimantName = callerInfo.FullName;
+                if (string.IsNullOrWhiteSpace(request.ClaimantEmail) && !string.IsNullOrWhiteSpace(callerInfo.Email))
+                    request.ClaimantEmail = callerInfo.Email;
+                if (string.IsNullOrWhiteSpace(request.ClaimantEmployeeId) || int.TryParse(request.ClaimantEmployeeId, out _))
+                    request.ClaimantEmployeeId = $"ADM-{request.SubmittedByUserId.Value}";
+            }
+
             var parameters = new DynamicParameters();
             parameters.Add("p_StaffId", request.StaffId);
             parameters.Add("p_CampusId", request.CampusId);
@@ -50,10 +134,35 @@ namespace CollegeManagement.API.Repositories.Implementations.Reimbursement
             parameters.Add("p_AdditionalNotes", request.AdditionalNotes);
             parameters.Add("p_ReceiptUrl", request.ReceiptUrl);
 
-            return await conn.QueryFirstOrDefaultAsync<CreateClaimResponseDto>(
+            var created = await conn.QueryFirstOrDefaultAsync<CreateClaimResponseDto>(
                 "sp_Reimbursement_Create",
                 parameters,
                 commandType: CommandType.StoredProcedure) ?? new CreateClaimResponseDto();
+
+            if (created.Id > 0)
+            {
+                await conn.ExecuteAsync(
+                    @"UPDATE reimbursement_claims
+                      SET SubmittedByUserId = @SubmittedByUserId,
+                          ClaimantEmployeeId = @ClaimantEmployeeId,
+                          ClaimantName = @ClaimantName,
+                          ClaimantDepartment = @ClaimantDepartment,
+                          ClaimantDesignation = @ClaimantDesignation,
+                          ClaimantEmail = @ClaimantEmail
+                      WHERE Id = @Id;",
+                    new
+                    {
+                        Id = created.Id,
+                        request.SubmittedByUserId,
+                        request.ClaimantEmployeeId,
+                        request.ClaimantName,
+                        request.ClaimantDepartment,
+                        request.ClaimantDesignation,
+                        request.ClaimantEmail
+                    });
+            }
+
+            return created;
         }
 
         public async Task<IEnumerable<ReimbursementClaimDto>> GetAllClaimsAsync(int? campusId, string? status, string? category, string? search)

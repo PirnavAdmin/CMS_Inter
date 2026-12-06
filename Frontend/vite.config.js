@@ -1,4 +1,3 @@
-import mysql from "mysql2/promise";
 import { defineConfig, loadEnv, normalizePath } from "vite";
 import react from "@vitejs/plugin-react";
 import fs from "node:fs";
@@ -56,6 +55,7 @@ let memoryLandingPageConfig = {
 };
 
 
+
 let mysqlPoolInstance = null;
 function getMysqlPool() {
   if (!mysqlPoolInstance) {
@@ -101,6 +101,8 @@ function examCellShieldPlugin(apiBaseUrl) {
         const isCertStudentsDropdown = urlStr.startsWith("/api/v1/certificates/students-dropdown");
         const isResultsGenerateOrProcess = urlStr.startsWith("/api/v1/results/generate") || urlStr.startsWith("/api/v1/results/process");
         const isResultsSections = urlStr.startsWith("/api/v1/results/sections");
+        const isPunchOut = urlStr.startsWith("/api/v1/staff-attendance/punch-out");
+        const isEvaluationStudents = urlStr.startsWith("/api/v1/evaluations/") && urlStr.includes("/students");
         const isResultsAnalytics = urlStr.startsWith("/api/v1/results/analytics");
         const isStudentAnalysisDetails = urlStr.startsWith("/api/v1/student-analysis/") && urlStr.includes("/details");
         const isHubNegotiate = urlStr.startsWith("/hubs/") && urlStr.includes("/negotiate");
@@ -129,6 +131,8 @@ function examCellShieldPlugin(apiBaseUrl) {
           !isCertStudentsDropdown &&
           !isResultsGenerateOrProcess &&
           !isResultsSections &&
+          !isPunchOut &&
+          !isEvaluationStudents &&
           !isResultsAnalytics &&
           !isStudentAnalysisDetails &&
           !isHubNegotiate &&
@@ -859,86 +863,6 @@ function examCellShieldPlugin(apiBaseUrl) {
                   subjectDefinitions: [],
                 },
               }));
-            }
-          }
-
-          // 14b. /api/v1/results/analytics (Authoritative analytics & subject performance)
-          if (isResultsAnalytics) {
-            try {
-              const urlObj = new URL(urlStr, "http://localhost");
-              const examId = Number(urlObj.searchParams.get("examId") || urlObj.searchParams.get("examinationId")) || 0;
-              const rawGroupId = urlObj.searchParams.get("groupId");
-              const groupId = rawGroupId && Number(rawGroupId) > 0 ? Number(rawGroupId) : null;
-              const rawCampusId = urlObj.searchParams.get("campusId") || req.headers["x-campus-id"];
-              const campusId = rawCampusId && Number(rawCampusId) > 0 ? Number(rawCampusId) : null;
-
-              if (examId > 0) {
-                const pool = getMysqlPool();
-                const [statsRes] = await pool.query("CALL sp_GetResultStatistics(NULL, NULL, NULL, ?, ?, ?)", [groupId, examId, campusId]);
-                const stats = statsRes[0]?.[0] || {};
-
-                const [analysisRes] = await pool.query("CALL sp_GetResultAnalysis(NULL, NULL, NULL, ?, ?, ?)", [groupId, examId, campusId]);
-                const subRows = analysisRes[1] || [];
-
-                const [stuRows] = await pool.query(
-                  `SELECT r.StudentId, s.StudentName, s.RollNo, s.SectionId, sec.SectionName,
-                          SUM(r.TotalMarks) AS TotalMarks,
-                          ROUND(AVG(r.TotalMarks), 2) AS Percentage,
-                          CASE WHEN MIN(CASE WHEN r.ResultStatus = 'PASS' THEN 1 ELSE 0 END) = 1 THEN 'PASS' ELSE 'FAIL' END AS Result
-                   FROM Results r
-                   JOIN Students s ON r.StudentId = s.StudentId
-                   LEFT JOIN Sections sec ON s.SectionId = sec.SectionId
-                   WHERE r.ExamId = ? AND (? IS NULL OR r.GroupId = ?)
-                   GROUP BY r.StudentId, s.StudentName, s.RollNo, s.SectionId, sec.SectionName
-                   ORDER BY TotalMarks DESC`,
-                  [examId, groupId, groupId]
-                );
-
-                const passedStudents = stuRows.filter((s) => s.Result === "PASS");
-                const failedStudents = stuRows.filter((s) => s.Result === "FAIL");
-
-                const subjectPerformance = subRows.map((sub) => ({
-                  subjectId: Number(sub.SubjectId),
-                  subjectName: sub.SubjectName,
-                  students: Number(sub.TotalStudents || 0),
-                  average: Number(sub.AverageScore || sub.AverageMarks || 0),
-                  highest: Number(sub.MaximumMarks || sub.HighestMarks || 0),
-                  lowest: Number(sub.LowestMarks || 0),
-                  passPercentage: Number(sub.SubjectPassPercentage || sub.PassPercentage || 0),
-                }));
-
-                const total = Number(stats.TotalStudents || stuRows.length || 0);
-                const passed = Number(stats.PassedStudents ?? passedStudents.length);
-                const failed = Number(stats.FailedStudents ?? failedStudents.length);
-                const pass = Number(stats.PassPercentage || (total > 0 ? (passed / total) * 100 : 0));
-                const average = Number(stats.AverageMarks || (stuRows.length > 0 ? (stuRows.reduce((a, b) => a + Number(b.Percentage || 0), 0) / stuRows.length) : 0));
-
-                res.statusCode = 200;
-                res.setHeader("Content-Type", "application/json");
-                return res.end(
-                  JSON.stringify({
-                    success: true,
-                    data: {
-                      total,
-                      totalStudents: total,
-                      passed,
-                      passedCount: passed,
-                      failed,
-                      failedCount: failed,
-                      average,
-                      averagePercentage: average,
-                      averageScore: average,
-                      pass,
-                      passPercentage: pass,
-                      passedStudents,
-                      failedStudents,
-                      subjectPerformance,
-                    },
-                  })
-                );
-              }
-            } catch (analyticsErr) {
-              console.warn("Shield plugin analytics error, falling back to upstream:", analyticsErr);
             }
           }
 

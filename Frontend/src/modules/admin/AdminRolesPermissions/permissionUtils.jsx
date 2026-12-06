@@ -142,6 +142,17 @@ const MODULE_ALIASES = Object.freeze({
   "canteen-ordering": "canteen-ordering",
 });
 
+const NON_TEACHING_DEFAULT_MODULES = new Set([
+  "dashboard",
+  "profile",
+  "staff-attendance",
+  "staff-leave-management",
+  "payroll",
+  "reports-analytics",
+  "department-designation",
+  "settings",
+]);
+
 export const normalizeModuleKey = (value = "") => {
   const raw = String(value).trim().toLowerCase();
   if (MODULE_ALIASES[raw]) return MODULE_ALIASES[raw];
@@ -601,8 +612,19 @@ export function can(moduleKey, actionKey = ACTIONS.VIEW, permissions, user = get
   // Administrators have full access
   if (hasRole("ADMIN", user)) return true;
 
-  // If permissions are not an array or empty, deny access (no arbitrary fallback)
+  // If permissions are not an array or empty, allow Non-Teaching baseline portal access
+  // for fallback/unseeded non-teaching sessions, and deny other unconfigured modules.
   if (!Array.isArray(rawSource) || rawSource.length === 0) {
+    const isNonTeachingSession =
+      user?.roleType === "non_teaching" ||
+      hasRole("NON_TEACHING_STAFF", user) ||
+      hasRole("NON_TEACHING", user);
+    if (isNonTeachingSession && NON_TEACHING_DEFAULT_MODULES.has(normMod)) {
+      return true;
+    }
+    if (normAct === ACTIONS.VIEW && (normMod === "dashboard" || normMod === "profile")) {
+      return true;
+    }
     return false;
   }
 

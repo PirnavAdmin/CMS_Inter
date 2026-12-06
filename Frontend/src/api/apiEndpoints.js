@@ -1,4 +1,18 @@
 export const apiEndpoints = {
+  syllabus: {
+    list: "/api/v1/syllabus",
+    lookups: "/api/v1/syllabus/lookups",
+    overview: "/api/v1/syllabus/overview",
+    byId: (id) => `/api/v1/syllabus/${encodeURIComponent(id)}`,
+    publish: (id) => `/api/v1/syllabus/${encodeURIComponent(id)}/publish`,
+    status: (id) => `/api/v1/syllabus/${encodeURIComponent(id)}/status`,
+    duplicate: (id) => `/api/v1/syllabus/${encodeURIComponent(id)}/duplicate`,
+    pdf: (id) => `/api/v1/syllabus/${encodeURIComponent(id)}/pdf`,
+    plans: "/api/v1/syllabus/teaching-plans",
+    plan: (id) => `/api/v1/syllabus/teaching-plans/${encodeURIComponent(id)}`,
+    progress: "/api/v1/syllabus/progress",
+    progressByPlan: (id) => `/api/v1/syllabus/progress/${encodeURIComponent(id)}`,
+  },
   academicCalendar: {
     list: '/api/v1/academic-calendar',
     create: '/api/v1/academic-calendar',
@@ -573,6 +587,19 @@ export const apiEndpoints = {
     settings: "/api/v1/examinations/settings",
     duties: "/api/v1/examinations/duties",
     reassignDuty: (id) => `/api/v1/examinations/duties/${id}/reassign`,
+    // Previous Year Question Papers (Admin Examination module)
+    // Expected backend contract:
+    // - GET  previousYearPapers: ?campusId&boardId&academicYearId&examinationYear&groupId&programId&academicLevelId&search&status
+    // - POST uploadPreviousYearPapers: multipart/form-data (files[], metadata fields)
+    // - GET  previousYearPaperFile(paperId) / downloadPreviousYearPaper(paperId): authenticated file/blob stream
+    previousYearPapers: "/api/v1/examinations/previous-year-papers",
+    uploadPreviousYearPapers: "/api/v1/examinations/previous-year-papers",
+    updatePreviousYearPaper: (id) => `/api/v1/examinations/previous-year-papers/${id}`,
+    deletePreviousYearPaper: (id) => `/api/v1/examinations/previous-year-papers/${id}`,
+    previousYearPaperFile: (paperId) => `/api/v1/examinations/previous-year-papers/${paperId}/file`,
+    downloadPreviousYearPaper: (paperId) => `/api/v1/examinations/previous-year-papers/${paperId}/download`,
+    replacePreviousYearPaperFile: (fileId) => `/api/v1/examinations/previous-year-papers/files/${fileId}/replace`,
+    deletePreviousYearPaperFile: (fileId) => `/api/v1/examinations/previous-year-papers/files/${fileId}`,
   },
   timetable: {
     getAll: "/api/v1/timetable",

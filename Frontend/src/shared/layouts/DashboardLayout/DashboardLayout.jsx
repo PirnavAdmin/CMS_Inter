@@ -787,6 +787,13 @@ export default function DashboardLayout({
   const isPrincipal = !isWarden && (isPrincipalRole(user?.role) || pathname.startsWith("/principal-dashboard"));
   const isExamCell = !isWarden && (isExamCellRole(user?.role) || pathname.startsWith("/exam-cell-dashboard"));
   const isCanteenAdmin = !isWarden && isCanteenAdminRole(user?.role, user);
+  const isAdminPortalUser =
+    !isWarden &&
+    !isParent &&
+    !isPrincipal &&
+    !isExamCell &&
+    !isCanteenAdmin &&
+    (!user || hasRole("ADMIN", user) || hasRole("SUPER_ADMIN", user));
   const activeMenu = useMemo(() => {
     let base = menuOverride;
     if (!base) {
@@ -816,6 +823,23 @@ export default function DashboardLayout({
     if (isCanteenAdmin && !menuOverride) {
       return [...filtered, CANTEEN_ADMIN_USER_SECTION];
     }
+    if (!isCanteenAdmin && !isWarden && !isParent && !isPrincipal && !isExamCell && !menuOverride) {
+      return filtered.map((group) =>
+        group.section === "Campus Canteen"
+          ? {
+              ...group,
+              items: [
+                {
+                  to: "/admin-dashboard/canteen",
+                  label: "Canteen Management",
+                  icon: feeManagementIcon,
+                  moduleKey: "canteen-management",
+                },
+              ],
+            }
+          : group
+      );
+    }
     return filtered;
   }, [isWarden, isParent, isPrincipal, isExamCell, isCanteenAdmin, menuOverride, user, effectivePermissions, permsHasFetched]);
   const currentSearchIndex = useMemo(() => {
@@ -823,7 +847,7 @@ export default function DashboardLayout({
     if (user && !hasRole("SUPER_ADMIN", user) && !hasRole("ADMIN", user)) {
       return createSearchIndex(activeMenu);
     }
-    return menuOverride ? createSearchIndex(activeMenu) : isWarden ? wardenSearchIndex : isParent ? parentSearchIndex : isPrincipal ? createSearchIndex(activeMenu) : isExamCell ? examCellSearchIndex : searchIndex;
+    return menuOverride ? createSearchIndex(activeMenu) : isWarden ? wardenSearchIndex : isParent ? parentSearchIndex : isPrincipal ? createSearchIndex(activeMenu) : isExamCell ? examCellSearchIndex : createSearchIndex(activeMenu);
   }, [searchIndexOverride, user, menuOverride, activeMenu, isWarden, isParent, isPrincipal, isExamCell]);
   const resolvedProfilePath = profilePath || (isWarden ? "/warden-dashboard/profile" : isParent ? "/parent-dashboard/profile" : isExamCell ? "/exam-cell-dashboard/profile" : isCanteenAdmin ? "/admin-dashboard/canteen/profile" : "/admin-dashboard/settings/my-profile");
   const resolvedSettingsPath = settingsPath === undefined ? (isWarden ? "/warden-dashboard/settings" : isParent ? "/parent-dashboard/settings" : isExamCell ? "/exam-cell-dashboard/settings" : "/dashboard/settings") : settingsPath;
@@ -1414,7 +1438,7 @@ export default function DashboardLayout({
                   aria-expanded={campusOpen}
                 >
                   <div className="cms-academic-btn-icon">
-                    <Building2 size={16} color="var(--cms-primary)" />
+                    {pathname.startsWith("/admin-dashboard") && !isCanteenAdmin ? <NavbarIcon src={sectionsIcon} /> : <Building2 size={16} color="var(--cms-primary)" />}
                   </div>
                   <div className="cms-academic-btn-text">
                     <span className="cms-academic-btn-label">Campus</span>
@@ -1636,7 +1660,13 @@ export default function DashboardLayout({
             )}
             <ThemeToggle variant="dashboard" />
             <NotificationBell />
-            <button className="cms-profile-btn" onClick={() => { setProfileOpen((v) => !v); setNotifOpen(false); }}>
+            <button
+              type="button"
+              className={`cms-profile-btn${isAdminPortalUser ? " is-pill" : ""}`}
+              aria-label={profileName || "Profile"}
+              title={profileName}
+              onClick={() => { setProfileOpen((v) => !v); setNotifOpen(false); }}
+            >
               {activeAdminPhoto && !adminPhotoError && !isInvalidOrBrokenPhoto(activeAdminPhoto) ? (
                 <img
                   src={activeAdminPhoto}
@@ -1651,7 +1681,9 @@ export default function DashboardLayout({
               ) : (
                 <TransparentAvatar size={34} className="cms-avatar" />
               )}
-              <span className="cms-profile-meta"><strong>{profileName}</strong><span>{profileRole}</span></span>
+              {isAdminPortalUser && (
+                <span className="cms-profile-meta"><strong>{profileName}</strong><span>{profileRole}</span></span>
+              )}
             </button>
 
             {/* Universal NotificationBell active */}

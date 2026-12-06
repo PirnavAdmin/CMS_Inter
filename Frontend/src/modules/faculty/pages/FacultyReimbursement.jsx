@@ -90,11 +90,9 @@ export default function FacultyReimbursement() {
   const defaultFacultyId =
     profileData.employeeId ||
     profileData.staffId ||
-    profileData.id ||
     authUser.employeeId ||
     authUser.staffId ||
-    authUser.id ||
-    "EMP-1042";
+    (authUser.id ? `USR-${authUser.id}` : "");
 
   const defaultFacultyName =
     profileData.fullName ||

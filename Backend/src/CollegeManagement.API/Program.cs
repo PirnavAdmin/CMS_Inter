@@ -244,6 +244,7 @@ builder.Services.AddScoped<IStudentImportRepository, StudentImportRepository>();
 builder.Services.AddScoped<IAssignmentRepository, AssignmentRepository>();
 builder.Services.AddScoped<IAssignmentSubmissionRepository, AssignmentSubmissionRepository>();
 builder.Services.AddScoped<IExaminationRepository, ExaminationRepository>();
+builder.Services.AddScoped<IPreviousYearPaperRepository, PreviousYearPaperRepository>();
 builder.Services.AddScoped<IMarksRepository, MarksRepository>();
 builder.Services.AddScoped<IEvaluationRepository, EvaluationRepository>();
 builder.Services.AddScoped<IResultRepository, ResultRepository>();
@@ -324,6 +325,9 @@ builder.Services.AddScoped<ICanteenInventoryRepository, CanteenInventoryReposito
 builder.Services.AddScoped<ICanteenFeedbackRepository, CanteenFeedbackRepository>();
 builder.Services.AddScoped<ICanteenReportRepository, CanteenReportRepository>();
 builder.Services.AddScoped<ICanteenSettingsRepository, CanteenSettingsRepository>();
+
+// Syllabus Management Repository
+builder.Services.AddScoped<ISyllabusRepository, SyllabusRepository>();
 #endregion
 
 #region Services
@@ -383,6 +387,7 @@ builder.Services.AddScoped<IAssignmentService, AssignmentService>();
 builder.Services.AddScoped<IAssignmentSubmissionService, AssignmentSubmissionService>();
 builder.Services.AddScoped<IExaminationService, ExaminationService>();
 builder.Services.AddScoped<IExaminationExportService, ExaminationExportService>();
+builder.Services.AddScoped<IPreviousYearPaperService, PreviousYearPaperService>();
 builder.Services.AddScoped<IMarksService, MarksService>();
 builder.Services.AddScoped<IEvaluationService, EvaluationService>();
 builder.Services.AddScoped<IResultService, ResultService>();
@@ -480,6 +485,9 @@ builder.Services.AddScoped<ICanteenInventoryService, CanteenInventoryService>();
 builder.Services.AddScoped<ICanteenFeedbackService, CanteenFeedbackService>();
 builder.Services.AddScoped<ICanteenReportService, CanteenReportService>();
 builder.Services.AddScoped<ICanteenSettingsService, CanteenSettingsService>();
+
+// Syllabus Management Service
+builder.Services.AddScoped<ISyllabusService, SyllabusService>();
 #endregion
 
 #region Email Configuration
@@ -816,6 +824,13 @@ if (args.Contains("--test-fee-gateway-flow"))
 if (args.Contains("--test-faculty-portal"))
 {
     var success = await CollegeManagement.API.Tests.FacultyPortalBackendTester.RunAllTestsAsync(app.Services);
+    Environment.Exit(success ? 0 : 1);
+    return;
+}
+
+if (args.Contains("--test-previous-papers"))
+{
+    var success = await CollegeManagement.API.Tests.PreviousYearPaperBackendTester.RunAllTestsAsync(app.Services);
     Environment.Exit(success ? 0 : 1);
     return;
 }
