@@ -9,7 +9,7 @@ import {
 } from "./rolesPermissions.constants.js";
 import { normalizeModuleKey, normalizePermissionPayload, normalizeRoleCode, sortRolesByPriority } from "./permissionUtils.jsx";
 import { getAuthUser } from "@/modules/auth/authStorage.js";
-import { ACCOUNTANT_SIDEBAR_NAVIGATION, DRIVER_SIDEBAR_NAVIGATION, EXAMINATION_CELL_SIDEBAR_NAVIGATION, FACULTY_SIDEBAR_NAVIGATION, HOSTEL_WARDEN_NAVIGATION, INVENTORY_MANAGER_SIDEBAR_NAVIGATION, PARENT_SIDEBAR_NAVIGATION, RECEPTIONIST_SIDEBAR_NAVIGATION, ROLE_SIDEBAR_MODULE_KEYS, STUDENT_SIDEBAR_NAVIGATION, TRANSPORT_MANAGER_SIDEBAR_NAVIGATION } from "@/navigation/roleSidebarRegistry.js";
+import { ACCOUNTANT_SIDEBAR_NAVIGATION, CANTEEN_ADMIN_SIDEBAR_NAVIGATION, CANTEEN_STAFF_SIDEBAR_NAVIGATION, CASHIER_SIDEBAR_NAVIGATION, DRIVER_SIDEBAR_NAVIGATION, EXAMINATION_CELL_SIDEBAR_NAVIGATION, FACULTY_SIDEBAR_NAVIGATION, HOSTEL_WARDEN_NAVIGATION, INVENTORY_MANAGER_SIDEBAR_NAVIGATION, PARENT_SIDEBAR_NAVIGATION, RECEPTIONIST_SIDEBAR_NAVIGATION, ROLE_SIDEBAR_MODULE_KEYS, STUDENT_SIDEBAR_NAVIGATION, TRANSPORT_MANAGER_SIDEBAR_NAVIGATION } from "@/navigation/roleSidebarRegistry.js";
 
 const cloneItem = (item) => {
   if (!item || typeof item !== "object") return item;
@@ -383,6 +383,28 @@ export function getRoleEligibleModules(roleCode, catalog = ALL_PERMISSION_MODULE
     }));
   }
   const normalizedRole = normalizeRoleCode(roleCode);
+  if (normalizedRole === "CANTEEN_ADMIN") {
+    return CANTEEN_ADMIN_SIDEBAR_NAVIGATION.map((item) => ({
+      ...item,
+      name: item.label,
+    }));
+  }
+  if (normalizedRole === "CASHIER") {
+    return CASHIER_SIDEBAR_NAVIGATION.map((item) => ({
+      ...item,
+      name: item.label,
+    }));
+  }
+  if (
+    normalizedRole === "CANTEEN_STAFF" ||
+    normalizedRole === "CANTEEN_CHEF" ||
+    normalizedRole === "CHEF"
+  ) {
+    return CANTEEN_STAFF_SIDEBAR_NAVIGATION.map((item) => ({
+      ...item,
+      name: item.label,
+    }));
+  }
   if (
     normalizedRole === "RECEPTIONIST" ||
     normalizedRole === "NON_TEACHING" ||

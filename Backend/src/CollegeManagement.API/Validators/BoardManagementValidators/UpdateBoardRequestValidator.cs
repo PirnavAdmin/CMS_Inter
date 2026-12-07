@@ -44,8 +44,17 @@ namespace CollegeManagement.API.Validators.BoardManagementValidators
                 .Must(ids => ids != null && ids.Any()).WithMessage("At least one Academic Level must be specified.")
                 .Must(ids => ids == null || ids.Distinct().Count() == ids.Count).WithMessage("Academic Level IDs must not contain duplicate values.");
 
+            RuleFor(x => x)
+                .Must(x => (x.GradingSystemId.HasValue && x.GradingSystemId.Value > 0) || !string.IsNullOrWhiteSpace(x.GradingSystemName))
+                .WithMessage("Either Grading system ID or Grading system name is required.");
+
             RuleFor(x => x.GradingSystemId)
-                .GreaterThan(0).WithMessage("Grading system ID must be greater than 0.");
+                .GreaterThan(0).WithMessage("Grading system ID must be greater than 0.")
+                .When(x => x.GradingSystemId.HasValue);
+
+            RuleFor(x => x.GradingSystemName)
+                .MaximumLength(100).WithMessage("Grading system name cannot exceed 100 characters.")
+                .When(x => !string.IsNullOrWhiteSpace(x.GradingSystemName));
 
             RuleFor(x => x.RowVersion)
                 .NotEmpty().WithMessage("RowVersion is required.")
