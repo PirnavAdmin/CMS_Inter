@@ -25,6 +25,7 @@ class NotificationHubService {
     this.readSubscribers = new Set();
     this.resyncSubscribers = new Set();
     this.canteenOrderSubscribers = new Set();
+    this.canteenWalletSubscribers = new Set();
     this.currentCampusId = null;
     this.recentEventKeys = new Map();
 
@@ -234,6 +235,10 @@ class NotificationHubService {
             if (!payload) return;
             this.notifyCanteenOrderSubscribers(payload);
           });
+          this.connection.on("ReceiveCanteenWalletUpdate", (payload) => {
+            if (!payload) return;
+            this.notifyCanteenWalletSubscribers(payload);
+          });
           this.connection.on("NotificationRead", (payload) => {
             this.readSubscribers.forEach((cb) => {
               try {
@@ -389,6 +394,34 @@ class NotificationHubService {
     };
   }
 
+  notifyCanteenWalletSubscribers(payload) {
+    this.canteenWalletSubscribers.forEach((callback) => {
+      try {
+        callback(payload);
+      } catch (err) {
+        console.error("[NotificationHubService] Canteen wallet subscriber callback error:", err);
+      }
+    });
+    if (typeof window !== "undefined") {
+      try {
+        window.dispatchEvent(new CustomEvent("cms:wallet_updated", { detail: payload }));
+      } catch {}
+    }
+  }
+
+  subscribeCanteenWalletUpdates(callback) {
+    if (typeof callback === "function") {
+      this.canteenWalletSubscribers.add(callback);
+      if (!this.pausedForServerDown) {
+        this.connect().catch(() => {});
+      }
+    }
+
+    return () => {
+      this.canteenWalletSubscribers.delete(callback);
+    };
+  }
+
   subscribeDomainEvents(callback) {
     if (typeof callback === "function") {
       this.domainSubscribers.add(callback);
@@ -469,6 +502,7 @@ class NotificationHubService {
       this.readSubscribers.clear();
       this.resyncSubscribers.clear();
       this.canteenOrderSubscribers.clear();
+      this.canteenWalletSubscribers.clear();
     }
     this.currentCampusId = null;
     this.wasDisconnected = false;

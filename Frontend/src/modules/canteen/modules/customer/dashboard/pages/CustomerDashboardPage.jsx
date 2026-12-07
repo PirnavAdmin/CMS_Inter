@@ -23,6 +23,7 @@ import { feedbackService } from '../../../admin/feedback/services/feedbackServic
 import { SafeImage } from '../../../../components/common/SafeImage';
 import { FoodRatingModal, inMemoryRatedOrderIds } from '../../feedback/components/FoodRatingModal';
 import { subscribeToOrderSync } from '../../../../utils/orderSync';
+import { WalletBalanceBadge } from '../../../../components/common/WalletBalanceBadge';
 
 export const CustomerDashboardPage = () => {
   const navigate = useNavigate();
@@ -458,7 +459,8 @@ export const CustomerDashboardPage = () => {
           )}
         </div>
 
-        {/* My Orders Button between Search and Diet */}
+        {/* Wallet Balance Pill + My Orders Button between Search and Diet */}
+        <WalletBalanceBadge to={customerCanteenPath('wallet')} compact />
         <button
           type="button"
           onClick={() => navigate(customerCanteenPath('orders'))}

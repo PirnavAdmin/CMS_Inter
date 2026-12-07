@@ -29,6 +29,8 @@ namespace CollegeManagement.API.Hubs
                 return "super_admin";
             if (r is "canteen admin" or "canteenadmin" or "canteen_admin" or "canteen-admin")
                 return "canteen_admin";
+            if (r is "canteen chef" or "canteenchef" or "canteen_chef" or "canteen-chef")
+                return "canteen_chef";
             if (r is "canteen staff" or "canteenstaff" or "canteen_staff" or "canteen-staff")
                 return "canteen_staff";
             if (r is "cashier")

@@ -119,6 +119,21 @@ export const API_ENDPOINTS = {
     STATUS: (orderId) => `/canteen-payments/status/${orderId}`,
     VERIFY: '/canteen-payments/verify',
     WEBHOOK: '/canteen-payments/webhook'
+  },
+
+  // Campus Canteen Wallet
+  WALLETS: {
+    ME: '/canteen-wallets/me',
+    MY_TRANSACTIONS: '/canteen-wallets/me/transactions',
+    MY_TOPUPS: '/canteen-wallets/me/topups',
+    TRANSFER_RECIPIENTS: '/canteen-wallets/transfer-recipients',
+    TRANSFER: '/canteen-wallets/me/transfer',
+    ALL: '/canteen-wallets',
+    WALLET_TRANSACTIONS: (walletId) => `/canteen-wallets/${walletId}/transactions`,
+    TOPUPS: '/canteen-wallets/topups',
+    TOPUP_PROOF: (id) => `/canteen-wallets/topups/${id}/proof`,
+    REVIEW_TOPUP: (id) => `/canteen-wallets/topups/${id}/review`,
+    ADJUST: (walletId) => `/canteen-wallets/${walletId}/adjust`
   }
 };
 

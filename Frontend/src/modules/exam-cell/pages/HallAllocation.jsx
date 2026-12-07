@@ -685,40 +685,9 @@ export default function HallAllocation({ initialTab = "rooms" }) {
           yearId: normalizeId(e.academicYearId ?? e.yearId),
         }));
 
-        // Fallback to campus-level exams if strict filters yielded empty
-        if (list.length === 0) {
-          apiClient
-            .get("/api/v1/examinations", { params: selectedCampusId ? { campusId: selectedCampusId } : {} })
-            .then((fallbackRes) => {
-              if (!active) return;
-              const fbRaw = unwrap(fallbackRes);
-              const fbList = fbRaw.map((e) => ({
-                id: normalizeId(e.examinationId ?? e.id),
-                examinationId: normalizeId(e.examinationId ?? e.id),
-                examCode: e.examCode ?? e.code ?? "",
-                examName: e.examName ?? e.name ?? "Examination",
-                name: e.examName ?? e.name ?? "Examination",
-                startDate: e.startDate,
-                endDate: e.endDate,
-                examCategory: e.examCategory ?? e.category ?? "Regular",
-                status: normalizeStatus(e.status) || "DRAFT",
-                totalCandidates: Number(e.totalCandidates ?? e.studentCount ?? e.candidateCount) || 0,
-                groupIds: ensureArray(e.groupIds || (e.groupId ? [e.groupId] : [])).map(normalizeId),
-                campusId: normalizeId(e.campusId),
-                boardId: normalizeId(e.boardId),
-                yearId: normalizeId(e.academicYearId ?? e.yearId),
-              }));
-              setExams(fbList);
-              if (fbList.length > 0 && !examId) {
-                setExamId(navExamId || String(fbList[0].id));
-              }
-            })
-            .catch(() => {});
-        } else {
-          setExams(list);
-          if (list.length > 0 && !examId) {
-            setExamId(navExamId || String(list[0].id));
-          }
+        setExams(list);
+        if (list.length > 0 && !examId) {
+          setExamId(navExamId || String(list[0].id));
         }
       })
       .catch((err) => {

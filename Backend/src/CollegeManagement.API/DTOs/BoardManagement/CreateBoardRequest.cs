@@ -16,7 +16,9 @@ namespace CollegeManagement.API.DTOs.Board.Requests
 
         public List<int> AcademicLevelIds { get; set; } = [];
 
-        public int GradingSystemId { get; set; }
+        public int? GradingSystemId { get; set; }
+
+        public string? GradingSystemName { get; set; }
 
         public bool Status { get; set; }
     }

@@ -55,7 +55,11 @@ export const useStaffOrderNotifications = () => {
   const roleStr = String(user?.role || '').toUpperCase();
   const roleCodeStr = String(user?.roleCode || '').toUpperCase();
   const isAuthenticatedStaff = Boolean(
-    user && (roleStr.includes('STAFF') || roleCodeStr === 'CANTEEN_STAFF')
+    user &&
+      (roleStr.includes('CHEF') ||
+        roleStr.includes('STAFF') ||
+        roleCodeStr === 'CANTEEN_CHEF' ||
+        roleCodeStr === 'CANTEEN_STAFF')
   );
 
   const [activeNotification, setActiveNotification] = useState(null);

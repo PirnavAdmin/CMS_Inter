@@ -386,7 +386,7 @@ export const CanteenForm = ({
               options={chefOptions}
               disabled={staffLoading}
               placeholder={staffLoading ? 'Loading canteen staff...' : 'Select or Assign Chef (Optional)...'}
-              helperText={!staffLoading && chefOptions.length === 0 ? 'No active staff with Canteen Staff, Chef/Cook, or Canteen Admin role found.' : undefined}
+              helperText={!staffLoading && chefOptions.length === 0 ? 'No active staff with Canteen Chef, Chef/Cook, or Canteen Admin role found.' : undefined}
               style={{ marginBottom: 0 }}
             />
 

@@ -131,18 +131,29 @@ namespace CollegeManagement.API.Controllers.V1
                 });
             }
 
-            var results = await _boardService.SearchBoardsAsync(request);
             if (ownedBoards != null)
             {
-                var filtered = results.Items.Where(b => ownedBoards.Contains(b.BoardId)).ToList();
-                results = new PagedResult<BoardListResponse>
+                int pageNumber = request.PageNumber <= 0 ? 1 : request.PageNumber;
+                int pageSize = request.PageSize <= 0 ? 10 : request.PageSize;
+                request.PageNumber = 1;
+                request.PageSize = 100;
+                var allResults = await _boardService.SearchBoardsAsync(request);
+                var filteredAll = allResults.Items.Where(b => ownedBoards.Contains(b.BoardId)).ToList();
+                var pagedItems = filteredAll
+                    .Skip((pageNumber - 1) * pageSize)
+                    .Take(pageSize)
+                    .ToList();
+
+                return Ok(new PagedResult<BoardListResponse>
                 {
-                    Items = filtered,
-                    TotalCount = filtered.Count,
-                    PageNumber = results.PageNumber,
-                    PageSize = results.PageSize
-                };
+                    Items = pagedItems,
+                    TotalCount = filteredAll.Count,
+                    PageNumber = pageNumber,
+                    PageSize = pageSize
+                });
             }
+
+            var results = await _boardService.SearchBoardsAsync(request);
             return Ok(results);
         }
 

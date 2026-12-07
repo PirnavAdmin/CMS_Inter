@@ -1465,28 +1465,7 @@ function useAcademicFilterState(allBoards = [], guard = (fn) => fn(), onReset = 
             ...(activeCampusId ? { "X-Campus-Id": String(activeCampusId) } : {}),
           },
         });
-        let rawExams = unwrapRecords(examsRes);
-        // Fallback: if program-specific query returned 0 exams, fetch completed exams for the group
-        if (!rawExams.length && filters.program) {
-          try {
-            const fallbackRes = await apiClient.get(apiEndpoints.examinations.getAll, {
-              params: {
-                boardId: currentBoard || undefined,
-                academicYearId: currentYear || undefined,
-                academicLevelId: filters.level || undefined,
-                groupId: filters.group || undefined,
-                status: "COMPLETED",
-              },
-              headers: {
-                ...(activeCampusId ? { "X-Campus-Id": String(activeCampusId) } : {}),
-              },
-              skipGlobalLoader: true,
-            });
-            rawExams = unwrapRecords(fallbackRes);
-          } catch (e) {
-            // ignore
-          }
-        }
+        const rawExams = unwrapRecords(examsRes);
 
         const examList = (rawExams.length ? rawExams : [])
           .map((e) => {
@@ -1864,14 +1843,7 @@ export default function MarksEntryPage({ embedded = false, initialTab = "entry",
 
   // Derive boards affiliated with active campus
   const campusBoards = useMemo(() => {
-    const fallbackList = selectedBoard ? [{
-      id: normalizeId(selectedBoard.id ?? selectedBoard.boardId),
-      boardId: normalizeId(selectedBoard.id ?? selectedBoard.boardId),
-      name: selectedBoard.name ?? selectedBoard.boardName ?? "Board",
-      code: selectedBoard.code ?? selectedBoard.boardCode ?? "",
-      isActive: true,
-    }] : [];
-    const masterBoardsPool = allBoards.length > 0 ? allBoards : (contextBoards.length > 0 ? contextBoards : fallbackList);
+    const masterBoardsPool = allBoards.length > 0 ? allBoards : contextBoards;
     if (!effectiveCampus) return masterBoardsPool;
 
     const affiliated = Array.isArray(effectiveCampus.affiliatedBoards) && effectiveCampus.affiliatedBoards.length > 0
@@ -2323,26 +2295,7 @@ export default function MarksEntryPage({ embedded = false, initialTab = "entry",
         });
         rawExams = unwrapRecords(examsRes) || [];
       } catch (err) {
-        console.warn("Could not fetch exams with program filter:", err);
-      }
-
-      if (!rawExams.length && effectiveEntryFilters.program) {
-        try {
-          const fallbackRes = await apiClient.get(apiEndpoints.examinations.getAll, {
-            params: {
-              campusId: effectiveCampusId || undefined,
-              boardId: effectiveEntryFilters.board,
-              academicYearId: effectiveEntryFilters.year,
-              academicLevelId: effectiveEntryFilters.level,
-              groupId: effectiveEntryFilters.group,
-              status: "COMPLETED",
-            },
-            skipGlobalLoader: true,
-          });
-          rawExams = unwrapRecords(fallbackRes) || [];
-        } catch (e) {
-          // ignore
-        }
+        console.warn("Could not fetch exams:", err);
       }
 
       let examList = (rawExams || [])
@@ -4118,98 +4071,29 @@ export default function MarksEntryPage({ embedded = false, initialTab = "entry",
     }
   };
 
-  // Fallback Student Analysis from in-memory workspaces & students
-  const fallbackAnalysis = useMemo(() => {
-    if (!evalApplied || !evalState.filters.section || !evalState.filters.exam) return [];
-    return evalStudents
-      .map((student) => {
-        let hasAnyExamRecord = false;
-        const subjectResults = evalConfigs.map((config) => {
-          const ws =
-            workspaces[
-            evaluationKey({
-              examinationId: evalState.filters.exam,
-              sectionId: evalState.filters.section,
-              subjectId: config.subjectId,
-            })
-            ];
-          const row = ws?.rows?.find((item) => eq(item.studentId, student.studentId));
-          if (row) hasAnyExamRecord = true;
-          const res = calculateStudentSubjectResult(row, ws);
-          return {
-            ...res,
-            subjectId: config.subjectId,
-            subjectName: config.subjectName,
-            subjectCode: config.subjectCode,
-            mode: config.mode,
-            maxMarks: config.maxMarks,
-            passPercentage: config.passPercentage,
-            isAbsent: Boolean(row?.absent),
-          };
-        });
-
-        // If subjects have marks entered, but this student has zero records in any subject,
-        // they did not take the exam (newly assigned student) -> exclude from analysis!
-        const anyConfigHasRows = evalConfigs.some((c) => {
-          const ws =
-            workspaces[
-            evaluationKey({
-              examinationId: evalState.filters.exam,
-              sectionId: evalState.filters.section,
-              subjectId: c.subjectId,
-            })
-            ];
-          return ws?.rows?.length > 0;
-        });
-        if (anyConfigHasRows && !hasAnyExamRecord) {
-          return null;
-        }
-
-        const totalObtained = subjectResults.reduce((sum, item) => sum + item.obtained, 0);
-        const totalMaximum = evalConfigs.reduce((sum, item) => sum + item.maxMarks, 0);
-        const percentage = totalMaximum ? (totalObtained / totalMaximum) * 100 : 0;
-        const pass = subjectResults.every((item) => item.result === "PASS");
-
-        return {
-          studentId: student.studentId,
-          rollNo: student.rollNo,
-          studentName: student.studentName,
-          subjectResults,
-          totalObtained,
-          totalMaximum,
-          percentage,
-          grade: !pass ? "F" : grade(percentage),
-          result: pass ? "PASS" : "FAIL",
-        };
-      })
-      .filter(Boolean);
-  }, [evalApplied, evalState.filters.section, evalState.filters.exam, evalStudents, evalConfigs, workspaces]);
-
-  const analysis = backendAnalysis.length
-    ? backendAnalysis.map((item) => ({
-      studentId: item.studentId,
-      rollNo: item.rollNo,
-      studentName: item.studentName,
-      totalObtained: item.totalMarks ?? item.total ?? 0,
-      totalMaximum: item.maxTotal ?? item.maximum ?? 100,
-      percentage: Number(item.percentage || 0),
-      grade: item.grade || "F",
-      result: item.result || "FAIL",
-      subjectResults: (item.subjects || []).map((s) => ({
-        subjectId: s.subjectId,
-        subjectName: s.subjectName,
-        subjectCode: s.subjectCode,
-        mode: "REGULAR",
-        obtained: s.marks,
-        maxMarks: 100,
-        passPercentage: 35,
-        percentage: s.marks,
-        grade: grade(s.marks),
-        result: s.marks >= 35 ? "PASS" : "FAIL",
-        isAbsent: false,
-      })),
-    }))
-    : fallbackAnalysis;
+  const analysis = backendAnalysis.map((item) => ({
+    studentId: item.studentId,
+    rollNo: item.rollNo,
+    studentName: item.studentName,
+    totalObtained: item.totalMarks ?? item.total ?? 0,
+    totalMaximum: item.maxTotal ?? item.maximum ?? 100,
+    percentage: Number(item.percentage || 0),
+    grade: item.grade || "F",
+    result: item.result || "FAIL",
+    subjectResults: (item.subjects || []).map((s) => ({
+      subjectId: s.subjectId,
+      subjectName: s.subjectName,
+      subjectCode: s.subjectCode,
+      mode: "REGULAR",
+      obtained: s.marks,
+      maxMarks: 100,
+      passPercentage: 35,
+      percentage: s.marks,
+      grade: grade(s.marks),
+      result: s.marks >= 35 ? "PASS" : "FAIL",
+      isAbsent: false,
+    })),
+  }));
 
   // View Detailed Student Analysis Report
   const handleViewStudentDetails = async (student) => {

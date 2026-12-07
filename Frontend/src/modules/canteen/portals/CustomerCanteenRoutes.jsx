@@ -12,6 +12,7 @@ import {
   MyOrdersPage,
   OrderHistoryPage,
   RateAndPrivacyPage,
+  CustomerWalletPage,
 } from '../modules/customer';
 
 export default function CustomerCanteenRoutes() {
@@ -30,6 +31,7 @@ export default function CustomerCanteenRoutes() {
           <Route path="order-history" element={<OrderHistoryPage />} />
           <Route path="history" element={<OrderHistoryPage />} />
           <Route path="feedback" element={<RateAndPrivacyPage />} />
+          <Route path="wallet" element={<CustomerWalletPage />} />
           <Route path="*" element={<Navigate to="." replace />} />
         </Route>
       </Routes>
