@@ -105,7 +105,6 @@ function examCellShieldPlugin(apiBaseUrl) {
         const isResultsAnalytics = urlStr.startsWith("/api/v1/results/analytics");
         const isPunchOut = urlStr.startsWith("/api/v1/staff-attendance/punch-out");
         const isEvaluationStudents = urlStr.startsWith("/api/v1/evaluations/") && urlStr.includes("/students");
-        const isResultsAnalytics = urlStr.startsWith("/api/v1/results/analytics");
         const isStudentAnalysisDetails = urlStr.startsWith("/api/v1/student-analysis/") && urlStr.includes("/details");
         const isHubNegotiate = urlStr.startsWith("/hubs/") && urlStr.includes("/negotiate");
         const isUploads = urlStr.startsWith("/uploads/");
