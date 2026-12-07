@@ -5,11 +5,26 @@ import { orderService } from '../../admin/orders/services/orderService';
 import { formatCurrency } from '../../../utils/formatters';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { subscribeToOrderSync } from '../../../utils/orderSync';
+import { CanteenStaffCards } from '../../admin/dashboard/components/CanteenStaffCards';
 import '../styles/cashier.css';
+
+const getTimeGreeting = (hour = new Date().getHours()) => {
+  if (hour < 12) return { message: 'Good Morning', icon: '🌅' };
+  if (hour < 17) return { message: 'Good Afternoon', icon: '☀️' };
+  return { message: 'Good Evening', icon: '🌙' };
+};
 
 export default function CashierDashboardPage() {
   const { user } = useAuth();
+  const [now, setNow] = useState(() => new Date());
   const assignedOutlet = user?.outletId ?? user?.assignedOutletId ?? user?.canteenOutletId ?? user?.assignedOutlet?.outletId ?? user?.assignedOutlet?.id;
+  const displayName = String(user?.fullName || user?.name || user?.username || 'Cashier').replace(/\s+/g, ' ').trim();
+  const greeting = getTimeGreeting(now.getHours());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 60000);
+    return () => window.clearInterval(id);
+  }, []);
   const [summary, setSummary] = useState(null);
   const [liveOrders, setLiveOrders] = useState([]);
   const [todayOrders, setTodayOrders] = useState([]);
@@ -145,7 +160,10 @@ export default function CashierDashboardPage() {
     <>
       <div className="cashier-page-title">
         <div>
-          <h1>Cashier Dashboard</h1>
+          <h1 style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '21px' }}>
+            <span aria-hidden="true">{greeting.icon}</span>
+            <span>{greeting.message}, {displayName}!</span>
+          </h1>
           <p>Live counter billing, payment reconciliation, and kitchen queue overview.</p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -234,8 +252,8 @@ export default function CashierDashboardPage() {
         />
       </section>
 
-      {/* Main Grid: Order Queue & Payment Methods */}
-      <div className="dashboard-only-grid">
+      {/* All Dashboard Cards - 3 Per Row, Equal Size & Theme-Based */}
+      <div className="canteen-cards-grid-3">
         <section className="cashier-card">
           <div className="card-heading">
             <Clock3 size={17} />
@@ -247,28 +265,31 @@ export default function CashierDashboardPage() {
               rows={queueRows}
             />
           ) : (
-            <div style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+            <div style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px', margin: 'auto 0' }}>
               No active orders waiting in the live queue.
             </div>
           )}
         </section>
 
-        <section className="cashier-card breakdown">
-          <div className="donut" style={{ background: paymentBreakdown.totalSales > 0 ? `conic-gradient(#2563eb 0 ${paymentBreakdown.cash / paymentBreakdown.totalSales * 100}%, #8b5cf6 0 ${(paymentBreakdown.cash + paymentBreakdown.upi) / paymentBreakdown.totalSales * 100}%, #059669 0 ${(paymentBreakdown.cash + paymentBreakdown.upi + paymentBreakdown.card) / paymentBreakdown.totalSales * 100}%, #94a3b8 0 100%)` : 'var(--bg-subtle)' }}>
-            <b>{formatCurrency(paymentBreakdown.totalSales).split('.')[0]}</b>
-            <small>Today's Sales</small>
-          </div>
-          <div>
+        <section className="cashier-card">
+          <div className="card-heading">
+            <CreditCard size={17} />
             <b>Payment Methods Breakdown</b>
-            <p>🔵 Cash — {formatCurrency(paymentBreakdown.cash)} ({paymentBreakdown.cashPct}%)</p>
-            <p>🟣 UPI / QR — {formatCurrency(paymentBreakdown.upi)} ({paymentBreakdown.upiPct}%)</p>
-            <p>🟢 Card / Wallet — {formatCurrency(paymentBreakdown.card)} ({paymentBreakdown.cardPct}%)</p>
-            {paymentBreakdown.other > 0 && <p>Other — {formatCurrency(paymentBreakdown.other)}</p>}
+          </div>
+          <div className="breakdown" style={{ flex: '1 1 auto' }}>
+            <div className="donut" style={{ background: paymentBreakdown.totalSales > 0 ? `conic-gradient(var(--color-primary, #2563eb) 0 ${paymentBreakdown.cash / paymentBreakdown.totalSales * 100}%, #8b5cf6 0 ${(paymentBreakdown.cash + paymentBreakdown.upi) / paymentBreakdown.totalSales * 100}%, var(--color-success, #059669) 0 ${(paymentBreakdown.cash + paymentBreakdown.upi + paymentBreakdown.card) / paymentBreakdown.totalSales * 100}%, var(--text-muted, #94a3b8) 0 100%)` : 'var(--bg-subtle)' }}>
+              <b>{formatCurrency(paymentBreakdown.totalSales).split('.')[0]}</b>
+              <small>Today's Sales</small>
+            </div>
+            <div>
+              <p>🔵 Cash — {formatCurrency(paymentBreakdown.cash)} ({paymentBreakdown.cashPct}%)</p>
+              <p>🟣 UPI / QR — {formatCurrency(paymentBreakdown.upi)} ({paymentBreakdown.upiPct}%)</p>
+              <p>🟢 Card / Wallet — {formatCurrency(paymentBreakdown.card)} ({paymentBreakdown.cardPct}%)</p>
+              {paymentBreakdown.other > 0 && <p>Other — {formatCurrency(paymentBreakdown.other)}</p>}
+            </div>
           </div>
         </section>
-      </div>
-      {/* Bottom Grid: Recent Transactions & Alerts */}
-      <div className="dashboard-only-grid">
+
         <section className="cashier-card">
           <div className="card-heading">
             <CreditCard size={17} />
@@ -280,17 +301,24 @@ export default function CashierDashboardPage() {
               rows={recentTransactions}
             />
           ) : (
-            <div style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+            <div style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px', margin: 'auto 0' }}>
               No transactions recorded today yet.
             </div>
           )}
         </section>
 
-        <section className="cashier-card mini">
-          <b>Operational Status & Counter Alerts</b>
-          <p>{activeCount} orders currently in kitchen preparation queue</p>
-          <p>{todayOrders.filter(o => String(o.payment?.status || o.paymentStatus || '').toLowerCase() === 'pending').length} orders pending payment confirmation</p>
+        <section className="cashier-card">
+          <div className="card-heading">
+            <AlertTriangle size={17} />
+            <b>Operational Status &amp; Counter Alerts</b>
+          </div>
+          <div className="mini" style={{ flex: '1 1 auto' }}>
+            <p>{activeCount} orders currently in kitchen preparation queue</p>
+            <p>{todayOrders.filter(o => String(o.payment?.status || o.paymentStatus || '').toLowerCase() === 'pending').length} orders pending payment confirmation</p>
+          </div>
         </section>
+
+        <CanteenStaffCards basePath="/cashier-dashboard" />
       </div>
       </>}
     </>
@@ -303,9 +331,11 @@ function Kpi({ icon, label, value, trend, warn }) {
       <span>{icon}</span>
       <div>
         <small>{label}</small>
-        <strong>{value}</strong>
+        <div className="kpi-value-row">
+          <strong>{value}</strong>
+          {trend && <em>{trend}</em>}
+        </div>
       </div>
-      <em>{trend}</em>
     </article>
   );
 }

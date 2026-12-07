@@ -512,6 +512,7 @@ builder.Services.AddScoped<ICanteenWalletService, CanteenWalletService>();
 
 // Syllabus Management Service
 builder.Services.AddScoped<ISyllabusService, SyllabusService>();
+builder.Services.AddScoped<ISyllabusPdfExtractionService, SyllabusPdfExtractionService>();
 #endregion
 
 #region Email Configuration

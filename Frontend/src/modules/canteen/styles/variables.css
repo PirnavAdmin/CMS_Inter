@@ -11,31 +11,31 @@
   --color-accent-subtle: var(--cms-primary-soft, #dbeafe);
 
   /* Neutral Surface & Backgrounds (Light Theme) */
-  --bg-app: #f8fafc;                 /* Slate 50 */
-  --bg-surface: #ffffff;             /* Pure white card */
-  --bg-surface-hover: #f1f5f9;
-  --bg-muted: #f1f5f9;               /* Slate 100 */
-  --bg-subtle: #e2e8f0;              /* Slate 200 */
+  --bg-app: var(--cms-bg, #f8fafc);
+  --bg-surface: var(--cms-surface, #ffffff);
+  --bg-surface-hover: var(--cms-hover, #f1f5f9);
+  --bg-muted: var(--cms-subtle, #f1f5f9);
+  --bg-subtle: var(--cms-border, #e2e8f0);
   
-  /* Sidebar Styles - Professional Light Shade */
-  --bg-sidebar: #f8fafc;             /* Light professional slate-50 shade */
-  --bg-sidebar-hover: #e2e8f0;       /* Slate 200 hover with clear contrast */
-  --bg-sidebar-active: #2563eb;      /* Brand Blue active item */
-  --text-sidebar: #0f172a;           /* Crisp Slate 900 text */
-  --text-sidebar-muted: #334155;     /* Slate 700 with full contrast */
-  --text-sidebar-hover: #0f172a;     /* Solid Slate 900 on hover - never white */
-  --sidebar-border: #e2e8f0;         /* Slate 200 divider */
-  --brand-title-color: #0f172a;      /* Dark navy title */
-  --institution-badge-bg: #f1f5f9;   /* Subtle footer badge */
-  --institution-name-color: #1e293b; /* Dark institution text */
-  --header-bg: #ffffff;
-  --modal-bg: #ffffff;
+  /* Sidebar Styles - Theme-Aware */
+  --bg-sidebar: var(--cms-sidebar-bg, var(--cms-surface, #f8fafc));
+  --bg-sidebar-hover: var(--cms-hover, #e2e8f0);
+  --bg-sidebar-active: var(--cms-primary, #2563eb);
+  --text-sidebar: var(--cms-text, #0f172a);
+  --text-sidebar-muted: var(--cms-muted, #334155);
+  --text-sidebar-hover: var(--cms-text, #0f172a);
+  --sidebar-border: var(--cms-border, #e2e8f0);
+  --brand-title-color: var(--cms-text, #0f172a);
+  --institution-badge-bg: var(--cms-subtle, #f1f5f9);
+  --institution-name-color: var(--cms-text, #1e293b);
+  --header-bg: var(--cms-header-bg, var(--cms-surface, #ffffff));
+  --modal-bg: var(--cms-surface, #ffffff);
 
   /* Text Colors */
-  --text-primary: #0f172a;           /* Slate 900 */
-  --text-secondary: #475569;         /* Slate 600 */
-  --text-muted: #64748b;             /* Slate 500 */
-  --text-placeholder: #94a3b8;       /* Slate 400 */
+  --text-primary: var(--cms-text, #0f172a);
+  --text-secondary: var(--cms-muted, #475569);
+  --text-muted: var(--cms-muted, #64748b);
+  --text-placeholder: var(--cms-muted, #94a3b8);
   --text-inverse: #ffffff;
 
   /* Status Colors */
@@ -61,9 +61,9 @@
   --color-info-text: #075985;
 
   /* Borders & Dividers */
-  --border-color: #e2e8f0;           /* Slate 200 */
-  --border-color-subtle: #f1f5f9;    /* Slate 100 */
-  --border-color-focus: #3b82f6;     /* Blue 500 */
+  --border-color: var(--cms-border, #e2e8f0);
+  --border-color-subtle: var(--cms-subtle, #f1f5f9);
+  --border-color-focus: var(--cms-primary, #3b82f6);
   --border-radius-xs: 4px;
   --border-radius-sm: 6px;
   --border-radius-md: 8px;
@@ -113,31 +113,31 @@
   --color-accent-subtle: var(--cms-primary-soft, rgba(59, 130, 246, 0.2));
 
   /* Neutral Surface & Backgrounds (Dark Theme) */
-  --bg-app: #0b1120;                 /* Midnight Deep Slate 950 */
-  --bg-surface: #1e293b;             /* Slate 800 cards */
-  --bg-surface-hover: #334155;       /* Slate 700 */
-  --bg-muted: #1e293b;               /* Slate 800 */
-  --bg-subtle: #334155;              /* Slate 700 */
+  --bg-app: var(--cms-bg, #0b1120);
+  --bg-surface: var(--cms-surface, #1e293b);
+  --bg-surface-hover: var(--cms-hover, #334155);
+  --bg-muted: var(--cms-subtle, #1e293b);
+  --bg-subtle: var(--cms-border, #334155);
   
-  /* Sidebar Styles - Modern Dark ERP */
-  --bg-sidebar: #0f172a;             /* Deep Slate 900 */
-  --bg-sidebar-hover: #1e293b;       /* Slate 800 hover */
-  --bg-sidebar-active: #2563eb;      /* Brand Blue active item */
-  --text-sidebar: #f8fafc;           /* Bright text */
-  --text-sidebar-muted: #94a3b8;     /* Slate 400 */
-  --text-sidebar-hover: #ffffff;
-  --sidebar-border: rgba(255, 255, 255, 0.08);
-  --brand-title-color: #ffffff;
-  --institution-badge-bg: rgba(0, 0, 0, 0.3);
-  --institution-name-color: #e2e8f0;
-  --header-bg: #0f172a;
-  --modal-bg: #1e293b;
+  /* Sidebar Styles - Theme-Aware Dark */
+  --bg-sidebar: var(--cms-sidebar-bg, var(--cms-surface, #0f172a));
+  --bg-sidebar-hover: var(--cms-hover, #1e293b);
+  --bg-sidebar-active: var(--cms-primary, #2563eb);
+  --text-sidebar: var(--cms-text, #f8fafc);
+  --text-sidebar-muted: var(--cms-muted, #94a3b8);
+  --text-sidebar-hover: var(--cms-text, #ffffff);
+  --sidebar-border: var(--cms-border, rgba(255, 255, 255, 0.08));
+  --brand-title-color: var(--cms-text, #ffffff);
+  --institution-badge-bg: var(--cms-subtle, rgba(0, 0, 0, 0.3));
+  --institution-name-color: var(--cms-text, #e2e8f0);
+  --header-bg: var(--cms-header-bg, var(--cms-surface, #0f172a));
+  --modal-bg: var(--cms-surface, #1e293b);
 
   /* Text Colors */
-  --text-primary: #f8fafc;           /* Slate 50 */
-  --text-secondary: #cbd5e1;         /* Slate 300 */
-  --text-muted: #94a3b8;             /* Slate 400 */
-  --text-placeholder: #64748b;       /* Slate 500 */
+  --text-primary: var(--cms-text, #f8fafc);
+  --text-secondary: var(--cms-muted, #cbd5e1);
+  --text-muted: var(--cms-muted, #94a3b8);
+  --text-placeholder: var(--cms-muted, #64748b);
   --text-inverse: #0f172a;
 
   /* Status Colors */

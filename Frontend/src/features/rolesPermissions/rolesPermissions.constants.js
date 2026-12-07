@@ -349,6 +349,16 @@ export const ROLE_SEEDS = Object.freeze([
     icon: ReceiptIndianRupee,
   },
   {
+    id: "canteen-chef",
+    code: "CANTEEN_CHEF",
+    name: "Canteen Chef",
+    description: "Kitchen preparation, live order queue, KDS cooking workflow, and kitchen inventory/expiry tracking.",
+    isSystemRole: false,
+    isProtected: false,
+    assignedUserCount: 0,
+    icon: Users,
+  },
+  {
     id: "unassigned",
     roleId: 17,
     code: "UNASSIGNED",

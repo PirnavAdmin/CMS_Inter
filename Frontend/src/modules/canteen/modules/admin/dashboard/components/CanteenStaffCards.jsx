@@ -7,6 +7,7 @@ import apiEndpoints from '@/api/apiEndpoints.js';
 import { attendanceService } from '@/api/attendanceService.js';
 import { useAcademicContext } from '@/context/AcademicContext.jsx';
 import { getAuthUser } from '@/modules/auth/authStorage.js';
+import '@/modules/admin/AdminDashboard/DashboardPage.css';
 
 const parseNum = (v) => {
   if (v == null || v === '') return null;
@@ -14,7 +15,7 @@ const parseNum = (v) => {
   return match ? parseInt(match[0], 10) : null;
 };
 
-export const CanteenStaffCards = () => {
+export const CanteenStaffCards = ({ basePath = '/admin-dashboard/canteen' }) => {
   const navigate = useNavigate();
   const academicContext = useAcademicContext?.() || {};
   const effectiveAcademicYearId = academicContext.selectedAcademicYearId ?? 9;
@@ -355,7 +356,7 @@ export const CanteenStaffCards = () => {
             <div className="dashboard-staff-kpis">
               <div
                 className="staff-chip"
-                onClick={() => navigate('/admin-dashboard/canteen/my-attendance')}
+                onClick={() => navigate(`${basePath}/my-attendance`)}
                 title="Click to view My Attendance"
               >
                 <small>Working</small>
@@ -363,7 +364,7 @@ export const CanteenStaffCards = () => {
               </div>
               <div
                 className="staff-chip text-present"
-                onClick={() => navigate('/admin-dashboard/canteen/my-attendance')}
+                onClick={() => navigate(`${basePath}/my-attendance`)}
                 title="Click to view My Attendance"
               >
                 <small>Present</small>
@@ -371,7 +372,7 @@ export const CanteenStaffCards = () => {
               </div>
               <div
                 className="staff-chip text-late"
-                onClick={() => navigate('/admin-dashboard/canteen/my-attendance')}
+                onClick={() => navigate(`${basePath}/my-attendance`)}
                 title="Click to view My Attendance"
               >
                 <small>Leave</small>
@@ -379,7 +380,7 @@ export const CanteenStaffCards = () => {
               </div>
               <div
                 className="staff-chip"
-                onClick={() => navigate('/admin-dashboard/canteen/my-attendance')}
+                onClick={() => navigate(`${basePath}/my-attendance`)}
                 title="Click to view My Attendance"
               >
                 <small>Holidays</small>
@@ -387,7 +388,7 @@ export const CanteenStaffCards = () => {
               </div>
               <div
                 className="staff-chip text-leave"
-                onClick={() => navigate('/admin-dashboard/canteen/my-attendance')}
+                onClick={() => navigate(`${basePath}/my-attendance`)}
                 title="Click to view My Attendance"
               >
                 <small>Balance</small>
@@ -426,7 +427,7 @@ export const CanteenStaffCards = () => {
             <button
               type="button"
               className="dashboard-footer-btn"
-              onClick={() => navigate('/admin-dashboard/canteen/my-attendance')}
+              onClick={() => navigate(`${basePath}/my-attendance`)}
             >
               View Punch Logs <ChevronRight size={13} />
             </button>
@@ -475,7 +476,7 @@ export const CanteenStaffCards = () => {
             <button
               type="button"
               className="dashboard-footer-btn"
-              onClick={() => navigate('/admin-dashboard/canteen/holidays')}
+              onClick={() => navigate(`${basePath}/holidays`)}
             >
               View Holiday Calendar <ChevronRight size={13} />
             </button>

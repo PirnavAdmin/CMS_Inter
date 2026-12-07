@@ -306,7 +306,7 @@ export default function ExamReports() {
           const processRes = await api.post("/api/v1/results/process", {
             examId: numericExamId,
             examinationId: numericExamId,
-            campusId: targetExam?.campusId || campusId || 1,
+            campusId: targetExam?.campusId || campusId || undefined,
             boardId: targetExam?.boardId || 0,
             academicYearId: targetExam?.academicYearId || 0,
             academicLevelId: targetExam?.academicLevelId || 0,
@@ -348,9 +348,9 @@ export default function ExamReports() {
               if (!studentMap.has(sid)) {
                 studentMap.set(sid, {
                   studentId: sid,
-                  studentName: item.studentName || item.name || "Student",
+                  studentName: item.studentName || item.name || "—",
                   rollNumber: item.rollNumber || item.rollNo || item.admissionNo || String(sid),
-                  sectionName: item.sectionName || item.section || targetExam?.sectionName || "Section A",
+                  sectionName: item.sectionName || item.section || targetExam?.sectionName || "—",
                   obtainedMarks: 0,
                   totalMaxMarks: 0,
                   hasFail: false,

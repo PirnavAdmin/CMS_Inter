@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import {
   ChevronDown,
   ClipboardList,
@@ -9,9 +9,16 @@ import {
   X,
   LogOut,
   BarChart3,
-  Wallet
+  User,
+  CalendarCheck2,
+  CalendarOff,
+  Wallet,
+  CalendarDays,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { useAuth } from '../../../app/providers/AuthProvider';
+import { useTheme } from '../../../app/providers/ThemeProvider';
 import { NotificationDropdown } from '../../../components/common/NotificationDropdown';
 import '../styles/cashier.css';
 import '../styles/cashierLayout.css';
@@ -23,10 +30,19 @@ const nav = [
   ['Reports', 'reports', BarChart3]
 ];
 
+const hrNav = [
+  ['My Profile', 'profile', User],
+  ['My Attendance', 'my-attendance', CalendarCheck2],
+  ['Staff Leave', 'leave', CalendarOff],
+  ['Reimbursements', 'reimbursements', Wallet],
+  ['Holidays', 'holidays', CalendarDays],
+];
+
 export default function CashierLayout() {
   const [open, setOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const { user, logout } = useAuth();
+  const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -59,11 +75,23 @@ export default function CashierLayout() {
           </button>
         </div>
         <nav>
+          <div className="cashier-nav-section">Campus Canteen</div>
           {nav.map(([label, path, Icon]) => (
             <NavLink
               key={path}
               end={path === 'dashboard'}
               to={path === 'dashboard' ? '/cashier-dashboard' : `/cashier-dashboard/${path}`}
+              onClick={() => setOpen(false)}
+            >
+              <Icon size={19} />
+              <span>{label}</span>
+            </NavLink>
+          ))}
+          <div className="cashier-nav-section">HR &amp; Self Service</div>
+          {hrNav.map(([label, path, Icon]) => (
+            <NavLink
+              key={path}
+              to={`/cashier-dashboard/${path}`}
               onClick={() => setOpen(false)}
             >
               <Icon size={19} />
@@ -93,6 +121,15 @@ export default function CashierLayout() {
               />
             </label>
           )}
+          <button
+            type="button"
+            className="cashier-theme-btn"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+            title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+          >
+            {isDark ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
           <NotificationDropdown align="right" />
           <div className="cashier-profile">
             <button
@@ -120,6 +157,14 @@ export default function CashierLayout() {
                   <b>{user?.fullName || 'Cashier'}</b>
                   <small>Cashier · {user?.outletName || user?.assignedOutlet?.name || 'Main Canteen'}</small>
                 </div>
+                <Link
+                  to="/cashier-dashboard/profile"
+                  className="cashier-profile-link"
+                  role="menuitem"
+                  onClick={() => setProfileOpen(false)}
+                >
+                  <User size={16} /> My Profile
+                </Link>
                 <button onClick={leave}>
                   <LogOut size={16} /> Sign Out
                 </button>

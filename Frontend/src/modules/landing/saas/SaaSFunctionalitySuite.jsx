@@ -1,293 +1,285 @@
 import React, { useState } from "react";
-import {
-  Users,
-  Clock,
-  GraduationCap,
-  CreditCard,
-  Calendar,
-  Building2,
-  CheckCircle2,
-  ShieldCheck,
-  Zap,
-  Bus,
-  Home,
-  Package,
-  Award,
-  Wallet,
-  UserCheck,
-} from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
+import campusConfig3d from "@/assets/sidebar-3d/dashboard.png";
+import admissions3d from "@/assets/reports-3d/admissions.png";
+import attendance3d from "@/assets/reports-3d/attendance.png";
+import feeWallet3d from "@/assets/sidebar-3d/fee-management.png";
+import exam3d from "@/assets/reports-3d/examinations.png";
+import transport3d from "@/assets/sidebar-3d/transport-bus.png";
+import roles3d from "@/assets/settings-3d/roles-permissions.png";
+import templates3d from "@/assets/settings-3d/templates.png";
+import certificates3d from "@/assets/sidebar-3d/certificates.png";
+import audit3d from "@/assets/settings-3d/audit-logs.png";
+import boardCampus3d from "@/assets/sidebar-3d/board-academic-year.png";
+import teachingStaff3d from "@/assets/dashboard-3d/teaching-staff.png";
 
 export default function SaaSFunctionalitySuite({ modulesConfig = {} }) {
   const [activeTab, setActiveTab] = useState(0);
 
-  const functionalities = [
+  const capabilities = [
     {
-      id: "admissions",
-      title: modulesConfig.module1Title || "Admissions & SIS",
-      subtitle: "Enquiries to Promotions",
-      icon: Users,
-      colorClass: "blue",
-      headline: "End-to-End Student Admissions, Roll Number Series & Archives",
-      summary:
-        modulesConfig.module1Desc ||
-        "Manage admission enquiries, verified enrollments, automated campus/group/program roll number series, section allocation, promotions, and digital student profiles.",
-      features: [
-        "Admission enquiry intake tracking and direct conversion into verified students",
-        "Pre-configured Intermediate boards, academic years, courses, streams & sections",
-        "Automated pattern-based roll number series and section roll allocation",
-        "Annual student batch promotion workflows and campus-to-campus transfers",
-        "Complete Student 360 records, guardians, documents & printable certificates",
-      ],
-      badge: "Full SIS Suite",
-    },
-    {
-      id: "attendance",
-      title: modulesConfig.module2Title || "Attendance & Leave",
-      subtitle: "Student, Staff & LOP",
-      icon: Clock,
-      colorClass: "green",
-      headline: "Student Registers, Staff Punch Logs, Shifts & Leave Workflows",
-      summary:
-        modulesConfig.module2Desc ||
-        "Track period-wise and daily student attendance alongside staff punch-in/out logs, regularization requests, configurable shift timings, leaves, and LOP rules.",
-      features: [
-        "Subject/period-wise and daily student attendance marking with Excel bulk import",
-        "Staff self punch-in/punch-out, shift timing rules & grace-period tracking",
-        "Attendance regularization submissions with principal/admin review approvals",
-        "Automated Loss of Pay (LOP) calculation aligned with campus attendance policies",
-        "Department-wise leave categories, balances & real-time portal notifications",
-      ],
-      badge: "Attendance Suite",
-    },
-    {
-      id: "examinations",
-      title: modulesConfig.module3Title || "Exams & Gradebook",
-      subtitle: "Hall Tickets to Results",
-      icon: GraduationCap,
-      colorClass: "purple",
-      headline: "Complete Examination Cycles, Marks Entry & Printable Results",
-      summary:
-        modulesConfig.module3Desc ||
-        "Automate exam schedules, downloadable hall ticket PDFs, subject-wise marks entry, result moderation, faculty evaluations, and student study materials.",
-      features: [
-        "Batch hall ticket generation with direct student PDF download",
-        "Dedicated Exam Cell portal for exam schedules and invigilation workflows",
-        "Structured faculty marks entry with HOD/Principal moderation & locking",
-        "Official printable student results, percentage/grade summaries & analytics",
-        "Integrated assignments, submissions grading & digital study material sharing",
-      ],
-      badge: "Exam Cell Suite",
-    },
-    {
-      id: "fees",
-      title: modulesConfig.module4Title || "Fee Engine & UPI",
-      subtitle: "Counter, QR & Razorpay",
-      icon: CreditCard,
-      colorClass: "emerald",
-      headline: "Flexible Fee Structures, UPI QR / Razorpay & Automated Receipts",
-      summary:
-        modulesConfig.module4Desc ||
-        "Manage campus fee heads, late-fee fine rules, dynamic UPI QR codes, Razorpay online checkout, UTR verification queues, PDF receipts, and ledger exports.",
-      features: [
-        "Head-wise fee plans across tuition, lab, exam, hostel & transport dues",
-        "Counter collections plus dynamic UPI QR generation & Razorpay online payments",
-        "Student UTR payment proof upload with Accountant approval & reversal controls",
-        "Instant downloadable PDF fee receipts & configurable email payment confirmations",
-        "Automated fine rules engine, overdue due tracking & CSV/Excel ledger export",
-      ],
-      badge: "Financial Engine",
-    },
-    {
-      id: "academics",
-      title: modulesConfig.module5Title || "Timetable & Academics",
-      subtitle: "Periods & Substitutions",
-      icon: Calendar,
-      colorClass: "amber",
-      headline: "Conflict-Free Timetables, Academic Calendar & Smart Substitutions",
-      summary:
-        modulesConfig.module5Desc ||
-        "Organize period structures, break schedules, subject-to-faculty allocations, academic calendars, and instant substitute teacher assignments during staff leave.",
-      features: [
-        "Flexible period & break templates tailored for morning/afternoon college shifts",
-        "Weekly class timetable builder with faculty subject-allocation enforcement",
-        "Smart leave-driven timetable substitution routing with replacement tracking",
-        "Centralized campus holiday and academic calendar visible across all portals",
-        "Faculty task assignments, workload visibility & personal schedule views",
-      ],
-      badge: "Academic Scheduler",
-    },
-    {
-      id: "governance",
-      title: modulesConfig.module6Title || "Multi-Campus Command",
-      subtitle: "Super Admin & RBAC",
-      icon: Building2,
-      colorClass: "blue",
-      headline: "Multi-Branch Supervision with Granular Roles & Audit Logs",
+      id: "multi-campus",
+      label: modulesConfig.module6Title || "Multi-Campus",
+      img: campusConfig3d,
+      headline: "Run multiple colleges and branch campuses with strict separation",
       summary:
         modulesConfig.module6Desc ||
-        "Govern multiple college campuses from one Super Admin platform with strict tenant isolation, custom Role-Based Access Control (RBAC), theme policies, and audit trails.",
-      features: [
-        "Super Admin command console for onboarding, subscriptions & campus analytics",
-        "Strict campus-scoped data isolation across admissions, fees, exams & staff",
-        "Fine-grained Role & Permission matrix covering 10+ institutional user roles",
-        "Built-in credentials generator, support tickets & custom certificate templates",
-        "Immutable action audit logs tracking sensitive administrative updates",
+        "Super Admin and college administrators manage branches, academic years, boards, courses, and custom landing configurations without cross-campus data leaks.",
+      bullets: [
+        "College and campus boundaries enforced across portals and API routes",
+        "Role-based permissions for Super Admin, Admin, Principal, and office staff",
+        "Configurable letterhead templates, offer letters, and theme palettes",
       ],
-      badge: "Group Command",
+      stageTitle: "Multi-Branch Isolation & Audit",
+      stageNote: "Every branch keeps separate student rolls, fee slabs, and staff logs.",
+      details: [
+        {
+          tag: "Governance",
+          title: "Roles & Audit Trails",
+          note: "Track important administrative actions and control screen access by role.",
+          img: roles3d,
+        },
+        {
+          tag: "Branding",
+          title: "Website & PDF Settings",
+          note: "Manage college branding, printable headers, and Light/Dark workspace themes.",
+          img: templates3d,
+        },
+      ],
+    },
+    {
+      id: "admissions",
+      label: modulesConfig.module1Title || "Admissions",
+      img: admissions3d,
+      headline: "Take enquiries from registration to roll number and certificates",
+      summary:
+        modulesConfig.module1Desc ||
+        "Record walk-in or web enquiries, allocate Intermediate streams and sections, assign roll numbers using campus rules, and issue official student documents.",
+      bullets: [
+        "Enquiry tracking from initial interest through seat confirmation",
+        "Automated roll number series, batch promotions, and section transfers",
+        "Printable Bonafide, Study, and Transfer Certificates on college letterhead",
+      ],
+      stageTitle: "Enquiry-to-Student Intake",
+      stageNote: "Convert enquiries cleanly into MPC, BiPC, CEC, MEC, or HEC batches.",
+      details: [
+        {
+          tag: "Records",
+          title: "Student Profile View",
+          note: "Academic history, guardians, and document uploads organized cleanly.",
+          img: boardCampus3d,
+        },
+        {
+          tag: "Documents",
+          title: "Certificate Templates",
+          note: "Generate printable official PDFs using saved college letterhead settings.",
+          img: certificates3d,
+        },
+      ],
+    },
+    {
+      id: "attendance-staff",
+      label: modulesConfig.module2Title || "Attendance & Staff",
+      img: attendance3d,
+      headline: "Daily class attendance, staff self-service, leaves, and payroll together",
+      summary:
+        modulesConfig.module2Desc ||
+        "Faculty mark daily or period attendance in class while staff submit onboarding details, leaves, and reimbursement claims reviewed through approval tiers.",
+      bullets: [
+        "Daily and period-wise student roll calls with parent absence alert support",
+        "Staff onboarding profile links with webcam photo capture and bank details",
+        "HOD, Principal, and Admin leave approvals connected to LOP monthly payroll",
+      ],
+      stageTitle: "Classroom & Staff HR Sync",
+      stageNote: "Faculty attendance, leave approvals, and monthly payroll stay aligned.",
+      details: [
+        {
+          tag: "Staff Portal",
+          title: "Leaves & Reimbursements",
+          note: "Teaching and non-teaching staff submit leaves and expense claims online.",
+          img: teachingStaff3d,
+        },
+        {
+          tag: "Payroll",
+          title: "Payslips & Offer Letters",
+          note: "Calculate monthly salaries with LOP deductions and downloadable PDF letters.",
+          img: templates3d,
+        },
+      ],
+    },
+    {
+      id: "fees-accounts",
+      label: modulesConfig.module4Title || "Fees & Accounts",
+      img: feeWallet3d,
+      headline: "Fee structures, counter receipts, UPI/Razorpay, and Accountant review",
+      summary:
+        modulesConfig.module4Desc ||
+        "Configure tuition, exam, hostel, and transport dues per campus, record cash or online payments, and manage concessions, fines, and refunds cleanly.",
+      bullets: [
+        "Counter payment receipts plus Razorpay and dynamic UPI QR collections",
+        "Accountant portal with a dedicated UTR reference review queue",
+        "Concession approvals, late-fee rules, refunds, and student due ledgers",
+      ],
+      stageTitle: "Fee Desk & Accountant Control",
+      stageNote: "Collect cash, QR, or online payments with numbered PDF receipts.",
+      details: [
+        {
+          tag: "Verification",
+          title: "Accountant Audit Queue",
+          note: "Verify parent UTR transfers and reconcile daily collection ledgers.",
+          img: audit3d,
+        },
+        {
+          tag: "Controls",
+          title: "Concessions & Refunds",
+          note: "Approve fee waivers and track pending balances per student and campus.",
+          img: roles3d,
+        },
+      ],
+    },
+    {
+      id: "exams-marks",
+      label: modulesConfig.module3Title || "Exams & Marks",
+      img: exam3d,
+      headline: "Scheduled exams, invigilation duties, and moderated result publishing",
+      summary:
+        modulesConfig.module3Desc ||
+        "The Exam Cell prepares timetables and invigilation rosters, faculty enter marks by paper type, and HOD/Principal verification locks results before publishing.",
+      bullets: [
+        "Separate Exam Cell workspace for exam setup, timetables, and seating",
+        "Draft, submitted, HOD verified, and Principal approved marks states",
+        "Printable exam hall tickets and official marks memorandums",
+      ],
+      stageTitle: "Exam Cell & Marks Moderation",
+      stageNote: "HOD and Principal verification guards grades before final release.",
+      details: [
+        {
+          tag: "Pre-Exam",
+          title: "Schedules & Invigilation",
+          note: "Plan theory and practical dates alongside staff duty rosters.",
+          img: boardCampus3d,
+        },
+        {
+          tag: "Publishing",
+          title: "Hall Tickets & Memos",
+          note: "Students and parents view verified marksheets inside their portals.",
+          img: certificates3d,
+        },
+      ],
+    },
+    {
+      id: "campus-services",
+      label: modulesConfig.module5Title || "Hostel & Bus",
+      img: transport3d,
+      headline: "Hostel rooms, college buses, library books, canteen POS, and inventory",
+      summary:
+        modulesConfig.module5Desc ||
+        "Dedicated portals keep hostel rooms, transport routes, library books, campus inventory, and canteen billing connected to the main institution.",
+      bullets: [
+        "Hostel blocks, room/bed allocation, and warden student out-pass approvals",
+        "Transport routes, stop-wise fees, vehicle management, and driver screens",
+        "Library issue/return registers, lab inventory stock, and canteen POS orders",
+      ],
+      stageTitle: "Residential & Daily Campus Logistics",
+      stageNote: "Wardens, drivers, canteen cashiers, and store staff get dedicated tools.",
+      details: [
+        {
+          tag: "Hostel & Travel",
+          title: "Rooms, Passes & Buses",
+          note: "Track hostel occupancy, night-out requests, and bus route stops.",
+          img: campusConfig3d,
+        },
+        {
+          tag: "Dining & Stock",
+          title: "Canteen POS & Library",
+          note: "Manage daily menus, counter orders, book circulation, and store stock.",
+          img: audit3d,
+        },
+      ],
     },
   ];
 
-  const includedCampusSuites = [
-    {
-      icon: Home,
-      title: "Hostel Management",
-      desc: "Room allocations, hostel attendance & dedicated hostel fee billing",
-    },
-    {
-      icon: Bus,
-      title: "Transport & Fleet",
-      desc: "Routes, pickup points, vehicles, maintenance, driver & GPS views",
-    },
-    {
-      icon: Wallet,
-      title: "Payroll & Expenses",
-      desc: "Monthly staff salary runs, LOP deductions & expense reimbursements",
-    },
-    {
-      icon: Package,
-      title: "Campus Inventory",
-      desc: "Stock items, asset issues, campus requisitions & inventory audits",
-    },
-    {
-      icon: Award,
-      title: "Certificates & Templates",
-      desc: "Bonafide, TC & custom document templates with instant generation",
-    },
-    {
-      icon: UserCheck,
-      title: "10+ Role Portals",
-      desc: "Dedicated views for Admin, Principal, Faculty, Accountant, Student & Parent",
-    },
-  ];
-
-  const current = functionalities[activeTab];
+  const currentTab = capabilities[activeTab];
 
   return (
     <section id="functionality" className="saas-functionality-section">
       <div className="saas-container">
-        {/* Section Header */}
         <div className="section-header-center saas-reveal">
-          <h2>The Full Operating System for Intermediate College Management</h2>
+          <span className="section-eyebrow">What Our Application Does</span>
+          <h2>One system covering every academic and campus workflow</h2>
           <p>
-            Explore the 6 core operational engines that run your institution end-to-end.
-            Click any module below to inspect its live workflow capabilities.
+            Select any area below to inspect the real tools built into CMS Central across our backend APIs and role portals.
           </p>
         </div>
 
-        {/* Functionality Tabs Strip: Structured 3-column x 2-row grid inside viewport */}
-        <div className="functionality-tabs-strip saas-reveal">
-          {functionalities.map((item, idx) => {
-            const Icon = item.icon;
+        <div className="workspace-tabs-bar saas-reveal" role="tablist" aria-label="Application capabilities">
+          {capabilities.map((tab, idx) => {
             const isActive = activeTab === idx;
             return (
               <button
-                key={item.id}
+                key={tab.id}
                 type="button"
-                className={`func-tab-btn ${isActive ? "is-active" : ""}`}
+                role="tab"
+                aria-selected={isActive}
+                className={`workspace-tab-btn ${isActive ? "is-active" : ""}`}
                 onClick={() => setActiveTab(idx)}
-                aria-pressed={isActive}
               >
-                <div className={`tab-icon-wrap ${item.colorClass}`}>
-                  <Icon size={18} />
-                </div>
-                <div className="tab-text-group">
-                  <strong>{item.title}</strong>
-                  <small>{item.subtitle}</small>
-                </div>
-                {isActive && <div className="tab-active-indicator" />}
+                <img src={tab.img} alt="" aria-hidden="true" className="tab-3d-thumb" />
+                <span>{tab.label}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Active Functionality Showcase Card */}
-        <div className="saas-reveal">
-          <div className="func-showcase-card" key={current.id}>
-            <div className="showcase-content-grid">
-              {/* Left: Deep Feature List */}
-              <div className="showcase-info-col">
-                <div className="showcase-badge-row">
-                  <span className={`showcase-micro-badge ${current.colorClass}`}>
-                    {current.badge}
-                  </span>
-                  <span className="showcase-module-title">{current.title}</span>
-                </div>
-
-                <h3>{current.headline}</h3>
-                <p className="showcase-summary">{current.summary}</p>
-
-                <div className="showcase-feature-list">
-                  {current.features.map((feat, fIdx) => (
-                    <div key={fIdx} className="showcase-feature-item">
-                      <CheckCircle2 size={17} className="feature-check-icon" />
-                      <span>{feat}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Right: Operational Metric Visual */}
-              <div className="showcase-visual-col">
-                <div className="showcase-visual-box">
-                  <div className="visual-box-header">
-                    <div className="pulse-dot green" />
-                    <span>Module Status: Active &amp; Synchronized</span>
+        <div className="workspace-browser-frame saas-reveal" role="tabpanel">
+          <div className="workspace-mock-body" key={currentTab.id}>
+            <div className="workspace-info-col">
+              <h3>{currentTab.headline}</h3>
+              <p className="workspace-summary">{currentTab.summary}</p>
+              <div className="showcase-feature-list">
+                {currentTab.bullets.map((bullet, bIdx) => (
+                  <div key={bIdx} className="showcase-feature-item">
+                    <CheckCircle2 size={16} className="feature-check-icon" aria-hidden="true" />
+                    <span>{bullet}</span>
                   </div>
-
-                  <div className="visual-core-stat">
-                    <div className={`visual-stat-icon-wrap ${current.colorClass}`}>
-                      <current.icon size={36} />
-                    </div>
-                    <h4>{current.title}</h4>
-                    <p>{current.subtitle}</p>
-                  </div>
-
-                  <div className="visual-assurance-pills">
-                    <div className="assurance-pill">
-                      <ShieldCheck size={14} className="text-green" />
-                      <span>Campus-Scoped Security</span>
-                    </div>
-                    <div className="assurance-pill">
-                      <Zap size={14} className="text-blue" />
-                      <span>Unified Real-Time APIs</span>
-                    </div>
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
-          </div>
-        </div>
 
-        {/* Additional Integrated Campus Operations Included */}
-        <div className="included-modules-strip saas-reveal">
-          <div className="included-modules-header">
-            <span>Plus Complete Campus Operations Built In</span>
-          </div>
-          <div className="included-modules-grid">
-            {includedCampusSuites.map((suite, idx) => {
-              const SuiteIcon = suite.icon;
-              return (
-                <div key={idx} className="included-module-chip">
-                  <div className="included-chip-icon">
-                    <SuiteIcon size={16} />
+            <div className="workspace-3d-right">
+              <div className="workspace-3d-showcase-card">
+                <div className="workspace-3d-stage-pedestal">
+                  <img
+                    src={currentTab.img}
+                    alt={currentTab.label}
+                    className="workspace-3d-stage-img"
+                  />
+                </div>
+                <div>
+                  <small>Built Workflow</small>
+                  <strong>{currentTab.stageTitle}</strong>
+                  <p>{currentTab.stageNote}</p>
+                </div>
+              </div>
+
+              {currentTab.details.map((item, dIdx) => (
+                <div key={dIdx} className="workspace-mini-panel">
+                  <div className="workspace-mini-pedestal">
+                    <img
+                      src={item.img}
+                      alt=""
+                      aria-hidden="true"
+                      className="workspace-mini-3d-img"
+                    />
                   </div>
-                  <div className="included-chip-text">
-                    <strong>{suite.title}</strong>
-                    <span>{suite.desc}</span>
+                  <div>
+                    <small>{item.tag}</small>
+                    <strong>{item.title}</strong>
+                    <p>{item.note}</p>
                   </div>
                 </div>
-              );
-            })}
+              ))}
+            </div>
           </div>
         </div>
       </div>
