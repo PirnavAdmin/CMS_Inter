@@ -178,19 +178,13 @@ namespace CollegeManagement.API.Controllers.V1
             if (!isPrivileged)
             {
                 var resolvedStaff = callerStaffId ?? await ResolveStaffIdAsync();
-                if (resolvedStaff.HasValue && resolvedStaff.Value > 0)
-                var resolvedStaff = await ResolveStaffIdAsync();
                 if (!resolvedStaff.HasValue || resolvedStaff.Value <= 0)
                 {
-                    request.StaffId = resolvedStaff.Value;
-                }
-            }
-            else if (request.StaffId <= 0 && string.IsNullOrWhiteSpace(request.ClaimantEmployeeId))
                     return Unauthorized(new { Status = false, Message = "Unable to resolve your staff profile for claim submission." });
                 }
                 request.StaffId = resolvedStaff.Value;
             }
-            else if (request.StaffId <= 0)
+            else if (request.StaffId <= 0 && string.IsNullOrWhiteSpace(request.ClaimantEmployeeId))
             {
                 var resolvedStaff = callerStaffId ?? await ResolveStaffIdAsync();
                 if (resolvedStaff.HasValue && resolvedStaff.Value > 0)
@@ -201,12 +195,6 @@ namespace CollegeManagement.API.Controllers.V1
 
             if (request.CampusId <= 0)
             {
-                var resolvedCampus = ResolveCampusId();
-                if (resolvedCampus.HasValue && resolvedCampus.Value > 0)
-                {
-                    request.CampusId = resolvedCampus.Value;
-                }
-            }
                 var resolvedCampus = ResolveCampusId();
                 if (!resolvedCampus.HasValue || resolvedCampus.Value <= 0)
                 {

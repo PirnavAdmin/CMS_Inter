@@ -1,9 +1,11 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { customerMenuService } from '../services/customerMenuService';
 import { useCart } from '../../cart/hooks/useCart';
 
 export const useCustomerMenu = (initialCanteenId = null) => {
   const { selectedOutlet, setSelectedOutlet } = useCart();
+  const selectedOutletRef = useRef(selectedOutlet);
+  selectedOutletRef.current = selectedOutlet;
   const [canteens, setCanteens] = useState([]);
   const [foodItems, setFoodItems] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -37,10 +39,11 @@ export const useCustomerMenu = (initialCanteenId = null) => {
         }
 
         // Handle outlet selection: default to first active canteen unless explicit initialCanteenId is provided
+        const currentOutlet = selectedOutletRef.current;
         if (initialCanteenId && safeCanteens.some(c => c && String(c.id) === String(initialCanteenId))) {
           const match = safeCanteens.find(c => c && String(c.id) === String(initialCanteenId));
           setSelectedOutlet(match);
-        } else if (!selectedOutlet || selectedOutlet.id === 'ALL' || selectedOutlet.id === 'canteen-001' || !safeCanteens.some(c => String(c.id) === String(selectedOutlet?.id))) {
+        } else if (!currentOutlet || currentOutlet.id === 'ALL' || currentOutlet.id === 'canteen-001' || !safeCanteens.some(c => String(c.id) === String(currentOutlet?.id))) {
           if (safeCanteens.length > 0) {
             setSelectedOutlet(safeCanteens[0]);
           }
@@ -63,7 +66,7 @@ export const useCustomerMenu = (initialCanteenId = null) => {
     return () => {
       isMounted = false;
     };
-  }, [initialCanteenId, selectedOutlet, setSelectedOutlet]);
+  }, [initialCanteenId, setSelectedOutlet]);
 
   const filteredItems = useMemo(() => {
     if (!Array.isArray(foodItems)) return [];

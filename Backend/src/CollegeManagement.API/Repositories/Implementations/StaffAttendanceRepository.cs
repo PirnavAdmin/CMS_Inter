@@ -399,7 +399,6 @@ LIMIT 1;";
             public int FacultyId { get; set; }
             public int? CollegeId { get; set; }
             public int CampusId { get; set; }
-            public int CollegeId { get; set; }
             public int DepartmentId { get; set; }
             public byte StaffType { get; set; }
             public object? WorkStartTime { get; set; }
@@ -1121,8 +1120,7 @@ LIMIT 1;";
             const string historySql = @"
 SELECT 
     s.Id AS FacultyId,
-    c.CollegeId AS CollegeId,
-    COALESCE(s.CampusId, 1) AS CampusId,
+    COALESCE(s.CampusId, 0) AS CampusId,
     COALESCE(c.CollegeId, (SELECT u.CollegeId FROM `Users` u WHERE u.StaffId = s.Id AND u.IsActive = 1 LIMIT 1), 0) AS CollegeId,
     COALESCE(s.DepartmentId, 0) AS DepartmentId,
     COALESCE(tc.WorkStartTime, '09:00:00') AS WorkStartTime,
@@ -1131,7 +1129,6 @@ SELECT
     COALESCE(tc.EarlyCheckoutThreshold, '15:20:00') AS EarlyCheckoutThreshold,
     COALESCE(tc.GracePeriodMinutes, 15) AS GracePeriodMinutes
 FROM `Staff` s
-LEFT JOIN `Campuses` c ON c.CampusId = COALESCE(s.CampusId, 1)
 LEFT JOIN `Campuses` c ON c.CampusId = s.CampusId
 LEFT JOIN `AttendanceTimingConfigs` tc ON tc.IsActive = 1 
                                      AND (tc.CollegeId IS NULL OR tc.CollegeId = c.CollegeId)
@@ -1264,9 +1261,6 @@ ORDER BY RegularizationId ASC;
             }
 
             lopPolicy ??= new CollegeManagement.API.DTOs.LopConfiguration.LopPolicyDto();
-                new { p_CollegeId = timing.CollegeId },
-                commandType: CommandType.StoredProcedure)
-                ?? new CollegeManagement.API.DTOs.LopConfiguration.LopPolicyDto();
 
             var logs = new List<MyAttendanceLogItemDto>();
             int presentCount = 0;
