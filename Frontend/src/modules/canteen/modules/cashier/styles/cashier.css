@@ -3,15 +3,31 @@
 
 /* Admin dashboard accent colors for cashier metrics. */
 .cashier-shell .cashier-kpis .kpi:nth-child(1)>span,
-.cashier-shell .cashier-kpis .kpi:nth-child(2)>span{color:#2563eb;background:var(--color-primary-light)}
-.cashier-shell .cashier-kpis .kpi:nth-child(3)>span{color:#d97706;background:var(--color-warning-bg)}
-.cashier-shell .cashier-kpis .kpi:nth-child(4)>span{color:#059669;background:var(--color-success-bg)}
+.cashier-shell .cashier-kpis .kpi:nth-child(2)>span{color:var(--color-primary);background:var(--color-primary-light)}
+.cashier-shell .cashier-kpis .kpi:nth-child(3)>span{color:var(--color-warning);background:var(--color-warning-bg)}
+.cashier-shell .cashier-kpis .kpi:nth-child(4)>span{color:var(--color-success);background:var(--color-success-bg)}
 
-/* Compact cashier dashboard: adaptive cards and independently scrollable tables. */
+/* Compact cashier dashboard: uniform scrollable KPIs, adaptive cards, and staff widgets. */
+.cashier-shell .cashier-kpis{display:flex;flex-wrap:nowrap;gap:10px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;scrollbar-width:thin}
+.cashier-shell .cashier-kpis .kpi{flex:1 0 210px;min-width:210px;min-height:58px;padding:8px 12px;box-sizing:border-box;background:var(--cms-surface,var(--bg-surface));border:1px solid var(--cms-border,var(--border-color));box-shadow:var(--cms-shadow,var(--shadow-xs));border-radius:12px}
+.cashier-shell .cashier-kpis .kpi>span{padding:8px;border-radius:9px;flex-shrink:0}
+.cashier-shell .cashier-kpis .kpi>div{min-width:0;flex:1;gap:2px;align-items:flex-start;text-align:left}
+.cashier-shell .cashier-kpis .kpi small{font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;color:var(--cms-muted,var(--text-muted));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
+.cashier-shell .cashier-kpis .kpi .kpi-value-row{display:flex;flex-direction:row !important;align-items:center;justify-content:flex-start;gap:6px;flex-wrap:wrap;width:100%}
+.cashier-shell .cashier-kpis .kpi strong{font-size:17px;line-height:1.2;color:var(--cms-text,var(--text-primary))}
+.cashier-shell .cashier-kpis .kpi em{position:static;color:var(--color-success);background:var(--color-success-bg);padding:2px 6px;border-radius:99px;font-size:9px;font-style:normal;font-weight:700;text-transform:uppercase;white-space:nowrap;display:inline-block}
+.cashier-shell .canteen-cards-grid-3 .card-heading{padding:9px 12px;font-size:13.5px}
+.cashier-shell .canteen-cards-grid-3 .breakdown{padding:12px;gap:12px;flex-wrap:wrap;justify-content:center;align-items:center}
+.cashier-shell .canteen-cards-grid-3 .donut{width:88px;height:88px}
+.cashier-shell .canteen-cards-grid-3 .donut:before{inset:16px}
+.cashier-shell .canteen-cards-grid-3 .breakdown p{font-size:12px;margin:3px 0;white-space:nowrap}
+.cashier-shell .canteen-cards-grid-3 .table-wrap{max-height:200px;overflow:auto}
+.cashier-shell .cashier-page-title{gap:12px;margin-bottom:10px}
 .cashier-shell .dashboard-only-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
 .cashier-shell .dashboard-only-grid>section{min-width:0}
-.cashier-shell .cashier-profile{margin-left:auto}
-.cashier-shell .cashier-kpis .kpi{min-width:0}
+.cashier-shell .cashier-staff-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px;align-items:stretch;margin-top:12px}
+.cashier-shell .cashier-profile{margin-left:0}
+.cashier-shell.cashier-embedded-shell{display:block;min-height:0;background:transparent;width:100%}
 .cashier-shell .cashier-page-title{gap:12px}
 @media(max-width:1000px){.cashier-shell .dashboard-only-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.cashier-shell .cashier-page-title{flex-wrap:wrap}.cashier-shell .breakdown{flex-wrap:wrap;justify-content:flex-start}.cashier-shell .cashier-header{gap:8px}.cashier-shell .cashier-canteen{overflow:hidden;text-overflow:ellipsis;max-width:42vw}}

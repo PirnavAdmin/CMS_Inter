@@ -25,6 +25,8 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly AppDbContext _context;
         private readonly IEmailService? _emailService;
         private readonly IAuditLoggingService _auditService;
+        private readonly ITenantContext? _tenantContext;
+        private readonly ITenantCatalogService? _tenantCatalogService;
 
         public class VerifiedResetContext
         {
@@ -59,7 +61,9 @@ namespace CollegeManagement.API.Services.Implementations
             IConfiguration configuration,
             AppDbContext context,
             IAuditLoggingService auditService,
-            IEmailService? emailService = null)
+            IEmailService? emailService = null,
+            ITenantContext? tenantContext = null,
+            ITenantCatalogService? tenantCatalogService = null)
         {
             _userRepository = userRepository ?? throw new ArgumentNullException(nameof(userRepository));
             _jwtTokenHelper = jwtTokenHelper ?? throw new ArgumentNullException(nameof(jwtTokenHelper));
@@ -69,6 +73,40 @@ namespace CollegeManagement.API.Services.Implementations
             _context = context ?? throw new ArgumentNullException(nameof(context));
             _auditService = auditService;
             _emailService = emailService;
+            _tenantContext = tenantContext;
+            _tenantCatalogService = tenantCatalogService;
+        }
+
+        private async Task SyncUserDirectorySafeAsync(User user, string? extraEmployeeId = null)
+        {
+            if (_tenantCatalogService == null || user == null) return;
+            try
+            {
+                var effectiveCollegeId = user.CollegeId ?? _tenantContext?.CollegeId ?? 0;
+                var roleName = user.Role?.RoleName;
+                bool isSa = string.Equals(roleName, "Super Admin", StringComparison.OrdinalIgnoreCase)
+                         || string.Equals(roleName, "SuperAdmin", StringComparison.OrdinalIgnoreCase);
+
+                if (effectiveCollegeId <= 0 && !isSa) return;
+
+                var extras = new List<(string Identifier, string Type)>();
+                if (!string.IsNullOrWhiteSpace(user.PhoneNumber)) extras.Add((user.PhoneNumber, "Phone"));
+                if (!string.IsNullOrWhiteSpace(user.EmployeeId)) extras.Add((user.EmployeeId, "EmployeeId"));
+                if (!string.IsNullOrWhiteSpace(extraEmployeeId)) extras.Add((extraEmployeeId, "EmployeeId"));
+
+                await _tenantCatalogService.UpsertUserDirectoryEntriesAsync(
+                    isSa ? 0 : effectiveCollegeId,
+                    user.UserId > 0 ? user.UserId : null,
+                    user.Email,
+                    roleName,
+                    isSa,
+                    user.IsActive,
+                    extras);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Non-fatal directory sync error for User {Email}", user.Email);
+            }
         }
 
         private async Task<bool> IsLinkedDomainActiveAsync(User user, IDbConnection connection)
@@ -395,6 +433,11 @@ namespace CollegeManagement.API.Services.Implementations
                         new { Id = user.StudentId.Value });
                 }
 
+                if ((!user.CollegeId.HasValue || user.CollegeId.Value <= 0) && _tenantContext?.CollegeId is > 0)
+                {
+                    user.CollegeId = _tenantContext.CollegeId;
+                }
+
                 string? collegeName = null;
                 string? collegeLogo = null;
                 if (user.CollegeId.HasValue && user.CollegeId.Value > 0)
@@ -410,6 +453,7 @@ namespace CollegeManagement.API.Services.Implementations
                 }
 
                 var token = await _jwtTokenHelper.GenerateTokenAsync(user);
+                await SyncUserDirectorySafeAsync(user, (string?)staffInfo?.EmployeeId);
 
                 _logger.LogInformation("Successful login for {Email} ({Role})", user.Email, user.Role?.RoleName ?? "Unknown");
 
@@ -583,7 +627,12 @@ namespace CollegeManagement.API.Services.Implementations
                     }
                 }
 
+                if ((!newAdminUser.CollegeId.HasValue || newAdminUser.CollegeId.Value <= 0) && _tenantContext?.CollegeId is > 0)
+                {
+                    newAdminUser.CollegeId = _tenantContext.CollegeId;
+                }
                 var adminToken = await _jwtTokenHelper.GenerateTokenAsync(newAdminUser);
+                await SyncUserDirectorySafeAsync(newAdminUser);
                 return new AuthResult
                 {
                     Status = true,
@@ -694,7 +743,12 @@ namespace CollegeManagement.API.Services.Implementations
                     }
                 }
 
+                if ((!newStudentUser.CollegeId.HasValue || newStudentUser.CollegeId.Value <= 0) && _tenantContext?.CollegeId is > 0)
+                {
+                    newStudentUser.CollegeId = _tenantContext.CollegeId;
+                }
                 var studentToken = await _jwtTokenHelper.GenerateTokenAsync(newStudentUser);
+                await SyncUserDirectorySafeAsync(newStudentUser);
                 return new AuthResult
                 {
                     Status = true,
@@ -755,7 +809,10 @@ namespace CollegeManagement.API.Services.Implementations
                 RoleId = role.RoleId
             };
 
+            user.CollegeId ??= _tenantContext?.CollegeId;
             await _userRepository.AddAsync(user);
+            user.Role = role;
+            await SyncUserDirectorySafeAsync(user);
 
             return new AuthResult
             {
@@ -1397,6 +1454,10 @@ namespace CollegeManagement.API.Services.Implementations
                 }
             }
 
+            if ((!user.CollegeId.HasValue || user.CollegeId.Value <= 0) && _tenantContext?.CollegeId is > 0)
+            {
+                user.CollegeId = _tenantContext.CollegeId;
+            }
             var newToken = await _jwtTokenHelper.GenerateTokenAsync(user);
 
             _logger.LogInformation("Successfully refreshed JWT access token for UserId {UserId} ({Email})", user.UserId, user.Email);
@@ -1412,6 +1473,7 @@ namespace CollegeManagement.API.Services.Implementations
                 StaffId = user.StaffId,
                 StudentId = user.StudentId,
                 AdminId = user.AdminId,
+                CollegeId = user.CollegeId,
                 Role = canonicalRoleName,
                 StaffType = (user.AdminId.HasValue && user.AdminId.Value > 0) || string.Equals(canonicalRoleName, "Admin", StringComparison.OrdinalIgnoreCase) || string.Equals(canonicalRoleName, "Super Admin", StringComparison.OrdinalIgnoreCase)
                     ? "Admin"

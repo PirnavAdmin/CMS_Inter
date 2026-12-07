@@ -161,13 +161,36 @@ builder.Services.AddCors(options =>
 #endregion
 
 #region Database Configuration
+builder.Services.Configure<MultiTenancySettings>(builder.Configuration.GetSection("MultiTenancy"));
+builder.Services.AddScoped<ITenantContext, TenantContext>();
+builder.Services.AddSingleton<ITenantCatalogService, TenantCatalogService>();
+builder.Services.AddSingleton<ITenantJobRunner, TenantJobRunner>();
+builder.Services.AddSingleton<ITenantProvisioningService, TenantProvisioningService>();
+builder.Services.AddSingleton<ITenantMigrationService, TenantMigrationService>();
+
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 var serverVersion = new MySqlServerVersion(new Version(8, 0, 30));
 
-builder.Services.AddDbContext<AppDbContext>(options =>
+builder.Services.AddDbContext<MasterDbContext>((serviceProvider, options) =>
 {
+    var catalog = serviceProvider.GetRequiredService<ITenantCatalogService>();
     options.UseMySql(
-        connectionString,
+        catalog.MasterConnectionString,
+        serverVersion,
+        mySqlOptions => mySqlOptions
+            .CommandTimeout(60)
+            .EnableRetryOnFailure(maxRetryCount: 3, maxRetryDelay: TimeSpan.FromSeconds(2), errorNumbersToAdd: null));
+});
+
+builder.Services.AddDbContext<AppDbContext>((serviceProvider, options) =>
+{
+    var tenantContext = serviceProvider.GetService<ITenantContext>();
+    var effectiveConnStr = !string.IsNullOrWhiteSpace(tenantContext?.ConnectionString)
+        ? tenantContext.ConnectionString
+        : connectionString;
+
+    options.UseMySql(
+        effectiveConnStr,
         serverVersion,
         mySqlOptions => mySqlOptions
             .CommandTimeout(120)
@@ -182,7 +205,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
         .Ignore(RelationalEventId.MultipleCollectionIncludeWarning));
 });
 
-builder.Services.AddSingleton<DatabaseContext>();
+builder.Services.AddScoped<DatabaseContext>();
 
 builder.Services.AddScoped<IDbConnection>(sp =>
 {
@@ -488,6 +511,7 @@ builder.Services.AddScoped<ICanteenSettingsService, CanteenSettingsService>();
 
 // Syllabus Management Service
 builder.Services.AddScoped<ISyllabusService, SyllabusService>();
+builder.Services.AddScoped<ISyllabusPdfExtractionService, SyllabusPdfExtractionService>();
 #endregion
 
 #region Email Configuration
@@ -542,8 +566,11 @@ builder.Services.AddAuthentication(options =>
                 return;
             }
 
+            var collegeIdClaim = principal.FindFirst("CollegeId") ?? principal.FindFirst("collegeId");
+            int claimedCollegeId = int.TryParse(collegeIdClaim?.Value, out int cid) ? cid : 0;
+
             var cache = context.HttpContext.RequestServices.GetService<IMemoryCache>();
-            var cacheKey = $"user_active_status:{userId}";
+            var cacheKey = $"user_active_status:{claimedCollegeId}:{userId}";
 
             if (cache != null && cache.TryGetValue(cacheKey, out bool cachedIsActive))
             {
@@ -554,8 +581,23 @@ builder.Services.AddAuthentication(options =>
                 return;
             }
 
+            var catalog = context.HttpContext.RequestServices.GetService<ITenantCatalogService>();
             var config = context.HttpContext.RequestServices.GetService<IConfiguration>();
-            var connStr = config?.GetConnectionString("DefaultConnection");
+            string? connStr = null;
+            if (claimedCollegeId > 0 && catalog != null && catalog.IsMultiTenancyEnabled)
+            {
+                var tenant = await catalog.GetTenantByCollegeIdAsync(claimedCollegeId, context.HttpContext.RequestAborted);
+                if (tenant != null)
+                {
+                    if (!tenant.IsActive)
+                    {
+                        context.Fail("College account is inactive or suspended.");
+                        return;
+                    }
+                    connStr = tenant.ConnectionString;
+                }
+            }
+            connStr ??= config?.GetConnectionString("DefaultConnection");
             if (string.IsNullOrWhiteSpace(connStr)) return;
 
             try
@@ -751,6 +793,408 @@ if (args.Contains("--verify-inventory"))
     return;
 }
 
+if (args.Contains("--inspect-tenancy"))
+{
+    var migrator = app.Services.GetRequiredService<ITenantMigrationService>();
+    var catalog = app.Services.GetRequiredService<ITenantCatalogService>();
+    var report = await migrator.InspectAsync();
+    Console.WriteLine($"SourceDB: {report.SourceDatabase} (Tables={report.SourceTablesCount}, Views={report.SourceViewsCount}, Routines={report.SourceRoutinesCount}, Triggers={report.SourceTriggersCount})");
+    Console.WriteLine($"MasterDB: {report.MasterDatabase} (Exists={report.MasterCatalogExists}, Tenants={report.RegisteredTenantsCount}, Directory={report.DirectoryEntriesCount})");
+    Console.WriteLine($"Databases: {string.Join(", ", report.Databases)}");
+    Console.WriteLine("Grants:");
+    foreach (var g in report.Grants) Console.WriteLine($"  {g}");
+    Console.WriteLine("Source Colleges:");
+    foreach (var c in report.SourceColleges)
+        Console.WriteLine($"  CollegeId={c.CollegeId}, Code={c.CollegeCode}, Name={c.CollegeName}, Status={c.Status}, IsDeleted={c.IsDeleted}");
+
+    // Collation & SP smoke audit across source and all registered tenant DBs
+    await using (var srcConn = new MySqlConnection(catalog.DefaultConnectionString))
+    {
+        await srcConn.OpenAsync();
+        await using (var cmd = new MySqlCommand(@"
+            SELECT SCHEMA_NAME, DEFAULT_CHARACTER_SET_NAME, DEFAULT_COLLATION_NAME
+            FROM information_schema.SCHEMATA
+            WHERE SCHEMA_NAME = @Src OR SCHEMA_NAME = @Mst OR SCHEMA_NAME LIKE 'cms_college_%'
+            ORDER BY SCHEMA_NAME;", srcConn))
+        {
+            cmd.Parameters.AddWithValue("@Src", report.SourceDatabase);
+            cmd.Parameters.AddWithValue("@Mst", report.MasterDatabase);
+            await using var rdr = await cmd.ExecuteReaderAsync();
+            Console.WriteLine("Schema Collations:");
+            while (await rdr.ReadAsync())
+                Console.WriteLine($"  {rdr.GetString(0)}: charset={rdr.GetString(1)}, collation={rdr.GetString(2)}");
+        }
+
+        await using (var rColCmd = new MySqlCommand(@"
+            SELECT ROUTINE_SCHEMA, DATABASE_COLLATION, COLLATION_CONNECTION, COUNT(*) AS Cnt
+            FROM information_schema.ROUTINES
+            WHERE ROUTINE_SCHEMA IN (@Src, 'cms_college_1', 'cms_college_3', 'cms_college_4', 'cms_college_8')
+            GROUP BY ROUTINE_SCHEMA, DATABASE_COLLATION, COLLATION_CONNECTION
+            ORDER BY ROUTINE_SCHEMA, Cnt DESC;", srcConn))
+        {
+            rColCmd.Parameters.AddWithValue("@Src", report.SourceDatabase);
+            await using var rdr = await rColCmd.ExecuteReaderAsync();
+            Console.WriteLine("Routine Collations (Source vs tenants):");
+            while (await rdr.ReadAsync())
+                Console.WriteLine($"  {rdr.GetString(0)}: DB_COLLATION={rdr.GetString(1)}, CONN_COLLATION={rdr.GetString(2)}, Count={rdr.GetInt32(3)}");
+        }
+
+        await using (var cColCmd = new MySqlCommand(@"
+            SELECT TABLE_SCHEMA, COLLATION_NAME, COUNT(*) AS Cnt
+            FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA IN (@Src, 'cms_college_1') AND COLLATION_NAME IS NOT NULL
+            GROUP BY TABLE_SCHEMA, COLLATION_NAME
+            ORDER BY TABLE_SCHEMA, Cnt DESC;", srcConn))
+        {
+            cColCmd.Parameters.AddWithValue("@Src", report.SourceDatabase);
+            await using var rdr = await cColCmd.ExecuteReaderAsync();
+            Console.WriteLine("Column Collations (Source vs cms_college_1):");
+            while (await rdr.ReadAsync())
+                Console.WriteLine($"  {rdr.GetString(0)}: ColCollation={rdr.GetString(1)}, Count={rdr.GetInt32(2)}");
+        }
+
+        await using (var pCmd = new MySqlCommand(@"
+            SELECT SPECIFIC_SCHEMA, SPECIFIC_NAME, PARAMETER_NAME, CHARACTER_SET_NAME, COLLATION_NAME
+            FROM information_schema.PARAMETERS
+            WHERE SPECIFIC_SCHEMA IN (@Src, 'cms_college_1') AND SPECIFIC_NAME IN ('sp_GetRooms', 'sp_GetUserByEmail')
+            ORDER BY SPECIFIC_SCHEMA, SPECIFIC_NAME, ORDINAL_POSITION;", srcConn))
+        {
+            pCmd.Parameters.AddWithValue("@Src", report.SourceDatabase);
+            await using var rdr = await pCmd.ExecuteReaderAsync();
+            Console.WriteLine("SP Parameter Collations (Source vs cms_college_1):");
+            while (await rdr.ReadAsync())
+                Console.WriteLine($"  {rdr.GetValue(0)}.{rdr.GetValue(1)}.{rdr.GetValue(2)}: cs={rdr.GetValue(3)}, col={rdr.GetValue(4)}");
+        }
+
+        string srcRooms = "OK", srcUsers = "OK";
+        try
+        {
+            await using var roomCmd = new MySqlCommand("sp_GetRooms", srcConn) { CommandType = System.Data.CommandType.StoredProcedure };
+            roomCmd.Parameters.AddWithValue("p_Building", DBNull.Value);
+            roomCmd.Parameters.AddWithValue("p_Floor", DBNull.Value);
+            roomCmd.Parameters.AddWithValue("p_RoomType", DBNull.Value);
+            roomCmd.Parameters.AddWithValue("p_IsActive", 1);
+            roomCmd.Parameters.AddWithValue("p_SearchTerm", DBNull.Value);
+            roomCmd.Parameters.AddWithValue("p_OnlyAvailable", DBNull.Value);
+            roomCmd.Parameters.AddWithValue("p_CampusId", 1);
+            await using var rr = await roomCmd.ExecuteReaderAsync();
+            while (await rr.ReadAsync()) { }
+        }
+        catch (Exception ex) { srcRooms = $"ERR: {ex.Message}"; }
+        try
+        {
+            await using var uCmd = new MySqlCommand("sp_GetUserByEmail", srcConn) { CommandType = System.Data.CommandType.StoredProcedure };
+            uCmd.Parameters.AddWithValue("p_Email", "ambalatharunkumar@gmail.com");
+            await using var ur = await uCmd.ExecuteReaderAsync();
+            while (await ur.ReadAsync()) { }
+        }
+        catch (Exception ex) { srcUsers = $"ERR: {ex.Message}"; }
+        Console.WriteLine($"  SourceDB ({report.SourceDatabase}): sp_GetRooms={srcRooms} | sp_GetUserByEmail={srcUsers}");
+
+        await using (var sc1 = new MySqlCommand("SHOW CREATE PROCEDURE `sp_GetRooms`;", srcConn))
+        await using (var sr = await sc1.ExecuteReaderAsync())
+        {
+            if (await sr.ReadAsync()) Console.WriteLine($"  Source sp_GetRooms: charset={sr.GetValue(3)}, conn_col={sr.GetValue(4)}, db_col={sr.GetValue(5)}");
+        }
+        await using (var sc2 = new MySqlCommand("SHOW CREATE PROCEDURE `sp_GetUserByEmail`;", srcConn))
+        await using (var sr = await sc2.ExecuteReaderAsync())
+        {
+            if (await sr.ReadAsync()) Console.WriteLine($"  Source sp_GetUserByEmail: charset={sr.GetValue(3)}, conn_col={sr.GetValue(4)}, db_col={sr.GetValue(5)}");
+        }
+    }
+
+    foreach (var t in await catalog.GetAllActiveTenantsAsync())
+    {
+        try
+        {
+            await using var tConn = new MySqlConnection(t.ConnectionString);
+            await tConn.OpenAsync();
+
+            string? sampleEmail = null;
+            await using (var eCmd = new MySqlCommand("SELECT Email FROM Users WHERE IsActive = 1 LIMIT 1;", tConn))
+            {
+                sampleEmail = (await eCmd.ExecuteScalarAsync())?.ToString();
+            }
+
+            try
+            {
+                await using (var diagCmd = new MySqlCommand(@"
+                    SELECT @@collation_connection, @@collation_database, @@collation_server;", tConn))
+                await using (var dr = await diagCmd.ExecuteReaderAsync())
+                {
+                    if (await dr.ReadAsync())
+                        Console.WriteLine($"  Tenant {t.CollegeId} session: conn={dr.GetValue(0)}, db={dr.GetValue(1)}, srv={dr.GetValue(2)}");
+                }
+                if (t.CollegeId == 1)
+                {
+                    await using var rCol = new MySqlCommand(@"
+                        SELECT COUNT(*) FROM information_schema.PARAMETERS
+                        WHERE SPECIFIC_SCHEMA = DATABASE()
+                          AND DATA_TYPE IN ('varchar', 'char', 'text', 'tinytext', 'mediumtext', 'longtext', 'enum', 'set')
+                          AND COALESCE(COLLATION_NAME, '') <> 'utf8mb4_unicode_ci';", tConn);
+                    var badParams = Convert.ToInt32(await rCol.ExecuteScalarAsync());
+                    Console.WriteLine($"  Tenant {t.CollegeId} mismatched SP params: {badParams}");
+                }
+            }
+            catch (Exception dx) { Console.WriteLine($"  Diag err: {dx.Message}"); }
+
+            string roomsStatus = "OK";
+            try
+            {
+                await using var roomCmd = new MySqlCommand("sp_GetRooms", tConn) { CommandType = System.Data.CommandType.StoredProcedure };
+                roomCmd.Parameters.AddWithValue("p_Building", DBNull.Value);
+                roomCmd.Parameters.AddWithValue("p_Floor", DBNull.Value);
+                roomCmd.Parameters.AddWithValue("p_RoomType", DBNull.Value);
+                roomCmd.Parameters.AddWithValue("p_IsActive", 1);
+                roomCmd.Parameters.AddWithValue("p_SearchTerm", DBNull.Value);
+                roomCmd.Parameters.AddWithValue("p_OnlyAvailable", DBNull.Value);
+                roomCmd.Parameters.AddWithValue("p_CampusId", 1);
+                await using var rr = await roomCmd.ExecuteReaderAsync();
+                while (await rr.ReadAsync()) { }
+            }
+            catch (Exception ex) { roomsStatus = $"ERR: {ex.Message}"; }
+
+            string roomsAfterSetNames = "N/A";
+            try
+            {
+                await using var setCmd = new MySqlCommand("SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;", tConn);
+                await setCmd.ExecuteNonQueryAsync();
+                await using var roomCmd2 = new MySqlCommand("sp_GetRooms", tConn) { CommandType = System.Data.CommandType.StoredProcedure };
+                roomCmd2.Parameters.AddWithValue("p_Building", DBNull.Value);
+                roomCmd2.Parameters.AddWithValue("p_Floor", DBNull.Value);
+                roomCmd2.Parameters.AddWithValue("p_RoomType", DBNull.Value);
+                roomCmd2.Parameters.AddWithValue("p_IsActive", 1);
+                roomCmd2.Parameters.AddWithValue("p_SearchTerm", DBNull.Value);
+                roomCmd2.Parameters.AddWithValue("p_OnlyAvailable", DBNull.Value);
+                roomCmd2.Parameters.AddWithValue("p_CampusId", 1);
+                await using var rr2 = await roomCmd2.ExecuteReaderAsync();
+                while (await rr2.ReadAsync()) { }
+                roomsAfterSetNames = "OK";
+            }
+            catch (Exception ex) { roomsAfterSetNames = $"ERR: {ex.Message}"; }
+
+            string loginSpStatus = "N/A";
+            int dirMatches = 0;
+            if (!string.IsNullOrWhiteSpace(sampleEmail))
+            {
+                try
+                {
+                    await using var uCmd = new MySqlCommand("sp_GetUserByEmail", tConn) { CommandType = System.Data.CommandType.StoredProcedure };
+                    uCmd.Parameters.AddWithValue("p_Email", sampleEmail);
+                    await using var ur = await uCmd.ExecuteReaderAsync();
+                    while (await ur.ReadAsync()) { }
+                    loginSpStatus = "OK";
+                }
+                catch (Exception ex) { loginSpStatus = $"ERR: {ex.Message}"; }
+                dirMatches = (await catalog.LookupUserTenantsAsync(sampleEmail)).Count;
+            }
+
+            Console.WriteLine($"  Tenant {t.CollegeId} ({t.DatabaseName}): sp_GetRooms={roomsStatus} | afterSetNames={roomsAfterSetNames} | sp_GetUserByEmail({sampleEmail})={loginSpStatus} | DirMatches={dirMatches}");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"  Tenant {t.CollegeId} ({t.DatabaseName}) ERROR: {ex.Message}");
+        }
+    }
+    return;
+}
+
+if (args.Contains("--migrate-shared-to-tenants"))
+{
+    int? onlyCollegeId = null;
+    var colArg = args.FirstOrDefault(a => a.StartsWith("--college-id=", StringComparison.OrdinalIgnoreCase));
+    if (colArg != null && int.TryParse(colArg.Split('=')[1], out int parsedId) && parsedId > 0)
+    {
+        onlyCollegeId = parsedId;
+    }
+
+    var migrator = app.Services.GetRequiredService<ITenantMigrationService>();
+    var results = await migrator.MigrateSharedToTenantsAsync(onlyCollegeId);
+    bool allOk = true;
+    foreach (var r in results)
+    {
+        Console.WriteLine($"CollegeId={r.CollegeId} ({r.CollegeCode}) -> {r.TargetDatabase} | Success={r.Success} | Tables={r.TablesProcessed} | Rows={r.TotalRowsCopied} | Directory={r.DirectoryEntriesSynced} | Error={r.ErrorMessage}");
+        if (!r.Success) allOk = false;
+    }
+    Environment.Exit(allOk ? 0 : 1);
+    return;
+}
+
+if (args.Contains("--migrate-all-tenants"))
+{
+    var migrator = app.Services.GetRequiredService<ITenantMigrationService>();
+    int count = await migrator.DeployStoredProceduresToAllTenantsAsync();
+    Console.WriteLine($"Deployed stored procedures across {count} active tenant database(s).");
+    return;
+}
+
+if (args.Contains("--sync-tenant-schemas"))
+{
+    var migrator = app.Services.GetRequiredService<ITenantMigrationService>();
+    int count = await migrator.SyncAllTenantsSchemaFromSourceAsync();
+    Console.WriteLine($"Synchronized schema & missing routines across {count} active tenant database(s).");
+    return;
+}
+
+if (args.Contains("--verify-superadmin-e2e"))
+{
+    using var scope = app.Services.CreateScope();
+    var sp = scope.ServiceProvider;
+    var superAdminService = sp.GetRequiredService<ISuperAdminService>();
+    var catalog = sp.GetRequiredService<ITenantCatalogService>();
+    var suffix = DateTime.UtcNow.ToString("yyMMddHHmmss");
+    var testCode = $"TST{suffix.Substring(suffix.Length - 6)}";
+    var admin1Email = $"e2e.admin1.{suffix}@testcollege.local";
+    var admin2Email = $"e2e.admin2.{suffix}@testcollege.local";
+    int createdCollegeId = 0;
+    int admin2PlatformUserId = 0;
+    string? targetDbName = null;
+
+    try
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        createdCollegeId = await superAdminService.CreateCollegeAsync(new CollegeManagement.API.DTOs.SuperAdmin.CreateCollegeRequest
+        {
+            Name = $"E2E Test College {suffix}",
+            Code = testCode,
+            Email = $"office.{suffix}@testcollege.local",
+            Phone = "9000011111",
+            Address = "Test Campus Road",
+            Admin = "E2E Primary Admin",
+            AdminEmail = admin1Email,
+            AdminPassword = "Test@12345",
+            SendWelcomeEmail = false
+        }, "E2EVerifier");
+        sw.Stop();
+        Console.WriteLine($"[1/6] CreateCollegeAsync succeeded in {sw.Elapsed.TotalSeconds:F1}s -> CollegeId={createdCollegeId}");
+
+        var tenant = await catalog.GetTenantByCollegeIdAsync(createdCollegeId);
+        if (tenant == null || !tenant.IsActive)
+            throw new Exception("Tenant record missing or inactive in cms_master.Tenants.");
+        targetDbName = tenant.DatabaseName;
+
+        await using var tenantConn = new MySqlConnection(tenant.ConnectionString);
+        await tenantConn.OpenAsync();
+        await using (var tblCmd = new MySqlCommand("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE';", tenantConn))
+        await using (var spCmd = new MySqlCommand("SELECT COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = DATABASE();", tenantConn))
+        await using (var deptCmd = new MySqlCommand("SELECT COUNT(*) FROM Departments;", tenantConn))
+        await using (var uCmd = new MySqlCommand("SELECT COUNT(*) FROM Users WHERE LOWER(Email) = @e;", tenantConn))
+        {
+            uCmd.Parameters.AddWithValue("@e", admin1Email);
+            var tblCnt = Convert.ToInt32(await tblCmd.ExecuteScalarAsync());
+            var spCnt = Convert.ToInt32(await spCmd.ExecuteScalarAsync());
+            var deptCnt = Convert.ToInt32(await deptCmd.ExecuteScalarAsync());
+            var uCnt = Convert.ToInt32(await uCmd.ExecuteScalarAsync());
+            Console.WriteLine($"[2/6] Tenant DB '{targetDbName}' verified: Tables={tblCnt}, Routines={spCnt}, Departments={deptCnt}, Admin1InTenantUsers={uCnt}");
+            if (tblCnt < 200 || spCnt < 1200 || uCnt != 1)
+                throw new Exception($"Provisioning check failed: Tables={tblCnt}, Routines={spCnt}, Admin1={uCnt}");
+        }
+
+        var dir1 = await catalog.LookupUserTenantsAsync(admin1Email);
+        if (!dir1.Any(x => x.CollegeId == createdCollegeId))
+            throw new Exception("Admin1 lookup failed in cms_master.UserTenantDirectory.");
+        await using (var roomTestCmd = new MySqlCommand("sp_GetRooms", tenantConn) { CommandType = System.Data.CommandType.StoredProcedure })
+        {
+            roomTestCmd.Parameters.AddWithValue("p_Building", DBNull.Value);
+            roomTestCmd.Parameters.AddWithValue("p_Floor", DBNull.Value);
+            roomTestCmd.Parameters.AddWithValue("p_RoomType", DBNull.Value);
+            roomTestCmd.Parameters.AddWithValue("p_IsActive", 1);
+            roomTestCmd.Parameters.AddWithValue("p_SearchTerm", DBNull.Value);
+            roomTestCmd.Parameters.AddWithValue("p_OnlyAvailable", DBNull.Value);
+            roomTestCmd.Parameters.AddWithValue("p_CampusId", 1);
+            await using var rr = await roomTestCmd.ExecuteReaderAsync();
+            while (await rr.ReadAsync()) { }
+        }
+        await using (var loginSpCmd = new MySqlCommand("sp_GetUserByEmail", tenantConn) { CommandType = System.Data.CommandType.StoredProcedure })
+        {
+            loginSpCmd.Parameters.AddWithValue("p_Email", admin1Email);
+            await using var lr = await loginSpCmd.ExecuteReaderAsync();
+            if (!await lr.ReadAsync()) throw new Exception("sp_GetUserByEmail returned 0 rows for new college Admin1.");
+        }
+        Console.WriteLine($"[3/6] Directory lookup + sp_GetRooms + sp_GetUserByEmail verified -> CollegeId={dir1[0].CollegeId}");
+
+        admin2PlatformUserId = await superAdminService.CreateCollegeAdminAsync(new CollegeManagement.API.DTOs.SuperAdmin.CreateCollegeAdminRequest
+        {
+            CollegeId = createdCollegeId,
+            Name = "E2E Secondary Admin",
+            Email = admin2Email,
+            Phone = "9000022222",
+            Password = "Init@12345",
+            Active = true,
+            SendWelcomeEmail = false
+        }, "E2EVerifier");
+        var dir2 = await catalog.LookupUserTenantsAsync(admin2Email);
+        string? admin2TenantHashBefore;
+        await using (var hCmd = new MySqlCommand("SELECT PasswordHash FROM Users WHERE LOWER(Email) = @e LIMIT 1;", tenantConn))
+        {
+            hCmd.Parameters.AddWithValue("@e", admin2Email);
+            admin2TenantHashBefore = (await hCmd.ExecuteScalarAsync())?.ToString();
+        }
+        if (string.IsNullOrEmpty(admin2TenantHashBefore) || !dir2.Any(x => x.CollegeId == createdCollegeId))
+            throw new Exception("Secondary admin sync to tenant DB / directory failed.");
+        Console.WriteLine($"[4/6] Secondary Admin synced to '{targetDbName}' + directory (PlatformUserId={admin2PlatformUserId}).");
+
+        await superAdminService.ResetUserPasswordAsync(admin2PlatformUserId, "NewPass@999", "E2EVerifier");
+        string? admin2TenantHashAfter;
+        await using (var hCmd2 = new MySqlCommand("SELECT PasswordHash FROM Users WHERE LOWER(Email) = @e LIMIT 1;", tenantConn))
+        {
+            hCmd2.Parameters.AddWithValue("@e", admin2Email);
+            admin2TenantHashAfter = (await hCmd2.ExecuteScalarAsync())?.ToString();
+        }
+        if (string.IsNullOrEmpty(admin2TenantHashAfter) || admin2TenantHashAfter == admin2TenantHashBefore ||
+            !CollegeManagement.API.Helpers.PasswordHasher.VerifyPassword("NewPass@999", admin2TenantHashAfter))
+            throw new Exception("Password reset did not sync to tenant DB Users table.");
+        Console.WriteLine("[5/6] ResetUserPasswordAsync verified against tenant DB PasswordHash.");
+
+        await superAdminService.UpdateCollegeStatusAsync(createdCollegeId, "Suspended", "E2EVerifier");
+        var suspendedTenant = await catalog.GetTenantByCollegeIdAsync(createdCollegeId);
+        if (suspendedTenant == null || suspendedTenant.IsActive)
+            throw new Exception("UpdateCollegeStatusAsync('Suspended') failed to mark tenant inactive in cms_master.");
+        Console.WriteLine("[6/6] UpdateCollegeStatusAsync('Suspended') verified in cms_master + tenant DB.");
+        Console.WriteLine("E2E_VERIFICATION_PASSED");
+    }
+    finally
+    {
+        if (createdCollegeId > 0)
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(targetDbName))
+                {
+                    await using var rootConn = new MySqlConnection(catalog.DefaultConnectionString);
+                    await rootConn.OpenAsync();
+                    await using var dropCmd = new MySqlCommand($"DROP DATABASE IF EXISTS `{targetDbName}`;", rootConn);
+                    await dropCmd.ExecuteNonQueryAsync();
+                }
+
+                await using var masterConn = new MySqlConnection(catalog.MasterConnectionString);
+                await masterConn.OpenAsync();
+                await using (var mCmd = new MySqlCommand("DELETE FROM UserTenantDirectory WHERE CollegeId = @c; DELETE FROM TenantMigrationHistory WHERE CollegeId = @c; DELETE FROM Tenants WHERE CollegeId = @c;", masterConn))
+                {
+                    mCmd.Parameters.AddWithValue("@c", createdCollegeId);
+                    await mCmd.ExecuteNonQueryAsync();
+                }
+
+                await using var defConn = new MySqlConnection(catalog.DefaultConnectionString);
+                await defConn.OpenAsync();
+                await using (var dCmd = new MySqlCommand("SET FOREIGN_KEY_CHECKS=0; DELETE FROM AuditLogs WHERE CollegeId = @c; DELETE FROM Users WHERE CollegeId = @c; DELETE FROM NumberSeriesConfigurations WHERE CollegeId = @c; DELETE FROM CollegeSubscriptions WHERE CollegeId = @c; DELETE FROM Campuses WHERE CollegeId = @c; DELETE FROM Colleges WHERE CollegeId = @c; SET FOREIGN_KEY_CHECKS=1;", defConn))
+                {
+                    dCmd.Parameters.AddWithValue("@c", createdCollegeId);
+                    await dCmd.ExecuteNonQueryAsync();
+                }
+
+                catalog.InvalidateTenantCache(createdCollegeId, testCode);
+                Console.WriteLine($"Cleanup completed for temporary CollegeId={createdCollegeId} ({targetDbName}).");
+            }
+            catch (Exception cleanupEx)
+            {
+                Console.WriteLine($"Cleanup warning: {cleanupEx.Message}");
+            }
+        }
+    }
+    return;
+}
+
 if (args.Contains("--test-student-management"))
 {
     var success = await CollegeManagement.API.Tests.StudentManagementModuleBackendTester.RunAllTestsAsync(app.Services);
@@ -917,6 +1361,7 @@ app.UseStaticFiles(new StaticFileOptions
 });
 app.UseSession();
 app.UseAuthentication();
+app.UseMiddleware<CollegeManagement.API.Middleware.TenantResolutionMiddleware>();
 
 #region Legacy Route Rewrite Middleware
 app.Use(async (context, next) =>

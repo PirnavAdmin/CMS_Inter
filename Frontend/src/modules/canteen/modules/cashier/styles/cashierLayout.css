@@ -11,6 +11,12 @@
 
 /* Match the admin portal's theme colors while retaining the cashier layout. */
 .cashier-shell .cashier-sidebar{background:var(--bg-sidebar);color:var(--text-sidebar);border-right:1px solid var(--sidebar-border)}
+.cashier-shell .cashier-sidebar nav{flex:1 1 auto;overflow-y:auto;scrollbar-width:thin}
+.cashier-nav-section{padding:12px 14px 4px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-sidebar-muted);opacity:.85}
+.cashier-theme-btn{margin-left:auto;width:36px;height:36px;border-radius:10px;border:1px solid var(--border-color);background:var(--bg-surface);color:var(--text-primary);display:grid;place-items:center;cursor:pointer;flex-shrink:0}
+.cashier-theme-btn:hover{border-color:var(--color-primary-border);color:var(--color-primary)}
+.cashier-profile-menu a.cashier-profile-link{width:100%;display:flex;align-items:center;gap:8px;padding:11px 13px;border:0;border-bottom:1px solid var(--border-color);background:transparent;color:var(--text-primary);font-weight:600;font-size:13.5px;text-decoration:none;box-sizing:border-box}
+.cashier-profile-menu a.cashier-profile-link:hover{background:var(--bg-surface-hover);color:var(--color-primary)}
 .cashier-shell .cashier-brand{border-color:var(--sidebar-border)}
 .cashier-shell .cashier-brand button{color:var(--text-sidebar)}
 .cashier-shell .cashier-sidebar a{color:var(--text-sidebar-muted)}

@@ -26,6 +26,7 @@ export const studentMenuGroups = [
     ["My Timetable", "timetable", timetableIcon, "timetable"],
     ["My Attendance", "attendance", attendanceIcon, "attendance"],
     ["Examinations", "examinations", examinationIcon, "examinations"],
+    ["Question Papers", "question-papers", examinationIcon, "examinations"],
     ["Results", "results", resultsIcon, "results"],
   ]],
   ["FINANCE", [["Fees", "fees", feeIcon, "fee-management"]]],

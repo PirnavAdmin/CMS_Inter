@@ -35,6 +35,9 @@ export const ThemeProvider = ({ children, embedded = false }) => {
       const next = prev === 'dark' ? 'light' : 'dark';
       try {
         localStorage.setItem('cms_theme_mode', next);
+        if (typeof document !== 'undefined') {
+          document.documentElement.setAttribute('data-theme', next);
+        }
       } catch {}
       return next;
     });

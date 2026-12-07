@@ -547,14 +547,13 @@ export default function CampusConfigurationPage() {
                 <th className="campus-col-address">Address</th>
                 <th className="campus-col-phone">Contact Phone</th>
                 <th className="campus-col-email">Email</th>
-                <th>Status</th>
-                <th style={{ textAlign: "right" }}>Actions</th>
+                <th className="campus-col-actions" style={{ textAlign: "right" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {filteredCampuses.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ textAlign: "center", padding: "30px", color: "#64748b" }}>
+                  <td colSpan={7} style={{ textAlign: "center", padding: "30px", color: "#64748b" }}>
                     No campus branches found matching your search.
                   </td>
                 </tr>
@@ -563,19 +562,20 @@ export default function CampusConfigurationPage() {
                   const isSelected = String(selectedCampus?.id) === String(campus.id) || 
                                      String(selectedCampus?.campusId) === String(campus.campusId) ||
                                      selectedCampus?.code === campus.code;
-                  const isActive = campus.isActive ?? (campus.status === "Active" || campus.status === "Active (Displays in Header Selector)");
                   const campusBoards = Array.isArray(campus.affiliatedBoards) && campus.affiliatedBoards.length > 0
-                    ? campus.affiliatedBoards.map((b) => b.boardName || b.name || b.boardCode || b.code)
+                    ? campus.affiliatedBoards.map((b) => typeof b === "string" ? b : b?.boardName || b?.name || b?.boardCode || b?.code).filter(Boolean)
                     : Array.isArray(campus.boards) && campus.boards.length > 0 
-                    ? campus.boards 
+                    ? campus.boards.map((b) => typeof b === "string" ? b : b?.boardName || b?.name || b?.boardCode || b?.code).filter(Boolean)
                     : ["Board of Intermediate Education, Andhra Pradesh"];
+                  const campusName = campus.name || campus.campusName || "";
+                  const campusBoardNames = campusBoards.join(", ");
 
                   return (
                     <tr key={campus.campusId || campus.id} className={isSelected ? "is-selected" : ""}>
                       <td>
                         <div className="campus-name-cell">
-                          <span className="campus-name-title">
-                            {campus.name || campus.campusName}
+                          <span className="campus-name-title" title={campusName}>
+                            <span className="campus-name-text" title={campusName}>{campusName}</span>
                             {(campus.isHQ || campus.isDefault) && <span className="campus-active-badge">HQ</span>}
                             {isSelected && (
                               <span className="campus-active-badge" style={{ background: "#edf5ea", color: "var(--cms-primary, #5a6e38)", borderColor: "#cce8d1" }}>
@@ -586,11 +586,11 @@ export default function CampusConfigurationPage() {
                         </div>
                       </td>
                       <td>
-                        <span className="campus-code-tag">{campus.code || campus.campusCode}</span>
+                        <span className="campus-code-tag" title={campus.code || campus.campusCode || ""}>{campus.code || campus.campusCode}</span>
                       </td>
                       <td>
-                        <div className="campus-boards-cell">
-                          {campusBoards.map((bName) => (
+                        <div className="campus-boards-cell" title={campusBoardNames} aria-label={`Affiliated boards: ${campusBoardNames}`} tabIndex={0}>
+                          {campusBoards.slice(0, 2).map((bName) => (
                             <span 
                               key={bName} 
                               className="campus-board-tag"
@@ -600,6 +600,11 @@ export default function CampusConfigurationPage() {
                               {getBoardCode(bName)}
                             </span>
                           ))}
+                          {campusBoards.length > 2 && (
+                            <span className="campus-board-tag campus-board-count" title={campusBoardNames}>
+                              +{campusBoards.length - 2}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="campus-col-address">
@@ -659,19 +664,7 @@ export default function CampusConfigurationPage() {
                           );
                         })()}
                       </td>
-                      <td>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleStatus(campus)}
-                          className={`campus-status-pill ${isActive ? "active" : "inactive"}`}
-                          style={{ border: "none", cursor: "pointer", background: "none", padding: 0 }}
-                          title="Click to toggle active status in header selector"
-                        >
-                          <span style={{ width: 6, height: 6, borderRadius: "50%", background: isActive ? "#16a34a" : "#94a3b8" }} />
-                          {isActive ? "Active" : "Inactive"}
-                        </button>
-                      </td>
-                      <td style={{ textAlign: "right" }}>
+                      <td className="campus-col-actions" style={{ textAlign: "right" }}>
                         <div className="campus-actions-row" style={{ justifyContent: "flex-end" }}>
                           {isSelected ? (
                             <span className="campus-selected-action" title="Already selected in top navbar" tabIndex={0} role="group" aria-label="Already selected in top navbar">

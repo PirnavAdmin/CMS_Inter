@@ -194,3 +194,137 @@
   animation: canteen-skeleton-shimmer 1.5s infinite ease-in-out;
   border-radius: var(--border-radius-sm);
 }
+
+/* Compact horizontally scrollable KPI strip */
+.canteen-kpi-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 10px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 14px;
+  scrollbar-width: thin;
+}
+
+.canteen-kpi-strip > .canteen-kpi-card {
+  flex: 0 0 185px;
+  min-width: 185px;
+  min-height: 60px;
+  background-color: var(--cms-surface, var(--bg-surface));
+  border: 1px solid var(--cms-border, var(--border-color));
+  border-radius: 12px;
+  box-shadow: var(--cms-shadow, var(--shadow-xs));
+  box-sizing: border-box;
+}
+
+.canteen-kpi-strip > .canteen-kpi-card.is-hero {
+  border: 1.5px solid var(--cms-primary-border, var(--color-primary-border));
+}
+
+/* 3-per-row equal-sized theme-based dashboard card grid */
+.canteen-cards-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: stretch;
+  width: 100%;
+}
+
+.canteen-cards-grid-3 > * {
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 225px !important;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: var(--cms-surface, var(--bg-surface));
+  border-color: var(--cms-border, var(--border-color));
+  box-shadow: var(--cms-shadow, var(--shadow-sm));
+}
+
+.canteen-cards-grid-3 > * > .table-wrap,
+.canteen-cards-grid-3 > * > .dashboard-card-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.canteen-cards-grid-3 .dashboard-card-head {
+  padding: 8px 12px;
+}
+
+.canteen-cards-grid-3 .dashboard-card-body {
+  padding: 8px 12px;
+  gap: 6px;
+}
+
+.canteen-cards-grid-3 .dashboard-donut-chart-wrap {
+  width: 80px;
+  height: 80px;
+}
+
+.canteen-cards-grid-3 .dashboard-attendance-body {
+  gap: 4px;
+}
+
+.canteen-cards-grid-3 .dashboard-info-list {
+  max-height: 155px !important;
+  overflow-y: auto;
+}
+
+.canteen-cards-grid-3 .dashboard-card-footer {
+  padding: 6px 12px;
+  margin-top: auto;
+}
+
+/* Compact & responsive analytics pills inside 3-column cards */
+.canteen-cards-grid-3 .dashboard-staff-kpis {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.canteen-cards-grid-3 .staff-chip {
+  min-width: 0;
+  padding: 5px 4px;
+  text-align: center;
+}
+
+.canteen-cards-grid-3 .staff-chip small {
+  font-size: 9px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+
+.canteen-cards-grid-3 .staff-chip strong {
+  font-size: 11px;
+  white-space: nowrap;
+  display: block;
+}
+
+.canteen-cards-grid-3 .holiday-type-pill,
+.canteen-cards-grid-3 .dashboard-days-badge {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1180px) {
+  .canteen-cards-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .canteen-cards-grid-3 {
+    grid-template-columns: 1fr;
+  }
+  .canteen-cards-grid-3 > * {
+    max-height: none;
+  }
+  .canteen-cards-grid-3 .dashboard-staff-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

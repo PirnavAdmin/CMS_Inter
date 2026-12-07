@@ -1,4 +1,5 @@
 using CollegeManagement.API.Helpers.Canteen;
+using CollegeManagement.API.Services.Interfaces;
 using CollegeManagement.API.Services.Interfaces.Canteen;
 
 namespace CollegeManagement.API.Services.Background
@@ -10,12 +11,12 @@ namespace CollegeManagement.API.Services.Background
     /// </summary>
     public class DailyCanteenMenuCapacityResetWorker : BackgroundService
     {
-        private readonly IServiceProvider _serviceProvider;
+        private readonly ITenantJobRunner _tenantJobRunner;
         private readonly ILogger<DailyCanteenMenuCapacityResetWorker> _logger;
 
-        public DailyCanteenMenuCapacityResetWorker(IServiceProvider serviceProvider, ILogger<DailyCanteenMenuCapacityResetWorker> logger)
+        public DailyCanteenMenuCapacityResetWorker(ITenantJobRunner tenantJobRunner, ILogger<DailyCanteenMenuCapacityResetWorker> logger)
         {
-            _serviceProvider = serviceProvider;
+            _tenantJobRunner = tenantJobRunner;
             _logger = logger;
         }
 
@@ -69,19 +70,20 @@ namespace CollegeManagement.API.Services.Background
 
         private async Task DoCapacityResetAsync(string trigger)
         {
-            using var scope = _serviceProvider.CreateScope();
-            var menuService = scope.ServiceProvider.GetRequiredService<ICanteenMenuService>();
+            await _tenantJobRunner.RunForAllTenantsAsync(nameof(DailyCanteenMenuCapacityResetWorker), async (sp, collegeId, ct) =>
+            {
+                var menuService = sp.GetRequiredService<ICanteenMenuService>();
 
-            // Institution 0 = all institutions
-            int resetCount = await menuService.ResetDailyCapacityAsync(0, trigger, force: false);
-            if (resetCount > 0)
-            {
-                _logger.LogInformation("DailyCanteenMenuCapacityResetWorker [{Trigger}]: Successfully reset capacity for {Count} menu items.", trigger, resetCount);
-            }
-            else
-            {
-                _logger.LogInformation("DailyCanteenMenuCapacityResetWorker [{Trigger}]: Capacities already up-to-date for today.", trigger);
-            }
+                int resetCount = await menuService.ResetDailyCapacityAsync(collegeId, trigger, force: false);
+                if (resetCount > 0)
+                {
+                    _logger.LogInformation("DailyCanteenMenuCapacityResetWorker [{Trigger}] CollegeId {CollegeId}: Successfully reset capacity for {Count} menu items.", trigger, collegeId, resetCount);
+                }
+                else
+                {
+                    _logger.LogInformation("DailyCanteenMenuCapacityResetWorker [{Trigger}] CollegeId {CollegeId}: Capacities already up-to-date for today.", trigger, collegeId);
+                }
+            });
         }
     }
 }

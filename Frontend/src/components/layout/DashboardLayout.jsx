@@ -542,9 +542,11 @@ export default function DashboardLayout({
     boards,
     boardsLoading,
     boardsError,
+    boardsDataSource,
     academicYears,
     academicYearsLoading,
     academicYearsError,
+    academicYearsDataSource,
     selectedBoard,
     selectedAcademicYear,
     setSelectedBoard,
@@ -1217,7 +1219,7 @@ export default function DashboardLayout({
                       setNotifOpen(false);
                       setProfileOpen(false);
                     }}
-                    disabled={boardsLoading || !boards.length}
+                    disabled={boardsLoading}
                     aria-label="Select Board"
                     aria-expanded={boardOpen}
                   >
@@ -1225,8 +1227,8 @@ export default function DashboardLayout({
                       <NavbarIcon src={navbarBoardIcon} />
                     </div>
                     <div className="cms-academic-btn-text">
-                      <span className="cms-academic-btn-label">Board</span>
-                      <span className="cms-academic-btn-value" title={selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.code}>
+                      <span className="cms-academic-btn-label">Board{boardsDataSource === "cached" ? " · Cached" : ""}</span>
+                      <span className="cms-academic-btn-value" title={`${selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.code || "No Board"}${boardsDataSource === "cached" ? " (cached data; live request failed)" : ""}`}>
                         {selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.code || (boardsLoading ? "Loading boards..." : boardsError ? "Unable to load boards" : "No Board")}
                       </span>
                     </div>
@@ -1236,7 +1238,8 @@ export default function DashboardLayout({
 
                 {!isParent && !isWarden && boardOpen && (
                   <div className="cms-academic-dropdown-panel">
-                    <div className="cms-academic-panel-header">Select Board</div>
+                    <div className="cms-academic-panel-header">Select Board{boardsDataSource === "cached" ? " · Cached data" : ""}</div>
+                    {boardsError && boards.length > 0 && <div className="cms-academic-panel-empty" role="status">{boardsError}</div>}
                     <div className="cms-academic-panel-list">
                       {boardsLoading ? <div className="cms-academic-panel-empty">Loading boards...</div> : !boards.length ? <div className="cms-academic-panel-empty">{boardsError || "No active boards available"}</div> : boards.map((b) => {
                         const isSelected =
@@ -1284,7 +1287,7 @@ export default function DashboardLayout({
                     setNotifOpen(false);
                     setProfileOpen(false);
                   }}
-                  disabled={academicYearsLoading || !academicYears.length}
+                  disabled={academicYearsLoading}
                   aria-label="Select Academic Year"
                   aria-expanded={yearOpen}
                 >
@@ -1292,15 +1295,16 @@ export default function DashboardLayout({
                     <NavbarIcon src={navbarAcademicYearIcon} />
                   </div>
                   <div className="cms-academic-btn-text">
-                    <span className="cms-academic-btn-label">Academic Year</span>
-                    <span className="cms-academic-btn-value">{selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code || (academicYearsLoading ? "Loading years..." : academicYearsError ? "Unable to load years" : "No Active Academic Year")}</span>
+                    <span className="cms-academic-btn-label">Academic Year{academicYearsDataSource === "cached" ? " · Cached" : ""}</span>
+                    <span className="cms-academic-btn-value" title={academicYearsDataSource === "cached" ? "Academic year data is cached; the live request failed." : undefined}>{selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code || (academicYearsLoading ? "Loading years..." : academicYearsError ? "Unable to load years" : "No Active Academic Year")}</span>
                   </div>
                   <ChevronDown size={12} className="cms-academic-btn-arrow" />
                 </button>
 
                 {yearOpen && (
                   <div className="cms-academic-dropdown-panel">
-                    <div className="cms-academic-panel-header">Select Academic Year</div>
+                    <div className="cms-academic-panel-header">Select Academic Year{academicYearsDataSource === "cached" ? " · Cached data" : ""}</div>
+                    {academicYearsError && academicYears.length > 0 && <div className="cms-academic-panel-empty" role="status">{academicYearsError}</div>}
                     <div className="cms-academic-panel-list">
                       {academicYearsLoading ? <div className="cms-academic-panel-empty">Loading academic years...</div> : !academicYears.length ? <div className="cms-academic-panel-empty">{academicYearsError || "No active academic years available"}</div> : academicYears.map((y) => {
                         const normalize = (s) => String(s || "").trim().replace(/[–—]/g, "-").replace(/\s+/g, "");
@@ -1344,7 +1348,13 @@ export default function DashboardLayout({
             </div>
             <ThemeToggle variant="dashboard" />
             <NotificationBell />
-            <button className="cms-profile-btn" onClick={() => { setProfileOpen((v) => !v); setNotifOpen(false); }}>
+            <button
+              type="button"
+              className="cms-profile-btn"
+              aria-label={profileName || "Profile"}
+              title={profileName ? `${profileName}${profileRole ? ` (${profileRole})` : ""}` : "Profile"}
+              onClick={() => { setProfileOpen((v) => !v); setNotifOpen(false); }}
+            >
               {activeAdminPhoto && !adminPhotoError ? (
                 <img
                   src={activeAdminPhoto}
@@ -1356,7 +1366,6 @@ export default function DashboardLayout({
               ) : (
                 <TransparentAvatar size={34} className="cms-avatar" />
               )}
-              <span className="cms-profile-meta"><strong>{profileName}</strong><span>{profileRole}</span></span>
             </button>
 
             {/* Universal NotificationBell active */}

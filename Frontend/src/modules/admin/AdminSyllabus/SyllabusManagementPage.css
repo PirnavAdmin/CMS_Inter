@@ -22,4 +22,25 @@
 .cms-syllabus-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .cms-syllabus-modal details { border: 1px solid var(--cms-border); border-radius: 8px; padding: 12px; margin-bottom: 10px; }
 .cms-syllabus-modal summary { cursor: pointer; overflow-wrap: anywhere; }
+.cms-syllabus-pdf-file { display: flex; align-items: center; gap: 10px; border: 1px solid var(--cms-border); border-radius: 8px; padding: 10px 12px; margin: 8px 0 14px; color: var(--cms-text); }
+.cms-syllabus-pdf-file > span { display: grid; gap: 3px; min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.cms-syllabus-pdf-file small, .cms-syllabus-extraction > small { color: var(--cms-muted); }
+.cms-syllabus-upload-note { display: block; margin: 4px 0 8px; color: var(--cms-muted); }
+.cms-syllabus-extraction { display: grid; justify-items: start; gap: 10px; margin: 8px 0 16px; }
+.cms-syllabus-extraction > p, .cms-syllabus-extraction .cms-alert { display: flex; align-items: center; gap: 10px; margin: 0; }
+.cms-syllabus-spin { animation: cms-syllabus-spin 1s linear infinite; }
+@keyframes cms-syllabus-spin { to { transform: rotate(360deg); } }
+.cms-syllabus-review { width: 100%; border: 1px solid var(--cms-border); border-radius: 10px; padding: 14px; background: var(--cms-surface); }
+.cms-syllabus-review-head, .cms-syllabus-review-footer, .cms-syllabus-review-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cms-syllabus-review-head { margin-bottom: 12px; }
+.cms-syllabus-review-head h4, .cms-syllabus-review-head p { margin: 0 0 4px; }
+.cms-syllabus-review-head p, .cms-syllabus-review-empty { color: var(--cms-muted); }
+.cms-syllabus-review-chapter { border: 1px solid var(--cms-border); border-radius: 8px; padding: 12px; margin: 10px 0; }
+.cms-syllabus-review-row .cms-field { flex: 1; margin: 0; min-width: 0; }
+.cms-syllabus-review-actions, .cms-syllabus-review-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cms-syllabus-review-topics { margin: 12px 0 0 16px; }
+.cms-syllabus-review-topics > strong { display: block; margin-bottom: 8px; }
+.cms-syllabus-review-topics > .cms-syllabus-review-row { margin: 8px 0; }
+.cms-syllabus-review-footer { justify-content: space-between; margin-top: 14px; }
+@media (max-width: 650px) { .cms-syllabus-pdf-file, .cms-syllabus-review-head, .cms-syllabus-review-row, .cms-syllabus-review-footer { align-items: stretch; flex-direction: column; } .cms-syllabus-review-topics { margin-left: 0; } .cms-syllabus-review-actions { justify-content: flex-start; } }
 .cms-syllabus-topic .cms-field { flex: 1; }

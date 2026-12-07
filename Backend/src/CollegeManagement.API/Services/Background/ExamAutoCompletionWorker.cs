@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Repositories.Interfaces;
+using CollegeManagement.API.Services.Interfaces;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -17,14 +18,14 @@ namespace CollegeManagement.API.Services.Background
     /// </summary>
     public class ExamAutoCompletionWorker : BackgroundService
     {
-        private readonly IServiceProvider _serviceProvider;
+        private readonly ITenantJobRunner _tenantJobRunner;
         private readonly ILogger<ExamAutoCompletionWorker> _logger;
 
         public ExamAutoCompletionWorker(
-            IServiceProvider serviceProvider,
+            ITenantJobRunner tenantJobRunner,
             ILogger<ExamAutoCompletionWorker> logger)
         {
-            _serviceProvider = serviceProvider;
+            _tenantJobRunner = tenantJobRunner;
             _logger = logger;
         }
 
@@ -64,17 +65,18 @@ namespace CollegeManagement.API.Services.Background
 
         private async Task CheckAndTransitionExaminationsAsync(CancellationToken ct)
         {
-            using var scope = _serviceProvider.CreateScope();
-            var examRepo = scope.ServiceProvider.GetRequiredService<IExaminationRepository>();
-
-            var istNow = ExaminationStatusHelper.GetIstNow();
-
-            var rowsAffected = await examRepo.AutoTransitionExaminationStatusesAsync(istNow);
-            if (rowsAffected > 0)
+            await _tenantJobRunner.RunForAllTenantsAsync(nameof(ExamAutoCompletionWorker), async (sp, collegeId, token) =>
             {
-                _logger.LogInformation("Auto-transitioned examination statuses for {Count} exam session(s) at IST {IstTime:yyyy-MM-dd HH:mm:ss}.",
-                    rowsAffected, istNow);
-            }
+                var examRepo = sp.GetRequiredService<IExaminationRepository>();
+                var istNow = ExaminationStatusHelper.GetIstNow();
+
+                var rowsAffected = await examRepo.AutoTransitionExaminationStatusesAsync(istNow);
+                if (rowsAffected > 0)
+                {
+                    _logger.LogInformation("Auto-transitioned examination statuses for {Count} exam session(s) in CollegeId {CollegeId} at IST {IstTime:yyyy-MM-dd HH:mm:ss}.",
+                        rowsAffected, collegeId, istNow);
+                }
+            }, ct);
         }
     }
 }
