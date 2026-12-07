@@ -823,7 +823,10 @@ export default function DashboardLayout({
     if (isCanteenAdmin && !menuOverride) {
       return [...filtered, CANTEEN_ADMIN_USER_SECTION];
     }
-    if (!isCanteenAdmin && !isWarden && !isParent && !isPrincipal && !isExamCell && !menuOverride) {
+    // Admin and Principal sidebars expose one Canteen Management entry. The
+    // individual canteen areas are available from the Canteen Management page,
+    // keeping the main sidebar concise for both roles.
+    if (!isCanteenAdmin && !isWarden && !isParent && !isExamCell && !menuOverride) {
       return filtered.map((group) =>
         group.section === "Campus Canteen"
           ? {
