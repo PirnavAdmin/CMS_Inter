@@ -17,6 +17,7 @@ import Search3DIcon from "@/shared/components/Search3DIcon.jsx";
 import { SkeletonPage, SkeletonRow, Toast, useConfirmDialog } from "@/shared/components/Ui.jsx";
 import { useCampusContext } from "@/context/CampusContext.jsx";
 import { validateAcademicYearForm } from "./academicYearValidation.js";
+import { isExplicitlyActiveAcademicRecord } from "@/utils/academicRecordStatus.js";
 import "./BoardAcademicYearManagementPage.css";
 
 const PAGE_SIZE = 5;
@@ -143,7 +144,7 @@ const mapBoardListItem = (item = {}) => ({
   state: item.stateName ?? item.StateName ?? "",
   pattern: item.academicPatternName ?? item.AcademicPatternName ?? "",
   level: (item.academicLevelNames ?? item.AcademicLevelNames ?? []).join?.(", ") || "",
-  status: (item.status ?? item.Status) === false ? "Inactive" : "Active",
+  status: isExplicitlyActiveAcademicRecord(item) ? "Active" : "Inactive",
   rowVersion: item.rowVersion ?? item.RowVersion ?? null,
   createdDate: item.createdDate ?? item.CreatedDate ?? null,
 });
@@ -362,11 +363,7 @@ const mapAcademicYearFromApi = (item = {}) => ({
   admissionEnd: dateInputValue(
     item.admissionEndDate ?? item.AdmissionEndDate ?? item.admissionEnd,
   ),
-  status:
-    (item.isActive ?? item.IsActive) === false ||
-    String(item.status ?? item.Status ?? "").toLowerCase() === "inactive"
-      ? "Inactive"
-      : "Active",
+  status: isExplicitlyActiveAcademicRecord(item) ? "Active" : "Inactive",
   description: item.description ?? item.Description ?? "",
 });
 
