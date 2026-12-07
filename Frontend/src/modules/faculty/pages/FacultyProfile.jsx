@@ -415,22 +415,38 @@ export default function FacultyProfile() {
     file: null,
   });
 
-  const availableSubjects = useMemo(
-    () => [
-      "Mathematics",
-      "Physics",
-      "Chemistry",
-      "Botany",
-      "Zoology",
-      "English",
-      "Sanskrit",
-      "Commerce",
-      "Economics",
-      "Civics",
-      "Computer Science",
-    ],
-    []
-  );
+  const [liveSubjects, setLiveSubjects] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    apiClient
+      .get("/api/v1/subjects")
+      .then((res) => {
+        if (!active) return;
+        const rows = res?.data?.data || res?.data?.items || res?.data || [];
+        if (Array.isArray(rows)) {
+          const names = rows
+            .map((s) => s?.subjectName || s?.name)
+            .filter(Boolean);
+          setLiveSubjects(Array.from(new Set(names)));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const availableSubjects = useMemo(() => {
+    const set = new Set(liveSubjects);
+    if (Array.isArray(profileData?.allocatedSubjects)) {
+      profileData.allocatedSubjects.forEach((s) => {
+        const n = typeof s === "string" ? s : s?.subjectName || s?.name;
+        if (n) set.add(n);
+      });
+    }
+    return Array.from(set);
+  }, [liveSubjects, profileData?.allocatedSubjects]);
 
   const safeExperience = useMemo(
     () => (Array.isArray(profileData?.experience) ? profileData.experience : []),
@@ -719,7 +735,11 @@ export default function FacultyProfile() {
               uploadRes?.data?.PhotoUrl ||
               uploadRes?.data?.profilePhoto;
 
-            const finalPhotoUrl = serverPath || `/api/v1/staff/photo/${staffTargetId}`;
+            const rawPhotoUrl = serverPath || `/api/v1/staff/photo/${staffTargetId}`;
+            const cacheBuster = `t=${Date.now()}`;
+            const finalPhotoUrl = rawPhotoUrl.startsWith("data:")
+              ? rawPhotoUrl
+              : `${rawPhotoUrl}${rawPhotoUrl.includes("?") ? "&" : "?"}${cacheBuster}`;
 
             setProfileData((prev) => {
               const updated = { ...prev, photoUrl: finalPhotoUrl, photoPath: finalPhotoUrl, profilePhoto: finalPhotoUrl };
@@ -777,7 +797,7 @@ export default function FacultyProfile() {
       doc.setFont("helvetica", "bold");
       doc.setFontSize(14);
       doc.setTextColor(255, 255, 255);
-      doc.text("PIRNAV JUNIOR COLLEGES", 48, 39);
+      doc.text((profileData.collegeName || getAuthUser()?.collegeName || "COLLEGE MANAGEMENT SYSTEM").toUpperCase(), 48, 39);
 
       doc.setFont("helvetica", "normal");
       doc.setFontSize(8);
@@ -1593,7 +1613,7 @@ export default function FacultyProfile() {
     }
     setIsDownloadingOfferLetter(true);
     try {
-      const res = await apiClient.get(apiEndpoints.staff.offerLetterPdf(sId), {
+      const res = await apiClient.get(apiEndpoints.faculty.offerLetterPdf(sId), {
         responseType: "blob",
       });
       const blob = new Blob([res.data], { type: "application/pdf" });
@@ -2170,7 +2190,7 @@ export default function FacultyProfile() {
                   </label>
                   <input
                     type="date"
-                    value={profileData.dateOfJoining || ""}
+                    value={String(profileData.dateOfJoining || profileData.joiningDate || "").slice(0, 10)}
                     readOnly
                     disabled
                   />
@@ -4517,6 +4537,381 @@ export default function FacultyProfile() {
           </div>
         );
       })()}
+
+      {/* 1. Profile Photo Action Menu Modal */}
+      {isPhotoActionModalOpen && (
+        <div
+          className="sp-modal-overlay"
+          onClick={() => setIsPhotoActionModalOpen(false)}
+          role="presentation"
+        >
+          <div
+            className="sp-photo-action-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Profile Photo Options"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sp-photo-action-header">
+              <span className="sp-photo-action-header-title">Profile Photo</span>
+              <button
+                type="button"
+                className="sp-modal-close-btn"
+                onClick={() => setIsPhotoActionModalOpen(false)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="sp-photo-action-preview">
+              <div className="sp-photo-action-avatar">
+                {activePhotoUrl && !photoLoadError ? (
+                  <img
+                    src={activePhotoUrl}
+                    alt={profileData.fullName || "Profile Photo"}
+                    onError={() => setPhotoLoadError(true)}
+                  />
+                ) : (
+                  <TransparentAvatar size={64} />
+                )}
+              </div>
+              <div className="sp-photo-action-name">{profileData.fullName || "Faculty Member"}</div>
+              <div className="sp-photo-action-subtitle">
+                {profileData.employeeId ? `ID: ${profileData.employeeId}` : "Profile Identity"}
+              </div>
+            </div>
+
+            <div className="sp-photo-action-menu">
+              <button
+                type="button"
+                className={`sp-photo-action-item ${!activePhotoUrl || photoLoadError ? "disabled" : ""}`}
+                disabled={!activePhotoUrl || photoLoadError}
+                onClick={() => {
+                  setIsPhotoActionModalOpen(false);
+                  setIsViewPhotoOpen(true);
+                }}
+              >
+                <span className="sp-photo-action-icon-wrap">
+                  <Eye size={16} />
+                </span>
+                <span>View Photo</span>
+              </button>
+
+              <button
+                type="button"
+                className="sp-photo-action-item"
+                onClick={() => {
+                  setIsPhotoActionModalOpen(false);
+                  setIsCameraModalOpen(true);
+                }}
+              >
+                <span className="sp-photo-action-icon-wrap">
+                  <Camera size={16} />
+                </span>
+                <span>Take Photo with Camera</span>
+              </button>
+
+              <button
+                type="button"
+                className="sp-photo-action-item"
+                onClick={() => {
+                  setIsPhotoActionModalOpen(false);
+                  avatarRef.current?.click();
+                }}
+              >
+                <span className="sp-photo-action-icon-wrap">
+                  <UploadCloud size={16} />
+                </span>
+                <span>Upload Image File</span>
+              </button>
+
+              {activePhotoUrl && !photoLoadError && (
+                <>
+                  <div className="sp-photo-action-divider" />
+                  <button
+                    type="button"
+                    className="sp-photo-action-item danger"
+                    onClick={() => {
+                      setIsPhotoActionModalOpen(false);
+                      handleRemovePhoto();
+                    }}
+                  >
+                    <span className="sp-photo-action-icon-wrap">
+                      <Trash2 size={16} />
+                    </span>
+                    <span>Remove Photo</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2. View Full Photo Modal */}
+      {isViewPhotoOpen && (
+        <div
+          className="sp-modal-overlay"
+          onClick={() => setIsViewPhotoOpen(false)}
+          role="presentation"
+        >
+          <div
+            className="sp-photo-view-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="View Profile Photo"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sp-modal-header">
+              <h3 className="sp-modal-title">Profile Photo</h3>
+              <button
+                type="button"
+                className="sp-modal-close-btn"
+                onClick={() => setIsViewPhotoOpen(false)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="sp-photo-view-body">
+              {activePhotoUrl && !photoLoadError ? (
+                <img
+                  className="sp-photo-view-img"
+                  src={activePhotoUrl}
+                  alt={profileData.fullName || "Profile Photo"}
+                  onError={() => setPhotoLoadError(true)}
+                />
+              ) : (
+                <TransparentAvatar size={120} />
+              )}
+            </div>
+            <div className="sp-modal-footer">
+              <button
+                type="button"
+                className="cms-btn cms-btn-ghost"
+                onClick={() => setIsViewPhotoOpen(false)}
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                className="cms-btn cms-btn-primary"
+                onClick={() => {
+                  setIsViewPhotoOpen(false);
+                  setIsPhotoActionModalOpen(true);
+                }}
+              >
+                Change Photo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3. Live Camera Capture Modal */}
+      {isCameraModalOpen && (
+        <div
+          className="sp-modal-overlay"
+          onClick={() => setIsCameraModalOpen(false)}
+          role="presentation"
+        >
+          <div
+            className="sp-camera-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Capture Photo with Camera"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sp-modal-header">
+              <h3 className="sp-modal-title">Capture Profile Photo</h3>
+              <button
+                type="button"
+                className="sp-modal-close-btn"
+                onClick={() => setIsCameraModalOpen(false)}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="sp-camera-body">
+              {isCameraLoading && !cameraError && (
+                <div className="sp-camera-loading">
+                  <Loader2 size={28} className="spin" />
+                  <span>Starting camera...</span>
+                </div>
+              )}
+
+              {cameraError ? (
+                <div className="sp-camera-error">
+                  <AlertTriangle size={28} color="#f59e0b" />
+                  <p style={{ margin: 0, fontSize: 13 }}>{cameraError}</p>
+                  <button
+                    type="button"
+                    className="cms-btn cms-btn-primary"
+                    style={{ marginTop: 6 }}
+                    onClick={() => {
+                      setIsCameraModalOpen(false);
+                      avatarRef.current?.click();
+                    }}
+                  >
+                    <UploadCloud size={14} /> Upload Photo Instead
+                  </button>
+                </div>
+              ) : (
+                <div
+                  className="sp-camera-viewport"
+                  style={{ display: isCameraLoading ? "none" : "flex" }}
+                >
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className="sp-camera-video"
+                  />
+                  <div className="sp-camera-guide-box" />
+                </div>
+              )}
+            </div>
+
+            <div className="sp-modal-footer">
+              <button
+                type="button"
+                className="cms-btn cms-btn-ghost"
+                onClick={() => setIsCameraModalOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="cms-btn cms-btn-primary"
+                disabled={isCameraLoading || Boolean(cameraError)}
+                onClick={handleCaptureFromCamera}
+              >
+                <Camera size={14} /> Capture Photo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. Image Crop & Adjust Modal */}
+      {isCropModalOpen && (
+        <div
+          className="sp-modal-overlay"
+          onClick={() => {
+            setIsCropModalOpen(false);
+            setRawImageToCrop(null);
+          }}
+          role="presentation"
+        >
+          <div
+            className="sp-crop-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Crop Profile Photo"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sp-modal-header">
+              <h3 className="sp-modal-title">Adjust &amp; Crop Photo</h3>
+              <button
+                type="button"
+                className="sp-modal-close-btn"
+                onClick={() => {
+                  setIsCropModalOpen(false);
+                  setRawImageToCrop(null);
+                }}
+                aria-label="Close"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="sp-crop-body">
+              <p className="sp-crop-instructions">
+                Drag image to reposition, zoom, or rotate within the frame.
+              </p>
+              <div
+                className="sp-crop-canvas-wrapper"
+                onMouseDown={handleCropMouseDown}
+                onMouseMove={handleCropMouseMove}
+                onMouseUp={handleCropMouseUp}
+                onMouseLeave={handleCropMouseUp}
+                onTouchStart={handleCropTouchStart}
+                onTouchMove={handleCropTouchMove}
+                onTouchEnd={handleCropTouchEnd}
+              >
+                <canvas
+                  ref={cropCanvasRef}
+                  width={300}
+                  height={300}
+                  className="sp-crop-canvas"
+                />
+              </div>
+
+              <div className="sp-crop-controls">
+                <div className="sp-crop-zoom-group">
+                  <ZoomOut size={15} />
+                  <input
+                    type="range"
+                    min="0.5"
+                    max="3"
+                    step="0.05"
+                    value={cropZoom}
+                    onChange={(e) => setCropZoom(parseFloat(e.target.value))}
+                    className="sp-crop-slider"
+                    aria-label="Zoom"
+                  />
+                  <ZoomIn size={15} />
+                </div>
+
+                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                  <button
+                    type="button"
+                    className="sp-crop-control-btn"
+                    onClick={() => setCropRotation((prev) => (prev + 90) % 360)}
+                  >
+                    <RotateCw size={13} /> Rotate 90°
+                  </button>
+                  <button
+                    type="button"
+                    className="sp-crop-control-btn"
+                    onClick={() => {
+                      setCropZoom(1);
+                      setCropPan({ x: 0, y: 0 });
+                      setCropRotation(0);
+                    }}
+                  >
+                    <RefreshCw size={13} /> Reset
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="sp-modal-footer">
+              <button
+                type="button"
+                className="cms-btn cms-btn-ghost"
+                onClick={() => {
+                  setIsCropModalOpen(false);
+                  setRawImageToCrop(null);
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="cms-btn cms-btn-primary"
+                onClick={handleApplyCrop}
+              >
+                <Check size={14} /> Crop &amp; Save Photo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
 </div>
   );

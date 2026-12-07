@@ -410,15 +410,24 @@ function KpiCard({ label, value, icon, tone, loading, changeLabel = "vs last yea
 
 export default function DashboardPage() {
   const navigate = useNavigate();
-  const { selectedCampus, selectedCampusId } = useCampusContext();
-  const { selectedBoard, selectedAcademicYear } = useAcademicContext();
+  const { selectedCampus, selectedCampusId, loading: campusLoading } = useCampusContext();
+  const { selectedBoard, selectedAcademicYear, boardsLoading, academicYearsLoading } = useAcademicContext();
 
   const rawCampusId = selectedCampusId || selectedCampus?.campusId || selectedCampus?.id;
   const rawBoardId = selectedBoard?.boardId || selectedBoard?.id;
   const rawAcademicYearId = selectedAcademicYear?.academicYearId || selectedAcademicYear?.id;
   const campusId = Number.isFinite(Number(rawCampusId)) && Number(rawCampusId) > 0 ? Number(rawCampusId) : undefined;
   const boardId = Number.isFinite(Number(rawBoardId)) && Number(rawBoardId) > 0 ? Number(rawBoardId) : undefined;
-  const academicYearId = Number.isFinite(Number(rawAcademicYearId)) && Number(rawAcademicYearId) > 0 ? Number(rawAcademicYearId) : undefined;
+  const rawYearCampusId = selectedAcademicYear?.campusId ?? selectedAcademicYear?.CampusId;
+  const isAcademicYearSyncedToCampus =
+    rawYearCampusId == null || Number(rawYearCampusId) <= 0 || !campusId || Number(rawYearCampusId) === campusId;
+  const academicYearId =
+    isAcademicYearSyncedToCampus && Number.isFinite(Number(rawAcademicYearId)) && Number(rawAcademicYearId) > 0
+      ? Number(rawAcademicYearId)
+      : undefined;
+  const isDashboardContextReady = Boolean(
+    !campusLoading && !boardsLoading && !academicYearsLoading && campusId && isAcademicYearSyncedToCampus
+  );
   const todayDate = useMemo(() => {
     const date = new Date();
     return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -1281,21 +1290,23 @@ export default function DashboardPage() {
     }
   }, [campusId, boardId, academicYearId]);
 
-  // Campus, Board & Academic Year Context change effect -> Refresh all applicable cards
+  // Campus, Board & Academic Year Context change effect -> Refresh once context has settled
   useEffect(() => {
+    if (!isDashboardContextReady) return;
     fetchSummary();
     fetchStudentsOverview();
     fetchGroupDistribution();
     fetchStaffStats();
     fetchUpcomingHolidays();
     fetchUpcomingExaminations();
-  }, [fetchSummary, fetchStudentsOverview, fetchGroupDistribution, fetchStaffStats, fetchUpcomingHolidays, fetchUpcomingExaminations]);
+  }, [isDashboardContextReady, fetchSummary, fetchStudentsOverview, fetchGroupDistribution, fetchStaffStats, fetchUpcomingHolidays, fetchUpcomingExaminations]);
 
   // Load attendance cards when their scope changes
   useEffect(() => {
+    if (!isDashboardContextReady) return;
     fetchStudentAttendance();
     fetchStaffAttendance();
-  }, [fetchStudentAttendance, fetchStaffAttendance]);
+  }, [isDashboardContextReady, fetchStudentAttendance, fetchStaffAttendance]);
 
   useLiveModuleSync({
     moduleName: "Admissions",
@@ -2026,9 +2037,11 @@ export default function DashboardPage() {
               <ZeroStateCard
                 icon={FileText}
                 title="No data available"
-                subtitle="Add a campus and academic year to start admissions."
-                actionLabel="+ Add Campus"
-                actionTo="/admin-dashboard/settings/campus-configuration"
+                subtitle={(campusId && academicYearId)
+                  ? "No student admissions recorded for this campus yet."
+                  : "Add a campus and academic year to start admissions."}
+                actionLabel={(campusId && academicYearId) ? "+ Add Student" : "+ Add Campus"}
+                actionTo={(campusId && academicYearId) ? "/admin-dashboard/admission?view=new" : "/admin-dashboard/settings/campus-configuration"}
               />
             ) : overviewState.error ? (
               <ErrorState message={overviewState.error} onRetry={fetchStudentsOverview} />
@@ -2122,9 +2135,11 @@ export default function DashboardPage() {
               <ZeroStateCard
                 icon={Users}
                 title="No data available"
-                subtitle="Create a group to view student distribution."
-                actionLabel="+ Create Group"
-                actionTo="/admin-dashboard/courses/add"
+                subtitle={(Number(summaryState.data?.totalGroups || 0) > 0 || groupChartData.length > 0)
+                  ? "No students enrolled in groups for this campus yet."
+                  : "Create a group to view student distribution."}
+                actionLabel={(Number(summaryState.data?.totalGroups || 0) > 0 || groupChartData.length > 0) ? "+ Add Student" : "+ Create Group"}
+                actionTo={(Number(summaryState.data?.totalGroups || 0) > 0 || groupChartData.length > 0) ? "/admin-dashboard/admission?view=new" : "/admin-dashboard/courses/add"}
               />
             ) : groupState.error ? (
               <ErrorState message={groupState.error} onRetry={fetchGroupDistribution} />

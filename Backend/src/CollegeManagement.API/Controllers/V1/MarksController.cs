@@ -101,6 +101,12 @@ namespace CollegeManagement.API.Controllers.V1
             var callerStaffId = GetCallerStaffId();
             var callerCampusClaim = User.Claims.FirstOrDefault(c => c.Type == "CampusId" || c.Type == "campus_id" || c.Type == "campusId")?.Value;
             int? callerCampusId = int.TryParse(callerCampusClaim, out int cid) ? cid : null;
+            if ((!callerCampusId.HasValue || callerCampusId.Value <= 0) &&
+                Request.Headers.TryGetValue("X-Campus-Id", out var campusHeader) &&
+                int.TryParse(campusHeader.FirstOrDefault(), out int headerCid) && headerCid > 0)
+            {
+                callerCampusId = headerCid;
+            }
 
             if (dto?.Marks != null)
             {

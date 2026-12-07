@@ -27,7 +27,7 @@ async function request(path = "", { method = "get", data, params, signal } = {})
   if (body?.success === false) {
     throw new Error(body.message || "LOP request failed.");
   }
-  return body?.data ?? body;
+  return body && Object.prototype.hasOwnProperty.call(body, "data") ? body.data : body;
 }
 
 export function extractLopRows(value) {

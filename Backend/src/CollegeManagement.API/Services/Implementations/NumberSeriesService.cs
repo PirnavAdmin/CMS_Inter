@@ -106,7 +106,10 @@ namespace CollegeManagement.API.Services.Implementations
 
             if (updated == null) return null;
 
-            return await MapToDtoAsync(updated, null, campusId);
+            var context = await _repository.HydrateContextMetadataAsync(
+                new GenerateNumberSeriesRequestDto { CampusId = campusId },
+                campusId);
+            return await MapToDtoAsync(updated, context, campusId);
         }
 
         public async Task<GenerateNumberSeriesResponseDto?> GenerateNextNumberAsync(string seriesCodeOrSlug, GenerateNumberSeriesRequestDto? context = null, int? campusId = null)

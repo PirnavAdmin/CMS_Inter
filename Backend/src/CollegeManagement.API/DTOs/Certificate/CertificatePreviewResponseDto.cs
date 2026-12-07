@@ -23,7 +23,7 @@ public class CertificatePreviewResponseDto
     public string BadgeBgColor { get; set; } = "#1e3a8a";
     public string BadgeTextColor { get; set; } = "#ffffff";
     public string SignatureType { get; set; } = "Principal";
-    public string SealText { get; set; } = "PIRNAV COLLEGE\nVIJAYAWADA";
+    public string SealText { get; set; } = "COLLEGE SEAL";
     public bool QrEnabled { get; set; } = true;
 
     // Fully hydrated content components

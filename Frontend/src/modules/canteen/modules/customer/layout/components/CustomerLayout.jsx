@@ -83,9 +83,9 @@ export const CustomerLayout = () => {
       <CustomerOutletInitializer />
       <div className={styles.layoutContainer}>
         <div className={styles.mainWrapper} style={{ marginLeft: 0 }}>
-          <main className={styles.contentArea} style={{ paddingTop: '8px' }}>
+          <div className={styles.contentArea} style={{ paddingTop: '8px' }}>
             <Outlet />
-          </main>
+          </div>
         </div>
 
         {/* Global Cart Slide-Out Tray Drawer */}

@@ -325,6 +325,19 @@ namespace CollegeManagement.API.Repositories.Implementations
                     Description = "Configure code format for examination schedules and assessments.",
                     CampusId = campusId,
                     IsActive = 1
+                },
+                new {
+                    CollegeId = collegeId,
+                    SeriesCode = "CERTIFICATE_NO",
+                    SeriesName = "Certificate Number",
+                    Prefix = "CERT-",
+                    FormatPattern = "{PREFIX}{YYYY}{SEQ}",
+                    NumberLength = 5,
+                    StartNumber = 1,
+                    CurrentSequence = 0,
+                    Description = "Official sequential numbering for Bonafide, Study, Conduct and Transfer Certificates.",
+                    CampusId = campusId,
+                    IsActive = 1
                 }
             };
 

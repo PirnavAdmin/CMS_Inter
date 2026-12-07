@@ -587,6 +587,20 @@
   overflow: hidden;
 }
 
+.cms-top-actions .cms-profile-btn.is-pill {
+  justify-content: flex-start;
+  gap: 7px;
+  border-radius: 999px;
+  padding: 3px 10px 3px 4px;
+  width: auto;
+  height: auto;
+  min-height: 36px;
+  min-width: 0;
+  max-width: 190px;
+  flex: 0 1 auto;
+  text-align: left;
+}
+
 .cms-profile-btn:hover {
   border-color: var(--cms-primary-border);
   background: var(--cms-primary-soft);

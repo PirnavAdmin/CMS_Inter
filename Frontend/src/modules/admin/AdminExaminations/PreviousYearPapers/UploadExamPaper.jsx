@@ -5,10 +5,11 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Download,
   Eye,
   FileText,
+  RefreshCw,
   Trash2,
+  Upload,
   UploadCloud,
 } from "lucide-react";
 import { ConfirmDialog, Modal } from "../../../../shared/components/Ui.jsx";
@@ -16,10 +17,7 @@ import {
   ALLOWED_PAPER_EXTENSIONS,
   ALLOWED_PAPER_MIME_TYPES,
   MAX_PAPER_FILE_SIZE_BYTES,
-  buildPaperDownloadFilename,
   buildSequentialPaperFilename,
-  downloadExamPaper,
-  fetchExamPaperBlob,
   formatFileSize,
   getAcademicLevelsForBoard,
   getApiErrorMessage,
@@ -29,16 +27,34 @@ import {
 import "./UploadExamPaper.css";
 
 const EXAM_CATEGORY_OPTIONS = ["Board Exams", "Competitive", "Others"];
+const MONTHS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
 
 const getOptionId = (item) => String(item?.id ?? item?.value ?? "");
 const getOptionLabel = (item) =>
   item?.name || item?.title || item?.label || item?.yearName || item?.code || `Item ${getOptionId(item)}`;
+const getSubjectId = (item) => String(item?.subjectId ?? item?.id ?? "");
+const getSubjectName = (item) =>
+  item?.subjectName || item?.name || item?.title || `Subject ${getSubjectId(item)}`;
 
-const getBaseFileName = (record) => {
-  if (!record) return "";
-  if (record.baseFileName) return record.baseFileName;
-  const first = record.files?.[0]?.fileName || "";
-  return first.replace(/_\d+\.pdf$/i, "").replace(/\.pdf$/i, "");
+const buildBoardPaperBaseName = (month, year, subjectLabel) => {
+  const parts = [month, year, String(subjectLabel || "").trim().replace(/\s+/g, "_"), "paper"].filter(
+    Boolean
+  );
+  return parts.join("_");
+};
+
+const buildCompetitivePaperBaseName = (examName, isoDate) => {
+  const cleanExam = String(examName || "competitive")
+    .trim()
+    .replace(/\s+/g, "_");
+  if (isoDate && /^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
+    const [yyyy, mm, dd] = isoDate.split("-");
+    return `${cleanExam}_${dd}_${mm}_${yyyy}_paper`;
+  }
+  return `${cleanExam}_paper`;
 };
 
 export default function UploadExamPaper({
@@ -56,13 +72,22 @@ export default function UploadExamPaper({
   showToast,
 }) {
   const fileInputRef = useRef(null);
+  const replaceInputRef = useRef(null);
+  const replaceTargetRef = useRef(null); // { mode: "competitive" | "subject", sid?: string, index: number }
+  const subjectInputRefs = useRef({});
   const previewUrlRef = useRef(null);
   const programMenuRef = useRef(null);
   const levelMenuRef = useRef(null);
-  const yearMenuRef = useRef(null);
+  const monthYearMenuRef = useRef(null);
+  const subjectMenuRef = useRef(null);
 
-  const currentCalendarYear = new Date().getFullYear();
-  const maxAllowedYear = currentCalendarYear;
+  const now = new Date();
+  const currentCalendarYear = now.getFullYear();
+  const currentCalendarMonthIdx = now.getMonth();
+  const todayIso = `${currentCalendarYear}-${String(currentCalendarMonthIdx + 1).padStart(
+    2,
+    "0"
+  )}-${String(now.getDate()).padStart(2, "0")}`;
 
   const navbarBoardId = selectedBoardId ? String(selectedBoardId) : "";
   const navbarAcademicYearId = selectedAcademicYearId ? String(selectedAcademicYearId) : "";
@@ -84,14 +109,21 @@ export default function UploadExamPaper({
       ? String(editingRecord.examinationYear)
       : ""
   );
-  const [yearPickerOpen, setYearPickerOpen] = useState(false);
-  const [yearWindowEnd, setYearWindowEnd] = useState(() => {
+  const [examinationMonth, setExaminationMonth] = useState(
+    editingRecord?.examinationMonth || ""
+  );
+  const [examinationDate, setExaminationDate] = useState(
+    editingRecord?.examinationDate || ""
+  );
+  const [monthYearOpen, setMonthYearOpen] = useState(false);
+  const [pickerYear, setPickerYear] = useState(() => {
     const parsed = Number(editingRecord?.examinationYear);
-    if (Number.isFinite(parsed) && parsed > 1900 && parsed <= maxAllowedYear) {
-      return Math.min(maxAllowedYear, parsed + 5);
+    if (Number.isFinite(parsed) && parsed >= 1950 && parsed <= currentCalendarYear) {
+      return parsed;
     }
-    return maxAllowedYear;
+    return currentCalendarYear;
   });
+
   const [examinationName, setExaminationName] = useState(
     editingRecord?.examinationName && editingRecord.examinationName !== "—"
       ? editingRecord.examinationName
@@ -106,8 +138,32 @@ export default function UploadExamPaper({
     Array.isArray(editingRecord?.academicLevelIds) ? editingRecord.academicLevelIds.map(String) : []
   );
   const [levelDropdownOpen, setLevelDropdownOpen] = useState(false);
-  const [subjectId, setSubjectId] = useState(editingRecord?.subjectId ? String(editingRecord.subjectId) : "");
-  const [fileName, setFileName] = useState(getBaseFileName(editingRecord));
+
+  const [selectedSubjectIds, setSelectedSubjectIds] = useState(() =>
+    editingRecord?.subjectId ? [String(editingRecord.subjectId)] : []
+  );
+  const [subjectDropdownOpen, setSubjectDropdownOpen] = useState(false);
+
+  const [subjectFilesMap, setSubjectFilesMap] = useState(() => {
+    if (editingRecord?.subjectId && Array.isArray(editingRecord.files)) {
+      const initialFiles = editingRecord.files.map((f) => f.rawFile).filter(Boolean);
+      if (initialFiles.length > 0) {
+        return { [String(editingRecord.subjectId)]: initialFiles };
+      }
+    }
+    return {};
+  });
+
+  const [competitiveFiles, setCompetitiveFiles] = useState(() => {
+    if (
+      editingRecord &&
+      (editingRecord.examCategoryType === "Competitive" || editingRecord.examCategory === "Competitive") &&
+      Array.isArray(editingRecord.files)
+    ) {
+      return editingRecord.files.map((f) => f.rawFile).filter(Boolean);
+    }
+    return [];
+  });
 
   const [boardLevels, setBoardLevels] = useState(() =>
     academicLevels.filter(
@@ -116,16 +172,6 @@ export default function UploadExamPaper({
   );
   const [loadingLevels, setLoadingLevels] = useState(false);
 
-  const [existingFiles, setExistingFiles] = useState(() =>
-    Array.isArray(editingRecord?.files)
-      ? editingRecord.files.filter((f) => f && !f.rawFile)
-      : []
-  );
-  const [selectedFiles, setSelectedFiles] = useState(() =>
-    Array.isArray(editingRecord?.files)
-      ? editingRecord.files.map((f) => f.rawFile).filter(Boolean)
-      : []
-  );
   const [isDragging, setIsDragging] = useState(false);
   const [fileError, setFileError] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
@@ -139,9 +185,11 @@ export default function UploadExamPaper({
 
   const isCompetitive = examCategory === "Competitive";
 
-  // Close multi-select & year picker popovers on outside click or Escape
+  // Close popovers on outside click or Escape
   useEffect(() => {
-    if (!programDropdownOpen && !levelDropdownOpen && !yearPickerOpen) return undefined;
+    if (!programDropdownOpen && !levelDropdownOpen && !monthYearOpen && !subjectDropdownOpen) {
+      return undefined;
+    }
     const handlePointerDown = (e) => {
       if (programMenuRef.current && !programMenuRef.current.contains(e.target)) {
         setProgramDropdownOpen(false);
@@ -149,15 +197,19 @@ export default function UploadExamPaper({
       if (levelMenuRef.current && !levelMenuRef.current.contains(e.target)) {
         setLevelDropdownOpen(false);
       }
-      if (yearMenuRef.current && !yearMenuRef.current.contains(e.target)) {
-        setYearPickerOpen(false);
+      if (monthYearMenuRef.current && !monthYearMenuRef.current.contains(e.target)) {
+        setMonthYearOpen(false);
+      }
+      if (subjectMenuRef.current && !subjectMenuRef.current.contains(e.target)) {
+        setSubjectDropdownOpen(false);
       }
     };
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
         setProgramDropdownOpen(false);
         setLevelDropdownOpen(false);
-        setYearPickerOpen(false);
+        setMonthYearOpen(false);
+        setSubjectDropdownOpen(false);
       }
     };
     document.addEventListener("mousedown", handlePointerDown);
@@ -166,7 +218,7 @@ export default function UploadExamPaper({
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [programDropdownOpen, levelDropdownOpen, yearPickerOpen]);
+  }, [programDropdownOpen, levelDropdownOpen, monthYearOpen, subjectDropdownOpen]);
 
   // Load academic levels strictly for the active navbar Board
   useEffect(() => {
@@ -218,7 +270,6 @@ export default function UploadExamPaper({
     };
   }, []);
 
-  // Deduplicated groups belonging to active navbar Board (only groups, never programs)
   const filteredGroups = useMemo(() => {
     const map = new Map();
     groups.forEach((g) => {
@@ -232,7 +283,6 @@ export default function UploadExamPaper({
     return Array.from(map.values());
   }, [groups, navbarBoardId]);
 
-  // Programs strictly for the selected Group
   const groupPrograms = useMemo(() => {
     if (!groupId) return [];
     const selectedGroup = filteredGroups.find((g) => getOptionId(g) === String(groupId));
@@ -281,27 +331,38 @@ export default function UploadExamPaper({
     return narrowed.length > 0 ? narrowed : subjects;
   }, [subjects, groupId, selectedProgramIds, selectedAcademicLevelIds]);
 
+  const selectedSubjectObjects = useMemo(
+    () =>
+      filteredSubjects.filter((s) => selectedSubjectIds.includes(getSubjectId(s))),
+    [filteredSubjects, selectedSubjectIds]
+  );
+
+  const hasAnySelectedFiles = useMemo(() => {
+    if (isCompetitive) return competitiveFiles.length > 0;
+    return Object.values(subjectFilesMap).some((list) => Array.isArray(list) && list.length > 0);
+  }, [isCompetitive, competitiveFiles.length, subjectFilesMap]);
+
   const isDirty = useMemo(() => {
     return (
-      selectedFiles.length > 0 ||
+      hasAnySelectedFiles ||
       Boolean(examCategory) ||
       Boolean(customCategory.trim()) ||
       Boolean(examinationName.trim()) ||
-      Boolean(fileName.trim()) ||
-      Boolean(subjectId) ||
+      selectedSubjectIds.length > 0 ||
       Boolean(examinationYear.trim()) ||
+      Boolean(examinationDate) ||
       Boolean(groupId) ||
       selectedProgramIds.length > 0 ||
       selectedAcademicLevelIds.length > 0
     );
   }, [
-    selectedFiles.length,
+    hasAnySelectedFiles,
     examCategory,
     customCategory,
     examinationName,
-    fileName,
-    subjectId,
+    selectedSubjectIds.length,
     examinationYear,
+    examinationDate,
     groupId,
     selectedProgramIds.length,
     selectedAcademicLevelIds.length,
@@ -377,25 +438,64 @@ export default function UploadExamPaper({
     return `${selectedAcademicLevelIds.length} levels selected`;
   }, [loadingLevels, boardLevels, selectedAcademicLevelIds, allBoardLevelsSelected]);
 
-  const validateAndAddFiles = (incomingList) => {
-    const incoming = Array.from(incomingList || []);
-    if (incoming.length === 0) return;
+  const toggleSubjectSelection = (sid) => {
+    setSelectedSubjectIds((prev) => {
+      const exists = prev.includes(sid);
+      const next = exists ? prev.filter((id) => id !== sid) : [...prev, sid];
+      if (next.length > 0) {
+        setFieldErrors((fe) => ({ ...fe, subjects: "", files: "" }));
+      }
+      return next;
+    });
+  };
 
+  const allSubjectsSelected =
+    filteredSubjects.length > 0 && selectedSubjectIds.length === filteredSubjects.length;
+
+  const toggleAllSubjects = () => {
+    if (allSubjectsSelected) {
+      setSelectedSubjectIds([]);
+    } else {
+      setSelectedSubjectIds(filteredSubjects.map(getSubjectId));
+      setFieldErrors((fe) => ({ ...fe, subjects: "", files: "" }));
+    }
+  };
+
+  const subjectTriggerLabel = useMemo(() => {
+    if (filteredSubjects.length === 0) return "No subjects available";
+    if (selectedSubjectIds.length === 0) return "Select Subjects";
+    if (allSubjectsSelected) return `All Subjects (${filteredSubjects.length})`;
+    if (selectedSubjectIds.length <= 2) {
+      return filteredSubjects
+        .filter((s) => selectedSubjectIds.includes(getSubjectId(s)))
+        .map(getSubjectName)
+        .join(", ");
+    }
+    return `${selectedSubjectIds.length} subjects selected`;
+  }, [filteredSubjects, selectedSubjectIds, allSubjectsSelected]);
+
+  const validateSinglePdf = (file) => {
+    const lowerName = file.name.toLowerCase();
+    const hasValidExt = ALLOWED_PAPER_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+    const hasValidMime = !file.type || ALLOWED_PAPER_MIME_TYPES.has(file.type);
+    if (!hasValidExt || !hasValidMime) {
+      return `"${file.name}" is not a valid PDF file. Only PDF format is allowed.`;
+    }
+    if (file.size > MAX_PAPER_FILE_SIZE_BYTES) {
+      return `"${file.name}" exceeds the 20 MB maximum file size.`;
+    }
+    return "";
+  };
+
+  const validateIncomingPdfFiles = (incomingList, existingFiles = []) => {
+    const incoming = Array.from(incomingList || []);
     const errors = [];
-    const nextFiles = [...selectedFiles];
+    const nextFiles = [...existingFiles];
 
     incoming.forEach((file) => {
-      const lowerName = file.name.toLowerCase();
-      const hasValidExt = ALLOWED_PAPER_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
-      const hasValidMime = !file.type || ALLOWED_PAPER_MIME_TYPES.has(file.type);
-
-      if (!hasValidExt || !hasValidMime) {
-        errors.push(`"${file.name}" is not a valid PDF file. Only PDF format is allowed.`);
-        return;
-      }
-
-      if (file.size > MAX_PAPER_FILE_SIZE_BYTES) {
-        errors.push(`"${file.name}" exceeds the 20 MB maximum file size.`);
+      const err = validateSinglePdf(file);
+      if (err) {
+        errors.push(err);
         return;
       }
 
@@ -413,60 +513,77 @@ export default function UploadExamPaper({
       nextFiles.push(file);
     });
 
-    setSelectedFiles(nextFiles);
-    setFileError(errors.join(" "));
+    return { nextFiles, errorText: errors.join(" ") };
+  };
+
+  const handleAddCompetitiveFiles = (incomingList) => {
+    const { nextFiles, errorText } = validateIncomingPdfFiles(incomingList, competitiveFiles);
+    setCompetitiveFiles(nextFiles);
+    setFileError(errorText);
     if (nextFiles.length > 0) {
       setFieldErrors((prev) => ({ ...prev, files: "" }));
     }
   };
 
-  const handleRemoveFile = (indexToRemove) => {
-    setSelectedFiles((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+  const handleAddSubjectFiles = (sid, incomingList) => {
+    const existing = subjectFilesMap[sid] || [];
+    const { nextFiles, errorText } = validateIncomingPdfFiles(incomingList, existing);
+    setSubjectFilesMap((prev) => ({ ...prev, [sid]: nextFiles }));
+    setFileError(errorText);
+    if (nextFiles.length > 0) {
+      setFieldErrors((prev) => ({ ...prev, files: "" }));
+    }
+  };
+
+  const handleRemoveCompetitiveFile = (indexToRemove) => {
+    setCompetitiveFiles((prev) => prev.filter((_, idx) => idx !== indexToRemove));
     setFileError("");
   };
 
-  const handleRemoveExistingFile = (fileIdToRemove) => {
-    setExistingFiles((prev) => prev.filter((f) => String(f.id) !== String(fileIdToRemove)));
+  const handleRemoveSubjectFile = (sid, indexToRemove) => {
+    setSubjectFilesMap((prev) => ({
+      ...prev,
+      [sid]: (prev[sid] || []).filter((_, idx) => idx !== indexToRemove),
+    }));
     setFileError("");
   };
 
-  const openExistingFilePreview = async (file, index) => {
-    if (previewUrlRef.current) {
-      URL.revokeObjectURL(previewUrlRef.current);
-      previewUrlRef.current = null;
-    }
-    try {
-      const blob = await fetchExamPaperBlob(file);
-      const objectUrl = URL.createObjectURL(blob);
-      previewUrlRef.current = objectUrl;
-      setPreviewTarget({
-        file,
-        url: objectUrl,
-        index,
-        displayName: file.fileName,
-      });
-    } catch (err) {
-      showToast?.(getApiErrorMessage(err, "Failed to load file preview."), "error");
-    }
+  const triggerReplaceFile = (target) => {
+    replaceTargetRef.current = target;
+    replaceInputRef.current?.click();
   };
 
-  const handleDownloadExistingFile = async (file, index = 0) => {
-    try {
-      await downloadExamPaper(file, examinationName, index);
-    } catch (err) {
-      showToast?.(getApiErrorMessage(err, "Failed to download question paper."), "error");
+  const handleReplaceFileChange = (e) => {
+    const newFile = e.target.files?.[0];
+    e.target.value = "";
+    const target = replaceTargetRef.current;
+    replaceTargetRef.current = null;
+    if (!newFile || !target) return;
+
+    const err = validateSinglePdf(newFile);
+    if (err) {
+      setFileError(err);
+      showToast?.(err, "error");
+      return;
     }
+
+    setFileError("");
+    if (target.mode === "competitive") {
+      setCompetitiveFiles((prev) =>
+        prev.map((f, idx) => (idx === target.index ? newFile : f))
+      );
+    } else if (target.mode === "subject" && target.sid) {
+      setSubjectFilesMap((prev) => ({
+        ...prev,
+        [target.sid]: (prev[target.sid] || []).map((f, idx) =>
+          idx === target.index ? newFile : f
+        ),
+      }));
+    }
+    showToast?.("File replaced successfully.", "success");
   };
 
-  const getResolvedFileName = (file, index) =>
-    buildSequentialPaperFilename(
-      fileName,
-      existingFiles.length + index,
-      existingFiles.length + selectedFiles.length,
-      file?.name
-    );
-
-  const openFilePreview = (file, index) => {
+  const openFilePreview = (file, displayName, index) => {
     if (previewUrlRef.current) {
       URL.revokeObjectURL(previewUrlRef.current);
       previewUrlRef.current = null;
@@ -477,7 +594,7 @@ export default function UploadExamPaper({
       file,
       url: objectUrl,
       index,
-      displayName: getResolvedFileName(file, index),
+      displayName,
     });
   };
 
@@ -487,24 +604,6 @@ export default function UploadExamPaper({
       previewUrlRef.current = null;
     }
     setPreviewTarget(null);
-  };
-
-  const handleDownloadLocalFile = (file, url, index = 0) => {
-    const downloadUrl = url || URL.createObjectURL(file);
-    const resolvedName = getResolvedFileName(file, index);
-    const link = document.createElement("a");
-    link.href = downloadUrl;
-    link.download = buildPaperDownloadFilename(
-      { fileName: resolvedName },
-      examinationName,
-      index
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    if (!url) {
-      setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
-    }
   };
 
   const handleBackClick = () => {
@@ -523,25 +622,44 @@ export default function UploadExamPaper({
     } else if (examCategory === "Others" && !customCategory.trim()) {
       errs.customCategory = "Custom Category is required.";
     }
-    if (!examinationYear.trim()) {
-      errs.examinationYear = "Examination Year is required.";
-    } else if (!/^(19|20)\d{2}$/.test(examinationYear.trim())) {
-      errs.examinationYear = "Select a valid 4-digit year.";
-    } else if (Number(examinationYear.trim()) > currentCalendarYear) {
-      errs.examinationYear = `Future years (after ${currentCalendarYear}) are not allowed.`;
+
+    if (isCompetitive) {
+      if (!examinationDate) {
+        errs.examinationDate = "Examination Date is required.";
+      } else if (examinationDate > todayIso) {
+        errs.examinationDate = "Future dates are not allowed.";
+      }
+    } else {
+      if (!examinationMonth || !examinationYear.trim()) {
+        errs.examinationYear = "Examination Month & Year is required.";
+      } else if (Number(examinationYear.trim()) > currentCalendarYear) {
+        errs.examinationYear = `Future years (after ${currentCalendarYear}) are not allowed.`;
+      }
     }
+
     if (!examinationName.trim()) {
-      errs.examinationName = "Examination name is required.";
+      errs.examinationName = "Examination Name is required.";
     }
-    if (!isCompetitive && !subjectId) {
-      errs.subjectId = "Subject is required.";
+
+    if (isCompetitive) {
+      if (competitiveFiles.length === 0) {
+        errs.files = "Select at least one PDF question paper file.";
+      }
+    } else {
+      if (selectedSubjectIds.length === 0) {
+        errs.subjects = "Select at least one subject.";
+      } else {
+        const missingSubjects = selectedSubjectObjects.filter(
+          (sub) => (subjectFilesMap[getSubjectId(sub)] || []).length === 0
+        );
+        if (missingSubjects.length > 0) {
+          errs.files = `Upload at least one PDF file for: ${missingSubjects
+            .map(getSubjectName)
+            .join(", ")}.`;
+        }
+      }
     }
-    if (!fileName.trim()) {
-      errs.fileName = "File Name is required.";
-    }
-    if (selectedFiles.length === 0 && existingFiles.length === 0) {
-      errs.files = "Select at least one PDF question paper file.";
-    }
+
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -574,55 +692,97 @@ export default function UploadExamPaper({
           ? boardLevels.filter((l) => selectedAcademicLevelIds.includes(getOptionId(l)))
           : boardLevels
         : [];
-    const selectedSubjectObj = !isCompetitive
-      ? filteredSubjects.find((s) => String(s.subjectId ?? s.id ?? "") === String(subjectId))
-      : null;
+
+    const resolvedExamYear = isCompetitive
+      ? examinationDate.slice(0, 4)
+      : examinationYear.trim();
+
+    const sharedMetadata = {
+      campusId: effectiveCampusId,
+      boardId: navbarBoardId,
+      academicYearId: navbarAcademicYearId,
+      academicYearName: activeYearObj ? getOptionLabel(activeYearObj) : "—",
+      examCategory: resolvedCategory,
+      examCategoryType: examCategory,
+      examinationYear: resolvedExamYear,
+      examinationMonth: isCompetitive ? "" : examinationMonth,
+      examinationDate: isCompetitive ? examinationDate : "",
+      examinationName: examinationName.trim(),
+      groupId,
+      groupName: selectedGroupObj ? getOptionLabel(selectedGroupObj) : "",
+      programIds: effectiveProgramObjs.map(getOptionId),
+      programNames: effectiveProgramObjs.map(getOptionLabel),
+      academicLevelIds: effectiveLevelObjs.map(getOptionId),
+      academicLevelNames: effectiveLevelObjs.map(getOptionLabel),
+    };
 
     setUploading(true);
     setUploadProgress(0);
     try {
-      const result = await uploadExamPapers({
-        metadata: {
-          existingId: editingRecord?.id,
-          campusId: effectiveCampusId,
-          boardId: navbarBoardId,
-          academicYearId: navbarAcademicYearId,
-          academicYearName: activeYearObj ? getOptionLabel(activeYearObj) : "—",
-          examCategory: resolvedCategory,
-          examCategoryType: examCategory,
-          examinationYear: examinationYear.trim(),
-          examinationName: examinationName.trim(),
-          fileName: fileName.trim(),
-          groupId,
-          groupName: selectedGroupObj ? getOptionLabel(selectedGroupObj) : "",
-          programIds: effectiveProgramObjs.map(getOptionId),
-          programNames: effectiveProgramObjs.map(getOptionLabel),
-          academicLevelIds: effectiveLevelObjs.map(getOptionId),
-          academicLevelNames: effectiveLevelObjs.map(getOptionLabel),
-          subjectId: isCompetitive ? "" : subjectId,
-          subjectName: selectedSubjectObj
-            ? selectedSubjectObj.subjectName || selectedSubjectObj.name || "—"
-            : "—",
-          subjectCode: selectedSubjectObj
-            ? selectedSubjectObj.subjectCode || selectedSubjectObj.code || ""
-            : "",
-        },
-        files: selectedFiles,
-        retainedFileIds: editingRecord
-          ? existingFiles
-              .map((f) => Number(f.fileId ?? f.id))
-              .filter((n) => Number.isFinite(n) && n > 0)
-          : null,
-        onUploadProgress: (pct) => setUploadProgress(pct),
-      });
+      if (isCompetitive) {
+        const autoBase = buildCompetitivePaperBaseName(examinationName, examinationDate);
+        const result = await uploadExamPapers({
+          metadata: {
+            ...sharedMetadata,
+            existingId: editingRecord?.id,
+            fileName: autoBase,
+            subjectId: "",
+            subjectName: "—",
+            subjectCode: "",
+          },
+          files: competitiveFiles,
+          onUploadProgress: (pct) => setUploadProgress(pct),
+        });
+
+        showToast?.(
+          editingRecord
+            ? "Question paper details updated successfully."
+            : result.message || `Uploaded ${competitiveFiles.length} question paper(s) successfully.`,
+          "success"
+        );
+        onUploadSuccess?.(result.record);
+        return;
+      }
+
+      const uploadedRecords = [];
+      let totalFileCount = 0;
+
+      for (const sub of selectedSubjectObjects) {
+        const sid = getSubjectId(sub);
+        const subName = getSubjectName(sub);
+        const subCode = sub.subjectCode || sub.code || "";
+        const subFiles = subjectFilesMap[sid] || [];
+        if (subFiles.length === 0) continue;
+
+        totalFileCount += subFiles.length;
+        const autoBase = buildBoardPaperBaseName(examinationMonth, resolvedExamYear, subName);
+        const existingId =
+          editingRecord && String(editingRecord.subjectId) === sid
+            ? editingRecord.id
+            : undefined;
+
+        const result = await uploadExamPapers({
+          metadata: {
+            ...sharedMetadata,
+            existingId,
+            fileName: autoBase,
+            subjectId: sid,
+            subjectName: subName,
+            subjectCode: subCode,
+          },
+          files: subFiles,
+          onUploadProgress: (pct) => setUploadProgress(pct),
+        });
+        if (result.record) uploadedRecords.push(result.record);
+      }
 
       showToast?.(
         editingRecord
           ? "Question paper details updated successfully."
-          : result.message || `Uploaded ${selectedFiles.length} question paper(s) successfully.`,
+          : `Uploaded ${totalFileCount} question paper(s) across ${uploadedRecords.length} subject(s) successfully.`,
         "success"
       );
-      onUploadSuccess?.(result.record);
+      onUploadSuccess?.(uploadedRecords);
     } catch (err) {
       const message = getApiErrorMessage(err, "Failed to upload previous year question papers.");
       setSubmitError(message);
@@ -644,6 +804,14 @@ export default function UploadExamPaper({
           <ArrowLeft size={16} /> Back to Previous Papers
         </button>
       </div>
+
+      <input
+        ref={replaceInputRef}
+        type="file"
+        accept={ALLOWED_PAPER_EXTENSIONS.join(",")}
+        style={{ display: "none" }}
+        onChange={handleReplaceFileChange}
+      />
 
       <form className="cms-card" onSubmit={handleSubmit} autoComplete="off">
         <div className="cms-card-head">
@@ -669,12 +837,18 @@ export default function UploadExamPaper({
                   const val = e.target.value;
                   setExamCategory(val);
                   if (val !== "Others") setCustomCategory("");
-                  if (val === "Competitive") setSubjectId("");
+                  if (val === "Competitive") {
+                    setSelectedSubjectIds([]);
+                    setSubjectDropdownOpen(false);
+                  }
                   setFieldErrors((prev) => ({
                     ...prev,
                     examCategory: "",
                     customCategory: "",
-                    subjectId: "",
+                    examinationYear: "",
+                    examinationDate: "",
+                    subjects: "",
+                    files: "",
                   }));
                 }}
                 disabled={uploading}
@@ -714,89 +888,127 @@ export default function UploadExamPaper({
               </div>
             )}
 
-            <div
-              className={`cms-field ${fieldErrors.examinationYear ? "has-error" : ""}`}
-              ref={yearMenuRef}
-            >
-              <label id="pyp-exam-year-label">
-                Examination Year <span className="req">*</span>
-              </label>
-              <div className="pyp-multiselect">
-                <button
-                  type="button"
-                  aria-labelledby="pyp-exam-year-label"
-                  aria-expanded={yearPickerOpen}
-                  className="pyp-multiselect-trigger"
+            {isCompetitive ? (
+              <div className={`cms-field ${fieldErrors.examinationDate ? "has-error" : ""}`}>
+                <label htmlFor="pyp-exam-date">
+                  Examination Date <span className="req">*</span>
+                </label>
+                <input
+                  id="pyp-exam-date"
+                  type="date"
+                  max={todayIso}
+                  autoComplete="off"
+                  value={examinationDate}
+                  onChange={(e) => {
+                    setExaminationDate(e.target.value);
+                    setFieldErrors((prev) => ({ ...prev, examinationDate: "" }));
+                  }}
                   disabled={uploading}
-                  onClick={() => setYearPickerOpen((open) => !open)}
-                >
-                  <span className={`pyp-multiselect-text ${!examinationYear ? "is-placeholder" : ""}`}>
-                    {examinationYear || `Select Examination Year (≤ ${maxAllowedYear})`}
-                  </span>
-                  <Calendar size={15} style={{ flexShrink: 0, color: "var(--cms-muted)" }} />
-                </button>
+                />
+                {fieldErrors.examinationDate && (
+                  <div className="pyp-field-error">{fieldErrors.examinationDate}</div>
+                )}
+              </div>
+            ) : (
+              <div
+                className={`cms-field ${fieldErrors.examinationYear ? "has-error" : ""}`}
+                ref={monthYearMenuRef}
+              >
+                <label id="pyp-exam-year-label">
+                  Examination Month &amp; Year <span className="req">*</span>
+                </label>
+                <div className="pyp-multiselect">
+                  <button
+                    type="button"
+                    aria-labelledby="pyp-exam-year-label"
+                    aria-expanded={monthYearOpen}
+                    className="pyp-multiselect-trigger"
+                    disabled={uploading}
+                    onClick={() => setMonthYearOpen((open) => !open)}
+                  >
+                    <span
+                      className={`pyp-multiselect-text ${
+                        !examinationMonth || !examinationYear ? "is-placeholder" : ""
+                      }`}
+                    >
+                      {examinationMonth && examinationYear
+                        ? `${examinationMonth} ${examinationYear}`
+                        : "Select Month & Year"}
+                    </span>
+                    <Calendar size={15} style={{ flexShrink: 0, color: "var(--cms-muted)" }} />
+                  </button>
 
-                {yearPickerOpen && (
-                  <div className="pyp-year-picker-menu" role="dialog" aria-label="Select examination year">
-                    <div className="pyp-year-picker-head">
-                      <button
-                        type="button"
-                        className="pyp-year-nav-btn"
-                        aria-label="Previous years"
-                        disabled={yearWindowEnd - 12 < 1950}
-                        onClick={() => setYearWindowEnd((end) => Math.max(1961, end - 12))}
-                      >
-                        <ChevronLeft size={14} />
-                      </button>
-                      <span className="pyp-year-picker-range">
-                        {yearWindowEnd - 11} – {yearWindowEnd}
-                      </span>
-                      <button
-                        type="button"
-                        className="pyp-year-nav-btn"
-                        aria-label="Next years"
-                        disabled={yearWindowEnd >= maxAllowedYear}
-                        onClick={() =>
-                          setYearWindowEnd((end) => Math.min(maxAllowedYear, end + 12))
-                        }
-                      >
-                        <ChevronRight size={14} />
-                      </button>
-                    </div>
-                    <div className="pyp-year-grid">
-                      {Array.from({ length: 12 }, (_, idx) => yearWindowEnd - 11 + idx).map(
-                        (yr) => {
-                          const disabled = yr > maxAllowedYear || yr < 1950;
-                          const isSelected = String(yr) === String(examinationYear);
+                  {monthYearOpen && (
+                    <div
+                      className="pyp-year-picker-menu"
+                      role="dialog"
+                      aria-label="Select examination month and year"
+                    >
+                      <div className="pyp-year-picker-head">
+                        <button
+                          type="button"
+                          className="pyp-year-nav-btn"
+                          aria-label="Previous year"
+                          disabled={pickerYear <= 1950}
+                          onClick={() => setPickerYear((y) => Math.max(1950, y - 1))}
+                        >
+                          <ChevronLeft size={14} />
+                        </button>
+                        <span className="pyp-year-picker-range">{pickerYear}</span>
+                        <button
+                          type="button"
+                          className="pyp-year-nav-btn"
+                          aria-label="Next year"
+                          disabled={pickerYear >= currentCalendarYear}
+                          onClick={() =>
+                            setPickerYear((y) => Math.min(currentCalendarYear, y + 1))
+                          }
+                        >
+                          <ChevronRight size={14} />
+                        </button>
+                      </div>
+                      <div className="pyp-year-grid">
+                        {MONTHS.map((m, mIdx) => {
+                          const disabled =
+                            pickerYear > currentCalendarYear ||
+                            (pickerYear === currentCalendarYear &&
+                              mIdx > currentCalendarMonthIdx);
+                          const isSelected =
+                            examinationMonth === m &&
+                            String(examinationYear) === String(pickerYear);
                           return (
                             <button
-                              key={yr}
+                              key={m}
                               type="button"
                               className={`pyp-year-cell${isSelected ? " is-selected" : ""}`}
                               disabled={disabled}
                               onClick={() => {
-                                setExaminationYear(String(yr));
-                                setFieldErrors((prev) => ({ ...prev, examinationYear: "" }));
-                                setYearPickerOpen(false);
+                                setExaminationMonth(m);
+                                setExaminationYear(String(pickerYear));
+                                setFieldErrors((prev) => ({
+                                  ...prev,
+                                  examinationYear: "",
+                                }));
+                                setMonthYearOpen(false);
                               }}
                             >
-                              {yr}
+                              {m}
                             </button>
                           );
-                        }
-                      )}
+                        })}
+                      </div>
                     </div>
-                  </div>
+                  )}
+                </div>
+                {fieldErrors.examinationYear && (
+                  <div className="pyp-field-error">{fieldErrors.examinationYear}</div>
                 )}
               </div>
-              {fieldErrors.examinationYear && (
-                <div className="pyp-field-error">{fieldErrors.examinationYear}</div>
-              )}
-            </div>
+            )}
 
             <div className={`cms-field ${fieldErrors.examinationName ? "has-error" : ""}`}>
               <label htmlFor="pyp-examination">
-                Examination <span className="req">*</span>
+                Examination Name <span className="req">*</span>
               </label>
               <input
                 id="pyp-examination"
@@ -934,222 +1146,325 @@ export default function UploadExamPaper({
             </div>
 
             {!isCompetitive && (
-              <div className={`cms-field ${fieldErrors.subjectId ? "has-error" : ""}`}>
-                <label htmlFor="pyp-subject">
+              <div
+                className={`cms-field ${fieldErrors.subjects ? "has-error" : ""}`}
+                ref={subjectMenuRef}
+              >
+                <label id="pyp-subjects-label">
                   Subject <span className="req">*</span>
                 </label>
-                <select
-                  id="pyp-subject"
-                  autoComplete="off"
-                  value={subjectId}
-                  onChange={(e) => {
-                    setSubjectId(e.target.value);
-                    setFieldErrors((prev) => ({ ...prev, subjectId: "" }));
-                  }}
-                  disabled={uploading}
-                >
-                  <option value="">Select Subject</option>
-                  {filteredSubjects.map((subject) => {
-                    const sid = String(subject.subjectId ?? subject.id ?? "");
-                    const label =
-                      subject.subjectName || subject.name || subject.title || `Subject ${sid}`;
-                    const code = subject.subjectCode || subject.code || "";
-                    return (
-                      <option key={sid} value={sid}>
-                        {label}
-                        {code ? ` (${code})` : ""}
-                      </option>
-                    );
-                  })}
-                </select>
-                {fieldErrors.subjectId && (
-                  <div className="pyp-field-error">{fieldErrors.subjectId}</div>
+                <div className="pyp-multiselect">
+                  <button
+                    type="button"
+                    aria-labelledby="pyp-subjects-label"
+                    aria-expanded={subjectDropdownOpen}
+                    className="pyp-multiselect-trigger"
+                    disabled={uploading || filteredSubjects.length === 0}
+                    onClick={() => setSubjectDropdownOpen((open) => !open)}
+                  >
+                    <span
+                      className={`pyp-multiselect-text ${
+                        selectedSubjectIds.length === 0 ? "is-placeholder" : ""
+                      }`}
+                    >
+                      {subjectTriggerLabel}
+                    </span>
+                    <ChevronDown size={15} style={{ flexShrink: 0, color: "var(--cms-muted)" }} />
+                  </button>
+
+                  {subjectDropdownOpen && filteredSubjects.length > 0 && (
+                    <div className="pyp-multiselect-menu" role="listbox" aria-multiselectable="true">
+                      <label className="pyp-multiselect-option is-all">
+                        <input
+                          type="checkbox"
+                          checked={allSubjectsSelected}
+                          onChange={toggleAllSubjects}
+                        />
+                        <span>All Subjects</span>
+                      </label>
+                      {filteredSubjects.map((subject) => {
+                        const sid = getSubjectId(subject);
+                        const checked = selectedSubjectIds.includes(sid);
+                        const code = subject.subjectCode || subject.code || "";
+                        return (
+                          <label key={sid} className="pyp-multiselect-option">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleSubjectSelection(sid)}
+                            />
+                            <span>
+                              {getSubjectName(subject)}
+                              {code ? ` (${code})` : ""}
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+                {fieldErrors.subjects && (
+                  <div className="pyp-field-error">{fieldErrors.subjects}</div>
                 )}
               </div>
             )}
-
-            <div className={`cms-field ${fieldErrors.fileName ? "has-error" : ""}`}>
-              <label htmlFor="pyp-file-name">
-                File Name <span className="req">*</span>
-              </label>
-              <input
-                id="pyp-file-name"
-                type="text"
-                autoComplete="off"
-                placeholder="e.g. maths_2025_paper"
-                value={fileName}
-                onChange={(e) => {
-                  setFileName(e.target.value);
-                  setFieldErrors((prev) => ({ ...prev, fileName: "" }));
-                }}
-                disabled={uploading}
-              />
-              {fieldErrors.fileName && (
-                <div className="pyp-field-error">{fieldErrors.fileName}</div>
-              )}
-            </div>
           </div>
 
           <div className="pyp-upload-section">
             <label className="pyp-upload-label">
               Question Paper Files (PDF Only) <span className="req">*</span>
             </label>
-            <div
-              className={`pyp-dropzone ${isDragging ? "is-dragging" : ""}`}
-              onClick={() => !uploading && fileInputRef.current?.click()}
-              onDragOver={(e) => {
-                e.preventDefault();
-                if (!uploading) setIsDragging(true);
-              }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setIsDragging(false);
-                if (!uploading) validateAndAddFiles(e.dataTransfer.files);
-              }}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if ((e.key === "Enter" || e.key === " ") && !uploading) {
-                  e.preventDefault();
-                  fileInputRef.current?.click();
-                }
-              }}
-            >
-              <UploadCloud size={28} className="pyp-dropzone-icon" />
-              <p className="pyp-dropzone-title">
-                Click to select PDF files or drag and drop question papers here
-              </p>
-              <p className="pyp-dropzone-sub">
-                Supports multiple PDF files only (max 20 MB per file)
-              </p>
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept={ALLOWED_PAPER_EXTENSIONS.join(",")}
-                style={{ display: "none" }}
-                onChange={(e) => {
-                  validateAndAddFiles(e.target.files);
-                  e.target.value = "";
-                }}
-              />
-            </div>
 
-            {fieldErrors.files && <div className="pyp-field-error">{fieldErrors.files}</div>}
-            {fileError && <div className="pyp-field-error">{fileError}</div>}
+            {isCompetitive ? (
+              <>
+                <div
+                  className={`pyp-dropzone ${isDragging ? "is-dragging" : ""}`}
+                  onClick={() => !uploading && fileInputRef.current?.click()}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    if (!uploading) setIsDragging(true);
+                  }}
+                  onDragLeave={() => setIsDragging(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setIsDragging(false);
+                    if (!uploading) handleAddCompetitiveFiles(e.dataTransfer.files);
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if ((e.key === "Enter" || e.key === " ") && !uploading) {
+                      e.preventDefault();
+                      fileInputRef.current?.click();
+                    }
+                  }}
+                >
+                  <UploadCloud size={28} className="pyp-dropzone-icon" />
+                  <p className="pyp-dropzone-title">
+                    Click to select PDF files or drag and drop question papers here
+                  </p>
+                  <p className="pyp-dropzone-sub">
+                    Supports multiple PDF files only (max 20 MB per file)
+                  </p>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    accept={ALLOWED_PAPER_EXTENSIONS.join(",")}
+                    style={{ display: "none" }}
+                    onChange={(e) => {
+                      handleAddCompetitiveFiles(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                </div>
 
-            {existingFiles.length > 0 && (
-              <div className="pyp-selected-files">
-                {existingFiles.map((file, idx) => (
-                  <div key={`existing-${file.id}`} className="pyp-selected-file-row">
-                    <div className="pyp-selected-file-meta">
-                      <FileText size={18} className="pyp-selected-file-icon" />
-                      <div className="pyp-selected-file-info">
-                        <div className="pyp-selected-file-title" title={file.fileName}>
-                          {file.fileName}
+                {competitiveFiles.length > 0 && (
+                  <div className="pyp-selected-files">
+                    {competitiveFiles.map((file, idx) => {
+                      const base = buildCompetitivePaperBaseName(
+                        examinationName,
+                        examinationDate
+                      );
+                      const displayName = buildSequentialPaperFilename(
+                        base,
+                        idx,
+                        competitiveFiles.length,
+                        file.name
+                      );
+                      return (
+                        <div
+                          key={`${file.name}-${file.size}-${file.lastModified}-${idx}`}
+                          className="pyp-selected-file-row"
+                        >
+                          <div className="pyp-selected-file-meta">
+                            <FileText size={16} className="pyp-selected-file-icon" />
+                            <div className="pyp-selected-file-info">
+                              <div className="pyp-selected-file-title" title={displayName}>
+                                {displayName}
+                              </div>
+                              <div className="pyp-selected-file-sub">
+                                Original: {file.name} • {formatFileSize(file.size)}
+                              </div>
+                            </div>
+                          </div>
+                          <div className="pyp-file-action-row">
+                            <button
+                              type="button"
+                              className="pyp-icon-btn"
+                              onClick={() => openFilePreview(file, displayName, idx)}
+                              disabled={uploading}
+                              title={`Preview: ${displayName}`}
+                              aria-label={`Preview ${displayName}`}
+                            >
+                              <Eye size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="pyp-icon-btn"
+                              onClick={() =>
+                                triggerReplaceFile({ mode: "competitive", index: idx })
+                              }
+                              disabled={uploading}
+                              title={`Replace: ${displayName}`}
+                              aria-label={`Replace ${displayName}`}
+                            >
+                              <RefreshCw size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="pyp-icon-btn"
+                              onClick={() => handleRemoveCompetitiveFile(idx)}
+                              disabled={uploading}
+                              title={`Remove: ${displayName}`}
+                              aria-label={`Remove ${displayName}`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
                         </div>
-                        <div className="pyp-selected-file-sub">
-                          Saved on server • {file.mimeType || "application/pdf"} •{" "}
-                          {formatFileSize(file.fileSize)}
-                        </div>
-                      </div>
-                    </div>
-                    <div className="pyp-file-action-row">
-                      <button
-                        type="button"
-                        className="pyp-icon-btn"
-                        onClick={() => openExistingFilePreview(file, idx)}
-                        disabled={uploading}
-                        title={`Preview: ${file.fileName}`}
-                        aria-label={`Preview ${file.fileName}`}
-                      >
-                        <Eye size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        className="pyp-icon-btn"
-                        onClick={() => handleDownloadExistingFile(file, idx)}
-                        disabled={uploading}
-                        title={`Download: ${file.fileName}`}
-                        aria-label={`Download ${file.fileName}`}
-                      >
-                        <Download size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        className="pyp-icon-btn"
-                        onClick={() => handleRemoveExistingFile(file.id)}
-                        disabled={uploading}
-                        title={`Remove: ${file.fileName}`}
-                        aria-label={`Remove ${file.fileName}`}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
+                      );
+                    })}
                   </div>
-                ))}
+                )}
+              </>
+            ) : selectedSubjectObjects.length === 0 ? (
+              <div className="pyp-dropzone" style={{ cursor: "default" }}>
+                <UploadCloud size={28} className="pyp-dropzone-icon" />
+                <p className="pyp-dropzone-title">
+                  Select one or more subjects above to upload question papers
+                </p>
+                <p className="pyp-dropzone-sub">
+                  Each selected subject will show an Upload button, and files will be named automatically.
+                </p>
               </div>
-            )}
-
-            {selectedFiles.length > 0 && (
-              <div className="pyp-selected-files">
-                {selectedFiles.map((file, idx) => {
-                  const displayName = getResolvedFileName(file, idx);
+            ) : (
+              <div className="pyp-subject-upload-list">
+                {selectedSubjectObjects.map((subject) => {
+                  const sid = getSubjectId(subject);
+                  const subName = getSubjectName(subject);
+                  const subFiles = subjectFilesMap[sid] || [];
+                  const base = buildBoardPaperBaseName(
+                    examinationMonth,
+                    examinationYear,
+                    subName
+                  );
                   return (
-                    <div
-                      key={`${file.name}-${file.size}-${file.lastModified}`}
-                      className="pyp-selected-file-row"
-                    >
-                      <div className="pyp-selected-file-meta">
-                        <FileText size={18} className="pyp-selected-file-icon" />
-                        <div className="pyp-selected-file-info">
-                          <div className="pyp-selected-file-title" title={displayName}>
-                            {displayName}
+                    <div key={sid} className="pyp-subject-upload-card">
+                      <div className="pyp-subject-upload-head">
+                        <div style={{ minWidth: 0 }}>
+                          <div className="pyp-subject-upload-name" title={subName}>
+                            {subName}
                           </div>
-                          <div className="pyp-selected-file-sub">
-                            {fileName.trim() ? `Original: ${file.name} • ` : ""}
-                            {file.type || "application/pdf"} • {formatFileSize(file.size)}
+                          <div className="pyp-subject-upload-meta">
+                            {subFiles.length === 0
+                              ? "No PDF attached yet"
+                              : `${subFiles.length} PDF file(s) attached`}
                           </div>
                         </div>
+                        {subFiles.length === 0 && (
+                          <div style={{ flexShrink: 0 }}>
+                            <input
+                              ref={(el) => {
+                                subjectInputRefs.current[sid] = el;
+                              }}
+                              type="file"
+                              multiple
+                              accept={ALLOWED_PAPER_EXTENSIONS.join(",")}
+                              style={{ display: "none" }}
+                              onChange={(e) => {
+                                handleAddSubjectFiles(sid, e.target.files);
+                                e.target.value = "";
+                              }}
+                            />
+                            <button
+                              type="button"
+                              className="cms-btn cms-btn-primary"
+                              disabled={uploading}
+                              onClick={() => subjectInputRefs.current[sid]?.click()}
+                            >
+                              <Upload size={14} /> Upload PDF
+                            </button>
+                          </div>
+                        )}
                       </div>
-                      <div className="pyp-file-action-row">
-                        <button
-                          type="button"
-                          className="pyp-icon-btn"
-                          onClick={() => openFilePreview(file, idx)}
-                          disabled={uploading}
-                          title={`Preview: ${displayName}`}
-                          aria-label={`Preview ${displayName}`}
-                        >
-                          <Eye size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          className="pyp-icon-btn"
-                          onClick={() => handleDownloadLocalFile(file, null, idx)}
-                          disabled={uploading}
-                          title={`Download: ${displayName}`}
-                          aria-label={`Download ${displayName}`}
-                        >
-                          <Download size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          className="pyp-icon-btn"
-                          onClick={() => handleRemoveFile(idx)}
-                          disabled={uploading}
-                          title={`Remove: ${displayName}`}
-                          aria-label={`Remove ${displayName}`}
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
+
+                      {subFiles.length > 0 && (
+                        <div className="pyp-selected-files" style={{ marginTop: 2 }}>
+                          {subFiles.map((file, idx) => {
+                            const displayName = buildSequentialPaperFilename(
+                              base,
+                              idx,
+                              subFiles.length,
+                              file.name
+                            );
+                            return (
+                              <div
+                                key={`${file.name}-${file.size}-${file.lastModified}-${idx}`}
+                                className="pyp-selected-file-row"
+                              >
+                                <div className="pyp-selected-file-meta">
+                                  <FileText size={16} className="pyp-selected-file-icon" />
+                                  <div className="pyp-selected-file-info">
+                                    <div className="pyp-selected-file-title" title={displayName}>
+                                      {displayName}
+                                    </div>
+                                    <div className="pyp-selected-file-sub">
+                                      {formatFileSize(file.size)}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="pyp-file-action-row">
+                                  <button
+                                    type="button"
+                                    className="pyp-icon-btn"
+                                    onClick={() => openFilePreview(file, displayName, idx)}
+                                    disabled={uploading}
+                                    title={`Preview: ${displayName}`}
+                                    aria-label={`Preview ${displayName}`}
+                                  >
+                                    <Eye size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="pyp-icon-btn"
+                                    onClick={() =>
+                                      triggerReplaceFile({
+                                        mode: "subject",
+                                        sid,
+                                        index: idx,
+                                      })
+                                    }
+                                    disabled={uploading}
+                                    title={`Replace: ${displayName}`}
+                                    aria-label={`Replace ${displayName}`}
+                                  >
+                                    <RefreshCw size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="pyp-icon-btn"
+                                    onClick={() => handleRemoveSubjectFile(sid, idx)}
+                                    disabled={uploading}
+                                    title={`Remove: ${displayName}`}
+                                    aria-label={`Remove ${displayName}`}
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
               </div>
             )}
+
+            {fieldErrors.files && <div className="pyp-field-error">{fieldErrors.files}</div>}
+            {fileError && <div className="pyp-field-error">{fileError}</div>}
 
             {uploading && (
               <div className="pyp-progress-wrap">
@@ -1205,19 +1520,6 @@ export default function UploadExamPaper({
                 onClick={closeFilePreview}
               >
                 Close
-              </button>
-              <button
-                type="button"
-                className="cms-btn cms-btn-primary"
-                onClick={() =>
-                  handleDownloadLocalFile(
-                    previewTarget.file,
-                    previewTarget.url,
-                    previewTarget.index
-                  )
-                }
-              >
-                <Download size={14} /> Download
               </button>
             </div>
           }

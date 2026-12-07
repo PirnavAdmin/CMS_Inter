@@ -59,12 +59,9 @@ export default function TransportManagerReimbursements() {
   const defaultStaffId =
     profile.employeeId ||
     profile.staffId ||
-    profile.id ||
     authUser.employeeId ||
     authUser.staffId ||
-    authUser.userId ||
-    authUser.id ||
-    "";
+    (authUser.id ? `USR-${authUser.id}` : "");
 
   const defaultStaffName =
     profile.name ||

@@ -1,6 +1,7 @@
 import React from 'react';
 import { RefreshCw, Store, Clock } from 'lucide-react';
 import { getAuthUser } from '@/modules/auth/authStorage.js';
+import { isCanteenAdminRole } from '@/routes/ProtectedRoute.jsx';
 import { Button } from '../../../../components/common/Button';
 import { useDashboard } from '../hooks/useDashboard';
 import { DashboardKPICards } from '../components/DashboardKPICards';
@@ -22,6 +23,7 @@ const getTimeGreeting = (hour = new Date().getHours()) => {
 export const DashboardPage = () => {
   const { selectedOutlet, selectedOutletObj } = useCanteens();
   const authUser = getAuthUser();
+  const isCanteenAdmin = isCanteenAdminRole(authUser?.role, authUser);
   const displayName =
     authUser?.fullName || authUser?.name || authUser?.username || 'Admin';
   const greeting = getTimeGreeting();
@@ -45,7 +47,8 @@ export const DashboardPage = () => {
 
   return (
     <div>
-      {/* Header with Title and Actions aligned horizontally on the exact same row */}
+      {/* Header with Title and Actions aligned horizontally on the exact same row (Canteen Admin only) */}
+      {isCanteenAdmin && (
       <div style={{
         display: 'flex',
         alignItems: 'center',
@@ -119,6 +122,7 @@ export const DashboardPage = () => {
           </Button>
         </div>
       </div>
+      )}
 
       {/* KPI Stats Grid - 9 Compact, Linear & Responsive Cards */}
       <DashboardKPICards summary={summary || {}} loading={loading} />

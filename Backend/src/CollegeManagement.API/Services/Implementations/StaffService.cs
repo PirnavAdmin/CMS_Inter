@@ -113,6 +113,60 @@ namespace CollegeManagement.API.Services.Implementations
             return null;
         }
 
+        private async Task<(int? CollegeId, string InstitutionName)> ResolveTenantInstitutionAsync(int? campusId = null, int? collegeId = null)
+        {
+            int? resolvedCollegeId = collegeId is > 0 ? collegeId : null;
+            string? resolvedName = null;
+            try
+            {
+                var conn = _context.Database.GetDbConnection();
+                if (conn.State != System.Data.ConnectionState.Open)
+                    await _context.Database.OpenConnectionAsync();
+
+                if (campusId is > 0)
+                {
+                    var row = await conn.QueryFirstOrDefaultAsync<(int? CollegeId, string? CollegeName, string? CampusName)>(
+                        @"SELECT c.CollegeId, col.CollegeName, c.CampusName
+                          FROM Campuses c
+                          LEFT JOIN Colleges col ON col.CollegeId = c.CollegeId
+                          WHERE c.CampusId = @CampusId
+                          LIMIT 1;",
+                        new { CampusId = campusId.Value });
+                    if (row.CollegeId is > 0 && !resolvedCollegeId.HasValue)
+                        resolvedCollegeId = row.CollegeId;
+                    resolvedName = !string.IsNullOrWhiteSpace(row.CollegeName)
+                        ? row.CollegeName.Trim()
+                        : (!string.IsNullOrWhiteSpace(row.CampusName) ? row.CampusName.Trim() : null);
+                }
+
+                resolvedCollegeId ??= ResolveCallerCollegeId();
+
+                if (string.IsNullOrWhiteSpace(resolvedName) && resolvedCollegeId is > 0)
+                {
+                    var colName = await conn.QueryFirstOrDefaultAsync<string?>(
+                        "SELECT CollegeName FROM Colleges WHERE CollegeId = @CollegeId LIMIT 1;",
+                        new { CollegeId = resolvedCollegeId.Value });
+                    if (!string.IsNullOrWhiteSpace(colName))
+                        resolvedName = colName.Trim();
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not resolve tenant college branding for CampusId {CampusId}, CollegeId {CollegeId}", campusId, collegeId);
+            }
+
+            if (string.IsNullOrWhiteSpace(resolvedName))
+            {
+                resolvedName = _configuration?["InstitutionSettings:InstitutionName"];
+            }
+            if (string.IsNullOrWhiteSpace(resolvedName))
+            {
+                resolvedName = "College Management System";
+            }
+
+            return (resolvedCollegeId, resolvedName.Trim());
+        }
+
         public async Task<PagedResult<StaffResponseDto>> GetPagedStaffAsync(StaffQueryParams queryParams)
         {
             var (staffs, totalCount) = await _staffRepository.GetPagedStaffAsync(queryParams);
@@ -1650,14 +1704,16 @@ namespace CollegeManagement.API.Services.Implementations
                     string subject = workflowConfig.EmailSubject ?? $"Official Appointment & Offer Letter - {staff.EmployeeId}";
                     subject = subject.Replace("{{StaffName}}", staffFullName).Replace("{{EmployeeId}}", staff.EmployeeId ?? "");
 
+                    var (_, institutionName) = await ResolveTenantInstitutionAsync(staff.CampusId);
+                    var encodedInstitution = System.Net.WebUtility.HtmlEncode(institutionName);
                     string body = workflowConfig.EmailBody ?? $@"
                         <div style='font-family: Arial, sans-serif; line-height: 1.6; color: #1e293b;'>
-                            <h2>Welcome to Pirnav Educational Society</h2>
+                            <h2>Welcome to {encodedInstitution}</h2>
                             <p>Dear {staffFullName},</p>
                             <p>Congratulations! Your faculty profile onboarding has been submitted and verified.</p>
                             <p>Please find attached your official <strong>Letter of Appointment & Offer Letter</strong>.</p>
                             <p>Your full access to the faculty portal and academic management modules is now active.</p>
-                            <p>Best regards,<br/><strong>Central HR Administration</strong><br/>Pirnav Educational Society</p>
+                            <p>Best regards,<br/><strong>Central HR Administration</strong><br/>{encodedInstitution}</p>
                         </div>";
                     body = body.Replace("{{StaffName}}", staffFullName).Replace("{{EmployeeId}}", staff.EmployeeId ?? "");
 
@@ -1744,15 +1800,17 @@ namespace CollegeManagement.API.Services.Implementations
                         var (pdfBytes, contentType, fileName) = await GenerateOfferLetterPdfAsync(staff.Id);
                         if (!string.IsNullOrWhiteSpace(staff.Email))
                         {
+                            var (_, institutionName) = await ResolveTenantInstitutionAsync(staff.CampusId);
+                            var encodedInstitution = System.Net.WebUtility.HtmlEncode(institutionName);
                             string subject = $"Official Appointment & Offer Letter - {staff.EmployeeId}";
                             string body = $@"
                                 <div style='font-family: Arial, sans-serif; line-height: 1.6; color: #1e293b;'>
-                                    <h2>Welcome to Pirnav Educational Society</h2>
+                                    <h2>Welcome to {encodedInstitution}</h2>
                                     <p>Dear {staff.FirstName} {staff.LastName},</p>
                                     <p>Congratulations! Your faculty profile has been verified and approved by Human Resources.</p>
                                     <p>Please find attached your official <strong>Letter of Appointment & Offer Letter</strong>.</p>
                                     <p>Your full access to the faculty portal and academic management modules is now active.</p>
-                                    <p>Best regards,<br/><strong>Central HR Administration</strong><br/>Pirnav Educational Society</p>
+                                    <p>Best regards,<br/><strong>Central HR Administration</strong><br/>{encodedInstitution}</p>
                                 </div>";
 
                             await _emailService.SendEmailWithAttachmentAsync(staff.Email, subject, body, pdfBytes, fileName, contentType);
@@ -2644,8 +2702,10 @@ namespace CollegeManagement.API.Services.Implementations
                 : isNonTeaching ? "Non-Teaching Staff"
                 : "Teaching Staff";
 
-            // Intermediate College defaults tailored to role
-            string institutionName = _configuration["InstitutionSettings:InstitutionName"] ?? (!string.IsNullOrWhiteSpace(profile.CampusName) ? profile.CampusName : "The Institution");
+            // Intermediate College defaults tailored to tenant institution
+            var (resolvedCollegeId, institutionName) = await ResolveTenantInstitutionAsync(profile.CampusId);
+            if (string.IsNullOrWhiteSpace(institutionName) && !string.IsNullOrWhiteSpace(profile.CampusName))
+                institutionName = profile.CampusName;
             string documentHeading = isPrincipal
                 ? "EXECUTIVE APPOINTMENT & PRINCIPAL COMMISSION – INTERMEDIATE COLLEGE"
                 : isHOD
@@ -2687,9 +2747,11 @@ namespace CollegeManagement.API.Services.Implementations
                 ? "1. Campus Duties: Carry out designated administrative, accounting, student registry, laboratory assistance, or campus maintenance tasks under the direction of the Principal and Administrative Officer.\n2. Diligence & Timings: Strictly adhere to campus biometric timings, fee counter protocols, admission record safety, and institutional asset care. Unexcused absence will incur Loss of Pay (LOP) deductions.\n3. Service Notice Period: Service notice period is strictly one (1) calendar month or equivalent gross salary in lieu thereof.\n4. Code of Conduct: Abide by institutional service bylaws and maintain absolute confidentiality of student records and accounts."
                 : "1. Teaching Obligations: The Lecturer shall conduct regular theory periods, laboratory practicals, and special study hours in accordance with the Board of Intermediate Education (BIEAP/TGBIE) curriculum and annual academic calendar.\n2. Student Academic Progress: Responsible for student syllabus completion, weekly unit test valuations, and intensive coaching for Intermediate Public Examinations (IPE) and integrated competitive entrance examinations (EAMCET / JEE / NEET).\n3. Examination Duties: Mandatory participation in BIEAP/TGBIE practical examination supervision, internal college assessments, and external spot valuation when deputed by the Principal.\n4. Service Notice Period: Service notice period is strictly three (3) calendar months or equivalent gross salary in lieu thereof. Mid-academic-session resignations are strictly barred to safeguard student syllabus continuity.\n5. Campus Postings: The management reserves the right to depute or transfer teaching assignments across affiliated junior college campuses based on institutional requirements without altering service seniority.";
 
-            // Check if Admin configured a custom template in Database for this role
+            // Check if Admin configured a custom template in Database for this role (scoped to caller/staff college)
             var customTemplate = await _context.Templates
-                .Where(t => t.TemplateCode == targetTemplateCode && t.IsActive)
+                .Where(t => t.TemplateCode == targetTemplateCode
+                         && t.IsActive
+                         && (!resolvedCollegeId.HasValue || t.CollegeId == resolvedCollegeId.Value))
                 .OrderByDescending(t => t.UpdatedAt)
                 .FirstOrDefaultAsync();
 
@@ -2697,7 +2759,9 @@ namespace CollegeManagement.API.Services.Implementations
             {
                 // Fallback to general offer letter template if exact role template is not in DB
                 customTemplate = await _context.Templates
-                    .Where(t => (t.Category == "Offer Letter" || t.Category == "OfferLetter" || t.TemplateCode.StartsWith("OFFER_LETTER")) && t.IsActive)
+                    .Where(t => (t.Category == "Offer Letter" || t.Category == "OfferLetter" || t.TemplateCode.StartsWith("OFFER_LETTER"))
+                             && t.IsActive
+                             && (!resolvedCollegeId.HasValue || t.CollegeId == resolvedCollegeId.Value))
                     .OrderByDescending(t => t.UpdatedAt)
                     .FirstOrDefaultAsync();
             }
@@ -3864,74 +3928,144 @@ namespace CollegeManagement.API.Services.Implementations
             }
         }
 
+        private static string NormalizeSubjectLookupKey(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return string.Empty;
+            var trimmed = Regex.Replace(value.Trim(), @"\s+", " ");
+            return Regex.Replace(trimmed, @"\s*[-–]?\s*(?:II|I|1|2)$", "", RegexOptions.IgnoreCase).Trim();
+        }
+
+        private sealed class ScopedSubjectRow
+        {
+            public int SubjectId { get; set; }
+            public int CollegeId { get; set; }
+            public int BoardId { get; set; }
+            public string SubjectName { get; set; } = string.Empty;
+            public string SubjectCode { get; set; } = string.Empty;
+        }
+
         private async Task SyncStaffSubjectAllocationsAsync(int staffId, List<string> subjectNames)
         {
             try
             {
-                var existingAllocations = await _allocationRepository.GetByStaffIdAsync(staffId);
-                foreach (var alloc in existingAllocations)
+                var existingAllocations = await _context.StaffSubjectAllocations
+                    .Where(a => a.StaffId == staffId)
+                    .ToListAsync();
+                if (existingAllocations.Any())
                 {
-                    await _allocationRepository.DeleteAsync(alloc);
+                    _context.StaffSubjectAllocations.RemoveRange(existingAllocations);
+                    await _context.SaveChangesAsync();
                 }
 
                 var distinctNames = subjectNames
                     .Where(s => !string.IsNullOrWhiteSpace(s))
                     .Select(s => s.Trim())
-                    .Distinct()
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
                 if (!distinctNames.Any()) return;
 
-                var allSubjects = await _subjectRepository.GetAllAsync();
+                var staff = await _context.Staffs
+                    .AsNoTracking()
+                    .Where(s => s.Id == staffId)
+                    .Select(s => new { s.Id, s.CampusId, s.BoardId })
+                    .FirstOrDefaultAsync();
+                if (staff == null) return;
 
+                int? collegeId = null;
+                if (staff.CampusId > 0)
+                {
+                    collegeId = await _context.Campuses
+                        .AsNoTracking()
+                        .Where(c => c.CampusId == staff.CampusId)
+                        .Select(c => (int?)c.CollegeId)
+                        .FirstOrDefaultAsync();
+                }
+
+                var conn = _context.Database.GetDbConnection();
+                if (conn.State != ConnectionState.Open)
+                {
+                    await _context.Database.OpenConnectionAsync();
+                }
+
+                var dbTx = _context.Database.CurrentTransaction?.GetDbTransaction();
+                var scopedSubjects = (await conn.QueryAsync<ScopedSubjectRow>(
+                    @"SELECT SubjectId, CollegeId, BoardId, SubjectName, SubjectCode
+                      FROM Subjects
+                      WHERE IsActive = 1
+                        AND (@CollegeId IS NULL OR CollegeId = @CollegeId)",
+                    new { CollegeId = collegeId },
+                    transaction: dbTx)).ToList();
+
+                if (!scopedSubjects.Any()) return;
+
+                var boardFiltered = staff.BoardId > 0
+                    ? scopedSubjects.Where(s => s.BoardId == staff.BoardId || s.BoardId == 0).ToList()
+                    : scopedSubjects;
+                var candidateSubjects = boardFiltered.Any() ? boardFiltered : scopedSubjects;
+
+                var matchedSubjectIds = new HashSet<int>();
                 foreach (var name in distinctNames)
                 {
-                    var subject = allSubjects.FirstOrDefault(s =>
-                        string.Equals(s.SubjectName, name, StringComparison.OrdinalIgnoreCase) ||
-                        string.Equals(s.SubjectCode, name, StringComparison.OrdinalIgnoreCase));
+                    var exactMatches = candidateSubjects
+                        .Where(s =>
+                            string.Equals(s.SubjectName?.Trim(), name, StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(s.SubjectCode?.Trim(), name, StringComparison.OrdinalIgnoreCase))
+                        .ToList();
 
-                    if (subject == null)
+                    if (exactMatches.Any())
                     {
-                        var cleanCode = "SUB-" + (name.Length > 4 ? name.Substring(0, 4).ToUpper() : name.ToUpper()) + "-" + new Random().Next(100, 999);
-                        var newSubject = new Subject
+                        foreach (var m in exactMatches)
                         {
-                            SubjectName = name,
-                            SubjectCode = cleanCode,
-                            BoardId = 1,
-                            GroupId = 1,
-                            AcademicLevelId = 1,
-                            SubjectType = "Theory",
-                            IsActive = true,
-                            CreatedAt = DateTime.UtcNow
-                        };
-                        _context.Subjects.Add(newSubject);
-                        await _context.SaveChangesAsync();
+                            matchedSubjectIds.Add(m.SubjectId);
+                        }
+                        continue;
+                    }
 
-                        var allocation = new StaffSubjectAllocation
+                    var normalizedTarget = NormalizeSubjectLookupKey(name);
+                    if (string.IsNullOrWhiteSpace(normalizedTarget)) continue;
+
+                    var normalizedMatches = candidateSubjects
+                        .Where(s => string.Equals(
+                            NormalizeSubjectLookupKey(s.SubjectName),
+                            normalizedTarget,
+                            StringComparison.OrdinalIgnoreCase))
+                        .ToList();
+
+                    var distinctNormalizedNames = normalizedMatches
+                        .Select(s => s.SubjectName?.Trim() ?? string.Empty)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Count();
+
+                    if (distinctNormalizedNames == 1)
+                    {
+                        foreach (var m in normalizedMatches)
                         {
-                            StaffId = staffId,
-                            SubjectId = newSubject.SubjectId,
-                            AcademicYearId = 1,
-                            MaxWeeklyHours = 18,
-                            IsActive = true,
-                            CreatedAt = DateTime.UtcNow
-                        };
-                        await _allocationRepository.AddAsync(allocation);
+                            matchedSubjectIds.Add(m.SubjectId);
+                        }
                     }
                     else
                     {
-                        var allocation = new StaffSubjectAllocation
-                        {
-                            StaffId = staffId,
-                            SubjectId = subject.SubjectId,
-                            AcademicYearId = 1,
-                            MaxWeeklyHours = 18,
-                            IsActive = true,
-                            CreatedAt = DateTime.UtcNow
-                        };
-                        await _allocationRepository.AddAsync(allocation);
+                        _logger.LogWarning(
+                            "[StaffSubjectAllocationSync] No unique active subject match for staffId={StaffId}, collegeId={CollegeId}, subjectName={SubjectName}",
+                            staffId, collegeId, name);
                     }
                 }
+
+                if (!matchedSubjectIds.Any()) return;
+
+                var now = DateTime.UtcNow;
+                var newAllocations = matchedSubjectIds
+                    .Select(subjectId => new StaffSubjectAllocation
+                    {
+                        StaffId = staffId,
+                        SubjectId = subjectId,
+                        CreatedAt = now
+                    })
+                    .ToList();
+
+                await _context.StaffSubjectAllocations.AddRangeAsync(newAllocations);
+                await _context.SaveChangesAsync();
             }
             catch (Exception ex)
             {
@@ -4379,9 +4513,13 @@ namespace CollegeManagement.API.Services.Implementations
             dto.WorkflowPreference = string.Equals(dto.WorkflowPreference, "AdminApproval", StringComparison.OrdinalIgnoreCase)
                 ? "AdminApproval" : "Automatic";
 
-            var effectiveCollegeId = ResolveCallerCollegeId() ?? 1;
+            var effectiveCollegeId = ResolveCallerCollegeId();
+            if (!effectiveCollegeId.HasValue || effectiveCollegeId.Value <= 0)
+            {
+                throw new ValidationException("College context is required to save offer letter workflow configuration.");
+            }
             var template = await _context.Templates
-                .FirstOrDefaultAsync(t => t.TemplateCode == "OFFER_LETTER_AUTOMATION_CONFIG" && t.CollegeId == effectiveCollegeId);
+                .FirstOrDefaultAsync(t => t.TemplateCode == "OFFER_LETTER_AUTOMATION_CONFIG" && t.CollegeId == effectiveCollegeId.Value);
 
             string json = JsonSerializer.Serialize(dto, new JsonSerializerOptions { WriteIndented = true });
 
@@ -4392,7 +4530,7 @@ namespace CollegeManagement.API.Services.Implementations
                     TemplateCode = "OFFER_LETTER_AUTOMATION_CONFIG",
                     Title = "Offer Letter Automation & Workflow Preference",
                     Category = "OfferLetterConfig",
-                    CollegeId = effectiveCollegeId,
+                    CollegeId = effectiveCollegeId.Value,
                     ContentBody = json,
                     PlaceholdersJson = "[]",
                     IsActive = true,
@@ -4550,10 +4688,12 @@ namespace CollegeManagement.API.Services.Implementations
                             portalUrl = portalUrl.TrimEnd('/') + "/login";
                         }
 
+                        var (_, institutionName) = await ResolveTenantInstitutionAsync(staff.CampusId);
+                        var encodedInstitution = System.Net.WebUtility.HtmlEncode(institutionName);
                         string body = $@"
                             <div style='font-family: Arial, sans-serif; line-height: 1.6; color: #1e293b; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;'>
                                 <div style='background: #355e3b; padding: 24px; text-align: center; color: #ffffff;'>
-                                    <h2 style='margin: 0; font-size: 20px;'>Pirnav Educational Society</h2>
+                                    <h2 style='margin: 0; font-size: 20px;'>{encodedInstitution}</h2>
                                     <p style='margin: 4px 0 0; opacity: 0.9; font-size: 13px;'>Official Appointment &amp; Offer Letter</p>
                                 </div>
                                 <div style='padding: 28px; background: #ffffff;'>
@@ -4564,7 +4704,7 @@ namespace CollegeManagement.API.Services.Implementations
                                         <a href='{portalUrl}' style='background: #355e3b; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 15px; display: inline-block; box-shadow: 0 4px 10px rgba(53, 94, 59, 0.25);'>Access Your Staff Portal &rarr;</a>
                                     </div>
                                     <p style='font-size: 13px; color: #64748b; margin-top: 24px;'>Please find attached your official signed QuestPDF document for your personal records.</p>
-                                    <p style='font-size: 12px; color: #94a3b8; border-top: 1px solid #f1f5f9; padding-top: 16px;'>Best regards,<br/><strong>Central HR Administration</strong><br/>Pirnav Educational Society</p>
+                                    <p style='font-size: 12px; color: #94a3b8; border-top: 1px solid #f1f5f9; padding-top: 16px;'>Best regards,<br/><strong>Central HR Administration</strong><br/>{encodedInstitution}</p>
                                 </div>
                             </div>";
 

@@ -19,44 +19,24 @@ export async function getNumberSeriesList(campusId, boardId, academicYearId, inc
   }
   const requestConfig = { headers, params };
 
-  try {
-    const response = await apiClient.get(apiEndpoints.numberSeries.getAll, requestConfig);
-    return response.data;
-  } catch (err) {
-    // Fallback to /api/v1/number-series if settings prefix route fails
-    try {
-      const fallbackRes = await apiClient.get("/api/v1/number-series", requestConfig);
-      return fallbackRes.data;
-    } catch {
-      throw err;
-    }
-  }
+  const response = await apiClient.get(apiEndpoints.numberSeries.getAll, requestConfig);
+  return response.data;
 }
 
 /**
- * 2. GET /api/v1/settings/number-series/{seriesCode} (or /api/v1/number-series/{seriesCode})
+ * 2. GET /api/v1/settings/number-series/{seriesCode}
  * Returns configuration object + dynamically parsed livePreview string for a specific series.
  * Supports code (e.g., EMPLOYEE_ID) or slug (e.g., employee-id, admission-no, certificate-number, receipt-no).
  */
 export async function getNumberSeriesByCode(seriesCode, campusId = null) {
   if (!seriesCode) throw new Error("seriesCode is required");
-  try {
-    const headers = campusId !== undefined && campusId !== null && campusId !== "" ? { "X-Campus-Id": String(campusId) } : {};
-    const response = await apiClient.get(apiEndpoints.numberSeries.getByCode(seriesCode), { headers });
-    return response.data;
-  } catch (err) {
-    try {
-      const headers = campusId !== undefined && campusId !== null && campusId !== "" ? { "X-Campus-Id": String(campusId) } : {};
-      const fallbackRes = await apiClient.get(`/api/v1/number-series/${encodeURIComponent(seriesCode)}`, { headers });
-      return fallbackRes.data;
-    } catch {
-      throw err;
-    }
-  }
+  const headers = campusId !== undefined && campusId !== null && campusId !== "" ? { "X-Campus-Id": String(campusId) } : {};
+  const response = await apiClient.get(apiEndpoints.numberSeries.getByCode(seriesCode), { headers });
+  return response.data;
 }
 
 /**
- * 3. PUT /api/v1/settings/number-series/{seriesCode} (or /api/v1/number-series/{seriesCode})
+ * 3. PUT /api/v1/settings/number-series/{seriesCode}
  * Updates configuration: prefix, formatPattern, numberLength, startNumber, description.
  */
 export async function updateNumberSeries(seriesCode, configData, campusId) {
@@ -75,25 +55,12 @@ export async function updateNumberSeries(seriesCode, configData, campusId) {
     seriesName: configData.seriesName || configData.name || "",
   };
 
-  try {
-    const response = await apiClient.put(apiEndpoints.numberSeries.update(seriesCode), payload, { headers });
-    return response.data;
-  } catch (err) {
-    try {
-      const fallbackRes = await apiClient.put(
-        `/api/v1/number-series/${encodeURIComponent(seriesCode)}`,
-        payload,
-        { headers },
-      );
-      return fallbackRes.data;
-    } catch {
-      throw err;
-    }
-  }
+  const response = await apiClient.put(apiEndpoints.numberSeries.update(seriesCode), payload, { headers });
+  return response.data;
 }
 
 /**
- * 4. POST /api/v1/settings/number-series/{seriesCode}/generate-next (or /api/v1/number-series/{seriesCode}/generate-next)
+ * 4. POST /api/v1/settings/number-series/{seriesCode}/generate-next
  * Executes thread-safe atomic sequence increment and returns the newly generated sequence ID.
  */
 export async function generateNextNumber(seriesCode, context = {}, campusId, campusCode = null) {
@@ -128,21 +95,12 @@ export async function generateNextNumber(seriesCode, context = {}, campusId, cam
   if (resolvedCampusCode !== undefined && resolvedCampusCode !== null && resolvedCampusCode !== "") params.campusCode = resolvedCampusCode;
   const requestConfig = { params };
 
-  try {
-    const response = await apiClient.post(apiEndpoints.numberSeries.generateNext(seriesCode), payload, requestConfig);
-    return response.data;
-  } catch (err) {
-    try {
-      const fallbackRes = await apiClient.post(`/api/v1/number-series/${encodeURIComponent(seriesCode)}/generate-next`, payload, requestConfig);
-      return fallbackRes.data;
-    } catch {
-      throw err;
-    }
-  }
+  const response = await apiClient.post(apiEndpoints.numberSeries.generateNext(seriesCode), payload, requestConfig);
+  return response.data;
 }
 
 /**
- * 5. GET /api/v1/settings/number-series/{seriesCode}/preview (or /api/v1/number-series/{seriesCode}/preview)
+ * 5. GET /api/v1/settings/number-series/{seriesCode}/preview
  * Dynamic on-the-fly preview calculation for UI typing without persisting changes.
  */
 export async function previewNumberSeries(seriesCode, options = {}) {
@@ -155,17 +113,8 @@ export async function previewNumberSeries(seriesCode, options = {}) {
   if (campusId !== undefined) params.campusId = campusId;
   if (campusCode !== undefined && campusCode !== null && campusCode !== "") params.campusCode = campusCode;
 
-  try {
-    const response = await apiClient.get(apiEndpoints.numberSeries.preview(seriesCode), { params });
-    return response.data;
-  } catch (err) {
-    try {
-      const fallbackRes = await apiClient.get(`/api/v1/number-series/${encodeURIComponent(seriesCode)}/preview`, { params });
-      return fallbackRes.data;
-    } catch {
-      throw err;
-    }
-  }
+  const response = await apiClient.get(apiEndpoints.numberSeries.preview(seriesCode), { params });
+  return response.data;
 }
 
 export async function deleteNumberSeries(seriesCode, campusId) {

@@ -366,7 +366,7 @@ CREATE PROCEDURE `sp_GetDepartmentDependencies`(
 )
 BEGIN
     SELECT 
-        (SELECT COUNT(*) FROM `Designations` WHERE DepartmentId = p_DepartmentId AND IsActive = 1) AS DesignationCount,
+        (SELECT COUNT(*) FROM `Designations` WHERE DepartmentId = p_DepartmentId) AS DesignationCount,
         (SELECT COUNT(*) FROM `Staff` WHERE DepartmentId = p_DepartmentId AND IsDeleted = 0) AS StaffCount;
 END //
 

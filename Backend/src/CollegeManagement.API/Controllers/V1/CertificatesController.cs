@@ -568,12 +568,19 @@ public class CertificatesController : ControllerBase
     {
         campusId = GetCampusIdFromRequest(campusId);
         var issuer = issuedBy ?? GetCurrentUserName("Principal");
-        var affected = await _service.BulkIssueAsync(issuer, campusId, ct);
-        if (_realtimeEventService != null)
+        try
         {
-            await _realtimeEventService.PublishDomainChangeAsync("Certificates", "BulkIssued", campusId);
+            var affected = await _service.BulkIssueAsync(issuer, campusId, ct);
+            if (_realtimeEventService != null)
+            {
+                await _realtimeEventService.PublishDomainChangeAsync("Certificates", "BulkIssued", campusId);
+            }
+            return Ok(new { success = true, count = affected, message = $"{affected} certificate(s) issued successfully." });
         }
-        return Ok(new { success = true, count = affected, message = $"{affected} certificate(s) issued successfully." });
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     // =========================================================
@@ -597,6 +604,10 @@ public class CertificatesController : ControllerBase
         {
             var results = await _service.BulkGenerateAsync(request, ct);
             return Ok(results);
+        }
+        catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+        {
+            return BadRequest(new { message = ex.Message });
         }
         catch (Exception ex)
         {

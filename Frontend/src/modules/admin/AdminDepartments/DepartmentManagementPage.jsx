@@ -269,6 +269,11 @@ const unwrapRows = (payload) => {
   return [];
 };
 
+const buildAutoDesignationCode = (name) => {
+  const trimmed = String(name || "").trim();
+  return trimmed ? `DES_${trimmed.toUpperCase().replace(/\s+/g, "_")}` : "";
+};
+
 const pick = (row, ...keys) =>
   keys
     .map((key) => row?.[key])
@@ -285,6 +290,8 @@ export const normalizeDepartment = (row) => {
   const campusName = pick(row, "campusName", "CampusName", "campus", "Campus") || "";
   const boardId = pick(row, "boardId", "BoardId") || null;
   const boardName = pick(row, "boardName", "BoardName", "board", "Board") || "";
+  const designationCount = Number(pick(row, "designationCount", "DesignationCount") ?? 0);
+  const staffCount = Number(pick(row, "staffCount", "StaffCount") ?? 0);
   return {
     id: pick(row, "departmentId", "DepartmentId", "id", "Id"),
     departmentId: pick(row, "departmentId", "DepartmentId", "id", "Id"),
@@ -299,6 +306,8 @@ export const normalizeDepartment = (row) => {
     boardId,
     boardName,
     board: boardName,
+    designationCount: Number.isFinite(designationCount) ? designationCount : 0,
+    staffCount: Number.isFinite(staffCount) ? staffCount : 0,
     description: String(pick(row, "description", "Description") || "—").trim(),
     isActive: Boolean(pick(row, "isActive", "IsActive") ?? true),
     status:
@@ -404,7 +413,7 @@ const formDefinitions = {
     ["status", "Status", true, "Select status", "select", ["Active", "Inactive"]],
   ],
   designation: [
-    ["designationCode", "Designation Code", false, "e.g. PROF, ASST, CLK"],
+    ["designationCode", "Designation Code (Auto-generated)", false, "Auto-generated from name (e.g. DES_PROFESSOR)", "auto-code"],
     ["designationName", "Designation Name", true, "Enter designation name"],
     [
       "staffType",
@@ -571,11 +580,74 @@ function CustomDepartmentDropdown({
   );
 }
 
+function MasterFormField({
+  field,
+  values,
+  setValues,
+  errors,
+  filteredDeptOptions = [],
+  autoCodeValue = "",
+}) {
+  const [name, fieldLabel, required, placeholder, type = "text", options = []] = field;
+  const displayValue = type === "auto-code" ? autoCodeValue : (values[name] ?? "");
+
+  return (
+    <label key={name} className={type === "textarea" ? "is-wide" : ""}>
+      <span>
+        {fieldLabel}
+        {required ? <b> *</b> : null}
+      </span>
+      {type === "department-select" ? (
+        <CustomDepartmentDropdown
+          value={values[name] ?? ""}
+          options={filteredDeptOptions}
+          placeholder={placeholder || "Select Department"}
+          onChange={(val) => setValues((v) => ({ ...v, [name]: val }))}
+        />
+      ) : type === "select" ? (
+        <select
+          value={values[name] ?? ""}
+          onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option}>{option}</option>
+          ))}
+        </select>
+      ) : type === "textarea" ? (
+        <textarea
+          value={values[name] ?? ""}
+          placeholder={placeholder}
+          onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))}
+        />
+      ) : type === "auto-code" ? (
+        <input
+          type="text"
+          value={displayValue}
+          placeholder={placeholder}
+          readOnly
+          aria-readonly="true"
+          style={{ backgroundColor: "var(--cms-subtle, #f8fafc)", color: "var(--cms-muted, #64748b)", cursor: "not-allowed" }}
+        />
+      ) : (
+        <input
+          type={type}
+          value={displayValue}
+          placeholder={placeholder}
+          onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))}
+        />
+      )}
+      {errors[name] ? <small>{errors[name]}</small> : null}
+    </label>
+  );
+}
+
 function MasterCreateModal({ kind, staffType, departments = [], selectedCampus, selectedBoard, onClose, onSaved }) {
   const label = kind === "department" ? "Department" : "Designation";
   const [values, setValues] = useState({
     departmentName: "",
     departmentCode: "",
+    designationCode: "",
     designationName: "",
     departmentId: "",
     description: "",
@@ -664,7 +736,7 @@ function MasterCreateModal({ kind, staffType, departments = [], selectedCampus, 
         if (!created.boardId && activeBoardId) created.boardId = activeBoardId;
         onSaved("Department created successfully.", created);
       } else {
-        const desigCode = values.designationCode?.trim() || values.designationName.trim().toUpperCase().replace(/[^A-Z0-9]/g, "_").slice(0, 12);
+        const desigCode = buildAutoDesignationCode(values.designationName);
         const payload = {
           name: values.designationName.trim(),
           designationCode: desigCode,
@@ -744,45 +816,16 @@ function MasterCreateModal({ kind, staffType, departments = [], selectedCampus, 
           </div>
         )}
         <div className="master-form-grid">
-          {fields.map(([name, fieldLabel, required, placeholder, type = "text", options = []]) => (
-            <label key={name} className={type === "textarea" ? "is-wide" : ""}>
-              <span>
-                {fieldLabel}
-                {required ? <b> *</b> : null}
-              </span>
-              {type === "department-select" ? (
-                <CustomDepartmentDropdown
-                  value={values[name] ?? ""}
-                  options={filteredDeptOptions}
-                  placeholder={placeholder || "Select Department"}
-                  onChange={(val) => setValues((v) => ({ ...v, [name]: val }))}
-                />
-              ) : type === "select" ? (
-                <select
-                  value={values[name] ?? ""}
-                  onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))}
-                >
-                  <option value="">{placeholder}</option>
-                  {options.map((option) => (
-                    <option key={option}>{option}</option>
-                  ))}
-                </select>
-              ) : type === "textarea" ? (
-                <textarea
-                  value={values[name] ?? ""}
-                  placeholder={placeholder}
-                  onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))}
-                />
-              ) : (
-                <input
-                  type={type}
-                  value={values[name] ?? ""}
-                  placeholder={placeholder}
-                  onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))}
-                />
-              )}
-              {errors[name] ? <small>{errors[name]}</small> : null}
-            </label>
+          {fields.map((field) => (
+            <MasterFormField
+              key={field[0]}
+              field={field}
+              values={values}
+              setValues={setValues}
+              errors={errors}
+              filteredDeptOptions={filteredDeptOptions}
+              autoCodeValue={buildAutoDesignationCode(values.designationName)}
+            />
           ))}
         </div>
         <footer>
@@ -808,8 +851,8 @@ export default function DepartmentManagementPage() {
   const navigate = useNavigate();
   const [routeParams, setRouteParams] = useSearchParams();
   const listUrl = withDepartmentContext("/admin-dashboard/departments", routeParams);
-  const { selectedCampus } = useCampusContext();
-  const { selectedBoard } = useAcademicContext();
+  const { selectedCampus, loading: campusLoading } = useCampusContext();
+  const { selectedBoard, boardsLoading } = useAcademicContext();
 
   const [departments, setDepartments] = useState(() => loadCachedDepartments());
   const [designations, setDesignations] = useState(() => loadCachedDesignations());
@@ -910,8 +953,13 @@ export default function DepartmentManagementPage() {
   };
 
   const requestSeqRef = useRef(0);
+  const deleteDeptInFlightRef = useRef(false);
+  const deleteDesigInFlightRef = useRef(false);
 
   const fetchMasterData = useCallback(async (isManual = false) => {
+    if (!isManual && (campusLoading || boardsLoading)) {
+      return;
+    }
     const currentSeq = ++requestSeqRef.current;
     if (isManual) {
       setIsRefreshing(true);
@@ -1009,7 +1057,7 @@ export default function DepartmentManagementPage() {
         });
       }
     }
-  }, [selectedCampus?.id, selectedCampus?.campusId, selectedBoard?.id, selectedBoard?.boardId]);
+  }, [campusLoading, boardsLoading, selectedCampus?.id, selectedCampus?.campusId, selectedBoard?.id, selectedBoard?.boardId]);
 
   useLiveModuleSync(["Departments", "Designations"], () => {
     fetchMasterData(false);
@@ -1191,15 +1239,24 @@ export default function DepartmentManagementPage() {
     return filteredDesignations.filter((d) => d.status === "Active").length;
   }, [filteredDesignations]);
 
+  const getDeptLinkedDesignationCount = (dept) => {
+    if (!dept?.id) return 0;
+    const localLinked = designations.filter((d) => String(d.departmentId) === String(dept.id)).length;
+    return Math.max(Number(dept.designationCount || 0), localLinked);
+  };
+
   // Delete Department Handler (DELETE /api/v1/departments/{id})
   const handleDeleteDepartment = async () => {
-    if (!pendingDeleteDept?.id) return;
+    if (!pendingDeleteDept?.id || deleteDeptInFlightRef.current || deletingDept) return;
+    deleteDeptInFlightRef.current = true;
+    const targetDept = pendingDeleteDept;
+    const linkedDesigs = getDeptLinkedDesignationCount(targetDept);
     setDeletingDept(true);
     try {
-      await apiClient.delete(apiEndpoints.departments.delete(pendingDeleteDept.id));
-      setToast({ message: `Department "${pendingDeleteDept.name}" deleted successfully.`, type: "success" });
+      await apiClient.delete(apiEndpoints.departments.delete(targetDept.id));
+      setToast({ message: `Department "${targetDept.name}" deleted successfully.`, type: "success" });
       setDepartments((prev) => {
-        const next = prev.filter((d) => d.id !== pendingDeleteDept.id);
+        const next = prev.filter((d) => d.id !== targetDept.id);
         setCachedDepartments(next);
         return next;
       });
@@ -1208,18 +1265,23 @@ export default function DepartmentManagementPage() {
       if (status === 404) {
         setToast({ message: "Department was not found on the server.", type: "warning" });
         setDepartments((prev) => {
-          const next = prev.filter((d) => d.id !== pendingDeleteDept.id);
+          const next = prev.filter((d) => d.id !== targetDept.id);
           setCachedDepartments(next);
           return next;
         });
       } else {
-        const msg = getApiErrorMessage(
+        const rawMsg = getApiErrorMessage(
           error,
           "This department cannot be deleted because it is currently assigned to designations or staff."
         );
+        const msg =
+          rawMsg === "Failed to delete department." && linkedDesigs > 0
+            ? `Cannot delete department "${targetDept.name}" because it has ${linkedDesigs} linked designation(s). Please reassign or delete them first.`
+            : rawMsg;
         setToast({ message: msg, type: "error" });
       }
     } finally {
+      deleteDeptInFlightRef.current = false;
       setDeletingDept(false);
       setPendingDeleteDept(null);
     }
@@ -1227,13 +1289,15 @@ export default function DepartmentManagementPage() {
 
   // Delete Designation Handler (DELETE /api/v1/designations/{id})
   const handleDeleteDesignation = async () => {
-    if (!pendingDeleteDesig?.id) return;
+    if (!pendingDeleteDesig?.id || deleteDesigInFlightRef.current || deletingDesig) return;
+    deleteDesigInFlightRef.current = true;
+    const targetDesig = pendingDeleteDesig;
     setDeletingDesig(true);
     try {
-      await apiClient.delete(apiEndpoints.designations.delete(pendingDeleteDesig.id));
-      setToast({ message: `Designation "${pendingDeleteDesig.name}" deleted successfully.`, type: "success" });
+      await apiClient.delete(apiEndpoints.designations.delete(targetDesig.id));
+      setToast({ message: `Designation "${targetDesig.name}" deleted successfully.`, type: "success" });
       setDesignations((prev) => {
-        const next = prev.filter((d) => d.id !== pendingDeleteDesig.id);
+        const next = prev.filter((d) => d.id !== targetDesig.id);
         setCachedDesignations(next);
         return next;
       });
@@ -1242,7 +1306,7 @@ export default function DepartmentManagementPage() {
       if (status === 404) {
         setToast({ message: "Designation was not found on the server.", type: "warning" });
         setDesignations((prev) => {
-          const next = prev.filter((d) => d.id !== pendingDeleteDesig.id);
+          const next = prev.filter((d) => d.id !== targetDesig.id);
           setCachedDesignations(next);
           return next;
         });
@@ -1254,6 +1318,7 @@ export default function DepartmentManagementPage() {
         setToast({ message: msg, type: "error" });
       }
     } finally {
+      deleteDesigInFlightRef.current = false;
       setDeletingDesig(false);
       setPendingDeleteDesig(null);
     }
@@ -1600,11 +1665,14 @@ export default function DepartmentManagementPage() {
         <ConfirmDialog
           title="Delete department?"
           message={
-            (pendingDeleteDept.designationCount > 0 || pendingDeleteDept.staffCount > 0)
-              ? `Warning: Department "${pendingDeleteDept.name}" has ${pendingDeleteDept.designationCount || 0} active designation(s) and ${pendingDeleteDept.staffCount || 0} assigned staff member(s). You must reassign or remove them before deleting.`
+            (getDeptLinkedDesignationCount(pendingDeleteDept) > 0 || pendingDeleteDept.staffCount > 0)
+              ? `Warning: Department "${pendingDeleteDept.name}" has ${getDeptLinkedDesignationCount(pendingDeleteDept)} linked designation(s) and ${pendingDeleteDept.staffCount || 0} assigned staff member(s). You must reassign or remove them before deleting.`
               : `Are you sure you want to delete department "${pendingDeleteDept.name}"? This action cannot be undone.`
           }
-          confirmLabel={deletingDept ? "Deleting..." : "Delete"}
+          confirmLabel="Delete"
+          loadingLabel="Deleting..."
+          loading={deletingDept}
+          danger
           onCancel={() => setPendingDeleteDept(null)}
           onConfirm={handleDeleteDepartment}
         />
@@ -1619,7 +1687,10 @@ export default function DepartmentManagementPage() {
               ? `Warning: Designation "${pendingDeleteDesig.name}" is currently assigned to ${pendingDeleteDesig.assignedStaffCount} staff member(s). You must reassign them before deleting.`
               : `Are you sure you want to delete designation "${pendingDeleteDesig.name}"? This action cannot be undone.`
           }
-          confirmLabel={deletingDesig ? "Deleting..." : "Delete"}
+          confirmLabel="Delete"
+          loadingLabel="Deleting..."
+          loading={deletingDesig}
+          danger
           onCancel={() => setPendingDeleteDesig(null)}
           onConfirm={handleDeleteDesignation}
         />
@@ -1804,6 +1875,10 @@ export function DepartmentDetailsPage() {
                   <dd>
                     <StatusBadge value={department.status} />
                   </dd>
+                </div>
+                <div>
+                  <dt>Assigned Staff</dt>
+                  <dd><strong>{department.staffCount ?? 0}</strong></dd>
                 </div>
                 {department.description && department.description !== "—" ? (
                   <div className="is-wide">
@@ -1994,6 +2069,7 @@ export function MasterFormPage({ kind }) {
   const [values, setValues] = useState({
     departmentName: "",
     departmentCode: "",
+    designationCode: "",
     designationName: "",
     departmentId: "",
     description: "",
@@ -2022,7 +2098,7 @@ export function MasterFormPage({ kind }) {
         })
         .catch((err) => console.warn("Failed to load departments in master form:", err));
     }
-  }, [kind]);
+  }, [kind, activeCampusId]);
 
   const currentStaffType = values.staffType || "Teaching";
   const filteredDeptOptions = useMemo(() => {
@@ -2142,7 +2218,7 @@ export function MasterFormPage({ kind }) {
         }
         navigate(listUrl);
       } else {
-        const desigCode = values.designationCode?.trim() || values.designationName.trim().toUpperCase().replace(/[^A-Z0-9]/g, "_").slice(0, 12);
+        const desigCode = buildAutoDesignationCode(values.designationName);
         const payload = {
           name: values.designationName.trim(),
           designationCode: desigCode,
@@ -2235,48 +2311,17 @@ export function MasterFormPage({ kind }) {
             )}
 
             <div className="master-form-grid">
-              {fields.map(
-                ([name, fieldLabel, required, placeholder, type = "text", options = []]) => (
-                  <label key={name} className={type === "textarea" ? "is-wide" : ""}>
-                    <span>
-                      {fieldLabel}
-                      {required ? <b> *</b> : null}
-                    </span>
-                    {type === "department-select" ? (
-                      <CustomDepartmentDropdown
-                        value={values[name] ?? ""}
-                        options={filteredDeptOptions}
-                        placeholder={placeholder || "Select Department"}
-                        onChange={(val) => setValues((v) => ({ ...v, [name]: val }))}
-                      />
-                    ) : type === "select" ? (
-                      <select
-                        value={values[name] ?? ""}
-                        onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))}
-                      >
-                        <option value="">{placeholder}</option>
-                        {options.map((option) => (
-                          <option key={option}>{option}</option>
-                        ))}
-                      </select>
-                    ) : type === "textarea" ? (
-                      <textarea
-                        value={values[name] ?? ""}
-                        placeholder={placeholder}
-                        onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))}
-                      />
-                    ) : (
-                      <input
-                        type={type}
-                        value={values[name] ?? ""}
-                        placeholder={placeholder}
-                        onChange={(e) => setValues((v) => ({ ...v, [name]: e.target.value }))}
-                      />
-                    )}
-                    {errors[name] ? <small>{errors[name]}</small> : null}
-                  </label>
-                )
-              )}
+              {fields.map((field) => (
+                <MasterFormField
+                  key={field[0]}
+                  field={field}
+                  values={values}
+                  setValues={setValues}
+                  errors={errors}
+                  filteredDeptOptions={filteredDeptOptions}
+                  autoCodeValue={buildAutoDesignationCode(values.designationName)}
+                />
+              ))}
             </div>
 
             <footer>
