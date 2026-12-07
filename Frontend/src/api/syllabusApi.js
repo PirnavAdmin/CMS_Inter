@@ -1,5 +1,6 @@
 import apiClient from "./apiClient.js";
 import { apiEndpoints } from "./apiEndpoints.js";
+import { normalizeGroupOptions, matchesSubjectContext } from "@/data/subjectMasterData.js";
 
 const options = { requireRealBackend: true };
 const mutation = { ...options, skipNetworkRetry: true };
@@ -18,9 +19,53 @@ const post = async (url, payload) => readResponse(await apiClient.post(url, payl
 const put = async (url, payload) => readResponse(await apiClient.put(url, payload, mutation));
 const patch = async (url, payload) => readResponse(await apiClient.patch(url, payload, mutation));
 const remove = async (url) => readResponse(await apiClient.delete(url, mutation));
+const referenceRows = (response) => {
+  const body = response?.data;
+  if (body?.success === false) throw new Error(body.message || "Could not load academic mappings.");
+  const data = body?.data ?? body?.Data ?? body?.result ?? body?.Result ?? body;
+  if (Array.isArray(data)) return data;
+  for (const key of ["items", "Items", "groups", "Groups", "subjects", "Subjects", "records", "results", "$values"]) if (Array.isArray(data?.[key])) return data[key];
+  throw new Error("The academic mapping API returned an invalid list.");
+};
+const referenceGet = async (url, params, signal) => referenceRows(await apiClient.get(url, { ...options, params, signal }));
+const valueOf = (item, keys) => keys.map((key) => item?.[key]).find((value) => value != null);
+const optionRows = (rows, idKeys, nameKeys) => rows.map((item) => ({ id: valueOf(item, idKeys), name: valueOf(item, nameKeys) })).filter((item) => item.id != null && item.name);
+const programOptions = (rows, groupId) => {
+  const seen = new Set();
+  return rows.map((item) => {
+    const programId = valueOf(item, ["programId", "ProgramId", "id", "Id"]);
+    const name = valueOf(item, ["programName", "ProgramName", "name", "Name"]);
+    if (!Number.isInteger(Number(programId)) || Number(programId) <= 0 || typeof name !== "string" || !name.trim()) throw new Error("Invalid response from /api/v1/groups/" + groupId + "/programs: programId or programName is missing or invalid.");
+    if (seen.has(String(Number(programId)))) throw new Error("Invalid response from /api/v1/groups/" + groupId + "/programs: duplicate programId " + programId + ".");
+    seen.add(String(Number(programId)));
+    return { id: programId, name };
+  });
+};
 
 export const syllabusApi = {
   lookups: (params, signal) => get(apiEndpoints.syllabus.lookups, params, signal),
+  academicBase: async (params, signal) => {
+    const { boardId, academicYearId } = params;
+    const [levels, groups] = await Promise.all([
+      referenceGet(apiEndpoints.boards.academicLevels, { boardId }, signal),
+      referenceGet(apiEndpoints.masterGroups.list, { boardId, academicYearId }, signal),
+    ]);
+    return {
+      academicLevels: optionRows(levels, ["academicLevelId", "AcademicLevelId", "id", "Id"], ["levelName", "LevelName", "academicLevelName", "AcademicLevelName", "name", "Name"]),
+      groups: normalizeGroupOptions(groups.flatMap((row) => row?.groups ?? row?.Groups ?? row?.groupList ?? [row]), boardId).map((row) => ({ id: row.value, name: row.label })),
+    };
+  },
+  academicMappings: async (params, signal) => {
+    const { boardId, academicLevelId, groupId } = params;
+    const [programs, subjects] = await Promise.all([
+      groupId ? referenceGet(apiEndpoints.programs.byGroup(groupId), undefined, signal) : [],
+      academicLevelId && groupId ? referenceGet(apiEndpoints.subjects.context, { boardId, academicLevelId, groupId }, signal) : [],
+    ]);
+    return {
+      programs: programOptions(programs, groupId),
+      subjects: optionRows(subjects.filter((row) => matchesSubjectContext(row, { boardId, academicLevelId, groupId })), ["subjectId", "SubjectId", "id", "Id"], ["subjectName", "SubjectName", "name", "Name"]),
+    };
+  },
   overview: (params, signal) => get(apiEndpoints.syllabus.overview, params, signal),
   list: (params, signal) => get(apiEndpoints.syllabus.list, params, signal),
   details: (id, signal) => get(apiEndpoints.syllabus.byId(id), undefined, signal),

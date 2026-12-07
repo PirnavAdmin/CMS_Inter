@@ -691,6 +691,8 @@ export default function DashboardLayout({
   const { campuses, activeCampuses, selectedCampus, setSelectedCampus } = campusContext;
 
   const { palette } = useTheme();
+  const selectedBoardName =
+    selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.label || selectedBoard?.code || "No Board";
   const [attendanceOpen, setAttendanceOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -1345,7 +1347,9 @@ export default function DashboardLayout({
                                 className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
                                 onClick={() => setSelectedBoard(b)}
                               >
-                                <span className="cms-academic-item-name">{b.name || b.boardName || b.label || b.code}</span>
+                                <span className="cms-academic-item-name cms-board-option-name" title={b.name || b.boardName || b.label || b.code}>
+                                  {b.name || b.boardName || b.label || b.code}
+                                </span>
                                 {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
                               </button>
                             );
@@ -1501,9 +1505,10 @@ export default function DashboardLayout({
               <div className="cms-academic-dropdown-wrap" ref={boardRef}>
                 {isParent || isWarden ? (
                   <div
-                    className="cms-academic-btn"
+                    className="cms-academic-btn cms-board-selector-btn"
                     style={{ cursor: "default", userSelect: "none" }}
                     aria-label="Board"
+                    title={selectedBoardName}
                   >
                     <div className="cms-academic-btn-icon">
                       <NavbarIcon src={navbarBoardIcon} />
@@ -1512,16 +1517,16 @@ export default function DashboardLayout({
                       <span className="cms-academic-btn-label">Board</span>
                       <span
                         className="cms-academic-btn-value"
-                        title={selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.code || "No Board"}
+                        title={selectedBoardName}
                       >
-                        {selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.code || "No Board"}
+                        {selectedBoardName}
                       </span>
                     </div>
                   </div>
                 ) : (
                   <button
                     type="button"
-                    className={`cms-academic-btn ${boardOpen ? "is-open" : ""}`}
+                    className={`cms-academic-btn cms-board-selector-btn ${boardOpen ? "is-open" : ""}`}
                     onClick={() => {
                       setBoardOpen((v) => !v);
                       setYearOpen(false);
@@ -1531,14 +1536,15 @@ export default function DashboardLayout({
                     disabled={boardsLoading || !boards.length}
                     aria-label="Select Board"
                     aria-expanded={boardOpen}
+                    title={selectedBoardName}
                   >
                     <div className="cms-academic-btn-icon">
                       <NavbarIcon src={navbarBoardIcon} />
                     </div>
                     <div className="cms-academic-btn-text">
                       <span className="cms-academic-btn-label">Board</span>
-                      <span className="cms-academic-btn-value" title={selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.code}>
-                        {selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.code || (boardsLoading ? "Loading boards..." : boardsError ? "Unable to load boards" : "No Board")}
+                      <span className="cms-academic-btn-value" title={selectedBoardName}>
+                        {selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.label || selectedBoard?.code || (boardsLoading ? "Loading boards..." : boardsError ? "Unable to load boards" : "No Board")}
                       </span>
                     </div>
                     <ChevronDown size={12} className="cms-academic-btn-arrow" />
@@ -1562,7 +1568,9 @@ export default function DashboardLayout({
                               setBoardOpen(false);
                             }}
                           >
-                            <span className="cms-academic-item-name" title={b.name || b.boardName || b.code}>{b.name || b.boardName || b.code}</span>
+                            <span className="cms-academic-item-name cms-board-option-name" title={b.name || b.boardName || b.label || b.code}>
+                              {b.name || b.boardName || b.label || b.code}
+                            </span>
                             {isSelected && <CheckCircle2 size={16} className="cms-academic-check" />}
                           </button>
                         );

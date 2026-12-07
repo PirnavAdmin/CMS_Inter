@@ -1692,6 +1692,12 @@ html[data-theme="dark"][data-theme-palette="plum"],
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
+/* Give the Board selector more room while leaving Campus and Year sizing intact. */
+.cms-board-selector-btn {
+  max-width: clamp(190px, 21vw, 280px);
+  min-width: 130px;
+}
+
 .cms-academic-btn:hover,
 .cms-academic-btn.is-open {
   border-color: var(--cms-primary, #355e3b);
@@ -1854,6 +1860,13 @@ html[data-theme="dark"][data-theme-palette="plum"],
   color: var(--cms-text, #334155);
   transition: all 0.15s ease;
   text-align: left;
+}
+
+.cms-board-option-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .cms-academic-panel-item:hover {
@@ -2298,6 +2311,11 @@ html[data-theme="dark"][data-theme-palette="plum"],
 }
 
 @media (max-width: 768px) {
+  .cms-board-selector-btn {
+    max-width: min(42vw, 230px);
+    min-width: 120px;
+  }
+
   .cms-context-compact-btn {
     max-width: 145px;
     padding: 2px 7px;

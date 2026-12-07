@@ -128,7 +128,7 @@ test("academic and faculty lookup options show contract names and IDs", async ()
   selects[1].props.onChange("38");
   assert.equal(values.academicLevelId, "1");
   assert.equal(values.groupId, "38");
-  for (const key of ["programId", "subjectId", "sectionId", "facultyStaffId", "syllabusId", "chapterId"]) assert.equal(values[key], "", key);
+  assert.equal(values.programId, "2", "validity is checked after the new mappings arrive");
 
   const invalid = validateLookups({ groups: [{ id: 37, name: "CEC" }, { id: 37, name: "Duplicate" }, { id: 38 }, { name: "Missing ID" }] });
   assert.equal(invalid.data.groups.length, 1);
@@ -136,34 +136,155 @@ test("academic and faculty lookup options show contract names and IDs", async ()
   assert.match(invalid.error, /missing or invalid id or name/);
 });
 
-test("lookup requests use cascading IDs and ignore stale or cancelled responses", async () => {
+test("lookup requests keep board-level names while cancelling stale dependent requests", async () => {
   const snippet = source.slice(source.indexOf("const fields ="), source.indexOf("const planColumns ="));
   const output = await transformWithOxc(snippet, "lookups.jsx", { jsx: { runtime: "classic" } });
   const pending = [];
-  let stored;
-  let cleanup;
+  const states = []; const effects = []; let stateIndex = 0; let effectIndex = 0;
   const context = {
     React, AbortController,
-    useState: (initial) => [stored ?? initial, (update) => { stored = typeof update === "function" ? update(stored) : update; }],
-    useEffect: (fn) => { cleanup = fn(); },
-    syllabusApi: { lookups: (params, signal) => new Promise((resolve, reject) => pending.push({ params, signal, resolve, reject })) },
+    useState: (initial) => { const index = stateIndex++; if (!(index in states)) states[index] = initial; return [states[index], (value) => { states[index] = typeof value === "function" ? value(states[index]) : value; }]; },
+    useEffect: (fn, deps) => { const index = effectIndex++; const previous = effects[index]; if (!previous || deps.some((value, i) => value !== previous.deps[i])) { previous?.cleanup?.(); effects[index] = { deps, cleanup: fn() }; } },
+    syllabusApi: {
+      academicBase: async () => ({ academicLevels: [{ id: 3, name: "First Year" }, { id: 4, name: "Second Year" }], groups: [{ id: 37, name: "Group" }] }),
+      academicMappings: async () => ({ programs: [], subjects: [] }),
+      lookups: (params, signal) => new Promise((resolve) => pending.push({ params, signal, resolve })),
+    },
   };
   vm.runInNewContext(output.code + "; globalThis.lookupHook = useLookups;", context);
   const scope = { campusId: 1, boardId: 2, academicYearId: 23 };
-  context.lookupHook(scope, { academicLevelId: "3", groupId: "37", programId: "", subjectId: "invalid" }, 0);
-  assert.equal(JSON.stringify(pending[0].params), JSON.stringify({ ...scope, academicLevelId: 3, groupId: 37 }));
-  cleanup();
-  assert.equal(pending[0].signal.aborted, true);
-  context.lookupHook(scope, { academicLevelId: "3", groupId: "38" }, 0);
-  pending[1].resolve({ groups: [{ id: 38, name: "Current" }] });
+  const render = (values) => { stateIndex = 0; effectIndex = 0; return context.lookupHook(scope, values, 0); };
+  const first = { academicLevelId: "3" };
+  render(first);
+  pending[0].resolve({});
   await new Promise((resolve) => setImmediate(resolve));
-  pending[0].resolve({ groups: [{ id: 37, name: "Stale" }] });
+  assert.equal(render(first).data.academicLevels[1].name, "Second Year");
+  const second = { academicLevelId: "4" };
+  assert.equal(render(second).data.academicLevels[1].name, "Second Year");
+  assert.equal(pending[1].params.academicLevelId, 4);
+  render({ academicLevelId: "3" });
+  assert.equal(pending[1].signal.aborted, true);
+  pending[1].resolve({ groups: [{ id: 99, name: "Stale" }] });
+  pending[2].resolve({});
   await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(stored.data.groups[0].name, "Current");
-  cleanup();
-  context.lookupHook(scope, { academicLevelId: "3", groupId: "38" }, 1);
-  pending[2].reject({ code: "ERR_CANCELED", message: "canceled" });
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(stored.data.groups[0].name, "Current");
-  assert.equal(stored.error, "");
+  assert.equal(render(first).data.groups[0].name, "Group");
+});
+test("academic mappings use board, level, group and subject context endpoints", async () => {
+  const text = (await readFile(new URL("../../../api/syllabusApi.js", import.meta.url), "utf8")).replace(/^import .*;\r?\n/gm, "").replace("export const syllabusApi", "const syllabusApi");
+  const master = await readFile(new URL("../../../data/subjectMasterData.js", import.meta.url), "utf8");
+  const helpersSource = master.slice(master.indexOf("const readField ="), master.indexOf("export const normalizeGroupName")) + master.slice(master.indexOf("export const normalizeGroupOptions"));
+  const helpers = vm.runInNewContext(helpersSource.replaceAll("export const", "const") + "; ({ normalizeGroupOptions, matchesSubjectContext })");
+  const calls = [];
+  const client = { get: async (url, config) => {
+    calls.push({ url, params: config.params });
+    const records = {
+      "/levels": [{ academicLevelId: 4, levelName: "Year one" }],
+      "/groups": [{ groupId: 37, groupName: "CEC", boardId: 2, academicLevelId: 4 }],
+      "/groups/37/programs": [{ programId: 8, programName: "Program" }],
+      "/subjects/context": [{ subjectId: 11, subjectName: "Subject", boardId: 2, groupId: 37, academicLevelId: 4 }],
+    };
+    return { data: records[url] };
+  } };
+  const endpoints = { boards: { academicLevels: "/levels" }, masterGroups: { list: "/groups" }, programs: { byGroup: (id) => "/groups/" + id + "/programs" }, subjects: { context: "/subjects/context" } };
+  const api = vm.runInNewContext(text + "; syllabusApi", { apiClient: client, apiEndpoints: endpoints, normalizeGroupOptions: helpers.normalizeGroupOptions, matchesSubjectContext: helpers.matchesSubjectContext });
+  const base = await api.academicBase({ boardId: 2, academicYearId: 23 });
+  const result = await api.academicMappings({ boardId: 2, academicYearId: 23, academicLevelId: 4, groupId: 37 });
+  assert.equal(base.academicLevels[0].id, 4);
+  assert.equal(base.groups[0].id, "37");
+  assert.equal(result.programs[0].id, 8);
+  assert.equal(result.subjects[0].id, 11);
+  assert.equal(calls.find((entry) => entry.url === "/levels").params.boardId, 2);
+  assert.equal(calls.find((entry) => entry.url === "/groups").params.boardId, 2);
+  assert.equal(calls.find((entry) => entry.url === "/subjects/context").params.groupId, 37);
+});
+
+test("lookup results are restricted to authoritative mappings and matching published syllabi", async () => {
+  const snippet = source.slice(source.indexOf("const fields ="), source.indexOf("const planColumns ="));
+  const output = await transformWithOxc(snippet, "lookups.jsx", { jsx: { runtime: "classic" } });
+  const context = { React };
+  vm.runInNewContext(output.code + "; globalThis.apply = applyAcademicMappings;", context);
+  const params = { academicLevelId: 4, groupId: 37, programId: 8, subjectId: 11, sectionId: 30 };
+  const result = context.apply({
+    academicLevels: [{ id: 4 }, { id: 5 }], groups: [{ id: 37 }, { id: 38 }], programs: [{ id: 8 }, { id: 9 }], subjects: [{ id: 11 }, { id: 12 }], sections: [{ id: 30 }], faculty: [{ staffId: 2 }],
+    publishedSyllabi: [{ syllabusId: 1, ...params }, { syllabusId: 2, ...params, groupId: 38 }],
+  }, { academicLevels: [{ id: 4 }], groups: [{ id: 37 }], programs: [{ id: 8 }], subjects: [{ id: 11 }] }, params);
+  assert.equal(result.academicLevels.length, 1);
+  assert.equal(result.groups.length, 1);
+  assert.equal(result.programs.length, 1);
+  assert.equal(result.subjects.length, 1);
+  assert.equal(result.publishedSyllabi.length, 1);
+  assert.equal(result.publishedSyllabi[0].syllabusId, 1);
+});
+
+test("both levels use configured groups and subjects without requiring syllabus records", async () => {
+  const snippet = source.slice(source.indexOf("const fields ="), source.indexOf("const planColumns ="));
+  const output = await transformWithOxc(snippet, "lookups.jsx", { jsx: { runtime: "classic" } });
+  const context = { React, useEffect: (fn) => fn() };
+  vm.runInNewContext(output.code + "; globalThis.helpers = { applyAcademicMappings, useReconcileSelections };", context);
+  const groups = [{ id: 37, name: "Group A" }, { id: 38, name: "Group B" }];
+  const mappings = { academicLevels: [{ id: 1, name: "First Year" }, { id: 2, name: "Second Year" }], groups, programs: [{ id: 8, name: "Program" }], subjects: [{ id: 11, name: "Subject" }] };
+  for (const level of [1, 2]) {
+    const result = context.helpers.applyAcademicMappings({ groups: [], subjects: [], publishedSyllabi: [] }, mappings, { academicLevelId: level, groupId: 37, programId: 8 });
+    assert.equal(result.groups.length, 2);
+    assert.equal(result.subjects[0].id, 11);
+    let values = { academicLevelId: String(level), groupId: "37", programId: "8", subjectId: "11" };
+    context.helpers.useReconcileSelections(values, (fn) => { values = fn(values); }, { ready: true, error: "", data: result }, false, true);
+    assert.equal(values.groupId, "37");
+    assert.equal(values.programId, "8");
+    assert.equal(values.subjectId, "11");
+    values = { ...values, programId: "99" };
+    context.helpers.useReconcileSelections(values, (fn) => { values = fn(values); }, { ready: true, error: "", data: result }, false, true);
+    assert.equal(values.programId, "");
+    assert.equal(values.subjectId, "");
+  }
+});
+
+test("switching groups uses only the latest mapped programs without synthetic options", async () => {
+  const snippet = source.slice(source.indexOf("const fields ="), source.indexOf("const planColumns ="));
+  const output = await transformWithOxc(snippet, "lookups.jsx", { jsx: { runtime: "classic" } });
+  const states = []; const effects = []; const requests = []; const lookups = []; let stateIndex = 0; let effectIndex = 0;
+  const context = {
+    React, AbortController,
+    useState: (initial) => { const index = stateIndex++; if (!(index in states)) states[index] = initial; return [states[index], (value) => { states[index] = typeof value === "function" ? value(states[index]) : value; }]; },
+    useEffect: (fn, deps) => { const index = effectIndex++; const old = effects[index]; if (!old || deps.some((value, i) => value !== old.deps[i])) { old?.cleanup?.(); effects[index] = { deps, cleanup: fn() }; } },
+    syllabusApi: {
+      academicBase: async () => ({ academicLevels: [{ id: 3, name: "Year" }], groups: [{ id: 37, name: "A" }, { id: 38, name: "B" }] }),
+      academicMappings: (params, signal) => new Promise((resolve) => requests.push({ params, signal, resolve })),
+      lookups: async (params) => { lookups.push(params); return {}; },
+    },
+  };
+  vm.runInNewContext(output.code + "; globalThis.helpers = { useLookups, Filters };", context);
+  const scope = { campusId: 1, boardId: 2, academicYearId: 23 };
+  const values = { academicLevelId: "3", groupId: "37", programId: "1", subjectId: "9", status: "" };
+  const render = () => { stateIndex = 0; effectIndex = 0; return context.helpers.useLookups(scope, values, 0); };
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  render();
+  requests[0].resolve({ programs: [{ id: 1, name: "Program A" }], subjects: [{ id: 9, name: "Subject A" }] });
+  await flush();
+  let lookup = render(); await flush(); lookup = render();
+  let html = renderToStaticMarkup(React.createElement(context.helpers.Filters, { values, setValues() {}, lookup: lookup.data }));
+  assert.match(html, /Program A/); assert.doesNotMatch(html, /Current Program/);
+  values.groupId = "38";
+  lookup = render();
+  html = renderToStaticMarkup(React.createElement(context.helpers.Filters, { values, setValues() {}, lookup: lookup.data }));
+  assert.doesNotMatch(html, /Current Program|Program A/);
+  assert.equal(lookups.at(-1).groupId, 38); assert.equal(lookups.at(-1).programId, undefined);
+  values.groupId = "37"; render();
+  assert.equal(requests[1].signal.aborted, true);
+  values.groupId = "38"; render();
+  assert.equal(requests[2].signal.aborted, true);
+  requests[3].resolve({ programs: [{ id: 2, name: "Program B" }], subjects: [] });
+  await flush(); lookup = render(); await flush(); lookup = render();
+  requests[1].resolve({ programs: [{ id: 1, name: "Stale" }], subjects: [] });
+  await flush(); lookup = render();
+  html = renderToStaticMarkup(React.createElement(context.helpers.Filters, { values, setValues() {}, lookup: lookup.data }));
+  assert.match(html, /Program B/); assert.doesNotMatch(html, /Current Program|Program A|Stale/);
+});
+
+test("missing program name reports the group mapping endpoint", async () => {
+  const text = (await readFile(new URL("../../../api/syllabusApi.js", import.meta.url), "utf8")).replace(/^import .*;\r?\n/gm, "").replace("export const syllabusApi", "const syllabusApi");
+  const client = { get: async (url) => ({ data: url.includes("/programs") ? [{ programId: 1 }] : [] }) };
+  const endpoints = { programs: { byGroup: (id) => "/api/v1/groups/" + id + "/programs" }, subjects: { context: "/subjects/context" } };
+  const api = vm.runInNewContext(text + "; syllabusApi", { apiClient: client, apiEndpoints: endpoints, matchesSubjectContext: () => true });
+  await assert.rejects(api.academicMappings({ boardId: 2, academicLevelId: 3, groupId: 37 }), /\/api\/v1\/groups\/37\/programs: programId or programName/);
 });
