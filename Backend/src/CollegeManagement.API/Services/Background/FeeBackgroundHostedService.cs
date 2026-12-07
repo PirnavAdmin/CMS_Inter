@@ -21,17 +21,17 @@ namespace CollegeManagement.API.Services.Background;
 /// </summary>
 public class FeeBackgroundHostedService : BackgroundService
 {
-    private readonly IServiceProvider _serviceProvider;
+    private readonly ITenantJobRunner _tenantJobRunner;
     private readonly ILogger<FeeBackgroundHostedService> _logger;
 
-    // Cache of (installmentId, reminderDate) to prevent duplicate reminders within 24h
-    private static readonly ConcurrentDictionary<int, DateTime> _lastRemindedUtc = new();
+    // Cache of ((collegeId, installmentId), reminderDate) to prevent duplicate reminders within 24h
+    private static readonly ConcurrentDictionary<(int CollegeId, int InstallmentId), DateTime> _lastRemindedUtc = new();
 
     public FeeBackgroundHostedService(
-        IServiceProvider serviceProvider,
+        ITenantJobRunner tenantJobRunner,
         ILogger<FeeBackgroundHostedService> logger)
     {
-        _serviceProvider = serviceProvider;
+        _tenantJobRunner = tenantJobRunner;
         _logger = logger;
     }
 
@@ -71,12 +71,18 @@ public class FeeBackgroundHostedService : BackgroundService
         _logger.LogInformation("FeeBackgroundHostedService stopped.");
     }
 
-    private async Task RunFeeMaintenanceCycleAsync(CancellationToken ct)
+    private Task RunFeeMaintenanceCycleAsync(CancellationToken ct)
     {
-        using var scope = _serviceProvider.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var notificationService = scope.ServiceProvider.GetService<INotificationService>();
+        return _tenantJobRunner.RunForAllTenantsAsync(nameof(FeeBackgroundHostedService), async (sp, collegeId, token) =>
+        {
+            var context = sp.GetRequiredService<AppDbContext>();
+            var notificationService = sp.GetService<INotificationService>();
+            await RunTenantFeeMaintenanceCycleAsync(context, notificationService, collegeId, token);
+        }, ct);
+    }
 
+    private async Task RunTenantFeeMaintenanceCycleAsync(AppDbContext context, INotificationService? notificationService, int collegeId, CancellationToken ct)
+    {
         var today = DateTime.UtcNow.Date;
 
         // ========================= JOB 1: OVERDUE SCANNING =========================
@@ -157,8 +163,9 @@ public class FeeBackgroundHostedService : BackgroundService
                 var student = inst.FeePaymentPlan?.StudentFee?.Student;
                 if (student == null) continue;
 
-                // Check 24-hour reminder suppression
-                if (_lastRemindedUtc.TryGetValue(inst.FeeInstallmentId, out var lastSent) &&
+                // Check 24-hour reminder suppression scoped by CollegeId + InstallmentId
+                var remindKey = (collegeId, inst.FeeInstallmentId);
+                if (_lastRemindedUtc.TryGetValue(remindKey, out var lastSent) &&
                     (now - lastSent).TotalHours < 24)
                 {
                     continue;
@@ -182,7 +189,7 @@ public class FeeBackgroundHostedService : BackgroundService
                         inst.FeeInstallmentId,
                         $"/student/fees");
 
-                    _lastRemindedUtc[inst.FeeInstallmentId] = now;
+                    _lastRemindedUtc[remindKey] = now;
                     remindersSent++;
                 }
                 catch (Exception notifEx)

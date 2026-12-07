@@ -529,6 +529,25 @@ namespace CollegeManagement.API.Repositories.Implementations
             };
         }
 
+        public async Task<(int? CollegeId, string? Email, string? RoleName, bool IsActive)?> GetRawUserIdentityAsync(int userId)
+        {
+            var row = await Connection.QueryFirstOrDefaultAsync<dynamic>(@"
+                SELECT u.CollegeId, u.Email, r.RoleName, u.IsActive
+                FROM Users u
+                LEFT JOIN Roles r ON u.RoleId = r.RoleId
+                WHERE u.UserId = @UserId
+                LIMIT 1;",
+                new { UserId = userId });
+
+            if (row == null) return null;
+
+            int? collegeId = row.CollegeId != null ? Convert.ToInt32(row.CollegeId) : null;
+            string? email = row.Email as string;
+            string? roleName = row.RoleName as string;
+            bool isActive = row.IsActive != null && Convert.ToBoolean(row.IsActive);
+            return (collegeId, email, roleName, isActive);
+        }
+
         public async Task<bool> UpdateUserAsync(int userId, SuperAdminUpdateUserRequest request)
         {
             var p = new DynamicParameters();

@@ -5,16 +5,16 @@ namespace CollegeManagement.API.Services.Background;
 
 public sealed class FeePaymentEmailDispatcherWorker : BackgroundService
 {
-    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ITenantJobRunner _tenantJobRunner;
     private readonly PaymentEmailDispatchSignal _signal;
     private readonly ILogger<FeePaymentEmailDispatcherWorker> _logger;
 
     public FeePaymentEmailDispatcherWorker(
-        IServiceScopeFactory scopeFactory,
+        ITenantJobRunner tenantJobRunner,
         PaymentEmailDispatchSignal signal,
         ILogger<FeePaymentEmailDispatcherWorker> logger)
     {
-        _scopeFactory = scopeFactory;
+        _tenantJobRunner = tenantJobRunner;
         _signal = signal;
         _logger = logger;
     }
@@ -37,12 +37,16 @@ public sealed class FeePaymentEmailDispatcherWorker : BackgroundService
         {
             try
             {
-                using var scope = _scopeFactory.CreateScope();
-                var outboxService = scope.ServiceProvider.GetRequiredService<IPaymentEmailOutboxService>();
-                int processed = await outboxService.DispatchDueAsync(20, stoppingToken);
+                bool anyFullBatch = false;
+                await _tenantJobRunner.RunForAllTenantsAsync(nameof(FeePaymentEmailDispatcherWorker), async (sp, collegeId, ct) =>
+                {
+                    var outboxService = sp.GetRequiredService<IPaymentEmailOutboxService>();
+                    int processed = await outboxService.DispatchDueAsync(20, ct);
+                    if (processed >= 20) anyFullBatch = true;
+                }, stoppingToken);
 
-                // If a full batch was processed, drain again immediately without waiting
-                if (processed >= 20)
+                // If any tenant processed a full batch, drain again immediately without waiting
+                if (anyFullBatch)
                     continue;
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
