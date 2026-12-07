@@ -453,6 +453,33 @@ const CANTEEN_ADMIN_USER_SECTION = {
   ],
 };
 
+const cashierMenu = [
+  {
+    section: "Campus Canteen",
+    items: [
+      { to: "/cashier-dashboard", label: "Dashboard", icon: dashboardIcon },
+      { to: "/cashier-dashboard/orders", label: "Order Management", icon: attendanceIcon },
+      { to: "/cashier-dashboard/reports", label: "Reports", icon: reportsAnalyticsIcon },
+    ],
+  },
+  {
+    section: "HR & Self Service",
+    items: [
+      { to: "/cashier-dashboard/profile", label: "My Profile", icon: staffIcon },
+      { to: "/cashier-dashboard/my-attendance", label: "My Attendance", icon: generatedSidebarIcons.staffAttendance },
+      { to: "/cashier-dashboard/leave", label: "Staff Leave", icon: generatedSidebarIcons.staffLeave },
+      { to: "/cashier-dashboard/reimbursements", label: "Reimbursements", icon: reimbursementIcon },
+      { to: "/cashier-dashboard/holidays", label: "Holidays", icon: holidayManagementIcon },
+    ],
+  },
+  {
+    section: "Administration",
+    items: [
+      { to: "/cashier-dashboard/settings", label: "Settings", icon: settingsTemplatesIcon },
+    ],
+  },
+];
+
 const searchIndex = createSearchIndex(menu);
 
 const parentSearchIndex = [
@@ -787,12 +814,14 @@ export default function DashboardLayout({
   const isPrincipal = !isWarden && (isPrincipalRole(user?.role) || pathname.startsWith("/principal-dashboard"));
   const isExamCell = !isWarden && (isExamCellRole(user?.role) || pathname.startsWith("/exam-cell-dashboard"));
   const isCanteenAdmin = !isWarden && isCanteenAdminRole(user?.role, user);
+  const isCashier = !isWarden && !isCanteenAdmin && (String(user?.role || "").toLowerCase() === "cashier" || pathname.startsWith("/cashier-dashboard"));
   const isAdminPortalUser =
     !isWarden &&
     !isParent &&
     !isPrincipal &&
     !isExamCell &&
     !isCanteenAdmin &&
+    !isCashier &&
     (!user || hasRole("ADMIN", user) || hasRole("SUPER_ADMIN", user));
   const activeMenu = useMemo(() => {
     let base = menuOverride;
@@ -801,6 +830,7 @@ export default function DashboardLayout({
       else if (isParent) base = parentMenu;
       else if (isPrincipal) base = principalMenu;
       else if (isExamCell) base = examCellMenu;
+      else if (isCashier) base = cashierMenu;
       else base = menu;
     }
     let filtered = base;
@@ -823,7 +853,7 @@ export default function DashboardLayout({
     if (isCanteenAdmin && !menuOverride) {
       return [...filtered, CANTEEN_ADMIN_USER_SECTION];
     }
-    if (!isCanteenAdmin && !isWarden && !isParent && !isPrincipal && !isExamCell && !menuOverride) {
+    if (!isCanteenAdmin && !isWarden && !isParent && !isPrincipal && !isExamCell && !isCashier && !menuOverride) {
       return filtered.map((group) =>
         group.section === "Campus Canteen"
           ? {
@@ -841,7 +871,7 @@ export default function DashboardLayout({
       );
     }
     return filtered;
-  }, [isWarden, isParent, isPrincipal, isExamCell, isCanteenAdmin, menuOverride, user, effectivePermissions, permsHasFetched]);
+  }, [isWarden, isParent, isPrincipal, isExamCell, isCanteenAdmin, isCashier, menuOverride, user, effectivePermissions, permsHasFetched]);
   const currentSearchIndex = useMemo(() => {
     if (searchIndexOverride) return searchIndexOverride;
     if (user && !hasRole("SUPER_ADMIN", user) && !hasRole("ADMIN", user)) {
@@ -849,9 +879,9 @@ export default function DashboardLayout({
     }
     return menuOverride ? createSearchIndex(activeMenu) : isWarden ? wardenSearchIndex : isParent ? parentSearchIndex : isPrincipal ? createSearchIndex(activeMenu) : isExamCell ? examCellSearchIndex : createSearchIndex(activeMenu);
   }, [searchIndexOverride, user, menuOverride, activeMenu, isWarden, isParent, isPrincipal, isExamCell]);
-  const resolvedProfilePath = profilePath || (isWarden ? "/warden-dashboard/profile" : isParent ? "/parent-dashboard/profile" : isExamCell ? "/exam-cell-dashboard/profile" : isCanteenAdmin ? "/admin-dashboard/canteen/profile" : "/admin-dashboard/settings/my-profile");
+  const resolvedProfilePath = profilePath || (isWarden ? "/warden-dashboard/profile" : isParent ? "/parent-dashboard/profile" : isExamCell ? "/exam-cell-dashboard/profile" : isCanteenAdmin ? "/admin-dashboard/canteen/profile" : isCashier ? "/cashier-dashboard/profile" : "/admin-dashboard/settings/my-profile");
   const resolvedSettingsPath = settingsPath === undefined ? (isWarden ? "/warden-dashboard/settings" : isParent ? "/parent-dashboard/settings" : isExamCell ? "/exam-cell-dashboard/settings" : "/dashboard/settings") : settingsPath;
-  const canManageAcademicContext = !isParent && !isWarden && !isExamCell && !menuOverride;
+  const canManageAcademicContext = !isParent && !isWarden && !isExamCell && !isCashier && !menuOverride;
   const pageMenuItem = useMemo(() => menuBreadcrumbForPath(pathname, activeMenu), [pathname, activeMenu]);
   const pageIcon = PAGE_TITLE_ICON_OVERRIDES[breadcrumbKey(title)] ?? pageIconForPathAlias(pathname) ?? menuIconForTitle(title, activeMenu) ?? pageMenuItem?.icon;
   const pageTitleNode = title ? <div className="cms-page-title">{pageIcon ? <PageTitleIcon icon={pageIcon} /> : null}<div className="cms-page-title-copy"><h1>{title}</h1>{subtitle ? <p>{subtitle}</p> : null}</div></div> : null;
@@ -1025,6 +1055,7 @@ export default function DashboardLayout({
     const [basePath, searchStr] = to.split("?");
     if (basePath === "/admin-dashboard" || basePath === "/dashboard") return pathname === "/admin-dashboard" || pathname === "/dashboard";
     if (basePath === "/admin-dashboard/canteen") return pathname === "/admin-dashboard/canteen" || pathname === "/admin-dashboard/canteen/";
+    if (basePath === "/cashier-dashboard") return pathname === "/cashier-dashboard" || pathname === "/cashier-dashboard/";
     if (basePath === "/accountant-dashboard") return pathname === "/accountant-dashboard";
     if (basePath === "/accountant-dashboard/payroll") return pathname === basePath || pathname === `${basePath}/`;
     if (basePath === "/parent-dashboard") return pathname === "/parent-dashboard";
