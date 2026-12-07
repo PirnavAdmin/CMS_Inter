@@ -40,6 +40,7 @@ export default function CashierPortalRoutes() {
       breadcrumb={[{ label: 'Campus Canteen' }, { label: headerMeta.title }]}
       profilePath="/cashier-dashboard/profile"
       settingsPath="/cashier-dashboard/settings"
+      showBoardSelector={false}
       hidePageHeader
     >
       <CanteenProviders embedded>
