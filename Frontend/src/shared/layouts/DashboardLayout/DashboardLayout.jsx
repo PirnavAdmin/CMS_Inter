@@ -1356,6 +1356,7 @@ export default function DashboardLayout({
                         </div>
 
                         {/* Board Section */}
+                        {showBoardSelector && (
                         <div className="cms-context-modal-section">
                           <div className="cms-academic-panel-header">Select Board</div>
                           <div className="cms-academic-panel-list">
@@ -1405,6 +1406,7 @@ export default function DashboardLayout({
                             </div>
                           )}
                         </div>
+                        )}
 
                         {/* Academic Year Section */}
                         <div className="cms-context-modal-section">
@@ -1536,6 +1538,7 @@ export default function DashboardLayout({
                   </div>
 
                   {/* Board Selector */}
+                  {showBoardSelector && (
                   <div className="cms-academic-dropdown-wrap" ref={boardRef}>
                     {isParent || isWarden ? (
                       <div
@@ -1625,6 +1628,7 @@ export default function DashboardLayout({
                       </div>
                     )}
                   </div>
+                  )}
 
                   {/* Academic Year Selector */}
                   <div className="cms-academic-dropdown-wrap" ref={yearRef}>
