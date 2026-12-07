@@ -138,45 +138,67 @@ export function applySyllabusReview(chapters) {
   return chapters.map((chapter) => ({
     chapterId: null,
     chapterName: chapter.chapterName.trim(),
-    description: "",
-    estimatedPeriods: "",
-    topics: chapter.topics.map((topic) => ({ topicId: null, topicName: topic.topicName.trim(), description: "" })),
+    description: chapter.description ?? "",
+    estimatedPeriods: chapter.estimatedPeriods ?? "",
+    sequenceNo: chapter.sequenceNo,
+    topics: chapter.topics.map((topic) => ({ topicId: null, topicName: topic.topicName.trim(), description: topic.description ?? "", sequenceNo: topic.sequenceNo })),
   }));
 }
-export function normalizeExtractedSyllabus(chapters) {
-  if (!Array.isArray(chapters)) throw new Error("The extraction service returned an invalid chapter list.");
-  return chapters.map((chapter) => {
-    if (typeof chapter?.chapterName !== "string" || !Array.isArray(chapter.topics)) throw new Error("The extraction service returned an invalid chapter or topic structure.");
+export function normalizeExtractedSyllabus(result) {
+  const chapters = result?.chapters;
+  if (!Array.isArray(chapters) || chapters.length === 0) throw new Error("The extraction service returned no chapters. Check the PDF or try another file.");
+  const normalized = chapters.map((chapter, chapterIndex) => {
+    if (typeof chapter?.chapterName !== "string" || !chapter.chapterName.trim() || !Array.isArray(chapter.topics)) throw new Error("The extraction service returned an invalid chapter or topic structure.");
     return {
       chapterName: chapter.chapterName,
-      topics: chapter.topics.map((topic) => {
-        if (typeof topic?.topicName !== "string") throw new Error("The extraction service returned an invalid topic title.");
-        return { topicName: topic.topicName };
+      description: chapter.description ?? "",
+      estimatedPeriods: chapter.estimatedPeriods ?? "",
+      sequenceNo: Number.isFinite(Number(chapter.sequenceNo)) && Number(chapter.sequenceNo) > 0 ? Number(chapter.sequenceNo) : chapterIndex + 1,
+      topics: chapter.topics.map((topic, topicIndex) => {
+        if (typeof topic?.topicName !== "string" || !topic.topicName.trim()) throw new Error("The extraction service returned an invalid topic title.");
+        return { topicName: topic.topicName, description: topic.description ?? "", sequenceNo: Number.isFinite(Number(topic.sequenceNo)) && Number(topic.sequenceNo) > 0 ? Number(topic.sequenceNo) : topicIndex + 1 };
       }),
     };
   });
+  return { chapters: normalized, extractionMode: result.extractionMode, fileName: result.fileName, fileSizeBytes: result.fileSizeBytes, pageCount: result.pageCount, warnings: Array.isArray(result.warnings) ? result.warnings.filter((warning) => typeof warning === "string" && warning.trim()) : [] };
+}
+export function hasSyllabusDraftContent(chapters = []) {
+  return chapters.some((chapter) => Boolean(chapter.chapterName?.trim() || chapter.description?.trim() || chapter.estimatedPeriods !== "" && chapter.estimatedPeriods != null || chapter.topics?.some((topic) => topic.topicName?.trim() || topic.description?.trim())));
+}
+export function appendExtractedSyllabus(existing, extracted) {
+  const nextSequence = existing.reduce((max, chapter, index) => Math.max(max, Number(chapter.sequenceNo) || index + 1), 0);
+  return [...existing, ...extracted.map((chapter, index) => ({ ...chapter, chapterId: null, sequenceNo: nextSequence + index + 1, topics: chapter.topics.map((topic, topicIndex) => ({ ...topic, topicId: null, sequenceNo: topicIndex + 1 })) }))];
+}
+export function extractionModeLabel(mode) {
+  return ({ Text: "Extracted from Text PDF", Ocr: "Extracted via OCR", Mixed: "Extracted using Text and OCR" })[mode] || "Extracted syllabus structure";
 }
 export async function runSyllabusExtraction(file, extractionService, setState) {
-  setState({ status: "loading", chapters: [], error: "" });
+  setState({ status: "loading", chapters: [], error: "", warnings: [], extractionMode: "", pageCount: null });
   try {
-    const chapters = normalizeExtractedSyllabus(await extractionService(file));
-    setState({ status: "success", chapters, error: "" });
-    return chapters;
+    const result = normalizeExtractedSyllabus(await extractionService(file));
+    setState({ status: "success", ...result, error: "" });
+    return result;
   } catch (err) {
-    setState({ status: "error", chapters: [], error: message(err) });
+    const status = err?.response?.status;
+    const error = err?.response?.data?.message
+      || (status === 401 ? "Your session may have expired. Sign in again and retry extraction."
+        : status === 403 ? "You do not have permission to extract this syllabus PDF."
+          : status === 415 ? "Unsupported file type. Select a PDF file."
+            : ["ECONNABORTED", "ETIMEDOUT"].includes(err?.code) ? "PDF extraction timed out. Check your connection and retry."
+              : !err?.response && (err?.code === "ERR_NETWORK" || err?.message === "Network Error") ? "Could not reach the extraction service. Check your connection and retry."
+                : message(err) || "Failed to extract chapters from PDF.");
+    setState({ status: "error", chapters: [], error, warnings: [], extractionMode: "", pageCount: null });
     return null;
   }
 }
-// Integration point: connect only after the backend extraction contract is confirmed.
-async function requestSyllabusPdfExtraction() {
-  throw new Error("PDF chapter extraction is not connected. The backend extraction API contract must be confirmed first.");
-}
+async function requestSyllabusPdfExtraction(file) { return syllabusApi.extractFromPdf(file); }
 function Workspace({ scope, names }) {
   const [params, setParams] = useSearchParams(); const tab = tabs.some(([key]) => key === params.get("tab")) ? params.get("tab") : "overview";
   const [filters, setFilters] = useState(blank); const [search, setSearch] = useState(""); const [searchTerm, setSearchTerm] = useState(""); const [page, setPage] = useState(1); const [sectionPage, setSectionPage] = useState(1); const [delayPage, setDelayPage] = useState(1);
   const [loaded, setLoaded] = useState(null); const [loadError, setLoadError] = useState(""); const [loading, setLoading] = useState(false); const [revision, setRevision] = useState(0); const request = useRef(0); const inFlight = useRef(false); const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(null); const [planForm, setPlanForm] = useState(null); const [tracking, setTracking] = useState(null); const [view, setView] = useState(null); const [error, setError] = useState(""); const [toast, setToast] = useState("");
   const [extraction, setExtraction] = useState({ status: "idle", chapters: [], error: "" });
+  const extractionStructureLocked = Boolean(form?.syllabusId) && form?.isStructureLocked !== false;
   const lookup = useLookups(scope, filters, revision); const modalLookup = useLookups(scope, form || planForm || {}, revision, Boolean(form || planForm));
   useReconcileSelections(filters, setFilters, lookup, tab !== "setup", tab !== "overview");
   useReconcileSelections(form, setForm, modalLookup, false, Boolean(form));
@@ -237,16 +259,19 @@ function Workspace({ scope, names }) {
     setExtraction({ status: "idle", chapters: [], error: "" });
   };
   const extractPdf = async () => {
-    if (!form?.pdf || busy) return;
+    if (!form?.pdf || busy || inFlight.current || extraction.status === "loading") return;
     const validation = validateSyllabusPdf(form.pdf);
     if (validation) { setError(validation); return; }
-    await runSyllabusExtraction(form.pdf, requestSyllabusPdfExtraction, setExtraction);
+    setError("");
+    inFlight.current = true; setBusy(true);
+    try { await runSyllabusExtraction(form.pdf, requestSyllabusPdfExtraction, setExtraction); }
+    finally { inFlight.current = false; setBusy(false); }
   };
-  const confirmExtractedContent = () => {
-    if (!extraction.chapters.length || form?.savedId || form?.isStructureLocked) return;
-    setForm((old) => ({ ...old, chapters: applySyllabusReview(extraction.chapters) }));
-    setExtraction({ status: "idle", chapters: [], error: "" });
-    setToast("Reviewed chapters and topics added to the syllabus form. Complete estimated periods before saving.");
+  const handleApplyExtraction = (mode) => {
+    if (!extraction.chapters.length || form?.savedId || extractionStructureLocked) return;
+    setForm((old) => ({ ...old, chapters: mode === "append" ? appendExtractedSyllabus(old.chapters, extraction.chapters) : applySyllabusReview(extraction.chapters) }));
+    setExtraction({ status: "idle", chapters: [], error: "", warnings: [], extractionMode: "", pageCount: null });
+    setToast(mode === "append" ? "Extracted chapters appended to the existing syllabus draft." : "Reviewed chapters and topics added to the syllabus form. Complete estimated periods before saving.");
   };
   const updateReviewChapter = (index, update) => setExtraction((old) => ({ ...old, chapters: updateSyllabusReviewChapter(old.chapters, index, update) }));
   const updateReviewTopic = (chapterIndex, topicIndex, update) => setExtraction((old) => ({ ...old, chapters: updateSyllabusReviewTopic(old.chapters, chapterIndex, topicIndex, update) }));
@@ -274,23 +299,27 @@ function Workspace({ scope, names }) {
     <h3>Syllabus Information</h3><div className="cms-syllabus-grid">{[["title", "Syllabus Title"], ["version", "Version / Board Reference"], ["description", "Description"], ["textbookReference", "Textbook / Reference Material"]].map(([key, label]) => <label className="cms-field" key={key}>{label}<input disabled={Boolean(form.savedId)} value={form[key] || ""} onChange={(e) => setForm((old) => ({ ...old, [key]: e.target.value }))} /></label>)}</div>
     <h3>Chapters and Topics</h3>{form.chapters.map((c, index) => <details key={c.chapterId || "new-" + index}><summary>Chapter {index + 1}: {c.chapterName || "New chapter"}</summary><div className="cms-syllabus-grid">{[["chapterName", "Chapter / Unit Name", "text"], ["description", "Description", "text"], ["estimatedPeriods", "Estimated Periods", "number"]].map(([key, label, type]) => <label className="cms-field" key={key}>{label}<input type={type} min={type === "number" ? 0 : undefined} disabled={Boolean(form.savedId)} value={c[key] ?? ""} onChange={(e) => chapterUpdate(index, (old) => ({ ...old, [key]: e.target.value }))} /></label>)}</div>{c.topics.map((topic, n) => <div className="cms-syllabus-topic" key={topic.topicId || "new-" + n}>{[["topicName", "Topic " + (n + 1)], ["description", "Description"]].map(([key, label]) => <label className="cms-field" key={key}>{label}<input disabled={Boolean(form.savedId)} value={topic[key] || ""} onChange={(e) => chapterUpdate(index, (old) => ({ ...old, topics: old.topics.map((t, i) => i === n ? { ...t, [key]: e.target.value } : t) }))} /></label>)}<button className="cms-btn cms-btn-ghost" disabled={form.isStructureLocked || Boolean(form.savedId)} onClick={() => chapterUpdate(index, (old) => ({ ...old, topics: old.topics.filter((_, i) => i !== n) }))}>Remove Topic</button></div>)}<button className="cms-btn cms-btn-ghost" disabled={form.isStructureLocked || Boolean(form.savedId)} onClick={() => chapterUpdate(index, (old) => ({ ...old, topics: [...old.topics, { topicId: null, topicName: "", description: "" }] }))}>Add Topic</button><button className="cms-btn cms-btn-ghost" disabled={form.isStructureLocked || Boolean(form.savedId)} onClick={() => { if (window.confirm("Remove this chapter?")) setForm((old) => ({ ...old, chapters: old.chapters.filter((_, i) => i !== index) })); }}>Remove Chapter</button></details>)}<button className="cms-btn cms-btn-outline" disabled={form.isStructureLocked || Boolean(form.savedId)} onClick={() => setForm((old) => ({ ...old, chapters: [...old.chapters, newChapter()] }))}><Plus size={14} /> Add Chapter</button><h3>Syllabus Summary</h3><p>{form.chapters.length} chapters · {form.chapters.reduce((n, c) => n + c.topics.length, 0)} topics · {form.chapters.reduce((n, c) => n + (Number(c.estimatedPeriods) || 0), 0)} periods</p>
     <h3>Official Syllabus PDF</h3>
-    <label className="cms-field">{form.pdf ? "Replace PDF" : form.hasPdf && !form.removePdf ? "Replace existing PDF" : "Select a PDF"}<input type="file" accept="application/pdf,.pdf" disabled={Boolean(form.savedId) && busy} onClick={(e) => { e.currentTarget.value = ""; }} onChange={(e) => { selectPdf(e.target.files?.[0]); e.target.value = ""; }} /></label>
+    <label className="cms-field">{form.pdf ? "Replace PDF" : form.hasPdf && !form.removePdf ? "Replace existing PDF" : "Select a PDF"}<input type="file" accept="application/pdf,.pdf" disabled={busy || extraction.status === "loading"} onClick={(e) => { e.currentTarget.value = ""; }} onChange={(e) => { selectPdf(e.target.files?.[0]); e.target.value = ""; }} /></label>
     {form.pdf && <small className="cms-syllabus-upload-note">The selected PDF is uploaded when you save this syllabus.</small>}
     {form.pdf && <div className="cms-syllabus-pdf-file"><FileText size={17} /><span><strong>{form.pdf.name}</strong><small>{formatSyllabusFileSize(form.pdf.size)}</small></span><button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={removeSelectedPdf} aria-label="Remove selected PDF" title="Remove selected PDF"><X size={15} /> Remove</button></div>}
     {!form.pdf && form.hasPdf && !form.removePdf && <div className="cms-syllabus-pdf-file"><FileText size={17} /><span><strong>{form.pdfFileName || "Existing syllabus PDF"}</strong><small>Previously uploaded file</small></span><button type="button" className="cms-btn cms-btn-ghost" onClick={() => pdfAction(form, true)}>Preview</button><button type="button" className="cms-btn cms-btn-ghost" onClick={() => pdfAction(form, false)}>Download</button><button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => { if (window.confirm("Remove this PDF after saving?")) removeSelectedPdf(); }}>Remove</button></div>}
     {form.removePdf && <p className="cms-alert">The existing PDF will be removed after you save.</p>}
     <div className="cms-syllabus-extraction">
-      <button type="button" className="cms-btn cms-btn-outline" disabled={!form.pdf || busy || extraction.status === "loading" || Boolean(form.savedId) || Boolean(form.isStructureLocked)} onClick={extractPdf}><FileText size={15} /> Extract Chapters &amp; Topics</button>
+      <button type="button" className="cms-btn cms-btn-outline" disabled={!form.pdf || busy || extraction.status === "loading" || Boolean(form.savedId) || extractionStructureLocked} onClick={extractPdf}><FileText size={15} /> Extract Chapters &amp; Topics</button>
       {!form.pdf && <small>Select a valid PDF to start the extraction workflow.</small>}
+      {form.syllabusId && form.isStructureLocked === true && <p className="cms-alert">Chapters and topics cannot be replaced because teaching plans already exist. Use Duplicate to create a syllabus with a modified structure.</p>}
+      {form.syllabusId && form.isStructureLocked !== true && form.isStructureLocked !== false && <p className="cms-alert">The chapter and topic lock status could not be verified, so extraction is disabled. Refresh the syllabus or use Duplicate to create a modified structure.</p>}
       {extraction.status === "loading" && <p role="status" aria-live="polite"><RefreshCw size={15} className="cms-syllabus-spin" /> Processing syllabus PDF…</p>}
       {extraction.status === "error" && <div className="cms-alert cms-alert-error" role="alert"><span>{extraction.error}</span><button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={extractPdf}><RefreshCw size={14} /> Retry extraction</button></div>}
       {extraction.status === "success" && <section className="cms-syllabus-review" aria-label="Review extracted chapters and topics">
-        <div className="cms-syllabus-review-head"><div><h4>Review extracted content</h4><p>{extraction.chapters.length} chapters · {extraction.chapters.reduce((total, chapter) => total + chapter.topics.length, 0)} topics</p></div><button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => setExtraction({ status: "idle", chapters: [], error: "" })}>Discard review</button></div>
+        <div className="cms-syllabus-review-head"><div><h4>Review extracted content</h4><p>{extractionModeLabel(extraction.extractionMode)}{["Ocr", "Mixed"].includes(extraction.extractionMode) && extraction.pageCount != null ? ` · ${extraction.pageCount} pages` : ""} · {extraction.chapters.length} chapters · {extraction.chapters.reduce((total, chapter) => total + chapter.topics.length, 0)} topics</p></div><button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => setExtraction({ status: "idle", chapters: [], error: "", warnings: [], extractionMode: "", pageCount: null })}>Discard review</button></div>
+        {extraction.warnings.length > 0 && <div className="cms-alert" role="status"><strong>Extraction notes</strong><ul>{extraction.warnings.map((warning, index) => <li key={`warning-${index}`}>{warning}</li>)}</ul></div>}
+        {["Ocr", "Mixed"].includes(extraction.extractionMode) && <p className="cms-alert" role="status">Please verify the extracted OCR content before saving.</p>}
         {!extraction.chapters.length ? <p className="cms-syllabus-review-empty">No chapters were returned. Retry extraction or continue with manual chapter entry.</p> : extraction.chapters.map((chapter, chapterIndex) => <article className="cms-syllabus-review-chapter" key={`review-chapter-${chapterIndex}`}>
           <div className="cms-syllabus-review-row"><label className="cms-field">Chapter {chapterIndex + 1}<input value={chapter.chapterName} disabled={Boolean(form.savedId) || Boolean(form.isStructureLocked)} onChange={(e) => updateReviewChapter(chapterIndex, (old) => ({ ...old, chapterName: e.target.value }))} /></label><div className="cms-syllabus-review-actions"><button type="button" className="cms-btn cms-btn-ghost" title="Move chapter up" aria-label={`Move chapter ${chapterIndex + 1} up`} disabled={chapterIndex === 0 || busy} onClick={() => moveReviewChapter(chapterIndex, chapterIndex - 1)}><ArrowUp size={15} /></button><button type="button" className="cms-btn cms-btn-ghost" title="Move chapter down" aria-label={`Move chapter ${chapterIndex + 1} down`} disabled={chapterIndex === extraction.chapters.length - 1 || busy} onClick={() => moveReviewChapter(chapterIndex, chapterIndex + 1)}><ArrowDown size={15} /></button><button type="button" className="cms-btn cms-btn-ghost" disabled={busy || Boolean(form.savedId) || Boolean(form.isStructureLocked)} onClick={() => setExtraction((old) => ({ ...old, chapters: removeSyllabusReviewChapter(old.chapters, chapterIndex) }))}>Delete Chapter</button></div></div>
           <div className="cms-syllabus-review-topics"><strong>Topics ({chapter.topics.length})</strong>{!chapter.topics.length && <p className="cms-syllabus-review-empty">No topics in this chapter.</p>}{chapter.topics.map((topic, topicIndex) => <div className="cms-syllabus-review-row" key={`review-topic-${chapterIndex}-${topicIndex}`}><label className="cms-field">Topic {topicIndex + 1}<input value={topic.topicName} disabled={Boolean(form.savedId) || Boolean(form.isStructureLocked)} onChange={(e) => updateReviewTopic(chapterIndex, topicIndex, (old) => ({ ...old, topicName: e.target.value }))} /></label><div className="cms-syllabus-review-actions"><button type="button" className="cms-btn cms-btn-ghost" title="Move topic up" aria-label={`Move topic ${topicIndex + 1} up`} disabled={topicIndex === 0 || busy} onClick={() => moveReviewTopic(chapterIndex, topicIndex, topicIndex - 1)}><ArrowUp size={15} /></button><button type="button" className="cms-btn cms-btn-ghost" title="Move topic down" aria-label={`Move topic ${topicIndex + 1} down`} disabled={topicIndex === chapter.topics.length - 1 || busy} onClick={() => moveReviewTopic(chapterIndex, topicIndex, topicIndex + 1)}><ArrowDown size={15} /></button><button type="button" className="cms-btn cms-btn-ghost" disabled={busy || Boolean(form.savedId) || Boolean(form.isStructureLocked)} onClick={() => setExtraction((old) => ({ ...old, chapters: removeSyllabusReviewTopic(old.chapters, chapterIndex, topicIndex) }))}>Delete Topic</button></div></div>)}<button type="button" className="cms-btn cms-btn-ghost" disabled={busy || Boolean(form.savedId) || Boolean(form.isStructureLocked)} onClick={() => setExtraction((old) => ({ ...old, chapters: addSyllabusReviewTopic(old.chapters, chapterIndex) }))}><Plus size={14} /> Add Topic</button></div>
         </article>)}
-        <div className="cms-syllabus-review-footer"><button type="button" className="cms-btn cms-btn-outline" disabled={busy || Boolean(form.savedId) || Boolean(form.isStructureLocked)} onClick={() => setExtraction((old) => ({ ...old, chapters: addSyllabusReviewChapter(old.chapters) }))}><Plus size={14} /> Add Chapter</button><button type="button" className="cms-btn cms-btn-primary" disabled={!extraction.chapters.length || busy || Boolean(form.savedId) || Boolean(form.isStructureLocked)} onClick={confirmExtractedContent}>Confirm &amp; Use Extracted Content</button></div>
+        <div className="cms-syllabus-review-footer"><button type="button" className="cms-btn cms-btn-outline" disabled={busy || Boolean(form.savedId) || extractionStructureLocked} onClick={() => setExtraction((old) => ({ ...old, chapters: addSyllabusReviewChapter(old.chapters) }))}><Plus size={14} /> Add Chapter</button>{hasSyllabusDraftContent(form.chapters) ? <><button type="button" className="cms-btn cms-btn-ghost" disabled={!extraction.chapters.length || busy || Boolean(form.savedId) || extractionStructureLocked} onClick={() => handleApplyExtraction("replace")}>Replace Existing Chapters</button><button type="button" className="cms-btn cms-btn-primary" disabled={!extraction.chapters.length || busy || Boolean(form.savedId) || extractionStructureLocked} onClick={() => handleApplyExtraction("append")}>Append Extracted Chapters</button></> : <button type="button" className="cms-btn cms-btn-primary" disabled={!extraction.chapters.length || busy || Boolean(form.savedId) || extractionStructureLocked} onClick={() => handleApplyExtraction("replace")}>Confirm &amp; Use Extracted Content</button>}</div>
       </section>}
     </div>
   </Modal>}
