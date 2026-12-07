@@ -1,83 +1,84 @@
 import React, { useState } from "react";
-import { HelpCircle, ChevronDown, Sparkles } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 
-const DEFAULT_FAQS = [
+export const DEFAULT_FAQS = [
   {
-    question: "Can we import our existing student rosters and pending fee dues from Excel without losing data?",
+    id: "1",
+    question: "Can we run multiple colleges and campus branches from one system?",
     answer:
-      "Yes, 100%. Our dedicated deployment team handles white-glove Excel/CSV migration. All historical student profiles, pending fee balances, and academic streams (MPC, BiPC, CEC, MEC, HEC) are imported within 48 to 72 hours with zero class disruption.",
+      "Yes. Super Admin can add multiple colleges and campuses while keeping students, fee ledgers, and staff permissions strictly separated per campus.",
   },
   {
-    question: "Will CMS Central integrate with our existing fingerprint and RFID biometric turnstiles?",
+    id: "2",
+    question: "How do Intermediate groups, exams, and marks moderation work?",
     answer:
-      "Yes. CMS Central comes with pre-built hardware connectors for standard TCP/IP and cloud-enabled biometric machines (ESSL, Realtime, ZKTeco, and RFID scanners). There is no need to discard your existing hardware investment.",
+      "Streams such as MPC, BiPC, CEC, MEC, and HEC support period timetables, Exam Cell duty schedules, hall tickets, and HOD/Principal verification before result release.",
   },
   {
-    question: "Does the system support Intermediate State Board grading and marks memorandums?",
+    id: "3",
+    question: "What fee collection and accounting workflows are included?",
     answer:
-      "Yes. The examination engine is pre-configured with intermediate first-year and second-year grading rules, practical exam marks moderation, QR-coded hall tickets, and one-click printable official marks memorandums.",
+      "Colleges configure fee heads per campus, collect cash or Razorpay/UPI QR payments with printable PDF receipts, verify UTR references in the Accountant queue, and track concessions or refunds.",
   },
   {
-    question: "How quickly are parent SMS notifications delivered when students arrive or depart?",
+    id: "4",
+    question: "Are Staff self-service, Hostel, Transport, Library, and Canteen included?",
     answer:
-      "Alerts are triggered sub-second (typically within 3 seconds) through high-priority transactional SMS gateways and WhatsApp notifications as soon as the student taps their RFID card or fingerprint.",
-  },
-  {
-    question: "Can we manage multiple college campuses from one master dashboard?",
-    answer:
-      "Yes. For multi-branch educational trusts, CMS Central provides an executive console to monitor fee collection velocity, attendance percentages, and admissions across all campuses in real-time.",
+      "Yes. Staff get onboarding profile links, camera photo capture, leaves, reimbursements, and payslips; dedicated portals handle hostel rooms/out-passes, bus routes/driver trips, library books, inventory, and canteen POS.",
   },
 ];
 
-export default function SaaSFAQSection({ faqList = [] }) {
+const SaaSFAQSection = ({ faqList }) => {
   const [openIndex, setOpenIndex] = useState(0);
+  const faqsToRender = Array.isArray(faqList) && faqList.length > 0 ? faqList : DEFAULT_FAQS;
 
-  const items = Array.isArray(faqList) && faqList.length > 0 ? faqList : DEFAULT_FAQS;
-
-  const toggleItem = (idx) => {
-    setOpenIndex((prev) => (prev === idx ? null : idx));
+  const toggleFaq = (idx) => {
+    setOpenIndex((prev) => (prev === idx ? -1 : idx));
   };
 
   return (
     <section id="faq" className="saas-faq-section">
-      <div className="saas-container">
-        {/* Section Header */}
+      <div className="saas-section-inner">
         <div className="section-header-center saas-reveal">
-          <h2>Frequently Asked Questions</h2>
+          <div className="saas-section-tag">Questions &amp; Answers</div>
+          <h2>Before you schedule a walkthrough</h2>
           <p>
-            Clear, transparent answers to the most common operational and deployment questions
-            from intermediate college leadership.
+            Clear answers on multi-campus scope, academics, fees, staff tools, and campus facilities.
           </p>
         </div>
 
-        {/* Accordion Container */}
         <div className="faq-accordion-container saas-reveal">
-          {items.map((item, idx) => {
+          {faqsToRender.map((faq, idx) => {
             const isOpen = openIndex === idx;
+            const panelId = `faq-answer-${idx}`;
+            const qText = faq.question || faq.q;
+            const aText = faq.answer || faq.a;
             return (
               <div
-                key={idx}
+                key={faq.id || idx}
                 className={`faq-accordion-item ${isOpen ? "is-open" : ""}`}
               >
                 <button
                   type="button"
                   className="faq-question-btn"
-                  onClick={() => toggleItem(idx)}
                   aria-expanded={isOpen}
+                  aria-controls={panelId}
+                  onClick={() => toggleFaq(idx)}
                 >
                   <div className="faq-q-left">
                     <span className="faq-q-num">0{idx + 1}</span>
-                    <span className="faq-q-title">{item?.question || ""}</span>
+                    <span className="faq-q-title">{qText}</span>
                   </div>
                   <ChevronDown
-                    size={20}
+                    size={18}
                     className={`faq-chevron ${isOpen ? "is-rotated" : ""}`}
+                    aria-hidden="true"
                   />
                 </button>
 
                 {isOpen && (
-                  <div className="faq-answer-panel">
-                    <p>{item?.answer || ""}</p>
+                  <div className="faq-answer-panel" id={panelId}>
+                    <p>{aText}</p>
                   </div>
                 )}
               </div>
@@ -87,4 +88,6 @@ export default function SaaSFAQSection({ faqList = [] }) {
       </div>
     </section>
   );
-}
+};
+
+export default SaaSFAQSection;

@@ -107,7 +107,7 @@ const programmes = [
     icon: Dna,
     subjects: "Botany, Zoology, Physics, Chemistry, English, Sanskrit/Telugu",
     description: "Deep foundation in biological systems, physiology, and physical sciences tailored for medical entrance (NEET), pharmacy, and biotechnology.",
-    highlights: ["Modern dissection & microscope setups", "Regular botanical specimen workshops", "Comprehensive NEET test series"],
+    highlights: ["Modern dissection & microscope setups", "Regular botanical specimen workshops", "Structured NEET test series"],
   },
   {
     code: "CEC",
@@ -131,20 +131,20 @@ const programmes = [
 
 // ── CMS PLATFORM FEATURES ─────────────────────────────────────────────────────
 const cmsFeatures = [
-  ["Student Information System", "Comprehensive 360° student records, profile data, admissions, and personal identity tracking.", Users],
-  ["Faculty & Staff Management", "Teaching workloads, department affiliations, leave balances, and biometric attendance.", GraduationCap],
-  ["Timetable & Substitution", "Conflict-free weekly timetables, classroom mapping, and automated teacher substitutions.", CalendarDays],
-  ["Daily Attendance Tracking", "Automated section-wise and subject-wise attendance with instant guardian SMS alerts.", ClipboardCheck],
-  ["Examination Management", "End-to-end exam schedules, room hall allocations, question paper logs, and invigilation.", BookOpen],
-  ["Marks & Grade Evaluation", "Internal assessments, practicals, moderation, grade card generation, and rank lists.", Award],
-  ["Fee Collection & Receipts", "Fee structures, dynamic UPI QR payments, instalment tracking, and GST receipt generation.", WalletCards],
-  ["Hostel & Bed Allocation", "Hostel building blocks, room inventory, warden allocations, outpass approvals, and fees.", HeartHandshake],
-  ["Transport & Route GPS", "Bus vehicle fleet, live route stops, pickup driver allocations, and maintenance schedules.", Bus],
-  ["Library Catalog System", "Book issuing, ISBN cataloging, barcode circulation, return tracking, and overdue fines.", LibraryBig],
-  ["Parent Communication", "SMS, WhatsApp, and portal announcements keeping families aligned with academic progress.", Users],
-  ["Performance Analytics", "Section-wise comparisons, pass percentages, toppers list, and administrative insight dashboards.", BarChart3],
-  ["Notice & Circular Broadcast", "Instant priority notices, academic event calendars, and departmental broadcasts.", Mail],
-  ["Role-Based Security", "Granular permissions for Super Admin, Admin, Principal, Faculty, Accountant, and Receptionist.", ShieldCheck],
+  ["Student Information System", "Structured student records, profile history, admissions, and roll allocations.", Users],
+  ["Faculty & Staff Management", "Teaching workloads, department roles, leave balances, and attendance logs.", GraduationCap],
+  ["Timetable & Substitution", "Conflict-free weekly timetables, classroom mapping, and staff substitutions.", CalendarDays],
+  ["Daily Attendance Tracking", "Section-wise and period-wise attendance with parent absence notifications.", ClipboardCheck],
+  ["Examination Management", "Exam schedules, room hall allocations, hall tickets, and invigilation duties.", BookOpen],
+  ["Marks & Grade Evaluation", "Theory and practical marks entry, HOD/Principal verification, and rank lists.", Award],
+  ["Fee Collection & Receipts", "Campus fee slabs, Razorpay & UPI QR payments, UTR checks, and printable receipts.", WalletCards],
+  ["Hostel & Bed Allocation", "Hostel building blocks, room inventory, warden allocations, and outpass approvals.", HeartHandshake],
+  ["Transport & Route Tracking", "Bus vehicle fleet, route stops, driver schedules, and student pass mapping.", Bus],
+  ["Library Catalog System", "Book issuing, ISBN cataloging, circulation logs, return tracking, and overdue fines.", LibraryBig],
+  ["Parent Communication", "Alerts, circulars, and portal announcements keeping families informed on progress.", Users],
+  ["Performance Analytics", "Section-wise comparisons, pass percentages, and branch insight dashboards.", BarChart3],
+  ["Notice & Circular Broadcast", "Priority notices, academic event calendars, and departmental announcements.", Mail],
+  ["Role-Based Security", "Scoped permissions for Super Admin, Admin, Principal, Faculty, Accountant, and Staff.", ShieldCheck],
 ];
 
 // ── 1. HOME SECTION COMPONENT ────────────────────────────────────────────────
@@ -152,11 +152,11 @@ function HomeSection({ content, onNavigate }) {
   const shouldReduce = useReducedMotion();
 
   const showcaseFeatures = [
-    ["Online Admissions", "Fast, transparent intermediate application process with verified counseling.", ClipboardCheck, "admissions"],
-    ["Student Management", "Comprehensive profiles, live attendance monitoring, and performance records.", Users, "cms"],
-    ["Academic Excellence", "Rigorous MPC, BiPC, CEC, MEC coaching with modern laboratory facilities.", BookOpen, "academics"],
-    ["Fee Management", "Transparent schedules, verified digital receipts, and instalment support.", WalletCards, "cms"],
-    ["Results & Reports", "Term evaluations, automated report cards, and university entrance prep.", BarChart3, "cms"],
+    ["Online Admissions", "Transparent intermediate application intake with enquiry follow-up.", ClipboardCheck, "admissions"],
+    ["Student Management", "Organized profiles, live attendance monitoring, and progress records.", Users, "cms"],
+    ["Academic Programmes", "MPC, BiPC, CEC, and MEC streams supported with lab and timetable tools.", BookOpen, "academics"],
+    ["Fee Management", "Clear fee structures, printable PDF receipts, and instalment tracking.", WalletCards, "cms"],
+    ["Results & Reports", "Term evaluations, verified marks memos, and student report cards.", BarChart3, "cms"],
   ];
 
   return (
@@ -313,8 +313,8 @@ function AboutSection({ content, onNavigate }) {
       <AnimatedSectionHeader
         kicker="About Pirnav College"
         icon={Building2}
-        title="Our Intermediate College Empowers Your Future."
-        description="Committed to academic excellence, state-of-the-art campus learning, and holistic mentorship for intermediate scholars."
+        title="Focused Intermediate Education & Mentorship"
+        description="Committed to strong academic foundations, well-equipped labs, and dedicated mentorship for intermediate students."
       />
 
       <div className="public-home-about-layout" style={{ marginTop: "24px" }}>
@@ -382,7 +382,7 @@ function AboutSection({ content, onNavigate }) {
               <GraduationCap size={22} />
               <div>
                 <h3>Academic Excellence</h3>
-                <p>Top-tier MPC, BiPC, CEC, and MEC coaching with comprehensive entrance guidance.</p>
+                <p>Focused MPC, BiPC, CEC, and MEC coaching with structured entrance guidance.</p>
               </div>
             </article>
             <article>
@@ -439,7 +439,7 @@ function AcademicsSection({ onNavigate }) {
   const shouldReduce = useReducedMotion();
 
   const courseShowcase = [
-    ["Science Stream", "Class 11 & 12 – Science", "MPC (Engineering) & BiPC (Medical / Life Sciences) with cutting-edge labs.", labImage],
+    ["Science Stream", "Class 11 & 12 – Science", "MPC (Engineering) & BiPC (Medical / Life Sciences) with well-equipped labs.", labImage],
     ["Commerce Stream", "Class 11 & 12 – Commerce", "CEC & MEC streams focusing on Accountancy, Economics, and CA Foundation.", classImage],
     ["Campus Life", "Class 11 & 12 – Digital Campus", "Central library, smart classrooms, sports, seminars, and holistic growth.", libraryImage],
   ];
@@ -650,7 +650,7 @@ function StudentServicesSection({ content, onNavigate }) {
         kicker="Student Services & Guidance"
         icon={HeartHandshake}
         title="Support for Learning & Campus Life"
-        description="Comprehensive academic, residential, and digital services designed for students to thrive."
+        description="Integrated academic, residential, and campus portal services designed to support students."
       />
 
       {/* 3 Support Columns */}
