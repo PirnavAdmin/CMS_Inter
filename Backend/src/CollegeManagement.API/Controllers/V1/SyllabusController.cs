@@ -26,15 +26,18 @@ namespace CollegeManagement.API.Controllers.V1
     public class SyllabusController : ControllerBase
     {
         private readonly ISyllabusService _service;
+        private readonly ISyllabusPdfExtractionService _pdfExtractionService;
         private readonly ITenantSecurityService _tenantSecurity;
         private readonly ILogger<SyllabusController> _logger;
 
         public SyllabusController(
             ISyllabusService service,
+            ISyllabusPdfExtractionService pdfExtractionService,
             ITenantSecurityService tenantSecurity,
             ILogger<SyllabusController> logger)
         {
             _service = service;
+            _pdfExtractionService = pdfExtractionService;
             _tenantSecurity = tenantSecurity;
             _logger = logger;
         }
@@ -274,7 +277,31 @@ namespace CollegeManagement.API.Controllers.V1
             }
         }
 
-        // PDF Upload / Download / Delete
+        // PDF Upload / Download / Delete / Extraction
+        [HttpPost("extract-from-pdf")]
+        [Consumes("multipart/form-data")]
+        [RequestSizeLimit(10 * 1024 * 1024)]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        public async Task<IActionResult> ExtractChaptersFromPdf(IFormFile file, CancellationToken cancellationToken)
+        {
+            try
+            {
+                RequireCollegeId();
+                var data = await _pdfExtractionService.ExtractFromPdfAsync(file, cancellationToken);
+                return Ok(new
+                {
+                    success = true,
+                    message = "Syllabus structure extracted successfully.",
+                    data
+                });
+            }
+            catch (Exception ex)
+            {
+                return HandleException(ex, "Failed to extract chapters and topics from PDF.");
+            }
+        }
+
         [HttpPost("{id:int}/pdf")]
         [Consumes("multipart/form-data")]
         [RequestSizeLimit(10 * 1024 * 1024)]

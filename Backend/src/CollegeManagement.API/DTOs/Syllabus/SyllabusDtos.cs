@@ -502,4 +502,34 @@ namespace CollegeManagement.API.DTOs.Syllabus
         [MaxLength(1000)]
         public string? TeachingRemarks { get; set; }
     }
+
+    // =========================================================================
+    // 6. PDF CHAPTER & TOPIC EXTRACTION (PREVIEW BEFORE SAVE)
+    // =========================================================================
+
+    public class ExtractedSyllabusTopicDto
+    {
+        public string TopicName { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public int SequenceNo { get; set; }
+    }
+
+    public class ExtractedSyllabusChapterDto
+    {
+        public string ChapterName { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public int EstimatedPeriods { get; set; }
+        public int SequenceNo { get; set; }
+        public List<ExtractedSyllabusTopicDto> Topics { get; set; } = new();
+    }
+
+    public class SyllabusPdfExtractionResponseDto
+    {
+        public string ExtractionMode { get; set; } = "Text";
+        public string FileName { get; set; } = string.Empty;
+        public long FileSizeBytes { get; set; }
+        public int PageCount { get; set; }
+        public List<string> Warnings { get; set; } = new();
+        public List<ExtractedSyllabusChapterDto> Chapters { get; set; } = new();
+    }
 }

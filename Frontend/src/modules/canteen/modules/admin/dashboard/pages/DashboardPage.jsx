@@ -127,13 +127,8 @@ export const DashboardPage = () => {
       {/* KPI Stats Grid - 9 Compact, Linear & Responsive Cards */}
       <DashboardKPICards summary={summary || {}} loading={loading} />
 
-      {/* Operational Cards Grid - All Cards Same Size & Responsive */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
-        gap: '14px',
-        alignItems: 'stretch'
-      }}>
+      {/* Operational Cards Grid - 3 Cards Per Row, Same Size & Responsive */}
+      <div className="canteen-cards-grid-3">
         <SalesAnalyticsChart salesData={salesData} loading={loading} />
         <LiveOrderQueue orders={liveOrders} loading={loading} />
         <TopSellingItems items={topSelling} loading={loading} />

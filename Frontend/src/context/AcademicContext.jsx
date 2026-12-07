@@ -4,6 +4,7 @@ import apiClient from "../api/axios.js";
 import { apiEndpoints } from "../api/apiEndpoints.js";
 import { getAuthToken, getAuthUser } from "../modules/auth/authStorage.js";
 import { useCampusContext } from "@/context/CampusContext.jsx";
+import { isExplicitlyActiveAcademicRecord } from "../utils/academicRecordStatus.js";
 
 const AcademicContext = createContext(null);
 const BOARD_STORAGE_KEY = "cms_selected_board";
@@ -26,20 +27,23 @@ const BOARD_CODE_TO_NAME = {
   "state board": "State Board of Intermediate Education",
 };
 
-// Unwrap API response shapes
+// Unwrap supported API response shapes while distinguishing an empty list from
+// an unrecognized or malformed response envelope.
 const asList = (response) => {
   const unwrap = (value, depth = 0) => {
-    if (Array.isArray(value)) return value;
-    if (!value || typeof value !== "object" || depth > 4) return [];
+    if (Array.isArray(value)) return { valid: true, items: value };
+    if (!value || typeof value !== "object" || depth > 4) return { valid: false, items: [] };
 
     for (const key of ["items", "Items", "records", "Records", "results", "Results", "$values"]) {
-      if (Array.isArray(value[key])) return value[key];
+      if (Array.isArray(value[key])) return { valid: true, items: value[key] };
     }
     for (const key of ["data", "Data", "result", "Result", "payload", "Payload"]) {
-      const nested = unwrap(value[key], depth + 1);
-      if (nested.length) return nested;
+      if (value[key] !== undefined && value[key] !== null) {
+        const nested = unwrap(value[key], depth + 1);
+        if (nested.valid) return nested;
+      }
     }
-    return [];
+    return { valid: false, items: [] };
   };
 
   return unwrap(response?.data ?? response);
@@ -48,19 +52,32 @@ const asList = (response) => {
 const valueOf = (item, ...keys) => keys.map((key) => item?.[key]).find((value) => value !== undefined && value !== null);
 const normalize = (value) => String(value ?? "").trim().toLowerCase().replace(/[–—]/g, "-").replace(/\s+/g, "");
 
-const isActive = (item) => {
-  const value = valueOf(item, "isActive", "IsActive", "active", "Active", "status", "Status");
-  const text = String(value ?? "").trim().toLowerCase();
-  return value == null || !(value === false || value === 0 || text === "false" || text === "inactive");
-};
+const isActive = isExplicitlyActiveAcademicRecord;
 
 const boardIdOf = (board) => valueOf(board, "id", "boardId", "BoardId");
 const yearIdOf = (year) => valueOf(year, "id", "academicYearId", "AcademicYearId");
 const readStored = (key) => { try { const stored = localStorage.getItem(key); return stored ? JSON.parse(stored) : null; } catch { return null; } };
 const persist = (key, value) => { try { if (value) localStorage.setItem(key, JSON.stringify(value)); else localStorage.removeItem(key); } catch { /* storage can be unavailable */ } };
+const scopedYearKey = (campusId, boardId) => `${String(campusId ?? "0")}|${String(boardId ?? "0")}`;
+const yearCacheKey = (campusId, boardId) => `${getTenantKey("cms_cached_academic_years")}_c${campusId || "0"}_b${boardId || "0"}`;
 
-const mapBoard = (item, index) => {
-  const id = valueOf(item, "boardId", "BoardId", "id", "Id") ?? (index !== undefined ? index + 1 : 1);
+const filterScopedActiveYears = (items, campusId, boardId) => items.filter((year) => {
+  if (!isActive(year)) return false;
+  const yearBoardId = valueOf(year, "boardId", "BoardId");
+  const yearCampusId = valueOf(year, "campusId", "CampusId");
+  if (boardId != null && String(yearBoardId ?? "") !== String(boardId)) return false;
+  if (campusId != null && String(yearCampusId ?? "") !== String(campusId)) return false;
+  return true;
+});
+
+const readCachedList = (key) => {
+  const value = readStored(key);
+  return Array.isArray(value) ? value : [];
+};
+
+const mapBoard = (item) => {
+  const id = valueOf(item, "boardId", "BoardId", "id", "Id");
+  if (id === undefined || id === null || String(id).trim() === "") return null;
   const rawCode = valueOf(item, "boardCode", "BoardCode", "code", "Code") ?? `BOARD-${id}`;
   const rawName = valueOf(item, "boardName", "BoardName", "fullName", "FullName", "name", "Name");
   const codeKey = String(rawCode).trim().toLowerCase();
@@ -69,8 +86,9 @@ const mapBoard = (item, index) => {
   return { ...item, id: String(id), boardId: Number(id) || id, code: String(rawCode), name: String(resolvedName), boardName: String(resolvedName) };
 };
 
-const mapYear = (item, index) => {
-  const id = valueOf(item, "academicYearId", "AcademicYearId", "id", "Id") ?? index + 1;
+const mapYear = (item) => {
+  const id = valueOf(item, "academicYearId", "AcademicYearId", "id", "Id");
+  if (id === undefined || id === null || String(id).trim() === "") return null;
   const name = valueOf(item, "academicYearName", "AcademicYearName", "yearName", "YearName", "name", "Name", "code", "Code") ?? id;
   return { ...item, id: String(id), code: String(name), name: String(name), label: String(name) };
 };
@@ -108,18 +126,38 @@ export function AcademicProvider({ children }) {
   const campusContext = useCampusContext();
   const selectedCampus = campusContext?.selectedCampus;
 
-  const [allBoards, setAllBoards] = useState(() => uniqueById(readStored(getTenantKey("cms_cached_boards")) || []));
-  const [academicYears, setAcademicYears] = useState(() => uniqueById(readStored(getTenantKey("cms_cached_academic_years")) || []));
+  const [allBoards, setAllBoards] = useState(() => uniqueById(
+    readCachedList(getTenantKey("cms_cached_boards")).filter(isActive).map(mapBoard).filter(Boolean),
+  ));
+  const [selectedBoard, setSelectedBoardState] = useState(() => {
+    const stored = readStored(getTenantKey(BOARD_STORAGE_KEY));
+    return isActive(stored) ? stored : null;
+  });
+  const initialCampusId = selectedCampus?.campusId ?? selectedCampus?.id;
+  const initialBoardId = boardIdOf(selectedBoard);
+  const initialYearScopeKey = scopedYearKey(initialCampusId, initialBoardId);
+  const initialCachedYears = filterScopedActiveYears(
+    readCachedList(yearCacheKey(initialCampusId, initialBoardId)),
+    initialCampusId,
+    initialBoardId,
+  ).map(mapYear).filter(Boolean);
+  const [academicYears, setAcademicYears] = useState(initialCachedYears);
+  const [academicYearsScopeKey, setAcademicYearsScopeKey] = useState(
+    () => initialCachedYears.length ? initialYearScopeKey : null,
+  );
+  const [boardsDataSource, setBoardsDataSource] = useState(() => (
+    readCachedList(getTenantKey("cms_cached_boards")).some(isActive) ? "cached" : "none"
+  ));
+  const [academicYearsDataSource, setAcademicYearsDataSource] = useState(
+    () => initialCachedYears.length ? "cached" : "none",
+  );
   const [boardsLoading, setBoardsLoading] = useState(false);
   const [academicYearsLoading, setAcademicYearsLoading] = useState(false);
   const [boardsError, setBoardsError] = useState("");
   const [academicYearsError, setAcademicYearsError] = useState("");
-  const [selectedBoard, setSelectedBoardState] = useState(() => readStored(getTenantKey(BOARD_STORAGE_KEY)) || null);
   const [selectedAcademicYear, setSelectedAcademicYearState] = useState(() => readStored(getTenantKey(YEAR_STORAGE_KEY)) || null);
   const [refreshToken, setRefreshToken] = useState(0);
 
-  const selectedBoardId = boardIdOf(selectedBoard);
-  const selectedAcademicYearId = yearIdOf(selectedAcademicYear);
   const refreshAcademicContext = useCallback(() => setRefreshToken((value) => value + 1), []);
 
   // Filter boards based on selected campus's affiliated boards
@@ -173,24 +211,26 @@ export function AcademicProvider({ children }) {
 
     // If affiliated list is available directly from campus object, map it
     if (affiliated.length > 0) {
-      return uniqueById(affiliated.map(mapBoard));
+      return uniqueById(affiliated.filter(isActive).map(mapBoard).filter(Boolean));
     }
 
-    if (boardNames.length > 0) {
-      return uniqueById(boardNames.map((name, index) => {
-        return {
-          id: String(index + 1),
-          boardId: index + 1,
-          code: name.slice(0, 6).toUpperCase(),
-          name,
-          boardName: name,
-        };
-      }));
-    }
-
-    if (isTenantCollege) return [];
-    return allBoards;
+    return [];
   }, [allBoards, selectedCampus]);
+
+  const validSelectedBoard = boards.find((board) => sameBoard(board, selectedBoard)) ?? null;
+  const selectedBoardId = boardIdOf(validSelectedBoard);
+  const selectedCampusId = selectedCampus?.campusId ?? selectedCampus?.id;
+  const currentYearScopeKey = scopedYearKey(selectedCampusId, selectedBoardId);
+  const currentYearCacheKey = yearCacheKey(selectedCampusId, selectedBoardId);
+  const scopedAcademicYears = useMemo(
+    () => academicYearsScopeKey === currentYearScopeKey ? academicYears : [],
+    [academicYearsScopeKey, currentYearScopeKey, academicYears],
+  );
+  const currentSelectedAcademicYear = scopedAcademicYears.find((year) => sameYear(year, selectedAcademicYear)) ?? null;
+  const academicYearsScopeLoading = academicYearsLoading || academicYearsScopeKey !== currentYearScopeKey;
+  const visibleAcademicYearsDataSource = academicYearsScopeKey === currentYearScopeKey
+    ? academicYearsDataSource
+    : "none";
 
   // Keep selectedBoard in sync with the campus's available boards
   useEffect(() => {
@@ -201,7 +241,7 @@ export function AcademicProvider({ children }) {
     }
 
     setSelectedBoardState((current) => {
-      const isCurrentValid = current && boards.some((b) => sameBoard(b, current));
+      const isCurrentValid = current && isActive(current) && boards.some((b) => sameBoard(b, current));
       if (isCurrentValid) return current;
 
       const next = boards[0];
@@ -211,19 +251,22 @@ export function AcademicProvider({ children }) {
   }, [boards]);
 
   const setSelectedBoard = useCallback((boardOrId) => {
-    const pool = boards.length ? boards : allBoards;
-    const board = typeof boardOrId === "object" && boardOrId !== null 
-      ? boardOrId 
-      : pool.find((item) => item && (String(item.id) === String(boardOrId) || String(item.code) === String(boardOrId) || String(item.name) === String(boardOrId))) ?? null;
+    const board = typeof boardOrId === "object" && boardOrId !== null
+      ? boards.find((item) => sameBoard(item, boardOrId)) ?? null
+      : boards.find((item) => item && (String(item.id) === String(boardOrId) || String(item.code) === String(boardOrId) || String(item.name) === String(boardOrId))) ?? null;
+    if (!board || !isActive(board)) return;
     setSelectedBoardState(board);
     persist(getTenantKey(BOARD_STORAGE_KEY), board);
-  }, [boards, allBoards]);
+  }, [boards]);
 
   const setSelectedAcademicYear = useCallback((yearOrId) => {
-    const year = typeof yearOrId === "object" && yearOrId !== null ? yearOrId : academicYears.find((item) => item && (String(item.id) === String(yearOrId) || normalize(item.code) === normalize(yearOrId) || normalize(item.name) === normalize(yearOrId))) ?? null;
+    const year = typeof yearOrId === "object" && yearOrId !== null
+      ? scopedAcademicYears.find((item) => sameYear(item, yearOrId)) ?? null
+      : scopedAcademicYears.find((item) => item && (String(item.id) === String(yearOrId) || normalize(item.code) === normalize(yearOrId) || normalize(item.name) === normalize(yearOrId))) ?? null;
+    if (!year) return;
     setSelectedAcademicYearState(year);
     persist(getTenantKey(YEAR_STORAGE_KEY), year);
-  }, [academicYears]);
+  }, [scopedAcademicYears]);
 
   const allBoardsRef = useRef([]);
   const pendingPreferredYearRef = useRef(null);
@@ -277,14 +320,25 @@ export function AcademicProvider({ children }) {
     setBoardsError("");
     apiClient.get(apiEndpoints.boards.list, { params: { Status: true, PageNumber: 1, PageSize: 100 } }).then((response) => {
       if (!active) return;
-      const fetched = uniqueById(asList(response).filter(isActive).map(mapBoard));
-      setAllBoards(fetched);
-      persist(getTenantKey("cms_cached_boards"), fetched);
-    }).catch(() => {
+      const result = asList(response);
+      if (!result.valid) throw new Error("The Boards API returned an unsupported response format.");
+      const fetched = uniqueById(result.items.filter(isActive).map(mapBoard).filter(Boolean));
+      const cachedBoards = uniqueById(readCachedList(getTenantKey("cms_cached_boards")).filter(isActive).map(mapBoard).filter(Boolean));
+      const useCachedBoards = !fetched.length && cachedBoards.length > 0;
+      setAllBoards(useCachedBoards ? cachedBoards : fetched);
+      setBoardsDataSource(useCachedBoards ? "cached" : "live");
+      if (fetched.length) persist(getTenantKey("cms_cached_boards"), fetched);
+      setBoardsError(useCachedBoards
+        ? result.items.length ? "Live Board data contained no explicitly active records; showing cached Boards." : "Live Board lookup returned no records; showing cached Boards."
+        : fetched.length ? "" : result.items.length ? "No Boards with a valid active status were returned." : "No active Boards are available.");
+    }).catch((error) => {
       if (!active) return;
-      const fallbackBoards = uniqueById(readStored(getTenantKey("cms_cached_boards")) || []);
+      const fallbackBoards = uniqueById(readCachedList(getTenantKey("cms_cached_boards")).filter(isActive).map(mapBoard).filter(Boolean));
       setAllBoards(fallbackBoards);
-      setBoardsError("");
+      setBoardsDataSource(fallbackBoards.length ? "cached" : "none");
+      setBoardsError(fallbackBoards.length
+        ? `Live Board lookup failed; showing cached Boards. ${error?.message || ""}`.trim()
+        : `Unable to load Boards. ${error?.message || "No valid cached Boards are available."}`.trim());
     }).finally(() => active && setBoardsLoading(false));
     return () => { active = false; };
   }, [isAuthenticated, refreshToken]);
@@ -296,12 +350,23 @@ export function AcademicProvider({ children }) {
       return undefined;
     }
     let active = true;
-    const u = getAuthUser();
-    const isTenantCollege = Boolean(u?.collegeId && Number(u.collegeId) > 1);
-    const effectiveBoardId = selectedBoardId || boardIdOf(selectedBoard); const yearCacheKey = `${getTenantKey("cms_cached_academic_years")}_c${selectedCampus?.campusId || selectedCampus?.id || "0"}_b${effectiveBoardId || "0"}`;
+    const effectiveBoardId = selectedBoardId;
+    const effectiveCampusId = selectedCampusId;
+    const cacheKey = currentYearCacheKey;
+    setAcademicYears([]);
+    setAcademicYearsScopeKey(null);
+    setAcademicYearsDataSource("none");
+    if (!effectiveBoardId || !effectiveCampusId) {
+      setAcademicYearsLoading(false);
+      setAcademicYears([]);
+      setAcademicYearsScopeKey(scopedYearKey(effectiveCampusId, effectiveBoardId));
+      setAcademicYearsError("Select a valid campus and active Board to load academic years.");
+      setSelectedAcademicYearState(null);
+      persist(getTenantKey(YEAR_STORAGE_KEY), null);
+      return () => { active = false; };
+    }
     setAcademicYearsLoading(true);
     setAcademicYearsError("");
-    const effectiveCampusId = selectedCampus?.campusId || selectedCampus?.id;
     const loadYears = async () => {
       const params = {
         isActive: true,
@@ -309,29 +374,35 @@ export function AcademicProvider({ children }) {
         ...(effectiveCampusId ? { campusId: effectiveCampusId } : {})
       };
       try {
-        return await apiClient.get(apiEndpoints.academicYears.active, { params });
+        const response = await apiClient.get(apiEndpoints.academicYears.active, { params });
+        if (!asList(response).valid) throw new Error("The active Academic Years API returned an unsupported response format.");
+        return response;
       } catch {
-        return apiClient.get(apiEndpoints.academicYears.list, {
+        const response = await apiClient.get(apiEndpoints.academicYears.list, {
           params: { ...params, Status: true },
         });
+        if (!asList(response).valid) throw new Error("The Academic Years API returned an unsupported response format.");
+        return response;
       }
     };
 
     loadYears().then((response) => {
       if (!active) return;
-      const fetched = uniqueById(asList(response).filter((year) => {
-        const boardId = valueOf(year, "boardId", "BoardId");
-        const campusId = valueOf(year, "campusId", "CampusId");
-        const campusNum = Number(campusId);
-        const boardNum = Number(boardId);
-        const matchesCampus =
-          !effectiveCampusId || campusId == null || (Number.isFinite(campusNum) && campusNum <= 0) || String(campusId) === String(effectiveCampusId);
-        const matchesBoard =
-          !effectiveBoardId || boardId == null || (Number.isFinite(boardNum) && boardNum <= 0) || String(boardId) === String(effectiveBoardId);
-        return matchesCampus && matchesBoard && isActive(year);
-      }).map(mapYear));
-      setAcademicYears(fetched);
-      persist(yearCacheKey, fetched);
+      const result = asList(response);
+      if (!result.valid) throw new Error("The Academic Years API returned an unsupported response format.");
+      const fetched = uniqueById(filterScopedActiveYears(result.items, effectiveCampusId, effectiveBoardId).map(mapYear).filter(Boolean));
+      const cachedYears = uniqueById(filterScopedActiveYears(readCachedList(cacheKey), effectiveCampusId, effectiveBoardId).map(mapYear).filter(Boolean));
+      const useCachedYears = !fetched.length && cachedYears.length > 0;
+      const availableYears = useCachedYears ? cachedYears : fetched;
+      setAcademicYears(availableYears);
+      setAcademicYearsScopeKey(scopedYearKey(effectiveCampusId, effectiveBoardId));
+      setAcademicYearsDataSource(useCachedYears ? "cached" : "live");
+      if (fetched.length) persist(cacheKey, fetched);
+      setAcademicYearsError(useCachedYears
+        ? result.items.length ? "Live Academic Year data contained no active records for this scope; showing cached data." : "Live Academic Year lookup returned no records; showing cached data."
+        : fetched.length ? "" : result.items.length
+          ? "No active Academic Years matched the selected campus and Board."
+          : "No active Academic Years are available for the selected campus and Board.");
       const preferred = pendingPreferredYearRef.current;
       if (preferred) {
         pendingPreferredYearRef.current = null;
@@ -339,17 +410,21 @@ export function AcademicProvider({ children }) {
       const preferredMapped = preferred ? mapYear(preferred) : null;
       setSelectedAcademicYearState((current) => {
         const preferredMatch = preferredMapped
-          ? fetched.find((year) => sameYear(year, preferredMapped))
+          ? availableYears.find((year) => sameYear(year, preferredMapped))
           : null;
-        const next = preferredMatch ?? fetched.find((year) => sameYear(year, current)) ?? fetched[0] ?? null;
+        const next = preferredMatch ?? availableYears.find((year) => sameYear(year, current)) ?? availableYears[0] ?? null;
         persist(getTenantKey(YEAR_STORAGE_KEY), next);
         return next;
       });
-    }).catch(() => {
+    }).catch((error) => {
       if (!active) return;
-      const fallbackYears = uniqueById(readStored(yearCacheKey) || []);
+      const fallbackYears = uniqueById(filterScopedActiveYears(readCachedList(cacheKey), effectiveCampusId, effectiveBoardId).map(mapYear).filter(Boolean));
       setAcademicYears(fallbackYears);
-      setAcademicYearsError("");
+      setAcademicYearsScopeKey(scopedYearKey(effectiveCampusId, effectiveBoardId));
+      setAcademicYearsDataSource(fallbackYears.length ? "cached" : "none");
+      setAcademicYearsError(fallbackYears.length
+        ? `Live Academic Year lookup failed; showing cached data. ${error?.message || ""}`.trim()
+        : `Unable to load Academic Years for the selected campus and Board. ${error?.message || "No valid cached data is available."}`.trim());
       setSelectedAcademicYearState((current) => {
         const next = fallbackYears.find((year) => sameYear(year, current)) ?? fallbackYears[0] ?? null;
         persist(getTenantKey(YEAR_STORAGE_KEY), next);
@@ -357,35 +432,38 @@ export function AcademicProvider({ children }) {
       });
     }).finally(() => active && setAcademicYearsLoading(false));
     return () => { active = false; };
-  }, [isAuthenticated, selectedBoardId, selectedBoard, selectedCampus, refreshToken]);
+  }, [isAuthenticated, selectedBoardId, selectedCampusId, currentYearCacheKey, refreshToken]);
 
   const value = useMemo(() => ({
     boards,
     allBoards,
-    academicYears,
-    selectedBoard,
+    academicYears: scopedAcademicYears,
+    selectedBoard: validSelectedBoard,
     selectedBoardId,
-    selectedAcademicYear,
-    selectedAcademicYearId,
+    selectedAcademicYear: currentSelectedAcademicYear,
+    selectedAcademicYearId: yearIdOf(currentSelectedAcademicYear),
     setSelectedBoard,
     setSelectedAcademicYear,
     boardsLoading,
-    academicYearsLoading,
+    academicYearsLoading: academicYearsScopeLoading,
     boardsError,
     academicYearsError,
+    boardsDataSource,
+    academicYearsDataSource: visibleAcademicYearsDataSource,
     refreshAcademicContext,
   }), [
-    academicYears,
+    scopedAcademicYears,
     academicYearsError,
-    academicYearsLoading,
+    academicYearsScopeLoading,
+    visibleAcademicYearsDataSource,
     boards,
     allBoards,
+    boardsDataSource,
     boardsError,
     boardsLoading,
     refreshAcademicContext,
-    selectedAcademicYear,
-    selectedAcademicYearId,
-    selectedBoard,
+    currentSelectedAcademicYear,
+    validSelectedBoard,
     selectedBoardId,
     setSelectedAcademicYear,
     setSelectedBoard,
@@ -406,6 +484,8 @@ export function useAcademicContext() {
     selectedAcademicYearId: undefined,
     boardsLoading: false,
     academicYearsLoading: false,
+    boardsDataSource: "none",
+    academicYearsDataSource: "none",
     boardsError: "",
     academicYearsError: "",
     setSelectedBoard: () => {},
