@@ -246,6 +246,7 @@
 .campus-table {
   width: 100%;
   min-width: 1180px;
+  table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
 }
@@ -263,11 +264,18 @@
 }
 
 .campus-table td {
-  padding: 14px 18px;
+  height: 68px;
+  padding: 10px 14px;
   font-size: 13px;
   color: var(--cms-text, #334155);
   border-bottom: 1px solid #edf0eb;
   vertical-align: middle;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.campus-table tbody tr {
+  height: 68px;
 }
 
 .campus-table th.campus-col-address,
@@ -288,6 +296,12 @@
   width: 230px;
   min-width: 195px;
   max-width: 250px;
+}
+
+.campus-table th.campus-col-actions,
+.campus-table td.campus-col-actions {
+  width: 145px;
+  min-width: 145px;
 }
 
 .campus-cell-inline {
@@ -374,8 +388,9 @@
 
 .campus-name-cell {
   display: flex;
-  flex-direction: column;
-  gap: 3px;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .campus-name-title {
@@ -386,6 +401,17 @@
   align-items: center;
   gap: 8px;
   white-space: nowrap;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.campus-name-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .campus-active-badge {
@@ -400,10 +426,14 @@
   border-radius: 4px;
   text-transform: uppercase;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .campus-code-tag {
   display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11.5px;
   font-weight: 750;
@@ -418,9 +448,12 @@
 /* Boards in Table Cell */
 .campus-boards-cell {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  flex-wrap: nowrap;
   gap: 5px;
-  max-width: 220px;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .campus-board-tag {
@@ -434,6 +467,14 @@
   font-size: 11px;
   font-weight: 750;
   white-space: nowrap;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.campus-board-count {
+  flex: 0 0 auto;
 }
 
 .campus-status-pill {

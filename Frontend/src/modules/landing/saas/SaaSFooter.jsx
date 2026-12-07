@@ -1,111 +1,159 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { Building2, ShieldCheck, Mail, Phone, MapPin, Lock, LogIn } from "lucide-react";
+import { Mail, Phone, MapPin, ShieldCheck, Lock, Layers } from "lucide-react";
+import brandCampus3d from "@/assets/sidebar-3d/board-academic-year.png";
 
-export default function SaaSFooter({
+const SaaSFooter = ({
   brandName = "CMS Central",
   brandLogoUrl = "",
   portalButtonText = "Login",
-  contactConfig = {},
-}) {
-  const scrollToSection = (id) => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth" });
-    }
-  };
+  contactConfig,
+  onOpenPrivacy,
+}) => {
+  const c = contactConfig || {};
+  const email = c.email || c.salesEmail || "";
+  const phone = c.helpline || c.phone || "";
+  const address = c.address || "";
+  const hours = c.hours || "";
+  const year = new Date().getFullYear();
 
-  const helpline = contactConfig.helpline || "+91 9908364909 / +91 9398649798";
-  const email = contactConfig.email || "sales@cmscentral.com";
-  const address = contactConfig.address || "Educational Tech District, Hyderabad / Vijayawada";
-  const loginButtonLabel = !portalButtonText?.trim() || /find\s*my\s*campus/i.test(portalButtonText)
-    ? "Login"
-    : portalButtonText.trim();
+  const loginLabel =
+    !portalButtonText?.trim() || /find\s*my\s*campus/i.test(portalButtonText)
+      ? "Login"
+      : portalButtonText.trim();
 
   return (
     <footer className="saas-footer-wrap">
-      <div className="saas-container">
-        {/* Top Pre-Footer Callout */}
-        <div className="pre-footer-banner saas-reveal">
-          <div>
-            <h3>Ready to Modernize Your Intermediate College?</h3>
-            <p>Join autonomous intermediate institutions that run on {brandName} Cloud ERP.</p>
-          </div>
-          <div className="pre-footer-actions">
-            <Link to="/login" className="footer-btn-primary">
-              <LogIn size={16} /> {loginButtonLabel}
-            </Link>
-          </div>
-        </div>
-
-        {/* Main Footer Links Grid */}
-        <div className="footer-main-grid saas-reveal">
-          {/* Col 1: Platform Brand */}
+      <div className="saas-footer-container">
+        <div className="footer-main-grid">
           <div className="footer-brand-col">
             <div className="footer-logo">
-              {brandLogoUrl ? (
-                <img src={brandLogoUrl} alt={brandName} className="brand-logo-img" />
-              ) : (
-                <Building2 size={24} className="logo-icon" />
-              )}
+              <img
+                src={brandLogoUrl || brandCampus3d}
+                alt={brandName}
+                className="footer-3d-logo"
+              />
               <span>{brandName}</span>
             </div>
             <p className="footer-tagline">
-              The Next-Generation Intermediate College Management Operating System. Powering academic excellence, zero fee cash leakage, and synchronized operations.
+              Multi-college and multi-campus management software supporting MPC, BiPC, CEC, MEC, and HEC academic groups, fee ledgers, moderated exam workflows, and campus portals.
             </p>
-            <div className="footer-contact-items">
-              <div><Mail size={14} /> {email}</div>
-              <div><Phone size={14} /> {helpline}</div>
-              <div><MapPin size={14} /> {address}</div>
-            </div>
+            {(email || phone || address || hours) ? (
+              <div className="footer-contact-items">
+                {email && (
+                  <div>
+                    <Mail size={14} aria-hidden="true" />
+                    <span>{email}</span>
+                  </div>
+                )}
+                {phone && (
+                  <div>
+                    <Phone size={14} aria-hidden="true" />
+                    <span>{phone}</span>
+                  </div>
+                )}
+                {address && (
+                  <div>
+                    <MapPin size={14} aria-hidden="true" />
+                    <span>{address}</span>
+                  </div>
+                )}
+                {hours && (
+                  <div className="footer-hours-note">{hours}</div>
+                )}
+              </div>
+            ) : (
+              <div className="footer-contact-items">
+                <div>
+                  <Layers size={14} aria-hidden="true" />
+                  <span>Multi-Campus Role Portals • Admin, Principal, Exam Cell, Staff &amp; Parent</span>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Col 2: Core Functionalities */}
           <div className="footer-links-col">
-            <h4>Core Functionality</h4>
+            <h4>College Modules</h4>
             <ul>
-              <li><a href="#functionality" onClick={(e) => { e.preventDefault(); scrollToSection("functionality"); }}>Admissions &amp; SIS</a></li>
-              <li><a href="#functionality" onClick={(e) => { e.preventDefault(); scrollToSection("functionality"); }}>Biometric Attendance</a></li>
-              <li><a href="#functionality" onClick={(e) => { e.preventDefault(); scrollToSection("functionality"); }}>Exams &amp; Gradebook</a></li>
-              <li><a href="#functionality" onClick={(e) => { e.preventDefault(); scrollToSection("functionality"); }}>Dynamic Fee Engine</a></li>
-              <li><a href="#functionality" onClick={(e) => { e.preventDefault(); scrollToSection("functionality"); }}>Multi-Campus Command</a></li>
+              <li>
+                <a href="#functionality">Multi-Campus Core</a>
+              </li>
+              <li>
+                <a href="#functionality">Admissions &amp; Certificates</a>
+              </li>
+              <li>
+                <a href="#functionality">Attendance &amp; Staff HR</a>
+              </li>
+              <li>
+                <a href="#functionality">Fees, UPI &amp; Accounts</a>
+              </li>
+              <li>
+                <a href="#functionality">Exams, Hostel &amp; Transport</a>
+              </li>
             </ul>
           </div>
 
-          {/* Col 3: Feasibility & Platform */}
           <div className="footer-links-col">
-            <h4>Platform Feasibility</h4>
+            <h4>Our Specialties</h4>
             <ul>
-              <li><a href="#feasibility" onClick={(e) => { e.preventDefault(); scrollToSection("feasibility"); }}>Zero Server Overhead</a></li>
-              <li><a href="#feasibility" onClick={(e) => { e.preventDefault(); scrollToSection("feasibility"); }}>7-Day Rapid Onboarding</a></li>
-              <li><a href="#feasibility" onClick={(e) => { e.preventDefault(); scrollToSection("feasibility"); }}>Cost Feasibility &amp; ROI</a></li>
-              <li><a href="#feasibility" onClick={(e) => { e.preventDefault(); scrollToSection("feasibility"); }}>Universal Device Access</a></li>
-              <li><a href="#contact-demo" onClick={(e) => { e.preventDefault(); scrollToSection("contact-demo"); }}>Corporate Consultation</a></li>
+              <li>
+                <a href="#specialties">Strict Campus Isolation</a>
+              </li>
+              <li>
+                <a href="#specialties">Role-Routed Sign-In</a>
+              </li>
+              <li>
+                <a href="#specialties">Connected Approvals</a>
+              </li>
+              <li>
+                <a href="#specialties">Custom PDFs &amp; Themes</a>
+              </li>
+              <li>
+                <a href="#faq">Questions &amp; Answers</a>
+              </li>
             </ul>
           </div>
 
-          {/* Col 4: Client Portal Redirection */}
           <div className="footer-links-col">
-            <h4>Client Access</h4>
+            <h4>Access &amp; Privacy</h4>
             <ul>
-              <li><Link to="/login">Login to Portal</Link></li>
-              <li><Link to="/login">Staff &amp; Student Direct Login</Link></li>
-              <li><a href="#contact-demo" onClick={(e) => { e.preventDefault(); scrollToSection("contact-demo"); }}>Contact Sales Team</a></li>
-              <li><a href="#feasibility" onClick={(e) => { e.preventDefault(); scrollToSection("feasibility"); }}>Data Sovereignty Guarantee</a></li>
+              <li>
+                <Link to="/login">{loginLabel} to Portal</Link>
+              </li>
+              <li>
+                <a href="#contact-demo">Book a Live Demo</a>
+              </li>
+              <li>
+                <a href="#overview">Back to Top</a>
+              </li>
+              <li>
+                <button type="button" className="footer-link-btn" onClick={onOpenPrivacy}>
+                  Institutional Privacy Policy
+                </button>
+              </li>
             </ul>
           </div>
         </div>
 
-        {/* Bottom Bar: Copyright & Compliance */}
         <div className="footer-bottom-bar">
-          <p>© {new Date().getFullYear()} {brandName} Enterprise Cloud ERP. All rights reserved.</p>
+          <span>
+            &copy; {year} {brandName}. Built for real college operations.
+          </span>
           <div className="footer-security-pills">
-            <span><ShieldCheck size={14} /> 100% Tenant Data Isolation</span>
-            <span><Lock size={14} /> TLS 1.3 &amp; AES-256 Encrypted</span>
-            <span>99.9% High Availability SLA</span>
+            <span>
+              <ShieldCheck size={14} aria-hidden="true" /> Campus-Scoped Isolation
+            </span>
+            <span>
+              <Lock size={14} aria-hidden="true" /> Role-Based Permissions
+            </span>
+            <button type="button" className="footer-link-btn" onClick={onOpenPrivacy}>
+              Data Privacy
+            </button>
           </div>
         </div>
       </div>
     </footer>
   );
-}
+};
+
+export default SaaSFooter;

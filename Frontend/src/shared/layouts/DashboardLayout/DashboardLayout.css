@@ -1692,6 +1692,12 @@ html[data-theme="dark"][data-theme-palette="plum"],
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
+/* Give the Board selector more room while leaving Campus and Year sizing intact. */
+.cms-board-selector-btn {
+  max-width: clamp(190px, 21vw, 280px);
+  min-width: 130px;
+}
+
 .cms-academic-btn:hover,
 .cms-academic-btn.is-open {
   border-color: var(--cms-primary, #355e3b);
@@ -1856,6 +1862,13 @@ html[data-theme="dark"][data-theme-palette="plum"],
   text-align: left;
 }
 
+.cms-board-option-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .cms-academic-panel-item:hover {
   background: #f1f6ea;
   color: var(--cms-primary, #355e3b);
@@ -1922,74 +1935,9 @@ html[data-theme="dark"][data-theme-palette="plum"],
   color: #b4df98;
 }
 
-/* Principal workspace Periwinkle + Ocean Teal palette. */
-.cms-shell.is-principal-workspace {
-  --cms-primary: #0F766E;
-  --cms-primary-dark: #115E59;
-  --cms-primary-hover: #818CF8;
-  --cms-primary-active: #0F766E;
-  --cms-primary-soft: #EEF0FF;
-  --cms-primary-border: #C7CBFB;
-  --cms-sidebar: #0F766E;
-  --cms-header: #E6F5F3;
-  --cms-secondary: #E6F5F3;
-  --cms-subtle: #EEF0FF;
-  --cms-table-header: #EEF0FF;
-  --cms-hover: #EEF0FF;
-  --cms-elevated: #ffffff;
-  --cms-surface: #ffffff;
-  --cms-text: #172554;
-  --cms-text-secondary: #172554;
-  --cms-muted: #64748B;
-  --cms-border: #E2E8F0;
-  --cms-border-strong: #C7CBFB;
-  --cms-green: #15803d;
-  --cms-green-soft: #ecfdf3;
-  --cms-amber: #b45309;
-  --cms-amber-soft: #fffbeb;
-  --cms-violet: #172554;
-  --cms-violet-soft: #E6F5F3;
-  --cms-info: #172554;
-  --cms-info-soft: #EEF0FF;
-}
-
-.cms-shell.is-principal-workspace .cms-sidebar {
-  background: linear-gradient(180deg, #0F766E 0%, #115E59 100%) !important;
-  border-right: 1px solid rgba(129, 140, 248, .3) !important;
-}
-
-.cms-shell.is-principal-workspace .cms-brand,
-.cms-shell.is-principal-workspace .cms-topbar {
-  background: linear-gradient(105deg, #ffffff 0%, #E6F5F3 100%) !important;
-  border-color: #E2E8F0 !important;
-}
-.cms-shell.is-principal-workspace .cms-avatar {
-  background: linear-gradient(135deg, #0F766E 0%, #EEF0FF 100%);
-  color: #172554;
-}
-.cms-shell.is-principal-workspace .cms-brand-mark {
-  background: linear-gradient(135deg, #0F766E 0%, #EEF0FF 100%);
-  color: #172554;
-}
-
-.cms-shell.is-principal-workspace .cms-nav-group { color: #C7CBFB !important; }
-.cms-shell.is-principal-workspace .cms-nav-link { color: #E6F5F3 !important; }
-.cms-shell.is-principal-workspace .cms-nav-link:hover:not(.is-active) {
-  background: rgba(129, 140, 248, .18) !important;
-  color: #ffffff !important;
-}
-.cms-shell.is-principal-workspace .cms-nav-link.is-active,
-.cms-shell.is-principal-workspace .cms-nav-link.is-active:hover {
-  background: linear-gradient(100deg, #818CF8 0%, #A5B4FC 100%) !important;
-  color: #172554 !important;
-  box-shadow: 0 5px 14px rgba(28, 25, 23, .2);
-}
-.cms-shell.is-principal-workspace .cms-sidebar .cms-nav-sub.is-active,
-.cms-shell.is-principal-workspace .cms-sidebar .cms-attendance-branch .cms-nav-sub.is-active {
-  background: rgba(129, 140, 248, .2) !important;
-  color: #EEF0FF !important;
-  box-shadow: inset 2px 0 0 #0F766E !important;
-}
+/* Principal navigation deliberately inherits the shared admin navigation chrome.
+   Its menu already mirrors the admin menu (with only the dashboard URL changed),
+   so the logo, sidebar, hover state, and active state stay visually identical. */
 
 .cms-shell.is-principal-workspace .cms-academic-panel-item:hover,
 .cms-shell.is-principal-workspace .cms-academic-panel-item.is-selected {
@@ -2298,6 +2246,11 @@ html[data-theme="dark"][data-theme-palette="plum"],
 }
 
 @media (max-width: 768px) {
+  .cms-board-selector-btn {
+    max-width: min(42vw, 230px);
+    min-width: 120px;
+  }
+
   .cms-context-compact-btn {
     max-width: 145px;
     padding: 2px 7px;

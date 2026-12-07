@@ -453,6 +453,33 @@ const CANTEEN_ADMIN_USER_SECTION = {
   ],
 };
 
+const cashierMenu = [
+  {
+    section: "Campus Canteen",
+    items: [
+      { to: "/cashier-dashboard", label: "Dashboard", icon: dashboardIcon },
+      { to: "/cashier-dashboard/orders", label: "Order Management", icon: attendanceIcon },
+      { to: "/cashier-dashboard/reports", label: "Reports", icon: reportsAnalyticsIcon },
+    ],
+  },
+  {
+    section: "HR & Self Service",
+    items: [
+      { to: "/cashier-dashboard/profile", label: "My Profile", icon: staffIcon },
+      { to: "/cashier-dashboard/my-attendance", label: "My Attendance", icon: generatedSidebarIcons.staffAttendance },
+      { to: "/cashier-dashboard/leave", label: "Staff Leave", icon: generatedSidebarIcons.staffLeave },
+      { to: "/cashier-dashboard/reimbursements", label: "Reimbursements", icon: reimbursementIcon },
+      { to: "/cashier-dashboard/holidays", label: "Holidays", icon: holidayManagementIcon },
+    ],
+  },
+  {
+    section: "Administration",
+    items: [
+      { to: "/cashier-dashboard/settings", label: "Settings", icon: settingsTemplatesIcon },
+    ],
+  },
+];
+
 const searchIndex = createSearchIndex(menu);
 
 const parentSearchIndex = [
@@ -691,6 +718,8 @@ export default function DashboardLayout({
   const { campuses, activeCampuses, selectedCampus, setSelectedCampus } = campusContext;
 
   const { palette } = useTheme();
+  const selectedBoardName =
+    selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.label || selectedBoard?.code || "No Board";
   const [attendanceOpen, setAttendanceOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -787,12 +816,14 @@ export default function DashboardLayout({
   const isPrincipal = !isWarden && (isPrincipalRole(user?.role) || pathname.startsWith("/principal-dashboard"));
   const isExamCell = !isWarden && (isExamCellRole(user?.role) || pathname.startsWith("/exam-cell-dashboard"));
   const isCanteenAdmin = !isWarden && isCanteenAdminRole(user?.role, user);
+  const isCashier = !isWarden && !isCanteenAdmin && (String(user?.role || "").toLowerCase() === "cashier" || pathname.startsWith("/cashier-dashboard"));
   const isAdminPortalUser =
     !isWarden &&
     !isParent &&
     !isPrincipal &&
     !isExamCell &&
     !isCanteenAdmin &&
+    !isCashier &&
     (!user || hasRole("ADMIN", user) || hasRole("SUPER_ADMIN", user));
   const activeMenu = useMemo(() => {
     let base = menuOverride;
@@ -801,6 +832,7 @@ export default function DashboardLayout({
       else if (isParent) base = parentMenu;
       else if (isPrincipal) base = principalMenu;
       else if (isExamCell) base = examCellMenu;
+      else if (isCashier) base = cashierMenu;
       else base = menu;
     }
     let filtered = base;
@@ -834,25 +866,28 @@ export default function DashboardLayout({
         ? [...filtered, { ...CANTEEN_ADMIN_USER_SECTION, items: userSectionItems }]
         : filtered;
     }
-    if (!isCanteenAdmin && !isWarden && !isParent && !isPrincipal && !isExamCell && !menuOverride) {
+    // Admin and Principal sidebars expose one Canteen Management entry. The
+    // individual canteen areas are available from the Canteen Management page,
+    // keeping the main sidebar concise for both roles.
+    if (!isCanteenAdmin && !isWarden && !isParent && !isExamCell && !isCashier && !menuOverride) {
       return filtered.map((group) =>
         group.section === "Campus Canteen"
           ? {
-              ...group,
-              items: [
-                {
-                  to: "/admin-dashboard/canteen",
-                  label: "Canteen Management",
-                  icon: feeManagementIcon,
-                  moduleKey: "canteen-management",
-                },
-              ],
-            }
+            ...group,
+            items: [
+              {
+                to: "/admin-dashboard/canteen",
+                label: "Canteen Management",
+                icon: feeManagementIcon,
+                moduleKey: "canteen-management",
+              },
+            ],
+          }
           : group
       );
     }
     return filtered;
-  }, [isWarden, isParent, isPrincipal, isExamCell, isCanteenAdmin, menuOverride, user, effectivePermissions, permsHasFetched]);
+  }, [isWarden, isParent, isPrincipal, isExamCell, isCanteenAdmin, isCashier, menuOverride, user, effectivePermissions, permsHasFetched]);
   const currentSearchIndex = useMemo(() => {
     if (searchIndexOverride) return searchIndexOverride;
     if (user && !hasRole("SUPER_ADMIN", user) && !hasRole("ADMIN", user)) {
@@ -860,9 +895,9 @@ export default function DashboardLayout({
     }
     return menuOverride ? createSearchIndex(activeMenu) : isWarden ? wardenSearchIndex : isParent ? parentSearchIndex : isPrincipal ? createSearchIndex(activeMenu) : isExamCell ? examCellSearchIndex : createSearchIndex(activeMenu);
   }, [searchIndexOverride, user, menuOverride, activeMenu, isWarden, isParent, isPrincipal, isExamCell]);
-  const resolvedProfilePath = profilePath || (isWarden ? "/warden-dashboard/profile" : isParent ? "/parent-dashboard/profile" : isExamCell ? "/exam-cell-dashboard/profile" : isCanteenAdmin ? "/admin-dashboard/canteen/profile" : "/admin-dashboard/settings/my-profile");
+  const resolvedProfilePath = profilePath || (isWarden ? "/warden-dashboard/profile" : isParent ? "/parent-dashboard/profile" : isExamCell ? "/exam-cell-dashboard/profile" : isCanteenAdmin ? "/admin-dashboard/canteen/profile" : isCashier ? "/cashier-dashboard/profile" : "/admin-dashboard/settings/my-profile");
   const resolvedSettingsPath = settingsPath === undefined ? (isWarden ? "/warden-dashboard/settings" : isParent ? "/parent-dashboard/settings" : isExamCell ? "/exam-cell-dashboard/settings" : "/dashboard/settings") : settingsPath;
-  const canManageAcademicContext = !isParent && !isWarden && !isExamCell && !menuOverride;
+  const canManageAcademicContext = !isParent && !isWarden && !isExamCell && !isCashier && !menuOverride;
   const pageMenuItem = useMemo(() => menuBreadcrumbForPath(pathname, activeMenu), [pathname, activeMenu]);
   const pageIcon = PAGE_TITLE_ICON_OVERRIDES[breadcrumbKey(title)] ?? pageIconForPathAlias(pathname) ?? menuIconForTitle(title, activeMenu) ?? pageMenuItem?.icon;
   const pageTitleNode = title ? <div className="cms-page-title">{pageIcon ? <PageTitleIcon icon={pageIcon} /> : null}<div className="cms-page-title-copy"><h1>{title}</h1>{subtitle ? <p>{subtitle}</p> : null}</div></div> : null;
@@ -1036,6 +1071,7 @@ export default function DashboardLayout({
     const [basePath, searchStr] = to.split("?");
     if (basePath === "/admin-dashboard" || basePath === "/dashboard") return pathname === "/admin-dashboard" || pathname === "/dashboard";
     if (basePath === "/admin-dashboard/canteen") return pathname === "/admin-dashboard/canteen" || pathname === "/admin-dashboard/canteen/";
+    if (basePath === "/cashier-dashboard") return pathname === "/cashier-dashboard" || pathname === "/cashier-dashboard/";
     if (basePath === "/accountant-dashboard") return pathname === "/accountant-dashboard";
     if (basePath === "/accountant-dashboard/payroll") return pathname === basePath || pathname === `${basePath}/`;
     if (basePath === "/parent-dashboard") return pathname === "/parent-dashboard";
@@ -1250,424 +1286,434 @@ export default function DashboardLayout({
             {topSelectorsSlot !== null ? (
               topSelectorsSlot
             ) : (
-            <>
-            <div className="cms-academic-dropdown-wrap cms-context-compact-wrap" ref={contextModalRef}>
-              <button
-                type="button"
-                className={`cms-academic-btn cms-context-compact-btn ${contextModalOpen ? "is-open" : ""}`}
-                onClick={() => {
-                  setContextModalOpen((v) => !v);
-                  setCampusOpen(false);
-                  setBoardOpen(false);
-                  setYearOpen(false);
-                  setNotifOpen(false);
-                  setProfileOpen(false);
-                }}
-                aria-label="Select Campus, Board and Academic Year"
-                aria-expanded={contextModalOpen}
-              >
-                <div className="cms-academic-btn-icon">
-                  <Building2 size={15} color="var(--cms-primary)" />
-                </div>
-                <div className="cms-academic-btn-text">
-                  <span className="cms-academic-btn-label">Campus &amp; Year</span>
-                  <span className="cms-academic-btn-value">
-                    {(selectedCampus?.code || selectedCampus?.name || "Campus")} • {(selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code || "Year")}
-                  </span>
-                </div>
-                <ChevronDown size={12} className="cms-academic-btn-arrow" />
-              </button>
-
-              {contextModalOpen && (
-                <div
-                  className="cms-academic-dropdown-panel cms-context-modal"
-                  role="dialog"
-                  aria-label="Select Campus, Board and Academic Year"
-                >
-                  <div className="cms-context-modal-sections">
-                    {/* Campus Section */}
-                    <div className="cms-context-modal-section">
-                      <div className="cms-academic-panel-header">Select Campus Branch</div>
-                      <div className="cms-academic-panel-list">
-                        {!navbarCampuses?.length ? (
-                          <div className="cms-academic-panel-empty">No active campuses available</div>
-                        ) : (
-                          navbarCampuses.map((c) => {
-                            const isSelected =
-                              String(selectedCampus?.id) === String(c.id) ||
-                              String(selectedCampus?.campusId) === String(c.campusId) ||
-                              (selectedCampus?.code && selectedCampus.code === c.code);
-                            return (
-                              <button
-                                key={c.id ?? c.campusId}
-                                type="button"
-                                className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
-                                onClick={() => setSelectedCampus(c)}
-                              >
-                                <div style={{ display: "flex", flexDirection: "column", gap: "1px", textAlign: "left" }}>
-                                  <span className="cms-academic-item-name" title={c.name}>{c.name}</span>
-                                  {c.code && <span style={{ fontSize: "10.5px", color: "var(--cms-muted)" }}>{c.code}</span>}
-                                </div>
-                                {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
-                              </button>
-                            );
-                          })
-                        )}
-                      </div>
-                      {canManageAcademicContext && (
-                        <div className="cms-academic-panel-footer">
-                          <button
-                            type="button"
-                            className="cms-academic-manage-btn"
-                            onClick={() => {
-                              setContextModalOpen(false);
-                              navigate("/admin-dashboard/settings/campus-configuration");
-                            }}
-                          >
-                            <Settings size={13} /> Manage Campuses
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Board Section */}
-                    <div className="cms-context-modal-section">
-                      <div className="cms-academic-panel-header">Select Board</div>
-                      <div className="cms-academic-panel-list">
-                        {boardsLoading ? (
-                          <div className="cms-academic-panel-empty">Loading boards...</div>
-                        ) : !boards?.length ? (
-                          <div className="cms-academic-panel-empty">{boardsError ? "Failed to load boards" : "No boards available"}</div>
-                        ) : (
-                          boards.map((b) => {
-                            const normalize = (val) => String(val ?? "").trim().toLowerCase();
-                            const selectedBoardId = selectedBoard?.boardId ?? selectedBoard?.BoardId ?? selectedBoard?.id;
-                            const optionBoardId = b.boardId ?? b.BoardId ?? b.id;
-                            const isSelected =
-                              selectedBoardId != null && optionBoardId != null ? String(selectedBoardId) === String(optionBoardId) :
-                              normalize(selectedBoard?.code) === normalize(b.code) ||
-                              normalize(selectedBoard?.name) === normalize(b.name) ||
-                              normalize(selectedBoard?.boardName) === normalize(b.boardName);
-                            return (
-                              <button
-                                key={b.id || b.code}
-                                type="button"
-                                disabled={isParent || isWarden}
-                                className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
-                                onClick={() => setSelectedBoard(b)}
-                              >
-                                <span className="cms-academic-item-name">{b.name || b.boardName || b.label || b.code}</span>
-                                {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
-                              </button>
-                            );
-                          })
-                        )}
-                      </div>
-                      {canManageAcademicContext && (
-                        <div className="cms-academic-panel-footer">
-                          <button
-                            type="button"
-                            className="cms-academic-manage-btn"
-                            onClick={() => {
-                              setContextModalOpen(false);
-                              navigate("/admin-dashboard/board-academic-year?tab=boards");
-                            }}
-                          >
-                            <Settings size={13} /> Manage Boards
-                          </button>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Academic Year Section */}
-                    <div className="cms-context-modal-section">
-                      <div className="cms-academic-panel-header">Select Academic Year</div>
-                      <div className="cms-academic-panel-list">
-                        {academicYearsLoading ? (
-                          <div className="cms-academic-panel-empty">Loading years...</div>
-                        ) : !academicYears?.length ? (
-                          <div className="cms-academic-panel-empty">{academicYearsError ? "Failed to load years" : "No academic years"}</div>
-                        ) : (
-                          academicYears.map((y) => {
-                            const normalize = (val) => String(val ?? "").trim().toLowerCase();
-                            const selectedYearId = selectedAcademicYear?.academicYearId ?? selectedAcademicYear?.AcademicYearId ?? selectedAcademicYear?.id;
-                            const optionYearId = y.academicYearId ?? y.AcademicYearId ?? y.id;
-                            const isSelected =
-                              selectedYearId != null && optionYearId != null ? String(selectedYearId) === String(optionYearId) :
-                              normalize(selectedAcademicYear?.code) === normalize(y.code) ||
-                              normalize(selectedAcademicYear?.name) === normalize(y.name) ||
-                              normalize(selectedAcademicYear?.label) === normalize(y.label);
-                            return (
-                              <button
-                                key={y.id || y.code}
-                                type="button"
-                                disabled={isParent || isWarden}
-                                className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
-                                onClick={() => setSelectedAcademicYear(y)}
-                              >
-                                <span className="cms-academic-item-name">{y.name || y.label || y.code}</span>
-                                {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
-                              </button>
-                            );
-                          })
-                        )}
-                      </div>
-                      {canManageAcademicContext && (
-                        <div className="cms-academic-panel-footer">
-                          <button
-                            type="button"
-                            className="cms-academic-manage-btn"
-                            onClick={() => {
-                              setContextModalOpen(false);
-                              navigate("/admin-dashboard/board-academic-year?tab=academic-years");
-                            }}
-                          >
-                            <Settings size={13} /> Manage Academic Years
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-            <div className="cms-academic-selectors">
-              {/* Campus Selector */}
-              <div className="cms-academic-dropdown-wrap" ref={campusRef}>
-                <button
-                  type="button"
-                  className={`cms-academic-btn ${campusOpen ? "is-open" : ""}`}
-                  onClick={() => {
-                    setCampusOpen((v) => !v);
-                    setBoardOpen(false);
-                    setYearOpen(false);
-                    setNotifOpen(false);
-                    setProfileOpen(false);
-                  }}
-                  disabled={!navbarCampuses?.length}
-                  aria-label="Select Campus"
-                  aria-expanded={campusOpen}
-                >
-                  <div className="cms-academic-btn-icon">
-                    {pathname.startsWith("/admin-dashboard") && !isCanteenAdmin ? <NavbarIcon src={sectionsIcon} /> : <Building2 size={16} color="var(--cms-primary)" />}
-                  </div>
-                  <div className="cms-academic-btn-text">
-                    <span className="cms-academic-btn-label">Campus</span>
-                    <span className="cms-academic-btn-value" title={selectedCampus?.name || selectedCampus?.code || "No Campus"}>
-                      {selectedCampus?.name || selectedCampus?.code || "No Campus"}
-                    </span>
-                  </div>
-                  <ChevronDown size={12} className="cms-academic-btn-arrow" />
-                </button>
-
-                {campusOpen && (
-                  <div className="cms-academic-dropdown-panel">
-                    <div className="cms-academic-panel-header">Select Campus Branch</div>
-                    <div className="cms-academic-panel-list">
-                      {!navbarCampuses?.length ? (
-                        <div className="cms-academic-panel-empty">No active campuses available</div>
-                      ) : (
-                        navbarCampuses.map((c) => {
-                          const isSelected =
-                            String(selectedCampus?.id) === String(c.id) ||
-                            String(selectedCampus?.campusId) === String(c.campusId) ||
-                            (selectedCampus?.code && selectedCampus.code === c.code);
-                          return (
-                            <button
-                              key={c.id}
-                              type="button"
-                              className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
-                              onClick={() => {
-                                setSelectedCampus(c);
-                                setCampusOpen(false);
-                              }}
-                            >
-                              <div style={{ display: "flex", flexDirection: "column", gap: "2px", textAlign: "left" }}>
-                                <span className="cms-academic-item-name" title={c.name}>{c.name}</span>
-                                <span style={{ fontSize: "11px", color: "var(--cms-muted)" }}>{c.code}</span>
-                              </div>
-                              {isSelected && <CheckCircle2 size={16} className="cms-academic-check" />}
-                            </button>
-                          );
-                        })
-                      )}
-                    </div>
-                    {canManageAcademicContext ? <div className="cms-academic-panel-footer">
-                      <button
-                        type="button"
-                        className="cms-academic-manage-btn"
-                        onClick={() => {
-                          setCampusOpen(false);
-                          navigate("/admin-dashboard/settings/campus-configuration");
-                        }}
-                      >
-                        <Settings size={14} /> Manage Campuses
-                      </button>
-                    </div> : null}
-                  </div>
-                )}
-              </div>
-
-              {/* Board Selector */}
-              <div className="cms-academic-dropdown-wrap" ref={boardRef}>
-                {isParent || isWarden ? (
-                  <div
-                    className="cms-academic-btn"
-                    style={{ cursor: "default", userSelect: "none" }}
-                    aria-label="Board"
-                  >
-                    <div className="cms-academic-btn-icon">
-                      <NavbarIcon src={navbarBoardIcon} />
-                    </div>
-                    <div className="cms-academic-btn-text">
-                      <span className="cms-academic-btn-label">Board</span>
-                      <span
-                        className="cms-academic-btn-value"
-                        title={selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.code || "No Board"}
-                      >
-                        {selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.code || "No Board"}
-                      </span>
-                    </div>
-                  </div>
-                ) : (
+              <>
+                <div className="cms-academic-dropdown-wrap cms-context-compact-wrap" ref={contextModalRef}>
                   <button
                     type="button"
-                    className={`cms-academic-btn ${boardOpen ? "is-open" : ""}`}
+                    className={`cms-academic-btn cms-context-compact-btn ${contextModalOpen ? "is-open" : ""}`}
                     onClick={() => {
-                      setBoardOpen((v) => !v);
+                      setContextModalOpen((v) => !v);
+                      setCampusOpen(false);
+                      setBoardOpen(false);
                       setYearOpen(false);
                       setNotifOpen(false);
                       setProfileOpen(false);
                     }}
-                    disabled={boardsLoading || !boards.length}
-                    aria-label="Select Board"
-                    aria-expanded={boardOpen}
+                    aria-label="Select Campus, Board and Academic Year"
+                    aria-expanded={contextModalOpen}
                   >
                     <div className="cms-academic-btn-icon">
-                      <NavbarIcon src={navbarBoardIcon} />
+                      <Building2 size={15} color="var(--cms-primary)" />
                     </div>
                     <div className="cms-academic-btn-text">
-                      <span className="cms-academic-btn-label">Board</span>
-                      <span className="cms-academic-btn-value" title={selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.code}>
-                        {selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.code || (boardsLoading ? "Loading boards..." : boardsError ? "Unable to load boards" : "No Board")}
+                      <span className="cms-academic-btn-label">Campus &amp; Year</span>
+                      <span className="cms-academic-btn-value">
+                        {(selectedCampus?.code || selectedCampus?.name || "Campus")} • {(selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code || "Year")}
                       </span>
                     </div>
                     <ChevronDown size={12} className="cms-academic-btn-arrow" />
                   </button>
-                )}
 
-                {!isParent && !isWarden && boardOpen && (
-                  <div className="cms-academic-dropdown-panel">
-                    <div className="cms-academic-panel-header">Select Board</div>
-                    <div className="cms-academic-panel-list">
-                      {boardsLoading ? <div className="cms-academic-panel-empty">Loading boards...</div> : !boards.length ? <div className="cms-academic-panel-empty">{boardsError || "No active boards available"}</div> : boards.map((b) => {
-                        const isSelected =
-                          selectedBoard?.code === b.code || selectedBoard?.id === b.id || selectedBoard?.name === b.name || selectedBoard?.boardName === b.boardName;
-                        return (
+                  {contextModalOpen && (
+                    <div
+                      className="cms-academic-dropdown-panel cms-context-modal"
+                      role="dialog"
+                      aria-label="Select Campus, Board and Academic Year"
+                    >
+                      <div className="cms-context-modal-sections">
+                        {/* Campus Section */}
+                        <div className="cms-context-modal-section">
+                          <div className="cms-academic-panel-header">Select Campus Branch</div>
+                          <div className="cms-academic-panel-list">
+                            {!navbarCampuses?.length ? (
+                              <div className="cms-academic-panel-empty">No active campuses available</div>
+                            ) : (
+                              navbarCampuses.map((c) => {
+                                const isSelected =
+                                  String(selectedCampus?.id) === String(c.id) ||
+                                  String(selectedCampus?.campusId) === String(c.campusId) ||
+                                  (selectedCampus?.code && selectedCampus.code === c.code);
+                                return (
+                                  <button
+                                    key={c.id ?? c.campusId}
+                                    type="button"
+                                    className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
+                                    onClick={() => setSelectedCampus(c)}
+                                  >
+                                    <div style={{ display: "flex", flexDirection: "column", gap: "1px", textAlign: "left" }}>
+                                      <span className="cms-academic-item-name" title={c.name}>{c.name}</span>
+                                      {c.code && <span style={{ fontSize: "10.5px", color: "var(--cms-muted)" }}>{c.code}</span>}
+                                    </div>
+                                    {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+                          {canManageAcademicContext && (
+                            <div className="cms-academic-panel-footer">
+                              <button
+                                type="button"
+                                className="cms-academic-manage-btn"
+                                onClick={() => {
+                                  setContextModalOpen(false);
+                                  navigate("/admin-dashboard/settings/campus-configuration");
+                                }}
+                              >
+                                <Settings size={13} /> Manage Campuses
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Board Section */}
+                        {showBoardSelector && (
+                        <div className="cms-context-modal-section">
+                          <div className="cms-academic-panel-header">Select Board</div>
+                          <div className="cms-academic-panel-list">
+                            {boardsLoading ? (
+                              <div className="cms-academic-panel-empty">Loading boards...</div>
+                            ) : !boards?.length ? (
+                              <div className="cms-academic-panel-empty">{boardsError ? "Failed to load boards" : "No boards available"}</div>
+                            ) : (
+                              boards.map((b) => {
+                                const normalize = (val) => String(val ?? "").trim().toLowerCase();
+                                const selectedBoardId = selectedBoard?.boardId ?? selectedBoard?.BoardId ?? selectedBoard?.id;
+                                const optionBoardId = b.boardId ?? b.BoardId ?? b.id;
+                                const isSelected =
+                                  selectedBoardId != null && optionBoardId != null ? String(selectedBoardId) === String(optionBoardId) :
+                                    normalize(selectedBoard?.code) === normalize(b.code) ||
+                                    normalize(selectedBoard?.name) === normalize(b.name) ||
+                                    normalize(selectedBoard?.boardName) === normalize(b.boardName);
+                                return (
+                                  <button
+                                    key={b.id || b.code}
+                                    type="button"
+                                    disabled={isParent || isWarden}
+                                    className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
+                                    onClick={() => setSelectedBoard(b)}
+                                  >
+                                    <span className="cms-academic-item-name cms-board-option-name" title={b.name || b.boardName || b.label || b.code}>
+                                      {b.name || b.boardName || b.label || b.code}
+                                    </span>
+                                    {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+                          {canManageAcademicContext && (
+                            <div className="cms-academic-panel-footer">
+                              <button
+                                type="button"
+                                className="cms-academic-manage-btn"
+                                onClick={() => {
+                                  setContextModalOpen(false);
+                                  navigate("/admin-dashboard/board-academic-year?tab=boards");
+                                }}
+                              >
+                                <Settings size={13} /> Manage Boards
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                        )}
+
+                        {/* Academic Year Section */}
+                        <div className="cms-context-modal-section">
+                          <div className="cms-academic-panel-header">Select Academic Year</div>
+                          <div className="cms-academic-panel-list">
+                            {academicYearsLoading ? (
+                              <div className="cms-academic-panel-empty">Loading years...</div>
+                            ) : !academicYears?.length ? (
+                              <div className="cms-academic-panel-empty">{academicYearsError ? "Failed to load years" : "No academic years"}</div>
+                            ) : (
+                              academicYears.map((y) => {
+                                const normalize = (val) => String(val ?? "").trim().toLowerCase();
+                                const selectedYearId = selectedAcademicYear?.academicYearId ?? selectedAcademicYear?.AcademicYearId ?? selectedAcademicYear?.id;
+                                const optionYearId = y.academicYearId ?? y.AcademicYearId ?? y.id;
+                                const isSelected =
+                                  selectedYearId != null && optionYearId != null ? String(selectedYearId) === String(optionYearId) :
+                                    normalize(selectedAcademicYear?.code) === normalize(y.code) ||
+                                    normalize(selectedAcademicYear?.name) === normalize(y.name) ||
+                                    normalize(selectedAcademicYear?.label) === normalize(y.label);
+                                return (
+                                  <button
+                                    key={y.id || y.code}
+                                    type="button"
+                                    disabled={isParent || isWarden}
+                                    className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
+                                    onClick={() => setSelectedAcademicYear(y)}
+                                  >
+                                    <span className="cms-academic-item-name">{y.name || y.label || y.code}</span>
+                                    {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
+                                  </button>
+                                );
+                              })
+                            )}
+                          </div>
+                          {canManageAcademicContext && (
+                            <div className="cms-academic-panel-footer">
+                              <button
+                                type="button"
+                                className="cms-academic-manage-btn"
+                                onClick={() => {
+                                  setContextModalOpen(false);
+                                  navigate("/admin-dashboard/board-academic-year?tab=academic-years");
+                                }}
+                              >
+                                <Settings size={13} /> Manage Academic Years
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="cms-academic-selectors">
+                  {/* Campus Selector */}
+                  <div className="cms-academic-dropdown-wrap" ref={campusRef}>
+                    <button
+                      type="button"
+                      className={`cms-academic-btn ${campusOpen ? "is-open" : ""}`}
+                      onClick={() => {
+                        setCampusOpen((v) => !v);
+                        setBoardOpen(false);
+                        setYearOpen(false);
+                        setNotifOpen(false);
+                        setProfileOpen(false);
+                      }}
+                      disabled={!navbarCampuses?.length}
+                      aria-label="Select Campus"
+                      aria-expanded={campusOpen}
+                    >
+                      <div className="cms-academic-btn-icon">
+                        {pathname.startsWith("/admin-dashboard") && !isCanteenAdmin ? <NavbarIcon src={sectionsIcon} /> : <Building2 size={16} color="var(--cms-primary)" />}
+                      </div>
+                      <div className="cms-academic-btn-text">
+                        <span className="cms-academic-btn-label">Campus</span>
+                        <span className="cms-academic-btn-value" title={selectedCampus?.name || selectedCampus?.code || "No Campus"}>
+                          {selectedCampus?.name || selectedCampus?.code || "No Campus"}
+                        </span>
+                      </div>
+                      <ChevronDown size={12} className="cms-academic-btn-arrow" />
+                    </button>
+
+                    {campusOpen && (
+                      <div className="cms-academic-dropdown-panel">
+                        <div className="cms-academic-panel-header">Select Campus Branch</div>
+                        <div className="cms-academic-panel-list">
+                          {!navbarCampuses?.length ? (
+                            <div className="cms-academic-panel-empty">No active campuses available</div>
+                          ) : (
+                            navbarCampuses.map((c) => {
+                              const isSelected =
+                                String(selectedCampus?.id) === String(c.id) ||
+                                String(selectedCampus?.campusId) === String(c.campusId) ||
+                                (selectedCampus?.code && selectedCampus.code === c.code);
+                              return (
+                                <button
+                                  key={c.id}
+                                  type="button"
+                                  className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
+                                  onClick={() => {
+                                    setSelectedCampus(c);
+                                    setCampusOpen(false);
+                                  }}
+                                >
+                                  <div style={{ display: "flex", flexDirection: "column", gap: "2px", textAlign: "left" }}>
+                                    <span className="cms-academic-item-name" title={c.name}>{c.name}</span>
+                                    <span style={{ fontSize: "11px", color: "var(--cms-muted)" }}>{c.code}</span>
+                                  </div>
+                                  {isSelected && <CheckCircle2 size={16} className="cms-academic-check" />}
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                        {canManageAcademicContext ? <div className="cms-academic-panel-footer">
                           <button
-                            key={b.id || b.code}
                             type="button"
-                            className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
+                            className="cms-academic-manage-btn"
                             onClick={() => {
-                              setSelectedBoard(b);
-                              setBoardOpen(false);
+                              setCampusOpen(false);
+                              navigate("/admin-dashboard/settings/campus-configuration");
                             }}
                           >
-                            <span className="cms-academic-item-name" title={b.name || b.boardName || b.code}>{b.name || b.boardName || b.code}</span>
-                            {isSelected && <CheckCircle2 size={16} className="cms-academic-check" />}
+                            <Settings size={14} /> Manage Campuses
                           </button>
-                        );
-                      })}
-                    </div>
-                    {canManageAcademicContext ? <div className="cms-academic-panel-footer">
-                      <button
-                        type="button"
-                        className="cms-academic-manage-btn"
-                        onClick={() => {
-                          setBoardOpen(false);
-                          navigate("/admin-dashboard/board-academic-year?tab=boards");
-                        }}
-                      >
-                        <Settings size={14} /> Manage Boards
-                      </button>
-                    </div> : null}
-                  </div>
-                )}
-              </div>
-
-              {/* Academic Year Selector */}
-              <div className="cms-academic-dropdown-wrap" ref={yearRef}>
-                <button
-                  type="button"
-                  className={`cms-academic-btn ${yearOpen ? "is-open" : ""}`}
-                  onClick={() => {
-                    setYearOpen((v) => !v);
-                    setBoardOpen(false);
-                    setNotifOpen(false);
-                    setProfileOpen(false);
-                  }}
-                  disabled={academicYearsLoading || !academicYears.length}
-                  aria-label="Select Academic Year"
-                  aria-expanded={yearOpen}
-                >
-                  <div className="cms-academic-btn-icon">
-                    <NavbarIcon src={navbarAcademicYearIcon} />
-                  </div>
-                  <div className="cms-academic-btn-text">
-                    <span className="cms-academic-btn-label">Academic Year</span>
-                    <span className="cms-academic-btn-value">{selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code || (academicYearsLoading ? "Loading years..." : academicYearsError ? "Unable to load years" : "No Active Academic Year")}</span>
-                  </div>
-                  <ChevronDown size={12} className="cms-academic-btn-arrow" />
-                </button>
-
-                {yearOpen && (
-                  <div className="cms-academic-dropdown-panel">
-                    <div className="cms-academic-panel-header">Select Academic Year</div>
-                    <div className="cms-academic-panel-list">
-                      {academicYearsLoading ? <div className="cms-academic-panel-empty">Loading academic years...</div> : !academicYears.length ? <div className="cms-academic-panel-empty">{academicYearsError || "No active academic years available"}</div> : academicYears.map((y) => {
-                        const normalize = (s) => String(s || "").trim().replace(/[–—]/g, "-").replace(/\s+/g, "");
-                        const selectedYearId = selectedAcademicYear?.academicYearId ?? selectedAcademicYear?.AcademicYearId ?? selectedAcademicYear?.id;
-                        const optionYearId = y.academicYearId ?? y.AcademicYearId ?? y.id;
-                        const isSelected =
-                          selectedYearId != null && optionYearId != null ? String(selectedYearId) === String(optionYearId) :
-                          normalize(selectedAcademicYear?.code) === normalize(y.code) ||
-                          normalize(selectedAcademicYear?.name) === normalize(y.name) ||
-                          normalize(selectedAcademicYear?.label) === normalize(y.label);
-                        return (
-                          <button
-                            key={y.id || y.code}
-                            type="button"
-                            className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
-                            onClick={() => {
-                              setSelectedAcademicYear(y);
-                              setYearOpen(false);
-                            }}
-                          >
-                            <span className="cms-academic-item-name">{y.name || y.label || y.code}</span>
-                            {isSelected && <CheckCircle2 size={16} className="cms-academic-check" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                    {canManageAcademicContext && (
-                      <div className="cms-academic-panel-footer">
-                        <button
-                          type="button"
-                          className="cms-academic-manage-btn"
-                          onClick={() => {
-                            setYearOpen(false);
-                            navigate("/admin-dashboard/board-academic-year?tab=academic-years");
-                          }}
-                        >
-                          <Settings size={14} /> Manage Academic Years
-                        </button>
+                        </div> : null}
                       </div>
                     )}
                   </div>
-                )}
-              </div>
-            </div>
-            </>
+
+                  {/* Board Selector */}
+                  {showBoardSelector && (
+                  <div className="cms-academic-dropdown-wrap" ref={boardRef}>
+                    {isParent || isWarden ? (
+                      <div
+                        className="cms-academic-btn cms-board-selector-btn"
+                        style={{ cursor: "default", userSelect: "none" }}
+                        aria-label="Board"
+                        title={selectedBoardName}
+                      >
+                        <div className="cms-academic-btn-icon">
+                          <NavbarIcon src={navbarBoardIcon} />
+                        </div>
+                        <div className="cms-academic-btn-text">
+                          <span className="cms-academic-btn-label">Board</span>
+                          <span
+                            className="cms-academic-btn-value"
+                            title={selectedBoardName}
+                          >
+                            {selectedBoardName}
+                          </span>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className={`cms-academic-btn cms-board-selector-btn ${boardOpen ? "is-open" : ""}`}
+                        onClick={() => {
+                          setBoardOpen((v) => !v);
+                          setYearOpen(false);
+                          setNotifOpen(false);
+                          setProfileOpen(false);
+                        }}
+                        disabled={boardsLoading || !boards.length}
+                        aria-label="Select Board"
+                        aria-expanded={boardOpen}
+                        title={selectedBoardName}
+                      >
+                        <div className="cms-academic-btn-icon">
+                          <NavbarIcon src={navbarBoardIcon} />
+                        </div>
+                        <div className="cms-academic-btn-text">
+                          <span className="cms-academic-btn-label">Board</span>
+                          <span className="cms-academic-btn-value" title={selectedBoardName}>
+                            {selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.label || selectedBoard?.code || (boardsLoading ? "Loading boards..." : boardsError ? "Unable to load boards" : "No Board")}
+                          </span>
+                        </div>
+                        <ChevronDown size={12} className="cms-academic-btn-arrow" />
+                      </button>
+                    )}
+
+                    {!isParent && !isWarden && boardOpen && (
+                      <div className="cms-academic-dropdown-panel">
+                        <div className="cms-academic-panel-header">Select Board</div>
+                        <div className="cms-academic-panel-list">
+                          {boardsLoading ? <div className="cms-academic-panel-empty">Loading boards...</div> : !boards.length ? <div className="cms-academic-panel-empty">{boardsError || "No active boards available"}</div> : boards.map((b) => {
+                            const isSelected =
+                              selectedBoard?.code === b.code || selectedBoard?.id === b.id || selectedBoard?.name === b.name || selectedBoard?.boardName === b.boardName;
+                            return (
+                              <button
+                                key={b.id || b.code}
+                                type="button"
+                                className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
+                                onClick={() => {
+                                  setSelectedBoard(b);
+                                  setBoardOpen(false);
+                                }}
+                              >
+                                <span className="cms-academic-item-name cms-board-option-name" title={b.name || b.boardName || b.label || b.code}>
+                                  {b.name || b.boardName || b.label || b.code}
+                                </span>
+                                {isSelected && <CheckCircle2 size={16} className="cms-academic-check" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {canManageAcademicContext ? <div className="cms-academic-panel-footer">
+                          <button
+                            type="button"
+                            className="cms-academic-manage-btn"
+                            onClick={() => {
+                              setBoardOpen(false);
+                              navigate("/admin-dashboard/board-academic-year?tab=boards");
+                            }}
+                          >
+                            <Settings size={14} /> Manage Boards
+                          </button>
+                        </div> : null}
+                      </div>
+                    )}
+                  </div>
+                  )}
+
+                  {/* Academic Year Selector */}
+                  <div className="cms-academic-dropdown-wrap" ref={yearRef}>
+                    <button
+                      type="button"
+                      className={`cms-academic-btn ${yearOpen ? "is-open" : ""}`}
+                      onClick={() => {
+                        setYearOpen((v) => !v);
+                        setBoardOpen(false);
+                        setNotifOpen(false);
+                        setProfileOpen(false);
+                      }}
+                      disabled={academicYearsLoading || !academicYears.length}
+                      aria-label="Select Academic Year"
+                      aria-expanded={yearOpen}
+                    >
+                      <div className="cms-academic-btn-icon">
+                        <NavbarIcon src={navbarAcademicYearIcon} />
+                      </div>
+                      <div className="cms-academic-btn-text">
+                        <span className="cms-academic-btn-label">Academic Year</span>
+                        <span className="cms-academic-btn-value">{selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code || (academicYearsLoading ? "Loading years..." : academicYearsError ? "Unable to load years" : "No Active Academic Year")}</span>
+                      </div>
+                      <ChevronDown size={12} className="cms-academic-btn-arrow" />
+                    </button>
+
+                    {yearOpen && (
+                      <div className="cms-academic-dropdown-panel">
+                        <div className="cms-academic-panel-header">Select Academic Year</div>
+                        <div className="cms-academic-panel-list">
+                          {academicYearsLoading ? <div className="cms-academic-panel-empty">Loading academic years...</div> : !academicYears.length ? <div className="cms-academic-panel-empty">{academicYearsError || "No active academic years available"}</div> : academicYears.map((y) => {
+                            const normalize = (s) => String(s || "").trim().replace(/[–—]/g, "-").replace(/\s+/g, "");
+                            const selectedYearId = selectedAcademicYear?.academicYearId ?? selectedAcademicYear?.AcademicYearId ?? selectedAcademicYear?.id;
+                            const optionYearId = y.academicYearId ?? y.AcademicYearId ?? y.id;
+                            const isSelected =
+                              selectedYearId != null && optionYearId != null ? String(selectedYearId) === String(optionYearId) :
+                                normalize(selectedAcademicYear?.code) === normalize(y.code) ||
+                                normalize(selectedAcademicYear?.name) === normalize(y.name) ||
+                                normalize(selectedAcademicYear?.label) === normalize(y.label);
+                            return (
+                              <button
+                                key={y.id || y.code}
+                                type="button"
+                                className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
+                                onClick={() => {
+                                  setSelectedAcademicYear(y);
+                                  setYearOpen(false);
+                                }}
+                              >
+                                <span className="cms-academic-item-name">{y.name || y.label || y.code}</span>
+                                {isSelected && <CheckCircle2 size={16} className="cms-academic-check" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {canManageAcademicContext && (
+                          <div className="cms-academic-panel-footer">
+                            <button
+                              type="button"
+                              className="cms-academic-manage-btn"
+                              onClick={() => {
+                                setYearOpen(false);
+                                navigate("/admin-dashboard/board-academic-year?tab=academic-years");
+                              }}
+                            >
+                              <Settings size={14} /> Manage Academic Years
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </>
             )}
             <ThemeToggle variant="dashboard" />
             <NotificationBell />
