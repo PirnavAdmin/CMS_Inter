@@ -425,9 +425,6 @@ export default function PromotionPage({ screen = "promotion" }) {
       });
       if (found) return found;
     }
-    // Fallback: look for 2027-2028 or year with label ending in +1
-    const nextByPattern = masters.years.find((y) => /2027\s*[-/]\s*2028/i.test(y.label));
-    if (nextByPattern) return nextByPattern;
     return null;
   }, [masters.years, selectedAcademicYear, selectedAcademicYearId]);
 
@@ -2338,20 +2335,12 @@ function SinglePromotionScreen({ masters, preselectedStudent, allStudents = [], 
     || board?.academicLevelNames?.some((name) => name.toLowerCase() === level.label.toLowerCase()));
   const targetLevelLabel = targetLevels.find((level) => level.value === asString(target.level))?.label;
 
-  // Fallback groups from masters.groups for the current board
-  const fallbackGroups = useMemo(() => {
-    return (masters?.groups || []).filter((g) => !g.board || g.board === asString(selectedBoardId));
-  }, [masters?.groups, selectedBoardId]);
-
   // Load groups for the board (groups represent academic streams under a Board, decoupled from level/year)
   useEffect(() => {
     let active = true;
     if (!selectedBoardId) {
       setTargetGroups([]);
       return;
-    }
-    if (fallbackGroups.length > 0) {
-      setTargetGroups(fallbackGroups);
     }
     setGroupsLoading(true);
     apiClient.get(apiEndpoints.groups.list, { params: {
@@ -2363,18 +2352,16 @@ function SinglePromotionScreen({ masters, preselectedStudent, allStudents = [], 
         board: asString(read(item, "boardId", "BoardId")),
         programs: unwrap(item, ["programs", "Programs"]).map((program) => option(read(program, "programId", "ProgramId", "id", "Id"), read(program, "programName", "ProgramName", "name", "Name"))).filter((program) => numericId(program.value)),
       })).filter((item) => numericId(item.value));
-      if (loaded.length > 0) {
-        setTargetGroups(loaded);
-      }
+      setTargetGroups(loaded);
     }).catch((err) => {
-      if (active && fallbackGroups.length === 0) setError(getApiErrorMessage(err));
+      if (active) setError(getApiErrorMessage(err));
     }).finally(() => {
       if (active) setGroupsLoading(false);
     });
     return () => { active = false; };
-  }, [selectedBoardId, fallbackGroups]);
+  }, [selectedBoardId]);
 
-  const availableGroups = targetGroups.length ? targetGroups : fallbackGroups;
+  const availableGroups = targetGroups;
   const targetGroup = availableGroups.find((group) => asString(group.value) === asString(target.group));
   const masterGroup = (masters?.groups || []).find((g) => asString(g.value) === asString(target.group));
   const targetPrograms = loadedPrograms.length > 0
