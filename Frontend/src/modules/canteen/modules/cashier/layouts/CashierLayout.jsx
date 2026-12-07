@@ -8,7 +8,8 @@ import {
   ReceiptText,
   X,
   LogOut,
-  BarChart3
+  BarChart3,
+  Wallet
 } from 'lucide-react';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { NotificationDropdown } from '../../../components/common/NotificationDropdown';
@@ -18,6 +19,7 @@ import '../styles/cashierLayout.css';
 const nav = [
   ['Dashboard', 'dashboard', LayoutDashboard],
   ['Order Management', 'orders', ClipboardList],
+  ['Wallets', 'wallets', Wallet],
   ['Reports', 'reports', BarChart3]
 ];
 

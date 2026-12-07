@@ -69,7 +69,7 @@ export default function CashierDashboardPage() {
 
   // Payment Breakdown calculated from today's orders
   const paymentBreakdown = useMemo(() => {
-    let cash = 0, upi = 0, card = 0, other = 0;
+    let cash = 0, upi = 0, card = 0, wallet = 0, other = 0;
     const orders = Array.isArray(todayOrders) ? todayOrders : [];
 
     orders.forEach(o => {
@@ -79,24 +79,26 @@ export default function CashierDashboardPage() {
       const method = String(o.payment?.method || o.paymentMethod || '').toUpperCase();
       if (method.includes('CASH')) cash += amt;
       else if (method.includes('UPI') || method.includes('QR')) upi += amt;
-      else if (method.includes('CARD') || method.includes('WALLET')) card += amt;
+      else if (method.includes('WALLET')) wallet += amt;
+      else if (method.includes('CARD')) card += amt;
       else other += amt;
     });
 
-    const total = cash + upi + card + other || 1;
+    const total = cash + upi + card + wallet + other || 1;
     const cashPct = Math.round((cash / total) * 100);
     const upiPct = Math.round((upi / total) * 100);
-    const cardPct = Math.round((card / total) * 100);
+    const cardPct = Math.round(((card + wallet) / total) * 100);
 
     return {
       cash,
       upi,
       card,
+      wallet,
       other,
       cashPct,
       upiPct,
       cardPct,
-      totalSales: cash + upi + card + other
+      totalSales: cash + upi + card + wallet + other
     };
   }, [todayOrders]);
 

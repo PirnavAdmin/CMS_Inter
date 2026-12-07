@@ -7,6 +7,7 @@
 import { orderService } from '../../../admin/orders/services/orderService';
 import { ORDER_STATUS } from '../../../../constants/appConstants';
 import { notifyOrderCreated } from '../../../../utils/orderSync';
+import { dispatchWalletUpdated } from '../../../../services/walletService';
 
 export const customerOrderService = {
   /**
@@ -138,7 +139,7 @@ export const customerOrderService = {
 
     if (paymentMethod === 'WALLET') {
       methodLabel = 'Campus Wallet';
-      const currentBal = Number(user?.balance || 0);
+      const currentBal = Number(paymentDetails?.walletBalance ?? user?.balance ?? 0);
 
       if (currentBal < orderAmt) {
         throw new Error(`Insufficient Wallet Balance: Available balance is ₹${currentBal.toFixed(2)}, but order total is ₹${orderAmt.toFixed(2)}. Please recharge or choose another payment method.`);
@@ -273,6 +274,9 @@ export const customerOrderService = {
     // Notify all app components locally and across browser tabs of the new order
     notifyOrderCreated(completedOrder);
     window.dispatchEvent(new CustomEvent('cms:order_created', { detail: completedOrder }));
+    if (paymentMethod === 'WALLET') {
+      dispatchWalletUpdated({ action: 'OrderDebited', orderId: assignedId });
+    }
 
     return completedOrder;
   }

@@ -331,7 +331,7 @@ export const ROLE_SEEDS = Object.freeze([
     id: "canteen-staff",
     roleId: 27,
     code: "CANTEEN_STAFF",
-    name: "Canteen Staff",
+    name: "Canteen Chef",
     description: "Canteen kitchen display queue, order preparation, pickup verification, and kitchen stock requests.",
     isSystemRole: false,
     isProtected: false,

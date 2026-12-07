@@ -99,6 +99,22 @@ export const NotificationDropdown = ({ align = 'right' }) => {
 
     let targetUrl = rawUrl;
 
+    if (cat === 'wallet' || type.includes('wallet') || rawUrl.includes('/wallet')) {
+      if (role === 'cashier') {
+        targetUrl = '/cashier-dashboard/wallets';
+      } else if (role === 'admin' || role.includes('canteen admin') || role === 'principal') {
+        targetUrl = '/admin-dashboard/canteen/wallets';
+      } else if (role.includes('non-teaching') || role.includes('nonteaching') || role.includes('reception')) {
+        targetUrl = '/non-teaching-dashboard/canteen/wallet';
+      } else if (role.includes('faculty') || role.includes('teacher') || role === 'hod') {
+        targetUrl = '/faculty-dashboard/canteen/wallet';
+      } else {
+        targetUrl = customerCanteenPath('wallet');
+      }
+      navigate(targetUrl);
+      return;
+    }
+
     if (role === 'student' || role === 'faculty' || role === 'customer') {
       if (cat === 'order' || type === 'order' || rawUrl.includes('/orders')) {
         targetUrl = customerCanteenPath('orders');

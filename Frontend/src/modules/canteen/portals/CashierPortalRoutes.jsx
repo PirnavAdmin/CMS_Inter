@@ -6,6 +6,7 @@ import CashierDashboardPage from '../modules/cashier/pages/CashierDashboardPage'
 import CashierReportsPage from '../modules/cashier/pages/CashierReportsPage';
 
 const OrderListPage = lazy(() => import('../modules/admin/orders/pages/OrderListPage'));
+const WalletManagementPage = lazy(() => import('../modules/admin/wallets/pages/WalletManagementPage'));
 
 export default function CashierPortalRoutes() {
   return (
@@ -17,6 +18,7 @@ export default function CashierPortalRoutes() {
             <Route path="dashboard" element={<Navigate to="/cashier-dashboard" replace />} />
             <Route path="pos" element={<Navigate to="/cashier-dashboard" replace />} />
             <Route path="orders" element={<OrderListPage cashierMode />} />
+            <Route path="wallets" element={<WalletManagementPage cashierMode />} />
             <Route path="reports" element={<CashierReportsPage />} />
             <Route path="*" element={<Navigate to="/cashier-dashboard" replace />} />
           </Route>

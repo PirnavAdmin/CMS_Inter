@@ -13,6 +13,7 @@ const NonTeachingPayslip = lazy(() => import("./pages/NonTeachingPayslip.jsx"));
 const NonTeachingDepartment = lazy(() => import("./pages/NonTeachingDepartment.jsx"));
 const NonTeachingSupport = lazy(() => import("./pages/NonTeachingSupport.jsx"));
 const ReceptionistEnquiriesPage = lazy(() => import("./pages/ReceptionistEnquiriesPage.jsx"));
+const CustomerCanteenRoutes = lazy(() => import("@/modules/canteen/portals/CustomerCanteenRoutes.jsx"));
 
 function PortalLoadingFallback() {
   return (
@@ -124,6 +125,14 @@ export default function NonTeachingPortalRoutes() {
                 <NonTeachingSupport />
               </Suspense>
             </ProtectedRoute>
+          }
+        />
+        <Route
+          path="canteen/*"
+          element={
+            <Suspense fallback={<PortalLoadingFallback />}>
+              <CustomerCanteenRoutes />
+            </Suspense>
           }
         />
         <Route path="enquiries" element={<Navigate to="/non-teaching-dashboard" replace />} />

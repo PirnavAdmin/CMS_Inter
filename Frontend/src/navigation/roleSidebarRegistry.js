@@ -248,6 +248,7 @@ export const ROLE_SIDEBAR_MODULE_KEYS = Object.freeze({
   NON_TEACHING_STAFF: RECEPTIONIST_SIDEBAR_NAVIGATION.map((item) => item.id),
   CANTEEN_ADMIN: ["dashboard", "canteen-management", "profile", "staff-attendance", "staff-leave-management", "reimbursement", "holiday-management"],
   CANTEEN_STAFF: ["dashboard", "canteen-kitchen"],
+  CANTEEN_CHEF: ["dashboard", "canteen-kitchen"],
   CASHIER: ["dashboard", "canteen-pos"],
   UNASSIGNED: [],
 });
