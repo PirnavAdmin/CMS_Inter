@@ -27,7 +27,7 @@ import {
 } from "./examPaperService";
 import "./PreviousYearPapers.css";
 
-const PAGE_SIZE = 10;
+const DEFAULT_PAGE_SIZE = 5;
 
 const formatTimestamp = (value) => {
   if (!value) return "—";
@@ -74,6 +74,9 @@ export default function PreviousYearPapers({
   const [programFilter, setProgramFilter] = useState("");
   const [subjectFilter, setSubjectFilter] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [isCustomPageSize, setIsCustomPageSize] = useState(false);
+  const [customPageSizeInput, setCustomPageSizeInput] = useState(String(DEFAULT_PAGE_SIZE));
 
   const [previewState, setPreviewState] = useState(null);
   const [replacingFile, setReplacingFile] = useState(false);
@@ -228,15 +231,15 @@ export default function PreviousYearPapers({
     setPage(1);
   }, [searchQuery, categoryFilter, examYearFilter, groupFilter, programFilter, subjectFilter]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const paginatedRecords = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filteredRecords.slice(start, start + PAGE_SIZE);
-  }, [filteredRecords, safePage]);
+    const start = (safePage - 1) * pageSize;
+    return filteredRecords.slice(start, start + pageSize);
+  }, [filteredRecords, safePage, pageSize]);
 
-  const rangeStart = filteredRecords.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
-  const rangeEnd = Math.min(filteredRecords.length, safePage * PAGE_SIZE);
+  const rangeStart = filteredRecords.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const rangeEnd = Math.min(filteredRecords.length, safePage * pageSize);
 
   const hasActiveFilters = Boolean(
     searchQuery ||
@@ -535,7 +538,7 @@ export default function PreviousYearPapers({
                     Array.isArray(row.academicLevelNames) && row.academicLevelNames.length > 0
                       ? row.academicLevelNames.join(", ")
                       : row.academicLevelName || "—";
-                  const serialNo = (safePage - 1) * PAGE_SIZE + idx + 1;
+                  const serialNo = (safePage - 1) * pageSize + idx + 1;
 
                   return (
                     <tr key={row.id}>
@@ -673,6 +676,51 @@ export default function PreviousYearPapers({
               Showing {rangeStart}–{rangeEnd} of {filteredRecords.length} records
             </span>
             <div className="cms-pagination-actions">
+              <div className="pyp-page-size-wrap">
+                <span className="pyp-page-size-label">Per page:</span>
+                <select
+                  className="pyp-page-size-select"
+                  aria-label="Papers per page"
+                  value={isCustomPageSize ? "custom" : pageSize}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === "custom") {
+                      setIsCustomPageSize(true);
+                      setCustomPageSizeInput(String(pageSize));
+                    } else {
+                      setIsCustomPageSize(false);
+                      setPageSize(Number(val));
+                      setPage(1);
+                    }
+                  }}
+                >
+                  <option value={5}>5</option>
+                  <option value={10}>10</option>
+                  <option value={15}>15</option>
+                  <option value={25}>25</option>
+                  <option value="custom">Custom</option>
+                </select>
+                {isCustomPageSize && (
+                  <input
+                    type="number"
+                    min="1"
+                    max="200"
+                    className="pyp-page-size-custom-input"
+                    value={customPageSizeInput}
+                    placeholder="Qty"
+                    aria-label="Custom papers per page"
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setCustomPageSizeInput(val);
+                      const num = parseInt(val, 10);
+                      if (Number.isInteger(num) && num > 0) {
+                        setPageSize(Math.min(num, 200));
+                        setPage(1);
+                      }
+                    }}
+                  />
+                )}
+              </div>
               <button
                 type="button"
                 className="cms-page-btn"
@@ -692,8 +740,8 @@ export default function PreviousYearPapers({
               >
                 Next
               </button>
-      </div>
-    </div>
+            </div>
+          </div>
         </>
       )}
 
