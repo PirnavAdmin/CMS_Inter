@@ -33,6 +33,7 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly IDistributedCache _cache;
         private readonly ILogger<NotificationService> _logger;
         private readonly IHttpContextAccessor? _httpContextAccessor;
+        private readonly ITenantContext? _tenantContext;
 
         private sealed class CachedNotificationList
         {
@@ -64,7 +65,8 @@ namespace CollegeManagement.API.Services.Implementations
             IHubContext<NotificationHub> hubContext,
             IDistributedCache cache,
             ILogger<NotificationService> logger,
-            IHttpContextAccessor? httpContextAccessor = null)
+            IHttpContextAccessor? httpContextAccessor = null,
+            ITenantContext? tenantContext = null)
         {
             _notificationRepo = notificationRepo;
             _context = context;
@@ -72,6 +74,24 @@ namespace CollegeManagement.API.Services.Implementations
             _cache = cache;
             _logger = logger;
             _httpContextAccessor = httpContextAccessor;
+            _tenantContext = tenantContext;
+        }
+
+        private int ResolveCollegeScopeId() =>
+            _tenantContext?.CollegeId
+            ?? (_httpContextAccessor?.HttpContext?.RequestServices.GetService(typeof(ITenantContext)) as ITenantContext)?.CollegeId
+            ?? 0;
+
+        private string UserSignalRGroup(int userId)
+        {
+            int cid = ResolveCollegeScopeId();
+            return cid > 0 ? $"College_{cid}_User_{userId}" : $"User_{userId}";
+        }
+
+        private string StaffSignalRGroup(int staffId)
+        {
+            int cid = ResolveCollegeScopeId();
+            return cid > 0 ? $"College_{cid}_Staff_{staffId}" : $"Staff_{staffId}";
         }
 
         private static IChangeToken GetUserChangeToken(int userId)
@@ -140,7 +160,8 @@ namespace CollegeManagement.API.Services.Implementations
                 if (!string.IsNullOrEmpty(u)) userVer = u;
             }
             catch { }
-            return $"notif:g{globalVer}:u{userId}:v{userVer}:{kind}:{suffix}";
+            int collegeScope = ResolveCollegeScopeId();
+            return $"notif:t{collegeScope}:g{globalVer}:u{userId}:v{userVer}:{kind}:{suffix}";
         }
 
         private async Task<T?> TryGetCachedAsync<T>(string key)
@@ -449,7 +470,7 @@ namespace CollegeManagement.API.Services.Implementations
                 {
                     int unreadCount = await _notificationRepo.GetUnreadCountAsync(userId);
                     try { await _cache.SetStringAsync(await BuildDistributedCacheKeyAsync("unread", userId, "cnt"), unreadCount.ToString(), NotificationCacheOptions); } catch { }
-                    await _hubContext.Clients.Group($"User_{userId}").SendAsync("NotificationRead", new
+                    await _hubContext.Clients.Group(UserSignalRGroup(userId)).SendAsync("NotificationRead", new
                     {
                         notificationId,
                         notificationIds = markedIds,
@@ -477,7 +498,7 @@ namespace CollegeManagement.API.Services.Implementations
                 {
                     int unreadCount = await _notificationRepo.GetUnreadCountAsync(userId);
                     try { await _cache.SetStringAsync(await BuildDistributedCacheKeyAsync("unread", userId, "cnt"), unreadCount.ToString(), NotificationCacheOptions); } catch { }
-                    await _hubContext.Clients.Group($"User_{userId}").SendAsync("NotificationRead", new
+                    await _hubContext.Clients.Group(UserSignalRGroup(userId)).SendAsync("NotificationRead", new
                     {
                         notificationId = markedIds.FirstOrDefault(),
                         notificationIds = markedIds,
@@ -504,7 +525,7 @@ namespace CollegeManagement.API.Services.Implementations
                 try
                 {
                     try { await _cache.SetStringAsync(await BuildDistributedCacheKeyAsync("unread", userId, "cnt"), "0", NotificationCacheOptions); } catch { }
-                    await _hubContext.Clients.Group($"User_{userId}").SendAsync("AllNotificationsRead", new
+                    await _hubContext.Clients.Group(UserSignalRGroup(userId)).SendAsync("AllNotificationsRead", new
                     {
                         userId,
                         unreadCount = 0,
@@ -560,7 +581,7 @@ namespace CollegeManagement.API.Services.Implementations
 
             try
             {
-                await _hubContext.Clients.Group($"User_{userId}").SendAsync("ReceiveNotification", dto);
+                await _hubContext.Clients.Group(UserSignalRGroup(userId)).SendAsync("ReceiveNotification", dto);
             }
             catch (Exception ex)
             {
@@ -601,7 +622,7 @@ namespace CollegeManagement.API.Services.Implementations
                 try
                 {
                     var groupedDto = await BuildRealtimeGroupedDtoAsync(notif);
-                    await _hubContext.Clients.Group($"User_{notif.UserId}").SendAsync("ReceiveNotification", groupedDto);
+                    await _hubContext.Clients.Group(UserSignalRGroup(notif.UserId)).SendAsync("ReceiveNotification", groupedDto);
                 }
                 catch { }
             }
@@ -911,7 +932,7 @@ namespace CollegeManagement.API.Services.Implementations
                         isRead = false,
                         createdAt = DateTime.UtcNow
                     };
-                    await _hubContext.Clients.Group($"Staff_{staffId}").SendAsync("ReceiveNotification", payload);
+                    await _hubContext.Clients.Group(StaffSignalRGroup(staffId)).SendAsync("ReceiveNotification", payload);
                 }
                 catch { }
 
