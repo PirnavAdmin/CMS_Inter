@@ -3,48 +3,33 @@ import { getTenantKey } from "@/modules/auth/authStorage.js";
 
 const STORAGE_PREFIX = "cms_examcell_";
 const getScopedModuleKey = (moduleKey) => getTenantKey(`${STORAGE_PREFIX}${moduleKey}`);
+const examCellMemoryState = new Map();
 
 /**
- * Safely retrieve parsed JSON state from sessionStorage
+ * Retrieve in-memory module state without browser storage
  */
 export function getModuleState(moduleKey, defaultValue = {}) {
-  if (typeof window === "undefined" || !window.sessionStorage) return defaultValue;
-  try {
-    const raw = window.sessionStorage.getItem(getScopedModuleKey(moduleKey));
-    if (!raw) return defaultValue;
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : defaultValue;
-  } catch (err) {
-    console.warn(`[ExamCellState] Error reading sessionStorage for "${moduleKey}":`, err);
-    return defaultValue;
-  }
+  const key = getScopedModuleKey(moduleKey);
+  const stored = examCellMemoryState.get(key);
+  return stored && typeof stored === "object" ? stored : defaultValue;
 }
 
 /**
- * Safely save or merge state into sessionStorage
+ * Save or merge in-memory module state
  */
 export function saveModuleState(moduleKey, updates) {
-  if (typeof window === "undefined" || !window.sessionStorage) return;
-  try {
-    const current = getModuleState(moduleKey, {});
-    const next = typeof updates === "function" ? updates(current) : { ...current, ...updates };
-    window.sessionStorage.setItem(getScopedModuleKey(moduleKey), JSON.stringify(next));
-    return next;
-  } catch (err) {
-    console.warn(`[ExamCellState] Error writing sessionStorage for "${moduleKey}":`, err);
-  }
+  const key = getScopedModuleKey(moduleKey);
+  const current = getModuleState(moduleKey, {});
+  const next = typeof updates === "function" ? updates(current) : { ...current, ...updates };
+  examCellMemoryState.set(key, next);
+  return next;
 }
 
 /**
- * Safely remove state from sessionStorage
+ * Remove in-memory module state
  */
 export function clearModuleState(moduleKey) {
-  if (typeof window === "undefined" || !window.sessionStorage) return;
-  try {
-    window.sessionStorage.removeItem(getScopedModuleKey(moduleKey));
-  } catch (err) {
-    console.warn(`[ExamCellState] Error removing sessionStorage for "${moduleKey}":`, err);
-  }
+  examCellMemoryState.delete(getScopedModuleKey(moduleKey));
 }
 
 /**

@@ -679,66 +679,12 @@ function Screen({ say }) {
               [studentRowsKey]: dedupedStudents,
               studentRows: dedupedStudents,
             });
-          } catch {
-            try {
-              // Fallback: load students and structure monthly view if monthly report endpoint has role constraints
-              const studentsRes = await apiClient.get(apiEndpoints.attendance.studentAdminDaily, {
-                params: {
-                  date: f.date,
-                  attendanceDate: f.date,
-                  ...(navbarCampusId ? { campusId: num(navbarCampusId) } : {}),
-                  ...(navbarBoardId ? { boardId: num(navbarBoardId) } : {}),
-                  ...(navbarAcademicYearId ? { academicYearId: num(navbarAcademicYearId) } : {}),
-                  ...(f.level ? { academicLevelId: num(f.level) } : {}),
-                  ...(f.group ? { groupId: num(f.group) } : {}),
-                  ...(f.section ? { sectionId: num(f.section) } : {}),
-                  ...(f.program ? { programId: num(f.program) } : {}),
-                },
-                silent: true,
-                skipErrorLog: true,
-              }).catch(() =>
-                apiClient.get(apiEndpoints.attendance.students, {
-                  params: {
-                    ...(navbarCampusId ? { campusId: num(navbarCampusId) } : {}),
-                    ...(navbarBoardId ? { boardId: num(navbarBoardId) } : {}),
-                    ...(navbarAcademicYearId ? { academicYearId: num(navbarAcademicYearId) } : {}),
-                    ...(f.level ? { academicLevelId: num(f.level) } : {}),
-                    ...(f.group ? { groupId: num(f.group) } : {}),
-                    ...(f.section ? { sectionId: num(f.section) } : {}),
-                    ...(f.program ? { programId: num(f.program) } : {}),
-                  },
-                  silent: true,
-                  skipErrorLog: true,
-                })
-              );
-
-              const studentList = dedupeStudents(asList(body(studentsRes)));
-              const [yStr, mStr] = f.date.slice(0, 7).split("-");
-              const daysInMonth = new Date(Number(yStr), Number(mStr), 0).getDate();
-              const dayHeaders = Array.from({ length: daysInMonth }, (_, i) => String(i + 1));
-              const studentRows = studentList.map((st) => ({
-                studentId: get(st, "studentId", "StudentId", "id", "Id"),
-                studentName: get(st, "studentName", "StudentName", "name", "Name"),
-                rollNo: get(st, "rollNo", "RollNo", "rollNumber", "RollNumber") || "—",
-                admissionNo: get(st, "admissionNo", "AdmissionNo", "admissionNumber", "AdmissionNumber") || "",
-                presentCount: 0,
-                absentCount: 0,
-                halfDayCount: 0,
-                attendancePercentage: "0%",
-                days: {},
-              }));
-              setReport({
-                month: Number(mStr),
-                year: Number(yStr),
-                dayHeaders,
-                studentRows,
-              });
-            } catch {
-              setReport({
-                dayHeaders: [],
-                studentRows: [],
-              });
-            }
+          } catch (err) {
+            setReport({
+              dayHeaders: [],
+              studentRows: [],
+            });
+            say(err?.response?.data?.message || err?.message || "Unable to load monthly attendance report.", "error");
           }
         } else if (currentView === "Defaulters") {
           try {
@@ -822,38 +768,19 @@ function Screen({ say }) {
             ...(f.program ? { programId: num(f.program) } : {}),
           };
 
-          try {
-            const r = await apiClient.get(apiEndpoints.attendance.studentAdminDaily, {
-              params: queryParams,
-            });
-            rowsData = asList(body(r));
-          } catch {
-            try {
-              // Fallback to general students attendance endpoint if admin endpoint has role constraints
-              const r2 = await apiClient.get(apiEndpoints.attendance.students, {
-                params: queryParams,
-              });
-              rowsData = asList(body(r2));
-            } catch {
-              try {
-                // Secondary fallback to attendance search endpoint
-                const r3 = await apiClient.get(apiEndpoints.attendance.search, {
-                  params: queryParams,
-                });
-                rowsData = asList(body(r3));
-              } catch {
-                rowsData = [];
-              }
-            }
-          }
+          const r = await apiClient.get(apiEndpoints.attendance.studentAdminDaily, {
+            params: queryParams,
+          });
+          rowsData = asList(body(r));
           setRows(dedupeStudents(rowsData));
         }
       })();
 
       await Promise.all([holidayPromise, fetchPromise]);
       setLoaded(true);
-    } catch {
+    } catch (err) {
       setLoaded(true);
+      say(err?.response?.data?.message || err?.message || "Unable to load attendance records.", "error");
     } finally {
       setBusy(false);
     }
