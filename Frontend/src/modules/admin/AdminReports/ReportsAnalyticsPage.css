@@ -136,8 +136,8 @@
 
 .reports-pdf-preview {
   flex: 1;
-  height: 100%;
-  min-height: 520px;
+  height: min(68vh, 660px);
+  min-height: 480px;
   overflow: hidden;
   border: 1px solid var(--cms-border);
   border-radius: 12px;

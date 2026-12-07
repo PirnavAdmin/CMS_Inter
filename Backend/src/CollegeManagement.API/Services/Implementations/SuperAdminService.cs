@@ -9,8 +9,11 @@ using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Interfaces;
 using CollegeManagement.API.Repositories.Interfaces;
 using CollegeManagement.API.Services.Interfaces;
+using Dapper;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using MySqlConnector;
 
 namespace CollegeManagement.API.Services.Implementations
 {
@@ -20,17 +23,26 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly ILogger<SuperAdminService> _logger;
         private readonly IEmailService? _emailService;
         private readonly IConfiguration? _configuration;
+        private readonly ITenantCatalogService? _tenantCatalog;
+        private readonly ITenantProvisioningService? _tenantProvisioning;
+        private readonly IMemoryCache? _cache;
 
         public SuperAdminService(
             ISuperAdminRepository repository,
             ILogger<SuperAdminService> logger,
             IEmailService? emailService = null,
-            IConfiguration? configuration = null)
+            IConfiguration? configuration = null,
+            ITenantCatalogService? tenantCatalog = null,
+            ITenantProvisioningService? tenantProvisioning = null,
+            IMemoryCache? cache = null)
         {
             _repository = repository;
             _logger = logger;
             _emailService = emailService;
             _configuration = configuration;
+            _tenantCatalog = tenantCatalog;
+            _tenantProvisioning = tenantProvisioning;
+            _cache = cache;
         }
 
         private static string GenerateTemporaryPassword()
@@ -131,11 +143,75 @@ namespace CollegeManagement.API.Services.Implementations
             };
         }
 
-        public Task<DashboardSummaryDto> GetDashboardSummaryAsync() =>
-            _repository.GetDashboardSummaryAsync();
+        public async Task<DashboardSummaryDto> GetDashboardSummaryAsync()
+        {
+            var summary = await _repository.GetDashboardSummaryAsync();
+            var liveMetrics = await GetLiveTenantMetricsMapAsync();
+            if (liveMetrics.Count > 0)
+            {
+                summary.ActiveLoginAccounts = liveMetrics.Values.Sum(x => x.ActiveUsers);
+            }
+            return summary;
+        }
 
-        public Task<(IEnumerable<CollegeDto> Colleges, int TotalCount)> GetCollegesPagedAsync(string? searchTerm, string? status, int? planId, int page, int pageSize) =>
-            _repository.GetCollegesPagedAsync(searchTerm, status, planId, page, pageSize);
+        public async Task<(IEnumerable<CollegeDto> Colleges, int TotalCount)> GetCollegesPagedAsync(string? searchTerm, string? status, int? planId, int page, int pageSize)
+        {
+            var (colleges, total) = await _repository.GetCollegesPagedAsync(searchTerm, status, planId, page, pageSize);
+            var list = colleges.ToList();
+            var liveMetrics = await GetLiveTenantMetricsMapAsync();
+
+            foreach (var col in list)
+            {
+                if (liveMetrics.TryGetValue(col.CollegeId, out var m))
+                {
+                    col.ActiveAccounts = m.ActiveUsers;
+                    col.Students = m.TotalStudents;
+                    col.TotalStudents = m.TotalStudents;
+                }
+            }
+
+            return (list, total);
+        }
+
+        private async Task<Dictionary<int, (int ActiveUsers, int TotalStudents)>> GetLiveTenantMetricsMapAsync()
+        {
+            var result = new Dictionary<int, (int ActiveUsers, int TotalStudents)>();
+            if (_tenantCatalog == null || !_tenantCatalog.IsMultiTenancyEnabled) return result;
+
+            const string cacheKey = "tenancy:superadmin:live_metrics";
+            if (_cache != null && _cache.TryGetValue(cacheKey, out Dictionary<int, (int ActiveUsers, int TotalStudents)>? cached) && cached != null)
+            {
+                return cached;
+            }
+
+            if (!await _tenantCatalog.IsMasterCatalogAvailableAsync()) return result;
+            var tenants = await _tenantCatalog.GetAllActiveTenantsAsync();
+            if (tenants.Count == 0) return result;
+
+            var tasks = tenants.Select(async t =>
+            {
+                try
+                {
+                    await using var conn = new MySqlConnection(t.ConnectionString);
+                    await conn.OpenAsync();
+                    var activeUsers = await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM `Users` WHERE `IsActive` = 1;");
+                    var totalStudents = await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM `Students` WHERE `IsDeleted` = 0;");
+                    return (t.CollegeId, Ok: true, ActiveUsers: activeUsers, TotalStudents: totalStudents);
+                }
+                catch
+                {
+                    return (t.CollegeId, Ok: false, ActiveUsers: 0, TotalStudents: 0);
+                }
+            });
+
+            foreach (var r in await Task.WhenAll(tasks))
+            {
+                if (r.Ok) result[r.CollegeId] = (r.ActiveUsers, r.TotalStudents);
+            }
+
+            _cache?.Set(cacheKey, result, TimeSpan.FromSeconds(30));
+            return result;
+        }
 
         
         private static string FormatProperName(string? input)
@@ -167,8 +243,20 @@ namespace CollegeManagement.API.Services.Implementations
             return result.ToString();
         }
 
-        public Task<CollegeDto?> GetCollegeByIdAsync(int collegeId) =>
-            _repository.GetCollegeByIdAsync(collegeId);
+        public async Task<CollegeDto?> GetCollegeByIdAsync(int collegeId)
+        {
+            var college = await _repository.GetCollegeByIdAsync(collegeId);
+            if (college == null) return null;
+
+            var liveMetrics = await GetLiveTenantMetricsMapAsync();
+            if (liveMetrics.TryGetValue(collegeId, out var m))
+            {
+                college.ActiveAccounts = m.ActiveUsers;
+                college.Students = m.TotalStudents;
+                college.TotalStudents = m.TotalStudents;
+            }
+            return college;
+        }
 
         public async Task<int> CreateCollegeAsync(CreateCollegeRequest request, string currentUserName)
         {
@@ -179,6 +267,31 @@ namespace CollegeManagement.API.Services.Implementations
             int newCollegeId = await _repository.CreateCollegeWithAdminAsync(request, passwordHash);
 
             string? adminEmail = !string.IsNullOrWhiteSpace(request.AdminEmail) ? request.AdminEmail : request.Email;
+
+            if (newCollegeId > 0 && _tenantProvisioning != null && _tenantCatalog != null &&
+                _tenantCatalog.IsMultiTenancyEnabled && await _tenantCatalog.IsMasterCatalogAvailableAsync())
+            {
+                try
+                {
+                    await _tenantProvisioning.ProvisionNewCollegeDatabaseAsync(
+                        newCollegeId,
+                        request.Code,
+                        request.Name,
+                        request.Email,
+                        request.Phone,
+                        request.Address,
+                        request.Logo,
+                        request.Admin ?? "College Administrator",
+                        adminEmail ?? request.Email,
+                        passwordHash);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Failed to auto-provision isolated database for new CollegeId {CollegeId}", newCollegeId);
+                    throw;
+                }
+            }
+
             if (request.SendWelcomeEmail && !string.IsNullOrWhiteSpace(adminEmail))
             {
                 await TrySendAdminCredentialsEmailAsync(
@@ -191,11 +304,37 @@ namespace CollegeManagement.API.Services.Implementations
             return newCollegeId;
         }
 
-        public Task<bool> UpdateCollegeAsync(int collegeId, UpdateCollegeRequest request, string currentUserName) =>
-            _repository.UpdateCollegeAsync(collegeId, request);
+        public async Task<bool> UpdateCollegeAsync(int collegeId, UpdateCollegeRequest request, string currentUserName)
+        {
+            var updated = await _repository.UpdateCollegeAsync(collegeId, request);
+            if (updated && _tenantProvisioning != null)
+            {
+                await _tenantProvisioning.SyncCollegeMetadataToTenantAsync(
+                    collegeId,
+                    FormatProperName(request.Name),
+                    request.Phone,
+                    request.Address,
+                    request.Logo);
+                _cache?.Remove("tenancy:superadmin:live_metrics");
+            }
+            return updated;
+        }
 
-        public Task<bool> UpdateCollegeStatusAsync(int collegeId, string status, string currentUserName) =>
-            _repository.UpdateCollegeStatusAsync(collegeId, status);
+        public async Task<bool> UpdateCollegeStatusAsync(int collegeId, string status, string currentUserName)
+        {
+            var updated = await _repository.UpdateCollegeStatusAsync(collegeId, status);
+            if (updated && _tenantCatalog != null && _tenantCatalog.IsMultiTenancyEnabled)
+            {
+                bool isActive = string.Equals(status?.Trim(), "Active", StringComparison.OrdinalIgnoreCase);
+                await _tenantCatalog.UpdateTenantStatusAsync(collegeId, status ?? "Active", isActive);
+                if (_tenantProvisioning != null)
+                {
+                    await _tenantProvisioning.SyncCollegeMetadataToTenantAsync(collegeId, status: status);
+                }
+                _cache?.Remove("tenancy:superadmin:live_metrics");
+            }
+            return updated;
+        }
 
         public Task<IEnumerable<CollegeAdminDto>> GetCollegeAdminsAsync(int? collegeId) =>
             _repository.GetCollegeAdminsAsync(collegeId);
@@ -207,6 +346,35 @@ namespace CollegeManagement.API.Services.Implementations
                 : GenerateTemporaryPassword();
             string passwordHash = PasswordHasher.HashPassword(plainPassword);
             int newUserId = await _repository.CreateCollegeAdminAsync(request, passwordHash);
+
+            var effectivePhone = !string.IsNullOrWhiteSpace(request.PhoneNumber ?? request.Phone)
+                ? (request.PhoneNumber ?? request.Phone)!.Trim()
+                : "+91 9000000000";
+
+            if (newUserId > 0)
+            {
+                if (_tenantProvisioning != null && _tenantCatalog != null && _tenantCatalog.IsMultiTenancyEnabled)
+                {
+                    await _tenantProvisioning.SyncAdminUserToTenantAsync(
+                        request.CollegeId,
+                        request.Name,
+                        request.Email,
+                        effectivePhone,
+                        passwordHash,
+                        request.Active);
+                }
+                else if (_tenantCatalog != null && _tenantCatalog.IsMultiTenancyEnabled && !string.IsNullOrWhiteSpace(request.Email))
+                {
+                    await _tenantCatalog.UpsertUserDirectoryEntriesAsync(
+                        request.CollegeId,
+                        newUserId,
+                        request.Email,
+                        "Admin",
+                        false,
+                        request.Active);
+                }
+                _cache?.Remove("tenancy:superadmin:live_metrics");
+            }
 
             if (request.SendWelcomeEmail && !string.IsNullOrWhiteSpace(request.Email))
             {
@@ -223,6 +391,7 @@ namespace CollegeManagement.API.Services.Implementations
 
         public async Task<bool> ResendAdminCredentialsAsync(int userId, string currentUserName)
         {
+            var identity = await _repository.GetRawUserIdentityAsync(userId);
             var user = await _repository.GetUserDetailAsync(userId);
             if (user == null || string.IsNullOrWhiteSpace(user.Email)) return false;
 
@@ -230,6 +399,14 @@ namespace CollegeManagement.API.Services.Implementations
             string hash = PasswordHasher.HashPassword(tempPassword);
             bool updated = await _repository.ResetUserPasswordAsync(userId, hash);
             if (!updated) return false;
+
+            if (_tenantProvisioning != null && identity?.CollegeId is > 0 && !string.IsNullOrWhiteSpace(identity.Value.Email))
+            {
+                await _tenantProvisioning.SyncUserMutationToTenantAsync(
+                    identity.Value.CollegeId.Value,
+                    identity.Value.Email,
+                    newPasswordHash: hash);
+            }
 
             await TrySendAdminCredentialsEmailAsync(
                 user.Email,
@@ -247,18 +424,62 @@ namespace CollegeManagement.API.Services.Implementations
         public Task<GlobalUserDto?> GetUserDetailAsync(int userId) =>
             _repository.GetUserDetailAsync(userId);
 
-        public Task<bool> UpdateUserAsync(int userId, SuperAdminUpdateUserRequest request, string currentUserName) =>
-            _repository.UpdateUserAsync(userId, request);
+        public async Task<bool> UpdateUserAsync(int userId, SuperAdminUpdateUserRequest request, string currentUserName)
+        {
+            var identity = await _repository.GetRawUserIdentityAsync(userId);
+            bool updated = await _repository.UpdateUserAsync(userId, request);
 
-        public Task<bool> UpdateUserStatusAsync(int userId, bool isActive, string currentUserName) =>
-            _repository.UpdateUserStatusAsync(userId, isActive);
+            if (updated && _tenantProvisioning != null && identity.HasValue && !string.IsNullOrWhiteSpace(identity.Value.Email))
+            {
+                int targetCollegeId = request.CollegeId ?? identity.Value.CollegeId ?? 0;
+                if (targetCollegeId > 0)
+                {
+                    await _tenantProvisioning.SyncUserMutationToTenantAsync(
+                        targetCollegeId,
+                        identity.Value.Email,
+                        newFullName: request.Name ?? request.FullName,
+                        newEmail: request.Email,
+                        newPhone: request.Phone ?? request.PhoneNumber,
+                        newIsActive: request.Active ?? request.IsActive);
+                    _cache?.Remove("tenancy:superadmin:live_metrics");
+                }
+            }
+
+            return updated;
+        }
+
+        public async Task<bool> UpdateUserStatusAsync(int userId, bool isActive, string currentUserName)
+        {
+            var identity = await _repository.GetRawUserIdentityAsync(userId);
+            bool updated = await _repository.UpdateUserStatusAsync(userId, isActive);
+
+            if (updated && _tenantProvisioning != null && identity?.CollegeId is > 0 && !string.IsNullOrWhiteSpace(identity.Value.Email))
+            {
+                await _tenantProvisioning.SyncUserMutationToTenantAsync(
+                    identity.Value.CollegeId.Value,
+                    identity.Value.Email,
+                    newIsActive: isActive);
+                _cache?.Remove("tenancy:superadmin:live_metrics");
+            }
+
+            return updated;
+        }
 
         public async Task<bool> ResetUserPasswordAsync(int userId, string newPassword, string currentUserName)
         {
+            var identity = await _repository.GetRawUserIdentityAsync(userId);
             string hash = PasswordHasher.HashPassword(newPassword);
             bool ok = await _repository.ResetUserPasswordAsync(userId, hash);
             if (ok)
             {
+                if (_tenantProvisioning != null && identity?.CollegeId is > 0 && !string.IsNullOrWhiteSpace(identity.Value.Email))
+                {
+                    await _tenantProvisioning.SyncUserMutationToTenantAsync(
+                        identity.Value.CollegeId.Value,
+                        identity.Value.Email,
+                        newPasswordHash: hash);
+                }
+
                 var user = await _repository.GetUserDetailAsync(userId);
                 if (user != null && !string.IsNullOrWhiteSpace(user.Email))
                 {

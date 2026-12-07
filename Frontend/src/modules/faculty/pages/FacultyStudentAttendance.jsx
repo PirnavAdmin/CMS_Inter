@@ -325,9 +325,9 @@ export default function FacultyStudentAttendance({ initialView = "daily" }) {
           name: p.studentName || `Student #${idx + 1}`,
           morningStatus: p.morningStatus,
           afternoonStatus: p.afternoonStatus,
-          totalClasses: 48,
-          presentCount: p.morningStatus === "Present" && p.afternoonStatus === "Present" ? 48 : 45,
-          attendancePct: p.morningStatus === "Present" && p.afternoonStatus === "Present" ? 100 : 93.8,
+          totalClasses: Number(p.totalClasses ?? 0),
+          presentCount: Number(p.presentCount ?? 0),
+          attendancePct: Number(p.attendancePct ?? 0),
         }));
       }
 
@@ -383,8 +383,12 @@ export default function FacultyStudentAttendance({ initialView = "daily" }) {
     }
 
     setLoadingTimetable(true);
+    const ttParams = {};
+    if (campusCtx?.selectedCampusId) ttParams.campusId = campusCtx.selectedCampusId;
+    if (academicCtx?.selectedAcademicYearId) ttParams.academicYearId = academicCtx.selectedAcademicYearId;
+
     apiClient
-      .get(`/api/v1/timetable/faculty/${staffId}`)
+      .get(`/api/v1/timetable/faculty/${staffId}`, { params: ttParams })
       .then((res) => {
         const slots = res.data?.data || res.data || [];
         if (!isMounted) return;
@@ -428,7 +432,7 @@ export default function FacultyStudentAttendance({ initialView = "daily" }) {
       });
 
     return () => { isMounted = false; };
-  }, [context?.profile?.staffId, context?.profileData?.staffId, context?.profileData?.allocatedSubjects]);
+  }, [context?.profile?.staffId, context?.profileData?.staffId, campusCtx?.selectedCampusId, academicCtx?.selectedAcademicYearId]);
 
   // 1. Initialize Boards & Academic Years from Context or Live API (for metadata display)
   useEffect(() => {
@@ -765,9 +769,9 @@ export default function FacultyStudentAttendance({ initialView = "daily" }) {
             name: s.studentName || s.name || `Student #${sid}`,
             morningStatus: mStatus,
             afternoonStatus: aStatus,
-            totalClasses: 48,
-            presentCount: 45,
-            attendancePct: 93.8,
+            totalClasses: Number(s.totalClasses ?? 0),
+            presentCount: Number(s.presentCount ?? 0),
+            attendancePct: Number(s.attendancePercentage ?? s.attendancePct ?? 0),
           };
         });
       }
@@ -783,6 +787,7 @@ export default function FacultyStudentAttendance({ initialView = "daily" }) {
         month: Number(monthStr),
         sectionId: Number(targetSection),
       };
+      if (dailyParams.campusId) monthParams.campusId = dailyParams.campusId;
       if (attBoard) monthParams.boardId = Number(attBoard);
       if (attYear) monthParams.academicYearId = Number(attYear);
       if (attLevel) monthParams.academicLevelId = Number(attLevel);
@@ -794,24 +799,26 @@ export default function FacultyStudentAttendance({ initialView = "daily" }) {
         const monthData = monthRes.data?.data || monthRes.data || {};
         if (monthData.studentRows && Array.isArray(monthData.studentRows)) {
           setServerMonthlyRows(monthData.studentRows);
+        } else {
+          setServerMonthlyRows([]);
         }
       } catch (mErr) {
-        console.warn("Backend monthly matrix not found or empty, fallback to client ledger matrix:", mErr);
+        console.warn("Backend monthly matrix error:", mErr);
+        setServerMonthlyRows([]);
       }
       setMonthlyFetched(true);
       setMonthlyPage(1);
 
-      // 3. Fetch Defaulters from API or compute dynamically
+      // 3. Fetch Defaulters from API
       try {
         const defRes = await apiClient.get("/api/v1/attendance/defaulters", {
           params: { ...dailyParams, threshold: defaulterThreshold },
         });
         const dList = defRes.data?.data || defRes.data || [];
-        if (Array.isArray(dList) && dList.length > 0) {
-          setDefaultersData(dList);
-        }
+        setDefaultersData(Array.isArray(dList) ? dList : []);
       } catch (dErr) {
-        console.warn("Defaulters endpoint fallback to calculated threshold:", dErr);
+        console.warn("Defaulters endpoint error:", dErr);
+        setDefaultersData([]);
       }
     } catch (err) {
       console.error("Error fetching attendance records:", err);
@@ -1184,7 +1191,7 @@ export default function FacultyStudentAttendance({ initialView = "daily" }) {
   const handleDownloadStudentSlip = (student) => {
     const slipText = [
       "================================================================================",
-      "                    PIRNAV COLLEGES - STUDENT ATTENDANCE SLIP                   ",
+      `                    ${String(authUser?.collegeName || context?.profile?.collegeName || context?.profileData?.collegeName || "COLLEGE MANAGEMENT SYSTEM").toUpperCase()} - STUDENT ATTENDANCE SLIP                   `,
       "================================================================================",
       `Date of Record   : ${attDate}`,
       `Generated Time   : ${new Date().toLocaleTimeString()}`,
@@ -1204,10 +1211,10 @@ export default function FacultyStudentAttendance({ initialView = "daily" }) {
       "",
       "MONTHLY CUMULATIVE METRICS:",
       "--------------------------------------------------------------------------------",
-      `Total Classes    : ${student.totalClasses || 48}`,
-      `Classes Present  : ${student.presentCount || 45}`,
-      `Overall Attendance: ${student.attendancePct || 90}%`,
-      `Hall Ticket Eligibility: ${(student.attendancePct || 90) >= 75 ? "ELIGIBLE (>= 75%)" : "SHORTAGE CONDONATION REQUIRED"}`,
+      `Total Classes    : ${student.totalClasses ?? "--"}`,
+      `Classes Present  : ${student.presentCount ?? "--"}`,
+      `Overall Attendance: ${student.attendancePct != null ? `${student.attendancePct}%` : "--"}`,
+      `Hall Ticket Eligibility: ${student.attendancePct != null ? (student.attendancePct >= 75 ? "ELIGIBLE (>= 75%)" : "SHORTAGE CONDONATION REQUIRED") : "N/A"}`,
       "",
       "Authorized Signatory / Faculty In-Charge: ______________________",
       "================================================================================",

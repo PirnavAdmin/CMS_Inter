@@ -53,6 +53,12 @@ namespace CollegeManagement.API.Controllers.V1
 
         private int? GetCurrentCampusId()
         {
+            if (Request.Headers.TryGetValue("X-Campus-Id", out var headerVal) &&
+                int.TryParse(headerVal.FirstOrDefault(), out int headerCampusId) && headerCampusId > 0)
+            {
+                return headerCampusId;
+            }
+
             var campusClaim = User?.FindFirst("CampusId")?.Value ?? User?.FindFirst("campus_id")?.Value ?? User?.FindFirst("campusId")?.Value;
             if (!string.IsNullOrEmpty(campusClaim) && int.TryParse(campusClaim, out int cId) && cId > 0)
             {

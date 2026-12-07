@@ -874,6 +874,8 @@ export default function FacultyMyAttendance({ adminRouting = false } = {}) {
                     ? "completed"
                     : todayData.inTime
                     ? (todayData.isLate ? "late" : "in")
+                    : todayData.todayStatus === "Absent"
+                    ? "absent"
                     : "not-checked"
                 }`}
               >

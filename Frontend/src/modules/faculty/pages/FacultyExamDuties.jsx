@@ -25,6 +25,8 @@ import * as XLSX from "xlsx";
 import "../styles/FacultyExamDuties.css";
 import FacultySearchableSelect from "../components/FacultySearchableSelect.jsx";
 import { useFacultySafe } from "../FacultyContext.jsx";
+import { useCampusContext } from "@/context/CampusContext.jsx";
+import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import apiClient from "@/api/axios.js";
 import { getAuthUser, getAuthToken } from "@/modules/auth/authStorage.js";
 
@@ -52,6 +54,8 @@ function getFacultyStaffId(context) {
 
 export default function FacultyExamDuties() {
   const context = useFacultySafe();
+  const { selectedCampusId } = useCampusContext?.() || {};
+  const { selectedAcademicYearId, selectedBoardId } = useAcademicContext?.() || {};
   const [dutiesList, setDutiesList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [facultyMembers, setFacultyMembers] = useState([]);
@@ -88,20 +92,21 @@ export default function FacultyExamDuties() {
   const fetchExamDuties = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams();
-      if (staffId) params.append("staffId", staffId);
-      const selectedCampusId = typeof window !== "undefined" ? window.localStorage?.getItem("cms_selected_campus_id") : null;
-      if (selectedCampusId) params.append("campusId", selectedCampusId);
+      const params = {};
+      if (staffId) params.staffId = staffId;
+      if (selectedCampusId) params.campusId = selectedCampusId;
+      if (selectedAcademicYearId) params.academicYearId = selectedAcademicYearId;
+      if (selectedBoardId) params.boardId = selectedBoardId;
 
-      const res = await apiClient.get(`/api/v1/examinations/duties?${params.toString()}`);
+      const res = await apiClient.get("/api/v1/examinations/duties", { params });
       const rawData = res.data?.data || res.data || [];
       const data = (Array.isArray(rawData) ? rawData : []).map((d) => ({
         ...d,
-        venue: (d.venue && String(d.venue).trim()) ? d.venue : ((d.hall && String(d.hall).trim()) ? d.hall : "Hall TBA / Exam Cell"),
-        examCode: d.examCode || d.code || "EXAM-IPE",
-        candidates: d.candidates || "30 Candidates (Allotted)",
-        reportingTime: d.reportingTime || "08:30 AM (Mandatory)",
-        examHours: d.examHours || (d.session ? `${d.session} (09:00 AM - 12:00 PM)` : "09:00 AM - 12:00 PM"),
+        venue: (d.venue && String(d.venue).trim()) ? d.venue : ((d.hall && String(d.hall).trim()) ? d.hall : "--"),
+        examCode: d.examCode || d.code || "--",
+        candidates: d.candidates || "--",
+        reportingTime: d.reportingTime || "--",
+        examHours: d.examHours || d.session || "--",
       }));
       setDutiesList(data);
     } catch (err) {
@@ -111,7 +116,7 @@ export default function FacultyExamDuties() {
     } finally {
       setLoading(false);
     }
-  }, [staffId]);
+  }, [staffId, selectedCampusId, selectedAcademicYearId, selectedBoardId]);
 
   useEffect(() => {
     fetchExamDuties();
@@ -120,8 +125,10 @@ export default function FacultyExamDuties() {
   // Fetch Staff list for reassignments
   useEffect(() => {
     let isMounted = true;
+    const params = { staffType: "Teaching" };
+    if (selectedCampusId) params.campusId = selectedCampusId;
     apiClient
-      .get("/api/v1/staff/dropdown?staffType=Teaching")
+      .get("/api/v1/staff/dropdown", { params })
       .then((res) => {
         const list = res.data?.data || res.data || [];
         if (isMounted && Array.isArray(list)) {

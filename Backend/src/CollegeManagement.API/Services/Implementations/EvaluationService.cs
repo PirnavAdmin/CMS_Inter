@@ -350,7 +350,7 @@ namespace CollegeManagement.API.Services.Implementations
                     }
                     return new
                     {
-                        campusId = 1,
+                        campusId = dto.CampusId ?? 0,
                         boardId = dto.BoardId,
                         academicYearId = dto.AcademicYearId,
                         academicLevelId = dto.AcademicLevelId,
@@ -389,7 +389,7 @@ namespace CollegeManagement.API.Services.Implementations
                 int finalRegular = item.IsAbsent ? 0 : (intMarks + pracMarks + thMarks);
                 return new
                 {
-                    campusId = 1,
+                    campusId = dto.CampusId ?? 0,
                     boardId = dto.BoardId,
                     academicYearId = dto.AcademicYearId,
                     academicLevelId = dto.AcademicLevelId,
@@ -449,17 +449,17 @@ namespace CollegeManagement.API.Services.Implementations
             return await _evaluationRepository.GetEvaluationReadinessAsync(examinationId.Value, sectionId, null);
         }
 
-        public async Task<IEnumerable<FacultyAssignedEvaluationDto>> GetFacultyEvaluationsAsync(int? facultyId, string? status, string? examinationStatus)
+        public async Task<IEnumerable<FacultyAssignedEvaluationDto>> GetFacultyEvaluationsAsync(int? facultyId, string? status, string? examinationStatus, int? campusId = null)
         {
-            return await _evaluationRepository.GetFacultyEvaluationsAsync(facultyId, status, examinationStatus, null);
+            return await _evaluationRepository.GetFacultyEvaluationsAsync(facultyId, status, examinationStatus, campusId);
         }
 
-        public async Task<FacultyEvaluationStudentsResponseDto?> GetFacultyEvaluationStudentsAsync(string evaluationId, int? facultyId)
+        public async Task<FacultyEvaluationStudentsResponseDto?> GetFacultyEvaluationStudentsAsync(string evaluationId, int? facultyId, int? campusId = null)
         {
             var (subjectId, sectionId, examinationId) = ParseEvaluationId(evaluationId);
             if (subjectId <= 0) return null;
 
-            return await _evaluationRepository.GetFacultyEvaluationStudentsAsync(subjectId, sectionId, examinationId, null);
+            return await _evaluationRepository.GetFacultyEvaluationStudentsAsync(subjectId, sectionId, examinationId, campusId);
         }
 
         public async Task<bool> SaveFacultyDraftMarksAsync(string evaluationId, SaveFacultyMarksRequestDto request, int? facultyId)

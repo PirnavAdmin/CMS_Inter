@@ -70,11 +70,17 @@ export default function NumberSeriesPage({ mode = "dashboard" }) {
   const navigate = useNavigate();
   const { seriesId, id } = useParams();
   const activeId = seriesId || id;
-  const { selectedCampus, selectedCampusId } = useCampusContext();
-  const { selectedBoardId, selectedAcademicYearId } = useAcademicContext();
+  const { selectedCampus, selectedCampusId, loading: campusLoading } = useCampusContext();
+  const { selectedBoard, selectedAcademicYear, selectedBoardId, selectedAcademicYearId, boardsLoading, academicYearsLoading } = useAcademicContext();
   const activeCampusId = selectedCampusId ?? selectedCampus?.campusId ?? selectedCampus?.id;
   const activeBoardId = selectedBoardId;
-  const activeAYId = selectedAcademicYearId;
+  const rawYearCampusId = selectedAcademicYear?.campusId ?? selectedAcademicYear?.CampusId;
+  const isAcademicYearSyncedToCampus =
+    rawYearCampusId == null || Number(rawYearCampusId) <= 0 || !activeCampusId || Number(rawYearCampusId) === Number(activeCampusId);
+  const activeAYId = isAcademicYearSyncedToCampus ? selectedAcademicYearId : undefined;
+  const isSeriesContextReady = Boolean(
+    !campusLoading && !boardsLoading && !academicYearsLoading && activeCampusId && isAcademicYearSyncedToCampus
+  );
 
   const [seriesList, setSeriesList] = useState(() =>
     readNumberSeriesSettings().filter((s) => !isSeriesRemoved(s)).map(normalizeNumberSeriesItem)
@@ -105,10 +111,12 @@ export default function NumberSeriesPage({ mode = "dashboard" }) {
     setSeriesList(data);
     
     try {
+      const boardCodeOrId = selectedBoard?.code || selectedBoard?.boardCode || selectedBoard?.name || activeBoardId;
+      const yearNameOrId = selectedAcademicYear?.name || selectedAcademicYear?.code || activeAYId;
       const serverData = await numberSeriesApi.getNumberSeriesList(
         activeCampusId,
-        activeBoardId,
-        activeAYId,
+        boardCodeOrId,
+        yearNameOrId,
         false, // includeSubCounters
         selectedCampus?.campusCode || selectedCampus?.code || ""
       );
@@ -186,11 +194,12 @@ export default function NumberSeriesPage({ mode = "dashboard" }) {
       setLoading(false);
     }
     setSeriesList(data);
-  }, [activeCampusId, activeBoardId, activeAYId, selectedCampus?.campusCode]);
+  }, [activeCampusId, activeBoardId, activeAYId, selectedBoard, selectedAcademicYear, selectedCampus?.campusCode]);
 
   useEffect(() => {
+    if (!isSeriesContextReady) return;
     fetchSeries();
-  }, [fetchSeries]);
+  }, [isSeriesContextReady, fetchSeries]);
 
   useLiveModuleSync("NumberSeries", () => {
     fetchSeries();
@@ -211,7 +220,7 @@ export default function NumberSeriesPage({ mode = "dashboard" }) {
 
   const updateSeriesList = (newList) => {
     setSeriesList(newList);
-    writeNumberSeriesSettings(newList);
+    writeNumberSeriesSettings(newList, activeCampusId);
   };
 
   const handleSaveConfig = async (updatedSeries) => {
@@ -222,7 +231,14 @@ export default function NumberSeriesPage({ mode = "dashboard" }) {
     try {
       savedData = await numberSeriesApi.updateNumberSeries(code, updatedSeries, activeCampusId);
     } catch (err) {
-      console.warn("PUT /api/v1/settings/number-series/{seriesCode} fallback:", err?.message || err);
+      const apiMsg =
+        err?.response?.data?.message ||
+        err?.response?.data?.title ||
+        err?.message ||
+        "Failed to save number series configuration.";
+      setToast({ message: apiMsg, type: "error" });
+      setSaving(false);
+      return false;
     }
 
     const normalized = normalizeNumberSeriesItem(savedData ? { ...updatedSeries, ...savedData } : updatedSeries);
@@ -574,8 +590,8 @@ function NumberSeriesDashboardView({ seriesList, loading, onRefresh, forceSyncLo
             const isRollNo = series.id === "student-roll-no" || series.id === "ROLL_NO" || series.seriesCode === "ROLL_NO";
             const campusCodeVal = selectedCampus?.campusCode || selectedCampus?.code || "";
             const customPreviewTokens = isRollNo 
-              ? { CAMPUS: campusCodeVal, GROUP: "[GRP]", PROGRAM: "[PRG]", BOARD: "[BRD]" }
-              : { CAMPUS: campusCodeVal, GROUP: availableGroups.length > 0 ? (availableGroups[0].groupCode || availableGroups[0].name) : "GROUP" };
+              ? { PREFIX: series.prefix ?? "", CAMPUS: campusCodeVal, GROUP: "[GRP]", PROGRAM: "[PRG]", BOARD: "[BRD]" }
+              : { PREFIX: series.prefix ?? "", CAMPUS: campusCodeVal, GROUP: availableGroups.length > 0 ? (availableGroups[0].groupCode || availableGroups[0].name) : "GROUP" };
             const hasCampusToken = (series.format || series.formatPattern || "").includes("{CAMPUS");
             const nextVal = (isRollNo || hasCampusToken) 
               ? getNextNumberPreview(series, null, customPreviewTokens) 
@@ -724,8 +740,8 @@ function NumberSeriesDetailView({ series, onPreviewModal, toast, setToast, avail
 
   const isRollNo = currentSeries.id === "student-roll-no" || currentSeries.id === "ROLL_NO" || currentSeries.seriesCode === "ROLL_NO";
   const customPreviewTokens = isRollNo 
-    ? { CAMPUS: selectedCampus?.campusCode || selectedCampus?.code || "", GROUP: "[GRP]", PROGRAM: "[PRG]", BOARD: "[BRD]" }
-    : { CAMPUS: selectedCampus?.campusCode || selectedCampus?.code || "", GROUP: availableGroups.length > 0 ? (availableGroups[0].groupCode || availableGroups[0].name) : "GROUP" };
+    ? { PREFIX: currentSeries.prefix ?? "", CAMPUS: selectedCampus?.campusCode || selectedCampus?.code || "", GROUP: "[GRP]", PROGRAM: "[PRG]", BOARD: "[BRD]" }
+    : { PREFIX: currentSeries.prefix ?? "", CAMPUS: selectedCampus?.campusCode || selectedCampus?.code || "", GROUP: availableGroups.length > 0 ? (availableGroups[0].groupCode || availableGroups[0].name) : "GROUP" };
   const hasCampusToken = (currentSeries.format || currentSeries.formatPattern || "").includes("{CAMPUS");
   const nextNumberVal = (isRollNo || hasCampusToken) 
     ? getNextNumberPreview(currentSeries, null, customPreviewTokens) 
@@ -869,7 +885,9 @@ function NumberSeriesDetailView({ series, onPreviewModal, toast, setToast, avail
                   ) : (
                     <tr>
                       <td colSpan={8} className="ns-empty-cell">
-                        No records found matching "{searchQuery}".
+                        {searchQuery.trim()
+                          ? `No records found matching "${searchQuery}".`
+                          : `Generated ID records are recorded inside their respective module logs (Total issued: ${currentSeries.totalGenerated || currentSeries.currentSequence || currentSeries.currentNumber || 0}).`}
                       </td>
                     </tr>
                   )}
@@ -1199,15 +1217,21 @@ function NumberSeriesEditView({ series, saving, onSave, forceSyncLocal, toast, s
   const [validationError, setValidationError] = useState("");
   const [apiPreview, setApiPreview] = useState(null);
 
-  // Re-validate format live when form state changes
+  // Re-validate format, prefix, and start number live when form state changes
   const liveValidation = useMemo(() => {
+    const isRollNo = series.id === "roll-no" || series.id === "student-roll-no" || series.id === "ROLL_NO" || series.seriesCode === "ROLL_NO";
     return validateNumberSeries(
       formState.format,
       formState.numberLength,
       series.currentSequence || series.currentNumber,
-      series.allowedTokens || series.availablePlaceholders || []
+      series.allowedTokens || series.availablePlaceholders || [],
+      {
+        prefix: formState.prefix,
+        startNumber: formState.startNumber,
+        requirePrefix: !isRollNo && series.seriesCode !== "EXAM_CODE" && series.id !== "exam-code",
+      }
     );
-  }, [formState.format, formState.numberLength, series.currentSequence, series.currentNumber, series.allowedTokens, series.availablePlaceholders]);
+  }, [formState.format, formState.numberLength, formState.prefix, formState.startNumber, series.currentSequence, series.currentNumber, series.allowedTokens, series.availablePlaceholders, series.id, series.seriesCode]);
 
   const localLivePreviewVal = useMemo(() => {
     if (!liveValidation.valid) return null;
@@ -1235,7 +1259,7 @@ function NumberSeriesEditView({ series, saving, onSave, forceSyncLocal, toast, s
           numberLength: formState.numberLength,
           prefix: formState.prefix,
           campusId: selectedCampusId,
-          campusCode: selectedCampus?.campusCode || selectedCampus?.code || formState.prefix || "",
+          campusCode: selectedCampus?.campusCode || selectedCampus?.code || "",
         });
         if (typeof res === "string" && res.trim()) {
           setApiPreview(res.trim());
@@ -1599,8 +1623,8 @@ function PreviewNextModal({ series, onClose, onSequenceGenerated, setToast, avai
   const [selectedBoard, setSelectedBoard] = useState(isRollNo ? "[BRD]" : "");
 
   const customPreviewTokens = isRollNo 
-    ? { CAMPUS: selectedCampus?.campusCode || selectedCampus?.code || "", GROUP: selectedGroup, PROGRAM: selectedProgram, BOARD: selectedBoard }
-    : { CAMPUS: selectedCampus?.campusCode || selectedCampus?.code || "", GROUP: availableGroups.length > 0 ? (availableGroups[0].groupCode || availableGroups[0].name) : "GROUP" };
+    ? { PREFIX: series?.prefix ?? "", CAMPUS: selectedCampus?.campusCode || selectedCampus?.code || "", GROUP: selectedGroup, PROGRAM: selectedProgram, BOARD: selectedBoard }
+    : { PREFIX: series?.prefix ?? "", CAMPUS: selectedCampus?.campusCode || selectedCampus?.code || "", GROUP: availableGroups.length > 0 ? (availableGroups[0].groupCode || availableGroups[0].name) : "GROUP" };
 
   const hasCampusToken = (series.format || series.formatPattern || "").includes("{CAMPUS");
   const nextVal = liveGeneratedNumber || ((isRollNo || hasCampusToken) ? getNextNumberPreview(series, null, customPreviewTokens) : (series.livePreview || getNextNumberPreview(series, null, customPreviewTokens)));

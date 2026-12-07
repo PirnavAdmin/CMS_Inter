@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { ArrowRight, Lock, Bell, CheckCircle2, AlertCircle, X, ShieldCheck, Eye, EyeOff, Palette, Sun, Moon, Check } from "lucide-react";
 import { useTheme, VALID_PALETTES } from "@/hooks/useTheme.js";
+import { THEME_OPTIONS } from "@/shared/components/ThemePalettePicker.jsx";
 import generalSettingsIcon from "@/assets/sidebar-3d/general-settings.svg";
 import { useFaculty } from "../FacultyContext.jsx";
 import apiClient, { getApiErrorMessage } from "@/api/apiClient.js";
@@ -588,6 +589,134 @@ export default function FacultySettings() {
                   </button>
                 </div>
               </form>
+            )}
+
+            {/* Tab 4: Themes & Appearance */}
+            {activeTab === "themes" && (
+              <div>
+                <div className="faculty-settings-modal-body">
+                  {isThemeLocked && (
+                    <div className="faculty-settings-alert error" style={{ marginBottom: 14 }}>
+                      <AlertCircle size={16} /> Global theme policy is managed by Administration. Your portal uses the institution-enforced appearance.
+                    </div>
+                  )}
+
+                  <div className="faculty-settings-switch-row" style={{ marginBottom: 16 }}>
+                    <div className="faculty-settings-switch-info">
+                      <h4>Display Mode ({theme === "dark" ? "Dark" : "Light"})</h4>
+                      <p>Switch between light and dark workspace surfaces.</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="cms-btn cms-btn-ghost"
+                      disabled={isThemeLocked}
+                      onClick={() => toggleTheme?.()}
+                      style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                    >
+                      {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+                      <span>{theme === "dark" ? "Switch to Light" : "Switch to Dark"}</span>
+                    </button>
+                  </div>
+
+                  <div className="faculty-settings-field">
+                    <label>Accent Color Palette</label>
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
+                        gap: 10,
+                        marginTop: 6,
+                      }}
+                    >
+                      {THEME_OPTIONS.filter((opt) => VALID_PALETTES.includes(opt.id)).map((opt) => {
+                        const isSelected = palette === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            disabled={isThemeLocked}
+                            onClick={() => {
+                              setPalette?.(opt.id);
+                              notify?.(`Theme palette switched to ${opt.name}.`, "success");
+                            }}
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              gap: 8,
+                              padding: "10px 12px",
+                              borderRadius: 10,
+                              border: isSelected
+                                ? "2px solid var(--cms-primary, #6f8400)"
+                                : "1px solid var(--cms-border, #d7ddc6)",
+                              background: isSelected
+                                ? "var(--cms-primary-soft, #eef3d9)"
+                                : "var(--cms-surface, #ffffff)",
+                              color: "var(--cms-text, #1d2519)",
+                              cursor: isThemeLocked ? "not-allowed" : "pointer",
+                              opacity: isThemeLocked ? 0.65 : 1,
+                              fontSize: 12,
+                              fontWeight: isSelected ? 700 : 600,
+                            }}
+                          >
+                            <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                              <span
+                                style={{
+                                  width: 14,
+                                  height: 14,
+                                  borderRadius: "999px",
+                                  background: opt.swatches?.[0] || "#6f8400",
+                                  border: "1px solid rgba(0,0,0,0.12)",
+                                  flexShrink: 0,
+                                }}
+                              />
+                              <span>{opt.name}</span>
+                            </span>
+                            {isSelected && <Check size={14} style={{ color: "var(--cms-primary, #6f8400)" }} />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {!isThemeLocked && (
+                    <div className="faculty-settings-switch-row" style={{ marginTop: 14 }}>
+                      <div className="faculty-settings-switch-info">
+                        <h4>Custom Accent Color</h4>
+                        <p>Choose your own brand hex color across buttons and highlights.</p>
+                      </div>
+                      <input
+                        type="color"
+                        aria-label="Custom accent color"
+                        value={customColor || "#6f8400"}
+                        disabled={isThemeLocked}
+                        onChange={(e) => {
+                          setCustomColor?.(e.target.value);
+                          setPalette?.("custom");
+                        }}
+                        style={{
+                          width: 40,
+                          height: 32,
+                          padding: 2,
+                          borderRadius: 6,
+                          border: "1px solid var(--cms-border, #d7ddc6)",
+                          background: "transparent",
+                          cursor: "pointer",
+                        }}
+                      />
+                    </div>
+                  )}
+                </div>
+                <div className="faculty-settings-modal-foot">
+                  <button
+                    type="button"
+                    className="cms-btn cms-btn-primary"
+                    onClick={() => setModalOpen(false)}
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         </div>

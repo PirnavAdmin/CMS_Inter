@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import "../styles/FacultyClasses.css";
 import { useFaculty } from "../FacultyContext.jsx";
+import { useCampusContext } from "@/context/CampusContext.jsx";
+import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import { getAuthUser } from "@/modules/auth/authStorage.js";
 import { getStaffWorkload } from "@/api/staffApi.js";
 import apiClient from "@/api/axios.js";
@@ -42,6 +44,8 @@ const formatTimeRange = (start, end) => {
 
 export default function FacultyClasses() {
   const { profileData } = useFaculty() || {};
+  const { selectedCampusId } = useCampusContext?.() || {};
+  const { selectedAcademicYearId } = useAcademicContext?.() || {};
   const authUser = useMemo(() => getAuthUser() || {}, []);
 
   const staffId = useMemo(() => {
@@ -84,39 +88,24 @@ export default function FacultyClasses() {
     setError(null);
 
     try {
+      const ttParams = {};
+      if (selectedCampusId) ttParams.campusId = selectedCampusId;
+      if (selectedAcademicYearId) ttParams.academicYearId = selectedAcademicYearId;
+
       const [workloadRes, ttRes] = await Promise.allSettled([
         getStaffWorkload(staffId),
-        apiClient.get(`/api/v1/timetable/faculty/${staffId}`).catch(() => ({ data: [] })),
+        apiClient.get(`/api/v1/timetable/faculty/${staffId}`, { params: ttParams }),
       ]);
 
       let workloadData = null;
       if (workloadRes.status === "fulfilled" && workloadRes.value?.data) {
         workloadData = workloadRes.value.data?.data ?? workloadRes.value.data;
       }
-      if (!workloadData) {
-        try {
-          const directWl = await apiClient.get(`/api/v1/staff/workload/${staffId}`).catch(() => null);
-          if (directWl?.data) {
-            workloadData = directWl.data?.data ?? directWl.data;
-          }
-        } catch (e) {
-          // ignore
-        }
-      }
 
       let ttData = [];
       if (ttRes.status === "fulfilled" && ttRes.value?.data) {
         const raw = ttRes.value.data?.data ?? ttRes.value.data;
         ttData = Array.isArray(raw) ? raw : [];
-      }
-      if (!ttData.length) {
-        try {
-          const directTt = await apiClient.get(`/api/v1/timetable/faculty/${staffId}`).catch(() => null);
-          const raw = directTt?.data?.data ?? directTt?.data;
-          if (Array.isArray(raw)) ttData = raw;
-        } catch (e) {
-          // ignore
-        }
       }
 
       setWorkload(workloadData);
@@ -127,7 +116,7 @@ export default function FacultyClasses() {
     } finally {
       setIsLoading(false);
     }
-  }, [staffId, profileData?.department, profileData?.designation, profileData?.allocatedSubjects]);
+  }, [staffId, selectedCampusId, selectedAcademicYearId]);
 
   useEffect(() => {
     loadClassesData();
@@ -220,10 +209,10 @@ export default function FacultyClasses() {
 
   // Authoritative KPI Metrics Sourced from http://localhost:5173/api/v1/staff/workload/{staffId}
   const totalWeeklyHours = useMemo(() => {
-    if (workload?.totalAllocatedWeeklyHours != null) return workload.totalAllocatedWeeklyHours;
-    if (workload?.totalWorkloadHours != null) return workload.totalWorkloadHours;
-    if (workload?.weeklyClasses != null) return workload.weeklyClasses;
-    return timetableSlots.length || 0;
+    const wlHours = Number(
+      workload?.totalAllocatedWeeklyHours ?? workload?.totalWorkloadHours ?? workload?.weeklyClasses ?? 0
+    );
+    return Math.max(Number.isFinite(wlHours) ? wlHours : 0, timetableSlots.length || 0);
   }, [workload, timetableSlots]);
 
   const totalAllocatedSubjects = useMemo(() => {
@@ -234,9 +223,9 @@ export default function FacultyClasses() {
   }, [workload, timetableSlots]);
 
   const assignedSectionsCount = useMemo(() => {
-    if (workload?.totalSections != null) return workload.totalSections;
     const distinct = new Set(timetableSlots.map((s) => s.sectionName || s.sectionId).filter(Boolean));
-    return distinct.size || 0;
+    const wlSections = Number(workload?.totalSections || 0);
+    return Math.max(Number.isFinite(wlSections) ? wlSections : 0, distinct.size);
   }, [workload, timetableSlots]);
 
   const departmentName = useMemo(() => {

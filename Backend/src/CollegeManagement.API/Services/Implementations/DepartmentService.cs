@@ -136,7 +136,7 @@ namespace CollegeManagement.API.Services.Implementations
             var (hasDependencies, designationCount, staffCount) = await _departmentRepository.GetDependenciesAsync(id);
             if (hasDependencies)
             {
-                return (false, $"Cannot delete department '{dept.DepartmentName}' because it has {designationCount} active designation(s) and {staffCount} assigned staff member(s).");
+                return (false, $"Cannot delete department '{dept.DepartmentName}' because it has {designationCount} linked designation(s) and {staffCount} assigned staff member(s). Please reassign or delete them first.");
             }
 
             var deleted = await _departmentRepository.DeleteDepartmentAsync(id);

@@ -13,7 +13,7 @@ namespace CollegeManagement.API.Services.Exports
         public string Designation { get; set; } = string.Empty;
         public string Department { get; set; } = string.Empty;
         public string PrimaryCampus { get; set; } = string.Empty;
-        public string InstitutionName { get; set; } = "PIRNAV EDUCATIONAL SOCIETY";
+        public string InstitutionName { get; set; } = "College Management System";
         public string DocumentHeading { get; set; } = "OFFICIAL APPOINTMENT ORDER – JUNIOR COLLEGE FACULTY";
         public string DepartmentOffice { get; set; } = "DIRECTORATE OF INTERMEDIATE ACADEMICS & HUMAN RESOURCES";
         public string OpeningStatement { get; set; } = string.Empty;

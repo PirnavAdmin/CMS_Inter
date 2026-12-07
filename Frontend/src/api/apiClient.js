@@ -221,7 +221,7 @@ apiClient.interceptors.request.use(
         }
       };
 
-      if (selectedCampusId && Number(selectedCampusId) > 0) {
+      if (!config.skipCampusHeader && selectedCampusId && Number(selectedCampusId) > 0) {
         setHeader("X-Campus-Id", selectedCampusId);
       }
       if (collegeId && Number(collegeId) > 0) {

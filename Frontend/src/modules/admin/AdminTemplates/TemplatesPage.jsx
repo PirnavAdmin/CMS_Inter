@@ -49,9 +49,46 @@ import {
 import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
 import Search3DIcon from "@/shared/components/Search3DIcon.jsx";
 import { Toast } from "@/shared/components/Ui.jsx";
+import { useCampusContext } from "@/context/CampusContext.jsx";
+import { useAcademicContext } from "@/context/AcademicContext.jsx";
+import { getAuthUser } from "@/modules/auth/authStorage.js";
 import { generateQrCodeSvg } from "@/utils/qrCodeGenerator.js";
 import pirnavCollegeCrest from "@/assets/pirnav-college-crest.png";
 import "./TemplatesPage.css";
+
+export function getActiveInstitutionBranding(selectedCampus = null, selectedBoard = null, selectedAcademicYear = null) {
+  const u = getAuthUser();
+  const isTenantCollege = Boolean(u?.collegeId && Number(u.collegeId) > 1);
+  const collegeName = (u?.collegeName || selectedCampus?.collegeName || (isTenantCollege ? "Institution" : "Pirnav College")).trim();
+  const collegeCode = (u?.collegeCode || selectedCampus?.code || selectedCampus?.campusCode || (isTenantCollege ? "" : "12345")).trim();
+  const campusName = (selectedCampus?.name || selectedCampus?.campusName || "").trim();
+  const campusAddress = (selectedCampus?.address || (isTenantCollege ? (campusName ? `${campusName} Campus` : collegeName) : "D.No. 12-3-45, College Road, Vijayawada - 520 001, Andhra Pradesh")).trim();
+  const boardName = (selectedBoard?.boardName || selectedBoard?.name || "Board of Intermediate Education, Andhra Pradesh (BIEAP)").trim();
+  const academicYear = (selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code || `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`).trim();
+  const place = (selectedCampus?.city || campusName || (isTenantCollege ? collegeName : "Vijayawada")).trim();
+  const formattedCampusLabel = campusName
+    ? (/campus$/i.test(campusName) ? campusName : `${campusName} Campus`)
+    : "(Intermediate / Junior College)";
+  const initials = collegeName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 3)
+    .map((w) => w[0]?.toUpperCase() || "")
+    .join("") || "CMS";
+
+  return {
+    isTenantCollege,
+    collegeName,
+    collegeCode,
+    campusName,
+    campusAddress,
+    boardName,
+    academicYear,
+    place,
+    initials,
+    tagline: formattedCampusLabel,
+  };
+}
 
 export function getPresentDateFormatted() {
   return new Date().toLocaleDateString("en-GB", {
@@ -112,12 +149,21 @@ export const DEMO_STUDENT = {
 // Helper: Interpolate dynamic token placeholders with demo student values
 export function renderWithDemoData(text, template = {}, overrideDemo = {}) {
   if (!text) return "";
+  const branding = getActiveInstitutionBranding();
   const refNo = `${template.refPrefix || "CERT"}/2026/001`;
   const merged = {
     ...DEMO_STUDENT,
+    college_name: template.collegeName || branding.collegeName,
+    college_address: template.collegeAddress || branding.campusAddress,
+    college_code: template.collegeCode || branding.collegeCode,
+    campus_name: template.campusName || branding.campusName || branding.place,
+    campus_code: template.collegeCode || branding.collegeCode,
+    board_name: template.boardName || branding.boardName || DEMO_STUDENT.board_name,
+    academic_year: template.academicYear || branding.academicYear || DEMO_STUDENT.academic_year,
     issue_date: template.issueDate || getPresentDateFormatted(),
-    place: template.place || "Vijayawada",
+    place: template.place || branding.place,
     certificate_number: refNo,
+    certificate_no: refNo,
     ...overrideDemo,
   };
   return text.replace(/\{\{([a-zA-Z0-9_]+)\}\}/g, (match, key) => {
@@ -152,7 +198,7 @@ export const DEFAULT_CERTIFICATE_TEMPLATES = [
     builtIn: true,
     accent: "navy",
     refPrefix: "BC",
-    content: "This is to certify that Mr./Ms. {{student_name}} (S/o / D/o {{father_name}}) bearing Admission Number {{admission_no}} is a bonafide student of Pirnav College (Intermediate / Junior College), Vijayawada. He/She is studying in {{group_name}} Group, {{academic_level}} during the academic year {{academic_year}}.",
+    content: "This is to certify that Mr./Ms. {{student_name}} (S/o / D/o {{father_name}}) bearing Admission Number {{admission_no}} is a bonafide student of {{college_name}} ({{campus_name}}). He/She is studying in {{group_name}} Group, {{academic_level}} during the academic year {{academic_year}}.",
     purpose: "Higher Studies / Passport / Bank Loan",
     dynamicFields: [
       "{{student_name}}", "{{admission_no}}", "{{father_name}}",
@@ -389,7 +435,7 @@ export const DEFAULT_LETTER_TEMPLATES = [
     issueDate: getPresentDateFormatted(),
     subject: "Provisional Admission Confirmation for Academic Session {{academic_year}}",
     greeting: "Dear {{student_name}} (Admission No: {{admission_no}}),",
-    body: "We are pleased to inform you that you have been provisionally admitted into the {{course_name}} program (Group: {{group_name}}, Section: {{section}}) at Pirnav College for the academic session {{academic_year}}.\n\nPlease note that this offer is provisional and subject to physical verification of all original certificates, timely payment of prescribed term fees, and submission of the mandatory Transfer and Conduct Certificates by the stipulated date.",
+    body: "We are pleased to inform you that you have been provisionally admitted into the {{course_name}} program (Group: {{group_name}}, Section: {{section}}) at {{college_name}} for the academic session {{academic_year}}.\n\nPlease note that this offer is provisional and subject to physical verification of all original certificates, timely payment of prescribed term fees, and submission of the mandatory Transfer and Conduct Certificates by the stipulated date.",
     description: "Official institutional letter issued to candidates accepted for intermediate admissions.",
     builtIn: true,
   },
@@ -409,7 +455,7 @@ export const DEFAULT_LETTER_TEMPLATES = [
     issueDate: getPresentDateFormatted(),
     subject: "Urgent Reminder: Outstanding Term Tuition Fee for {{academic_year}}",
     greeting: "Dear Parent / Guardian of {{student_name}} (Roll No: {{roll_no}}),",
-    body: "This is a formal communication from the Accounts & Finance Department of Pirnav College. Institutional records indicate that an outstanding fee balance of ₹{{amount_paid}} remains pending under your student's account for {{fee_type}} in academic session {{academic_year}}.\n\nKindly arrange to clear the outstanding balance via the college payment portal or at the administrative cashier counter on or before the due date to ensure uninterrupted access to academic resources and examination hall tickets.",
+    body: "This is a formal communication from the Accounts & Finance Department of {{college_name}}. Institutional records indicate that an outstanding fee balance of ₹{{amount_paid}} remains pending under your student's account for {{fee_type}} in academic session {{academic_year}}.\n\nKindly arrange to clear the outstanding balance via the college payment portal or at the administrative cashier counter on or before the due date to ensure uninterrupted access to academic resources and examination hall tickets.",
     description: "Formal fee overdue reminder letter with payment instructions.",
     builtIn: true,
   },
@@ -429,7 +475,7 @@ export const DEFAULT_LETTER_TEMPLATES = [
     issueDate: getPresentDateFormatted(),
     subject: "Invitation to Parent-Teacher Academic Review Meeting",
     greeting: "Respected Parents of {{student_name}},",
-    body: "Pirnav College cordially invites you to the Parent-Teacher Academic Performance Review Meeting scheduled for the {{group_name}} batch. This conference provides an invaluable opportunity to review your ward's attendance records, internal assessments, and preparation for board examinations.\n\nYour presence and constructive feedback are highly appreciated as we partner together in ensuring student academic excellence and overall personal development.",
+    body: "{{college_name}} cordially invites you to the Parent-Teacher Academic Performance Review Meeting scheduled for the {{group_name}} batch. This conference provides an invaluable opportunity to review your ward's attendance records, internal assessments, and preparation for board examinations.\n\nYour presence and constructive feedback are highly appreciated as we partner together in ensuring student academic excellence and overall personal development.",
     description: "Formal letter invitation addressed to parents for term parent-teacher conferences.",
     builtIn: true,
   },
@@ -454,58 +500,42 @@ export const CANONICAL_TEMPLATES = [
 export function cleanCertificateContent(content, defaultContent = "") {
   if (!content) return defaultContent;
   const str = String(content).trim();
-  // If the content is an HTML string from backend (contains <div, <h2, <p, etc.)
+  if (!str) return defaultContent;
+
   if (/<[a-z][\s\S]*>/i.test(str)) {
-    // If a clean default preset exists, prefer the clean preset
-    if (defaultContent && !/<[a-z][\s\S]*>/i.test(defaultContent)) {
-      return defaultContent;
-    }
-    return str
-      .replace(/<style[\s\S]*?<\/style>/gi, "")
-      .replace(/<script[\s\S]*?<\/script>/gi, "")
-      .replace(/<[^>]+>/g, " ")
+    const cleaned = extractCleanCertificateBody(str)
       .replace(/\[StudentName\]/gi, "{{student_name}}")
       .replace(/\[FatherName\]/gi, "{{father_name}}")
+      .replace(/\[MotherName\]/gi, "{{mother_name}}")
       .replace(/\[AdmissionNo\]/gi, "{{admission_no}}")
       .replace(/\[RollNo\]/gi, "{{roll_no}}")
       .replace(/\[Group\]/gi, "{{group_name}}")
       .replace(/\[AcademicYear\]/gi, "{{academic_year}}")
       .replace(/\[DateOfBirth\]/gi, "{{dob}}")
       .replace(/\[Conduct\]/gi, "{{conduct_rating}}")
-      .replace(/\s+/g, " ")
       .trim();
+    return cleaned || defaultContent;
   }
   return str;
 }
 
 export function getCanonicalSlot(item) {
   if (!item) return null;
-  const id = String(item.id || item.templateCode || "").toLowerCase().trim();
-  const name = String(item.name || item.title || "").toLowerCase().trim();
+  const code = String(item.templateCode || item.code || item.id || "").toLowerCase().trim().replace(/_/g, "-");
 
-  // Reject BIEAP/TSBIE or composite versions
-  if (
-    name.includes("bieap") || id.includes("bieap") ||
-    name.includes("tsbie") || id.includes("tsbie") ||
-    name.includes("study & conduct") || name.includes("study and conduct") || id.includes("study_conduct") ||
-    name.includes("intermediate transfer") || id.includes("intermediate transfer")
-  ) {
-    return null;
-  }
-
-  if (id === "certificate-bonafide" || id === "bc" || id === "bonafide_cert" || (name.includes("bonafide") && !name.includes("study"))) {
+  if (code === "certificate-bonafide" || code === "bc" || code === "bonafide-cert") {
     return "certificate-bonafide";
   }
-  if (id === "certificate-study" || id === "sc" || id === "study_cert" || (name.includes("study") && !name.includes("bonafide") && !name.includes("conduct"))) {
+  if (code === "certificate-study" || code === "sc" || code === "study-cert") {
     return "certificate-study";
   }
-  if (id === "certificate-conduct" || id === "cc" || id === "conduct_cert" || (name.includes("conduct") && !name.includes("study"))) {
+  if (code === "certificate-conduct" || code === "cc" || code === "conduct-cert") {
     return "certificate-conduct";
   }
-  if (id === "certificate-transfer" || id === "tc" || id === "transfer_cert" || name.includes("transfer") || name.includes("tc")) {
+  if (code === "certificate-transfer" || code === "tc" || code === "transfer-cert") {
     return "certificate-transfer";
   }
-  if (id === "certificate-custom" || id === "oc" || id === "custom_cert" || name === "others" || name.includes("other") || name.includes("custom")) {
+  if (code === "certificate-custom" || code === "oc" || code === "custom-cert" || code === "other-cert") {
     return "certificate-custom";
   }
   return null;
@@ -515,55 +545,89 @@ export function isAllowedCertificate(item) {
   return getCanonicalSlot(item) !== null;
 }
 
-export function normalizeApiTemplate(apiItem, fallbackPresets = DEFAULT_ALL_TEMPLATES) {
+export function normalizeApiTemplate(apiItem, fallbackPresets = DEFAULT_ALL_TEMPLATES, brandingOverride = null) {
   if (!apiItem) return null;
+  const branding = brandingOverride || getActiveInstitutionBranding();
   const slot = getCanonicalSlot(apiItem);
-  const id = slot || apiItem.id || apiItem.templateCode || `tmpl_${Date.now()}`;
-  const code = apiItem.templateCode || apiItem.code || String(id);
-  const name = apiItem.title || apiItem.name || code;
+  const rawDbId = apiItem.id;
+  const code = apiItem.templateCode || apiItem.code || String(rawDbId || slot || `tmpl_${Date.now()}`);
+  const id = rawDbId !== undefined && rawDbId !== null && rawDbId !== "" ? rawDbId : (slot || code);
+  const rawTitle = (apiItem.title || apiItem.name || "").trim();
   const category = apiItem.category || "Student Certificate";
   const isActive = apiItem.isActive ?? (apiItem.status === "Active" || apiItem.status === true);
   const contentBody = apiItem.contentBody || apiItem.content || "";
   const placeholders = apiItem.placeholders || apiItem.dynamicFields || [];
-  const version = String(apiItem.version ?? "1.0");
-  const lastModified = apiItem.updatedAt || apiItem.createdAt
-    ? new Date(apiItem.updatedAt || apiItem.createdAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+  const version = String(apiItem.version ?? "1");
+  const updatedIso = apiItem.updatedAt || apiItem.createdAt || null;
+  const lastModified = updatedIso
+    ? new Date(updatedIso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
     : (apiItem.lastModified || getPresentDateFormatted());
 
-  // Match built-in preset styling if available
   const preset = (Array.isArray(fallbackPresets) ? fallbackPresets : DEFAULT_ALL_TEMPLATES).find(
-    (p) => p.id === slot || p.id === id || p.id === code || String(p.name || "").toLowerCase() === String(name).toLowerCase()
+    (p) => (slot && p.id === slot) || String(p.templateCode || "").toLowerCase() === String(code).toLowerCase()
   ) || {};
 
+  const name = rawTitle || preset.name || code;
   const cleanContent = cleanCertificateContent(contentBody, preset.content || preset.body || "");
-  const type = apiItem.type || preset.type || (name.toLowerCase().includes("report") ? "Report" : name.toLowerCase().includes("letter") ? "Letter" : "Certificate");
+
+  const certTypeLower = String(apiItem.certificateType || "").trim().toLowerCase();
+  const catLower = String(category).trim().toLowerCase();
+  const nameLower = name.toLowerCase();
+  const codeLower = String(code).toLowerCase();
+
+  let type = apiItem.type || preset.type || "Certificate";
+  if (!apiItem.type) {
+    if (certTypeLower === "report" || catLower === "report" || codeLower.startsWith("rep_") || nameLower.includes("report")) {
+      type = "Report";
+    } else if (certTypeLower === "letter" || catLower === "letter" || codeLower.startsWith("ltr_") || nameLower.includes("letter")) {
+      type = "Letter";
+    } else if (certTypeLower === "bulk upload" || catLower === "bulkupload" || codeLower.startsWith("bulk_")) {
+      type = "Bulk Upload";
+    } else if (catLower === "document") {
+      type = "Document";
+    } else {
+      type = preset.type || "Certificate";
+    }
+  }
 
   return {
     ...preset,
-    id: preset.id || id,
-    templateCode: preset.templateCode || preset.id || code,
-    name: preset.name || name,
-    title: preset.title || preset.name || name,
-    category: preset.category || category,
+    id,
+    templateCode: code,
+    name,
+    title: name,
+    category,
+    certificateType: apiItem.certificateType || preset.certificateType || null,
     type,
-    status: isActive ? "Active" : "Inactive",
+    status: isActive ? "Active" : (apiItem.status === "Draft" ? "Draft" : "Inactive"),
     isActive,
+    isDefault: Boolean(apiItem.isDefault),
     version,
+    updatedAt: updatedIso,
     lastModified,
-    place: apiItem.place || preset.place || "Vijayawada",
+    campusId: apiItem.campusId ?? null,
+    collegeId: apiItem.collegeId ?? null,
+    collegeName: apiItem.collegeName || branding.collegeName,
+    collegeAddress: apiItem.collegeAddress || branding.campusAddress,
+    collegeCode: apiItem.collegeCode || branding.collegeCode,
+    campusName: apiItem.campusName || branding.campusName,
+    boardName: apiItem.boardName || branding.boardName,
+    academicYear: apiItem.academicYear || branding.academicYear,
+    place: apiItem.place || branding.place,
     issueDate: apiItem.issueDate || preset.issueDate || getPresentDateFormatted(),
     content: cleanContent,
     contentBody: cleanContent,
     placeholders: Array.isArray(placeholders) && placeholders.length > 0 ? placeholders : (preset.dynamicFields || preset.placeholders || []),
     dynamicFields: Array.isArray(placeholders) && placeholders.length > 0 ? placeholders : (preset.dynamicFields || preset.placeholders || []),
-    purpose: apiItem.purpose || preset.purpose || "Official Use",
-    description: apiItem.description || preset.description || `${preset.name || name} template.`,
-    builtIn: preset.builtIn ?? false,
-    format: apiItem.format || preset.format || (type === "Report" ? "Excel" : "PDF"),
+    purpose: apiItem.purpose || preset.purpose || "",
+    description: apiItem.description || preset.description || `${name} template.`,
+    builtIn: Boolean(slot),
+    format: apiItem.format || preset.format || (type === "Report" || type === "Bulk Upload" ? "Excel" : "PDF"),
     columns: apiItem.columns || preset.columns || [],
     subject: apiItem.subject || preset.subject || "",
     greeting: apiItem.greeting || preset.greeting || "",
     body: apiItem.body || preset.body || cleanContent,
+    logoPath: apiItem.logoPath || preset.logoPath || null,
     orientation: apiItem.orientation || preset.orientation || "Landscape",
     pageSize: apiItem.pageSize || preset.pageSize || "A4",
     borderStyle: apiItem.borderStyle || preset.borderStyle || "Navy Ornate",
@@ -730,34 +794,61 @@ export default function TemplatesPage() {
   const location = useLocation();
   const { id } = useParams();
 
+  const { selectedCampus, selectedCampusId, loading: campusLoading } = useCampusContext();
+  const { selectedBoard, selectedAcademicYear } = useAcademicContext();
+
+  const activeCampusId = useMemo(() => {
+    const raw = selectedCampusId || selectedCampus?.campusId || selectedCampus?.id;
+    const num = Number(raw);
+    return Number.isFinite(num) && num > 0 ? num : null;
+  }, [selectedCampusId, selectedCampus]);
+
+  const institutionBranding = useMemo(
+    () => getActiveInstitutionBranding(selectedCampus, selectedBoard, selectedAcademicYear),
+    [selectedCampus, selectedBoard, selectedAcademicYear]
+  );
+
   const [templates, setTemplates] = useState([]);
-  const [categoriesList, setCategoriesList] = useState(["All Categories", "Student Certificate", "Academic", "HR", "Finance", "Admission"]);
+  const [categoriesList, setCategoriesList] = useState([
+    "All Categories",
+    "Student Certificate",
+    "Certificate",
+    "BulkUpload",
+    "Document",
+    "Academic",
+    "HR",
+    "Finance",
+    "Admission",
+    "Report",
+  ]);
   const [loading, setLoading] = useState(true);
   const [toastMessage, setToastMessage] = useState("");
   const [deleteConfirmId, setDeleteConfirmId] = useState(null);
 
-  // Load templates and categories strictly from live DB API for the current college
+  // Load templates and categories strictly from live DB API for the current college & campus
   const loadTemplatesFromApi = useCallback(async () => {
+    if (campusLoading) return;
     try {
       setLoading(true);
-      // Fetch categories
       try {
         const catRes = await templateApi.getTemplateCategories();
         const cats = catRes?.data || (Array.isArray(catRes) ? catRes : []);
         if (Array.isArray(cats) && cats.length > 0) {
-          const combinedCats = ["All Categories", ...new Set([...cats, "Student Certificate", "Academic", "HR", "Finance", "Admission"])];
+          const combinedCats = [
+            "All Categories",
+            ...new Set([...cats, "Student Certificate", "Certificate", "BulkUpload", "Document", "Academic", "HR", "Finance", "Admission", "Report"]),
+          ];
           setCategoriesList(combinedCats);
         }
       } catch (catErr) {
         console.warn("GET /api/v1/settings/templates/categories offline/fallback:", catErr);
       }
 
-      // Fetch templates scoped to current tenant
-      const res = await templateApi.getTemplates({ pageSize: 100 });
+      const res = await templateApi.getTemplates({ pageSize: 100, campusId: activeCampusId });
       const items = res?.data?.items || res?.items || res?.data || (Array.isArray(res) ? res : []);
       if (Array.isArray(items) && items.length > 0) {
         const normalizedList = items
-          .map((apiItem) => normalizeApiTemplate(apiItem, DEFAULT_ALL_TEMPLATES))
+          .map((apiItem) => normalizeApiTemplate(apiItem, DEFAULT_ALL_TEMPLATES, institutionBranding))
           .filter(Boolean);
         setTemplates(normalizedList);
         if (typeof window !== "undefined") {
@@ -775,7 +866,7 @@ export default function TemplatesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [campusLoading, activeCampusId, institutionBranding]);
 
   useEffect(() => {
     loadTemplatesFromApi();
@@ -785,7 +876,7 @@ export default function TemplatesPage() {
     loadTemplatesFromApi();
   });
 
-  // Active Main Tab: "certificates" | "upload"
+  // Active Main Tab: "all" | "certificates" | "reports" | "letters" | "upload"
   const [activeTab, setActiveTab] = useState(() => {
     if (location.pathname.includes("/upload")) return "upload";
     return "certificates";
@@ -813,7 +904,10 @@ export default function TemplatesPage() {
   // Current active template target for editor or preview
   const currentTemplate = useMemo(() => {
     if (!id) return templates[0] || INITIAL_TEMPLATES[0];
-    return templates.find((t) => String(t.id) === String(id) || String(t.templateCode) === String(id)) || INITIAL_TEMPLATES[0];
+    return (
+      templates.find((t) => String(t.id) === String(id) || String(t.templateCode) === String(id)) ||
+      INITIAL_TEMPLATES[0]
+    );
   }, [id, templates]);
 
   // Helper toast notification
@@ -821,14 +915,18 @@ export default function TemplatesPage() {
     setToastMessage(msg);
   }, []);
 
-  // Handler: Mock download template
+  // Handler: Demo download template
   const handleDownloadTemplate = useCallback(
     (template) => {
       const target = template || currentTemplate;
       const curDate = target.issueDate || getPresentDateFormatted();
-      const curPlace = target.place || "Vijayawada";
-      const renderedBody = renderWithDemoData(target.content || target.description, target, { place: curPlace, issue_date: curDate });
-      const content = `PIRNAV COLLEGE MANAGEMENT SYSTEM\n=========================================\n${target.name.toUpperCase()}\nRef No: ${target.refPrefix || 'CERT'}/2026/001 | Date: ${curDate}\nCategory: ${target.category}\nVersion: ${target.version}\nStatus: ${target.status}\n=========================================\n\n${renderedBody}\n\nPurpose: ${target.purpose || 'Official Use'}\nPlace: ${curPlace}\nDate: ${curDate}\nSignature: ${target.signatureType || 'Principal'}, Pirnav College\n`;
+      const curPlace = target.place || institutionBranding.place;
+      const renderedBody = renderWithDemoData(target.content || target.body || target.description, target, {
+        place: curPlace,
+        issue_date: curDate,
+        college_name: institutionBranding.collegeName,
+      });
+      const content = `${institutionBranding.collegeName.toUpperCase()} MANAGEMENT SYSTEM\n=========================================\n${target.name.toUpperCase()}\nRef No: ${target.refPrefix || "CERT"}/2026/001 | Date: ${curDate}\nCategory: ${target.category}\nVersion: ${target.version}\nStatus: ${target.status}\n=========================================\n\n${renderedBody}\n\nPurpose: ${target.purpose || "Official Use"}\nPlace: ${curPlace}\nDate: ${curDate}\nSignature: ${target.signatureType || "Principal"}, ${institutionBranding.collegeName}\n`;
       const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -840,15 +938,16 @@ export default function TemplatesPage() {
       URL.revokeObjectURL(url);
       notify(`Downloaded demo file for "${target.name}".`);
     },
-    [currentTemplate, notify]
+    [currentTemplate, institutionBranding, notify]
   );
 
   // Handler: Duplicate template
   const handleDuplicateTemplate = useCallback(
     async (template) => {
       try {
-        if (typeof template.id === "number" || (!isNaN(Number(template.id)) && !String(template.id).startsWith("certificate-") && !String(template.id).startsWith("custom-"))) {
-          const duplicated = await templateApi.duplicateTemplate(Number(template.id));
+        const numericId = Number(template.id);
+        if (Number.isFinite(numericId) && numericId > 0) {
+          const duplicated = await templateApi.duplicateTemplate(numericId, activeCampusId);
           if (duplicated?.id) {
             await loadTemplatesFromApi();
             notify(`Duplicated template "${template.name}" successfully.`);
@@ -856,40 +955,32 @@ export default function TemplatesPage() {
           }
         }
       } catch (err) {
-        console.warn("API duplicate error, using client fallback:", err);
+        const msg = err?.response?.data?.message || err?.message || "Failed to duplicate template.";
+        notify(msg);
+        return;
       }
       const code = `COPY_${template.templateCode || template.id}_${Date.now()}`;
-      const copy = {
-        ...template,
-        id: code,
-        templateCode: code,
-        name: `Copy of ${template.name}`,
-        title: `Copy of ${template.name}`,
-        status: "Draft",
-        isActive: false,
-        version: "1.0",
-        builtIn: false, // Duplicated template is Admin-created
-        lastModified: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
-      };
-
       try {
-        const created = await templateApi.createTemplate({
-          templateCode: code,
-          title: copy.name,
-          category: copy.category,
-          contentBody: copy.content,
-          placeholders: copy.dynamicFields || copy.placeholders || [],
-          isActive: false,
-        });
-        if (created?.id) copy.id = created.id;
+        await templateApi.createTemplate(
+          {
+            templateCode: code,
+            title: `Copy of ${template.name}`,
+            category: template.category,
+            type: template.type,
+            contentBody: template.content,
+            placeholders: template.dynamicFields || template.placeholders || [],
+            isActive: false,
+          },
+          activeCampusId
+        );
+        await loadTemplatesFromApi();
+        notify(`Duplicated template "${template.name}" as draft.`);
       } catch (err) {
-        console.warn("POST /api/v1/settings/templates duplicate fallback:", err);
+        const msg = err?.response?.data?.message || err?.message || "Failed to duplicate template.";
+        notify(msg);
       }
-
-      setTemplates((prev) => [copy, ...prev]);
-      notify(`Duplicated template "${template.name}" as custom draft.`);
     },
-    [notify]
+    [activeCampusId, loadTemplatesFromApi, notify]
   );
 
   // Handler: Reset built-in template to default design
@@ -912,50 +1003,66 @@ export default function TemplatesPage() {
   const handleSetDefaultTemplate = useCallback(
     async (templateId) => {
       try {
-        if (typeof templateId === "number" || !isNaN(Number(templateId))) {
-          await templateApi.setDefaultTemplate(Number(templateId));
+        const numId = Number(templateId);
+        if (Number.isFinite(numId) && numId > 0) {
+          await templateApi.setDefaultTemplate(numId, activeCampusId);
           await loadTemplatesFromApi();
           notify("Template marked as default successfully.");
           return;
         }
       } catch (err) {
-        console.warn("Set default error:", err);
+        const msg = err?.response?.data?.message || err?.message || "Failed to set template as default.";
+        notify(msg);
+        return;
       }
       setTemplates((prev) =>
         prev.map((t) => (t.id === templateId ? { ...t, isDefault: true } : { ...t, isDefault: false }))
       );
       notify("Template marked as default.");
     },
-    [loadTemplatesFromApi, notify]
+    [activeCampusId, loadTemplatesFromApi, notify]
   );
 
   // Handler: Save / Publish template to API
   const handleSaveTemplate = useCallback(
     async (updated) => {
       try {
-        if (typeof updated.id === "number" || (!String(updated.id).startsWith("certificate-") && !String(updated.id).startsWith("custom-") && !String(updated.id).startsWith("upload-"))) {
-          await templateApi.updateTemplate(updated.id, {
-            title: updated.name,
-            category: updated.category,
-            certificateType: updated.certificateType || updated.name || updated.category,
-            contentBody: updated.content,
-            placeholders: updated.dynamicFields || updated.placeholders || [],
-            logoPath: updated.logoPath || null,
-            isDefault: Boolean(updated.isDefault),
-            isActive: updated.status === "Active",
-          });
+        const numericId = Number(updated.id);
+        const isExistingDbRecord = Number.isFinite(numericId) && numericId > 0;
+        if (isExistingDbRecord) {
+          await templateApi.updateTemplate(
+            numericId,
+            {
+              title: updated.name,
+              category: updated.category,
+              type: updated.type,
+              certificateType: updated.certificateType || updated.name || updated.category,
+              contentBody: updated.content || updated.body || updated.description || updated.name,
+              placeholders: updated.dynamicFields || updated.placeholders || [],
+              logoPath: updated.logoPath || null,
+              isDefault: Boolean(updated.isDefault),
+              isActive: updated.status !== "Inactive" && updated.status !== "Draft",
+            },
+            activeCampusId
+          );
         } else {
-          const res = await templateApi.createTemplate({
-            templateCode: updated.templateCode || `${String(updated.name || "TMPL").toUpperCase().replace(/[^A-Z0-9]+/g, "_").slice(0, 30)}_${Date.now()}`,
-            title: updated.name,
-            category: updated.category,
-            certificateType: updated.certificateType || updated.name || updated.category,
-            contentBody: updated.content || updated.description || updated.name,
-            placeholders: updated.dynamicFields || updated.placeholders || [],
-            logoPath: updated.logoPath || null,
-            isDefault: Boolean(updated.isDefault),
-            isActive: updated.status === "Active",
-          });
+          const res = await templateApi.createTemplate(
+            {
+              templateCode:
+                updated.templateCode ||
+                `${String(updated.name || "TMPL").toUpperCase().replace(/[^A-Z0-9]+/g, "_").slice(0, 30)}_${Date.now()}`,
+              title: updated.name,
+              category: updated.category,
+              type: updated.type,
+              certificateType: updated.certificateType || updated.name || updated.category,
+              contentBody: updated.content || updated.body || updated.description || updated.name,
+              placeholders: updated.dynamicFields || updated.placeholders || [],
+              logoPath: updated.logoPath || null,
+              isDefault: Boolean(updated.isDefault),
+              isActive: updated.status !== "Inactive" && updated.status !== "Draft",
+            },
+            activeCampusId
+          );
           if (res?.id) updated.id = res.id;
         }
         await loadTemplatesFromApi();
@@ -966,18 +1073,24 @@ export default function TemplatesPage() {
         throw err;
       }
     },
-    [loadTemplatesFromApi, notify]
+    [activeCampusId, loadTemplatesFromApi, notify]
   );
 
   // Handler: Toggle active status
   const handleToggleActive = useCallback(
     async (templateId) => {
       try {
-        if (typeof templateId === "number" || !String(templateId).startsWith("custom-")) {
-          await templateApi.toggleTemplateActive(templateId);
+        const numId = Number(templateId);
+        if (Number.isFinite(numId) && numId > 0) {
+          await templateApi.toggleTemplateActive(numId, activeCampusId);
+          await loadTemplatesFromApi();
+          notify("Template active status updated.");
+          return;
         }
       } catch (err) {
-        console.warn("PATCH /api/v1/settings/templates toggle-active fallback:", err);
+        const msg = err?.response?.data?.message || err?.message || "Failed to update template status.";
+        notify(msg);
+        return;
       }
       setTemplates((prev) =>
         prev.map((t) => {
@@ -990,13 +1103,13 @@ export default function TemplatesPage() {
       );
       notify("Template active status updated.");
     },
-    [notify]
+    [activeCampusId, loadTemplatesFromApi, notify]
   );
 
   // Handler: Delete template (Admin-created only)
   const handleDeleteTemplate = useCallback(
     async (templateId) => {
-      const target = templates.find((t) => t.id === templateId);
+      const target = templates.find((t) => String(t.id) === String(templateId));
       if (target?.builtIn) {
         notify("Default system certificate templates cannot be deleted.");
         setDeleteConfirmId(null);
@@ -1004,18 +1117,20 @@ export default function TemplatesPage() {
       }
 
       try {
-        if (typeof templateId === "number" || !String(templateId).startsWith("custom-")) {
-          await templateApi.deleteTemplate(templateId);
+        const numId = Number(templateId);
+        if (Number.isFinite(numId) && numId > 0) {
+          await templateApi.deleteTemplate(numId, activeCampusId);
         }
+        setTemplates((prev) => prev.filter((t) => String(t.id) !== String(templateId)));
+        setDeleteConfirmId(null);
+        notify("Template deleted successfully.");
       } catch (err) {
-        console.warn("DELETE /api/v1/settings/templates fallback:", err);
+        const msg = err?.response?.data?.message || err?.message || "Failed to delete template.";
+        notify(msg);
+        setDeleteConfirmId(null);
       }
-
-      setTemplates((prev) => prev.filter((t) => t.id !== templateId));
-      setDeleteConfirmId(null);
-      notify("Template deleted successfully.");
     },
-    [templates, notify]
+    [activeCampusId, templates, notify]
   );
 
   // Filtered Templates calculation
@@ -1023,7 +1138,7 @@ export default function TemplatesPage() {
     return templates
       .filter((t) => {
         // Tab filter
-        if (activeTab === "certificates" && t.type !== "Certificate") return false;
+        if (activeTab === "certificates" && t.type !== "Certificate" && t.type !== "Document" && t.type !== "Bulk Upload") return false;
         if (activeTab === "reports" && t.type !== "Report") return false;
         if (activeTab === "letters" && t.type !== "Letter") return false;
 
@@ -1037,24 +1152,32 @@ export default function TemplatesPage() {
         }
 
         // Category filter
-        if (selectedCategory !== "All Categories" && t.category !== selectedCategory) return false;
+        if (
+          selectedCategory !== "All Categories" &&
+          String(t.category || "").trim().toLowerCase() !== String(selectedCategory).trim().toLowerCase()
+        ) {
+          return false;
+        }
 
         // Status filter
         if (selectedStatus !== "All" && t.status !== selectedStatus) return false;
 
         // Cert type filter
         if (selectedCertType !== "All Certificate Types" && selectedCertType !== "All Types") {
-          if (!t.name.toLowerCase().includes(selectedCertType.toLowerCase())) return false;
+          if (!String(t.name || "").toLowerCase().includes(selectedCertType.toLowerCase())) return false;
         }
 
         return true;
       })
       .sort((a, b) => {
-        if (sortBy === "Name A-Z") return a.name.localeCompare(b.name);
-        if (sortBy === "Name Z-A") return b.name.localeCompare(a.name);
-        if (sortBy === "Category") return a.category.localeCompare(b.category);
-        if (sortBy === "Status") return a.status.localeCompare(b.status);
-        return 0; // Default Order preserves initial 1-5 built-in sequence
+        if (sortBy === "Recently Updated") {
+          return (new Date(b.updatedAt || 0).getTime() || 0) - (new Date(a.updatedAt || 0).getTime() || 0);
+        }
+        if (sortBy === "Name A-Z") return String(a.name || "").localeCompare(String(b.name || ""));
+        if (sortBy === "Name Z-A") return String(b.name || "").localeCompare(String(a.name || ""));
+        if (sortBy === "Category") return String(a.category || "").localeCompare(String(b.category || ""));
+        if (sortBy === "Status") return String(a.status || "").localeCompare(String(b.status || ""));
+        return 0; // Default Order preserves initial sequence
       });
   }, [templates, activeTab, searchQuery, selectedCategory, selectedStatus, selectedCertType, sortBy]);
 
@@ -1063,6 +1186,7 @@ export default function TemplatesPage() {
     return (
       <CertificateEditorScreen
         template={currentTemplate}
+        branding={institutionBranding}
         onSave={handleSaveTemplate}
         onResetDefault={() => handleResetToDefault(currentTemplate.id)}
         onDownload={handleDownloadTemplate}
@@ -1075,6 +1199,7 @@ export default function TemplatesPage() {
     return (
       <ReportEditorScreen
         template={currentTemplate}
+        branding={institutionBranding}
         onSave={handleSaveTemplate}
         notify={notify}
       />
@@ -1085,6 +1210,7 @@ export default function TemplatesPage() {
     return (
       <LetterEditorScreen
         template={currentTemplate}
+        branding={institutionBranding}
         onSave={handleSaveTemplate}
         notify={notify}
       />
@@ -1095,6 +1221,7 @@ export default function TemplatesPage() {
     return (
       <TemplatePreviewScreen
         template={currentTemplate}
+        branding={institutionBranding}
         onDownload={handleDownloadTemplate}
         notify={notify}
       />
@@ -1106,6 +1233,9 @@ export default function TemplatesPage() {
       <AddTemplateWizardScreen
         onAdd={async (newTemp) => {
           await handleSaveTemplate(newTemp);
+          if (newTemp.type === "Report") setActiveTab("reports");
+          else if (newTemp.type === "Letter") setActiveTab("letters");
+          else setActiveTab("certificates");
           navigate("/admin-dashboard/settings/templates");
         }}
       />
@@ -1129,10 +1259,31 @@ export default function TemplatesPage() {
             <nav className="templates-tabs-bar" aria-label="Template Categories">
               <button
                 type="button"
+                className={`templates-tab-btn ${activeTab === "all" ? "active" : ""}`}
+                onClick={() => setActiveTab("all")}
+              >
+                <FolderKanban size={14} /> All
+              </button>
+              <button
+                type="button"
                 className={`templates-tab-btn ${activeTab === "certificates" ? "active" : ""}`}
                 onClick={() => setActiveTab("certificates")}
               >
                 <Award size={14} /> Certificates
+              </button>
+              <button
+                type="button"
+                className={`templates-tab-btn ${activeTab === "reports" ? "active" : ""}`}
+                onClick={() => setActiveTab("reports")}
+              >
+                <FileSpreadsheet size={14} /> Reports
+              </button>
+              <button
+                type="button"
+                className={`templates-tab-btn ${activeTab === "letters" ? "active" : ""}`}
+                onClick={() => setActiveTab("letters")}
+              >
+                <FileText size={14} /> Letters
               </button>
               <button
                 type="button"
@@ -1160,7 +1311,9 @@ export default function TemplatesPage() {
           <UploadTemplateTabSection
             onUploaded={async (newTemp) => {
               await handleSaveTemplate(newTemp);
-              setActiveTab("certificates");
+              if (newTemp.type === "Report") setActiveTab("reports");
+              else if (newTemp.type === "Letter") setActiveTab("letters");
+              else setActiveTab("certificates");
             }}
             notify={notify}
           />
@@ -1189,12 +1342,9 @@ export default function TemplatesPage() {
                   onChange={(e) => setSelectedCategory(e.target.value)}
                   className="templates-select-filter"
                 >
-                  <option value="All Categories">All Categories</option>
-                  <option value="Student Certificate">Student Certificate</option>
-                  <option value="Academic">Academic</option>
-                  <option value="HR">HR</option>
-                  <option value="Finance">Finance</option>
-                  <option value="Admission">Admission</option>
+                  {categoriesList.map((cat) => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
                 </select>
 
                 {activeTab === "certificates" && (
@@ -1293,6 +1443,7 @@ export default function TemplatesPage() {
                       onDuplicate={() => handleDuplicateTemplate(item)}
                       onResetDefault={() => handleResetToDefault(item.id)}
                       onSetDefault={() => handleSetDefaultTemplate(item.id)}
+                      onToggleActive={() => handleToggleActive(item.id)}
                       onDelete={() => setDeleteConfirmId(item.id)}
                     />
                   ))
@@ -1331,7 +1482,7 @@ export default function TemplatesPage() {
 }
 
 // Sub-Component: Individual Template Card
-function TemplateCard({ template, onEdit, onPreview, onDownload, onDuplicate, onResetDefault, onSetDefault, onDelete }) {
+function TemplateCard({ template, onEdit, onPreview, onDownload, onDuplicate, onResetDefault, onSetDefault, onToggleActive, onDelete }) {
   const [showMenu, setShowMenu] = useState(false);
   const safeType = String(template?.type || "Certificate").toLowerCase();
   const safeStatus = String(template?.status || "Active").toLowerCase();
@@ -1356,7 +1507,9 @@ function TemplateCard({ template, onEdit, onPreview, onDownload, onDuplicate, on
               {template.collegeName || "COLLEGE NAME"}
             </div>
             <div className="thumb-college-sub">
-              (Intermediate / Junior College)
+              {template.campusName
+                ? (/campus$/i.test(template.campusName) ? template.campusName : `${template.campusName} Campus`)
+                : "(Intermediate / Junior College)"}
             </div>
             <div className="thumb-ref-line">
               <span>Ref: {template.refPrefix || "BC"}/2026/001</span>
@@ -1385,7 +1538,7 @@ function TemplateCard({ template, onEdit, onPreview, onDownload, onDuplicate, on
           {/* Mini Footer: Place, QR, Seal, Signature */}
           <div className="thumb-mini-footer">
             <div className="thumb-footer-left">
-              <div className="thumb-mini-place">{template.place || "Vijayawada"}</div>
+              <div className="thumb-mini-place">{template.place || template.campusName || "Campus"}</div>
               {template.qrEnabled !== false && <span className="thumb-mini-qr">QR</span>}
             </div>
             <div className="thumb-footer-center">
@@ -1401,7 +1554,7 @@ function TemplateCard({ template, onEdit, onPreview, onDownload, onDuplicate, on
         </div>
 
         <div className="thumb-badges-wrap">
-          {template.builtIn && <span className="templates-builtin-badge">Default</span>}
+          {template.isDefault && <span className="templates-builtin-badge">Default</span>}
           <span className={`templates-status-badge status-${safeStatus}`}>
             {template.status || "Active"}
           </span>
@@ -1437,6 +1590,9 @@ function TemplateCard({ template, onEdit, onPreview, onDownload, onDuplicate, on
               </button>
               <button type="button" onClick={() => { setShowMenu(false); onSetDefault && onSetDefault(); }}>
                 <CheckCircle2 size={13} /> Set as Default
+              </button>
+              <button type="button" onClick={() => { setShowMenu(false); onToggleActive && onToggleActive(); }}>
+                <RefreshCw size={13} /> {template.status === "Active" ? "Mark Inactive" : "Mark Active"}
               </button>
               {template.builtIn ? (
                 <>
@@ -1518,8 +1674,9 @@ function ReportsTableView({ templates, onEdit, onPreview, onDownload, onDuplicat
 }
 
 // Sub-Component: Certificate Editor Screen (3-Column Layout with Real-Time Live Preview)
-function CertificateEditorScreen({ template, onSave, onResetDefault, onDownload, notify }) {
+function CertificateEditorScreen({ template, branding, onSave, onResetDefault, onDownload, notify }) {
   const navigate = useNavigate();
+  const resolvedBranding = branding || getActiveInstitutionBranding();
 
   // Active Tool navigation: Fields | Text | Images | QR Code | Signature | Shapes | Background | Settings
   const [activeTool, setActiveTool] = useState("Fields");
@@ -1528,18 +1685,18 @@ function CertificateEditorScreen({ template, onSave, onResetDefault, onDownload,
   const [templateName, setTemplateName] = useState(template.name || "Bonafide Certificate");
   const [certType, setCertType] = useState(template.category || "Student Certificate");
   const [status, setStatus] = useState(template.status || "Active");
-  const [version, setVersion] = useState(template.version || "1.0");
+  const [version, setVersion] = useState(template.version || "1");
 
   // Content Live States
-  const [institutionName, setInstitutionName] = useState("PIRNAV COLLEGE");
-  const [tagline, setTagline] = useState("(Intermediate / Junior College)");
-  const [addressText, setAddressText] = useState("D.No. 12-3-45, College Road, Vijayawada - 520 001, Andhra Pradesh");
-  const [placeText, setPlaceText] = useState(template.place || "Vijayawada");
+  const [institutionName, setInstitutionName] = useState(resolvedBranding.collegeName.toUpperCase());
+  const [tagline, setTagline] = useState(resolvedBranding.tagline);
+  const [addressText, setAddressText] = useState(resolvedBranding.campusAddress);
+  const [placeText, setPlaceText] = useState(template.place || resolvedBranding.place);
   const [issueDate, setIssueDate] = useState(template.issueDate || getPresentDateFormatted());
   const [bodyText, setBodyText] = useState(
     cleanCertificateContent(
       template.content,
-      "This is to certify that Mr./Ms. {{student_name}} (S/o / D/o {{father_name}}) bearing Admission Number {{admission_no}} is a bonafide student of Pirnav College (Intermediate / Junior College), Vijayawada."
+      `This is to certify that Mr./Ms. {{student_name}} (S/o / D/o {{father_name}}) bearing Admission Number {{admission_no}} is a bonafide student of {{college_name}} ({{campus_name}}).`
     )
   );
   const [purposeText, setPurposeText] = useState(template.purpose || "Higher Education");
@@ -1559,11 +1716,11 @@ function CertificateEditorScreen({ template, onSave, onResetDefault, onDownload,
   const [borderStyle, setBorderStyle] = useState(template.borderStyle || "Navy Ornate");
   const [borderColor, setBorderColor] = useState(template.borderColor || "#1e3a8a");
   const [bgCanvasColor, setBgCanvasColor] = useState("#ffffff");
-  const [watermarkText, setWatermarkText] = useState("PIRNAV COLLEGE");
+  const [watermarkText, setWatermarkText] = useState(resolvedBranding.collegeName.toUpperCase());
   const [watermarkOpacity, setWatermarkOpacity] = useState(0.04);
 
   // Logo & Seal Live States
-  const [customLogoUrl, setCustomLogoUrl] = useState(null);
+  const [customLogoUrl, setCustomLogoUrl] = useState(template.logoPath || null);
   const [logoSize, setLogoSize] = useState(42);
   const [seal, setSeal] = useState(template.seal || "Principal Seal");
   const [sealColor, setSealColor] = useState(template.sealColor || template.borderColor || "#1e3a8a");
@@ -1591,6 +1748,18 @@ function CertificateEditorScreen({ template, onSave, onResetDefault, onDownload,
   const [useDemoDataInPreview, setUseDemoDataInPreview] = useState(true);
 
   const [logoPath, setLogoPath] = useState(template.logoPath || "");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setTemplateName(template.name || "Bonafide Certificate");
+    setCertType(template.category || "Student Certificate");
+    setStatus(template.status || "Active");
+    setVersion(template.version || "1");
+    if (template.logoPath) {
+      setLogoPath(template.logoPath);
+      setCustomLogoUrl(template.logoPath);
+    }
+  }, [template.id, template.name, template.category, template.status, template.version, template.logoPath]);
 
   // Handle Logo Upload with persistent server storage
   const handleImageUpload = async (e) => {
@@ -1629,65 +1798,102 @@ function CertificateEditorScreen({ template, onSave, onResetDefault, onDownload,
 
   // Live interpolated body text for preview canvas
   const displayBody = useMemo(() => {
-    if (useDemoDataInPreview) return renderWithDemoData(bodyText, template, { place: placeText, issue_date: issueDate });
+    if (useDemoDataInPreview) {
+      return renderWithDemoData(bodyText, template, {
+        place: placeText,
+        issue_date: issueDate,
+        college_name: institutionName,
+        college_address: addressText,
+      });
+    }
     return bodyText;
-  }, [bodyText, template, useDemoDataInPreview, placeText, issueDate]);
+  }, [bodyText, template, useDemoDataInPreview, placeText, issueDate, institutionName, addressText]);
 
   const displayPurpose = useMemo(() => {
-    if (useDemoDataInPreview) return renderWithDemoData(purposeText, template, { place: placeText, issue_date: issueDate });
+    if (useDemoDataInPreview) {
+      return renderWithDemoData(purposeText, template, {
+        place: placeText,
+        issue_date: issueDate,
+        college_name: institutionName,
+        college_address: addressText,
+      });
+    }
     return purposeText;
-  }, [purposeText, template, useDemoDataInPreview, placeText, issueDate]);
+  }, [purposeText, template, useDemoDataInPreview, placeText, issueDate, institutionName, addressText]);
 
   // Actions
-  const handleSaveDraft = () => {
+  const handleSaveDraft = async () => {
+    if (saving) return;
+    if (!templateName.trim()) {
+      notify("Template name is required.");
+      return;
+    }
+    setSaving(true);
     setStatus("Draft");
-    onSave({
-      ...template,
-      name: templateName,
-      status: "Draft",
-      place: placeText,
-      issueDate: issueDate,
-      orientation,
-      pageSize,
-      borderStyle,
-      borderColor,
-      badgeBgColor,
-      seal,
-      qrEnabled,
-      signatureType,
-      content: bodyText,
-      purpose: purposeText,
-      version,
-    });
+    try {
+      await onSave({
+        ...template,
+        name: templateName.trim(),
+        category: certType,
+        logoPath: logoPath || template.logoPath || null,
+        status: "Draft",
+        place: placeText,
+        issueDate: issueDate,
+        orientation,
+        pageSize,
+        borderStyle,
+        borderColor,
+        badgeBgColor,
+        seal,
+        qrEnabled,
+        signatureType,
+        content: bodyText,
+        purpose: purposeText,
+        version,
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handlePublish = () => {
+  const handlePublish = async () => {
+    if (saving) return;
+    if (!templateName.trim()) {
+      notify("Template name is required.");
+      return;
+    }
+    setSaving(true);
     setStatus("Active");
-    const nextVer = (parseFloat(version) + 0.1).toFixed(1);
-    setVersion(nextVer);
-    onSave({
-      ...template,
-      name: templateName,
-      logoPath: logoPath || template.logoPath || null,
-      isDefault: Boolean(template.isDefault),
-      certificateType: template.certificateType || template.category,
-      status: "Active",
-      place: placeText,
-      issueDate: issueDate,
-      orientation,
-      pageSize,
-      borderStyle,
-      borderColor,
-      badgeBgColor,
-      seal,
-      qrEnabled,
-      signatureType,
-      content: bodyText,
-      purpose: purposeText,
-      version: nextVer,
-      lastModified: getPresentDateFormatted(),
-    });
-    notify(`Template published as v${nextVer}!`);
+    const parsedNum = parseInt(String(version).replace(/\D/g, ""), 10);
+    const nextVer = String((Number.isFinite(parsedNum) && parsedNum > 0 ? parsedNum : 1) + 1);
+    try {
+      await onSave({
+        ...template,
+        name: templateName.trim(),
+        category: certType,
+        logoPath: logoPath || template.logoPath || null,
+        isDefault: Boolean(template.isDefault),
+        certificateType: template.certificateType || certType,
+        status: "Active",
+        place: placeText,
+        issueDate: issueDate,
+        orientation,
+        pageSize,
+        borderStyle,
+        borderColor,
+        badgeBgColor,
+        seal,
+        qrEnabled,
+        signatureType,
+        content: bodyText,
+        purpose: purposeText,
+        version: nextVer,
+        lastModified: getPresentDateFormatted(),
+      });
+      setVersion(nextVer);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -1704,16 +1910,16 @@ function CertificateEditorScreen({ template, onSave, onResetDefault, onDownload,
             <span className={`templates-status-badge status-${status.toLowerCase()}`}>{status} (v{version})</span>
           </div>
           <div className="topbar-actions">
-            <button type="button" className="cms-btn cms-btn-ghost" onClick={() => navigate(`/admin-dashboard/settings/templates/${template.id}/preview`)}>
+            <button type="button" className="cms-btn cms-btn-ghost" disabled={saving} onClick={() => navigate(`/admin-dashboard/settings/templates/${template.id}/preview`)}>
               <Eye size={14} /> Full Preview
             </button>
             {template.builtIn && (
-              <button type="button" className="cms-btn cms-btn-ghost" onClick={onResetDefault} title="Reset to original default design">
+              <button type="button" className="cms-btn cms-btn-ghost" disabled={saving} onClick={onResetDefault} title="Reset to original default design">
                 <RotateCcw size={14} /> Reset to Default
               </button>
             )}
-            <button type="button" className="cms-btn cms-btn-primary" onClick={handlePublish}>
-              <CheckCircle2 size={14} /> Save Template
+            <button type="button" className="cms-btn cms-btn-primary" disabled={saving} onClick={handlePublish}>
+              <CheckCircle2 size={14} /> {saving ? "Saving..." : "Save Template"}
             </button>
           </div>
         </header>
@@ -2022,9 +2228,16 @@ function CertificateEditorScreen({ template, onSave, onResetDefault, onDownload,
                       <div className="cert-header-left">
                         {showLogo && (
                           customLogoUrl ? (
-                            <img src={customLogoUrl} alt="Logo" className="cert-college-logo" style={{ width: logoSize, height: logoSize }} />
+                            <img src={customLogoUrl} alt={institutionName} className="cert-college-logo" style={{ width: logoSize, height: logoSize, objectFit: "contain" }} />
+                          ) : resolvedBranding.isTenantCollege ? (
+                            <div
+                              className="cert-seal-stamp"
+                              style={{ width: logoSize + 10, height: logoSize + 10, borderColor: borderColor, color: borderColor, fontSize: "11px" }}
+                            >
+                              <span>{resolvedBranding.initials}</span>
+                            </div>
                           ) : (
-                            <img src={pirnavCollegeCrest} alt="Pirnav College" className="cert-logo-img" style={{ height: logoSize, width: logoSize, objectFit: "contain" }} />
+                            <img src={pirnavCollegeCrest} alt={institutionName} className="cert-logo-img" style={{ height: logoSize, width: logoSize, objectFit: "contain" }} />
                           )
                         )}
                       </div>
@@ -2035,9 +2248,8 @@ function CertificateEditorScreen({ template, onSave, onResetDefault, onDownload,
                       </div>
                       <div className="cert-header-right">
                         <small>Affiliated to</small>
-                        <strong>Board of Intermediate Education</strong>
-                        <small>Andhra Pradesh (BIEAP)</small>
-                        <small>College Code: 12345</small>
+                        <strong>{resolvedBranding.boardName}</strong>
+                        {resolvedBranding.collegeCode && <small>Code: {resolvedBranding.collegeCode}</small>}
                       </div>
                     </div>
 
@@ -2085,7 +2297,7 @@ function CertificateEditorScreen({ template, onSave, onResetDefault, onDownload,
                             style={{ width: qrSize, height: qrSize }}
                             dangerouslySetInnerHTML={{
                               __html: generateQrCodeSvg(
-                                `https://pirnavcollege.edu.in/verify-certificate/${template.refPrefix || "BC"}-2026-001`,
+                                `${typeof window !== "undefined" ? window.location.origin : ""}/verify-certificate/${template.refPrefix || "BC"}-2026-001`,
                                 qrSize,
                                 borderColor || "#1e3a8a"
                               ),
@@ -2099,7 +2311,7 @@ function CertificateEditorScreen({ template, onSave, onResetDefault, onDownload,
                     <div className="cert-footer-col center">
                       {showSeal && (
                         <div className="cert-seal-stamp" style={{ borderColor: sealColor, color: sealColor }}>
-                          <span>PIRNAV<br/>COLLEGE</span>
+                          <span>{institutionName}</span>
                         </div>
                       )}
                     </div>
@@ -2111,7 +2323,7 @@ function CertificateEditorScreen({ template, onSave, onResetDefault, onDownload,
                             {signatureType} Signature
                           </span>
                           <strong className="sig-title">{signatureType}</strong>
-                          <small>Pirnav College</small>
+                          <small>{resolvedBranding.collegeName}</small>
                         </div>
                       )}
                     </div>
@@ -2171,14 +2383,14 @@ function CertificateEditorScreen({ template, onSave, onResetDefault, onDownload,
                 <li>
                   <div>
                     <strong>v{version} (Current)</strong>
-                    <small>05 Sep 2026 by Admin</small>
+                    <small>{template.lastModified || getPresentDateFormatted()} by Admin</small>
                   </div>
                   <span className="status-tag active">{status}</span>
                 </li>
                 <li>
                   <div>
-                    <strong>v1.0</strong>
-                    <small>System Default</small>
+                    <strong>v1</strong>
+                    <small>Initial Version</small>
                   </div>
                   {template.builtIn && (
                     <button type="button" className="restore-link" onClick={onResetDefault}>Reset</button>
@@ -2212,11 +2424,14 @@ function CertificateEditorScreen({ template, onSave, onResetDefault, onDownload,
 // Sub-Component: Report Editor Screen
 function ReportEditorScreen({ template, onSave, notify }) {
   const navigate = useNavigate();
-  const [name, setName] = useState(template.name);
+  const [name, setName] = useState(template.name || "");
   const [format, setFormat] = useState(template.format || "Excel");
   const [columns, setColumns] = useState(
-    template.columns || ["Admission No", "Student Name", "Academic Year", "Board", "Group", "Section", "Gender", "Status"]
+    template.columns && template.columns.length > 0
+      ? template.columns
+      : ["Admission No", "Student Name", "Academic Year", "Board", "Group", "Section", "Gender", "Status"]
   );
+  const [saving, setSaving] = useState(false);
 
   const moveColumn = (index, direction) => {
     const updated = [...columns];
@@ -2228,6 +2443,27 @@ function ReportEditorScreen({ template, onSave, notify }) {
     setColumns(updated);
   };
 
+  const handleSaveReport = async () => {
+    if (!name.trim()) {
+      notify("Report template name is required.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await onSave({
+        ...template,
+        name: name.trim(),
+        type: "Report",
+        format,
+        columns,
+        content: template.content || template.description || `Report columns: ${columns.join(", ")}`,
+      });
+      navigate("/admin-dashboard/settings/templates");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <DashboardLayout title="Edit Report Template" subtitle="Configure report columns, format export settings and header parameters." breadcrumb={["Home", "Settings", "Templates", "Report Edit"]}>
       <div className="report-editor-page">
@@ -2236,8 +2472,8 @@ function ReportEditorScreen({ template, onSave, notify }) {
             <ChevronLeft size={16} /> Back to Templates
           </button>
           <h2>Edit Report Template: {name}</h2>
-          <button type="button" className="cms-btn cms-btn-primary" onClick={() => { onSave({ ...template, name, format, columns }); navigate("/admin-dashboard/settings/templates"); }}>
-            Save Changes
+          <button type="button" className="cms-btn cms-btn-primary" disabled={saving} onClick={handleSaveReport}>
+            {saving ? "Saving..." : "Save Changes"}
           </button>
         </div>
 
@@ -2304,12 +2540,36 @@ function ReportEditorScreen({ template, onSave, notify }) {
 }
 
 // Sub-Component: Letter Editor Screen
-function LetterEditorScreen({ template, onSave, notify }) {
+function LetterEditorScreen({ template, branding, onSave, notify }) {
   const navigate = useNavigate();
-  const [name, setName] = useState(template.name);
-  const [subject, setSubject] = useState(template.subject || "Subject Placeholder");
+  const resolvedBranding = branding || getActiveInstitutionBranding();
+  const [name, setName] = useState(template.name || "");
+  const [subject, setSubject] = useState(template.subject || "Official Communication");
   const [greeting, setGreeting] = useState(template.greeting || "Respected Sir / Madam,");
-  const [body, setBody] = useState(template.body || "Letter body content text...");
+  const [body, setBody] = useState(template.body || template.content || "Letter body content text...");
+  const [saving, setSaving] = useState(false);
+
+  const handleSaveLetter = async () => {
+    if (!name.trim()) {
+      notify("Letter name is required.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await onSave({
+        ...template,
+        name: name.trim(),
+        type: "Letter",
+        subject,
+        greeting,
+        body,
+        content: body,
+      });
+      navigate("/admin-dashboard/settings/templates");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <DashboardLayout title="Edit Letter Template" subtitle="Customize formal letter layouts, dynamic tokens and closing signatures." breadcrumb={["Home", "Settings", "Templates", "Letter Edit"]}>
@@ -2319,8 +2579,8 @@ function LetterEditorScreen({ template, onSave, notify }) {
             <ChevronLeft size={16} /> Back to Templates
           </button>
           <h2>Edit Letter: {name}</h2>
-          <button type="button" className="cms-btn cms-btn-primary" onClick={() => { onSave({ ...template, name, subject, greeting, body }); navigate("/admin-dashboard/settings/templates"); }}>
-            Save Letter Template
+          <button type="button" className="cms-btn cms-btn-primary" disabled={saving} onClick={handleSaveLetter}>
+            {saving ? "Saving..." : "Save Letter Template"}
           </button>
         </div>
 
@@ -2349,13 +2609,13 @@ function LetterEditorScreen({ template, onSave, notify }) {
             <h3>Document Preview</h3>
             <div className="word-paper-preview">
               <div className="paper-header">
-                <strong>PIRNAV COLLEGE</strong>
+                <strong>{resolvedBranding.collegeName.toUpperCase()}</strong>
                 <small>Official Letterhead</small>
               </div>
-              <p className="paper-date">Date: {"{{date}}"}</p>
-              <p className="paper-subject"><strong>SUB:</strong> {subject}</p>
-              <p className="paper-greeting">{greeting}</p>
-              <p className="paper-body">{body}</p>
+              <p className="paper-date">Date: {getPresentDateFormatted()}</p>
+              <p className="paper-subject"><strong>SUB:</strong> {renderWithDemoData(subject, template)}</p>
+              <p className="paper-greeting">{renderWithDemoData(greeting, template)}</p>
+              <p className="paper-body">{renderWithDemoData(body, template)}</p>
               <div className="paper-footer">
                 <p>Yours faithfully,</p>
                 <strong>Principal / Administrative Authority</strong>
@@ -2378,6 +2638,7 @@ function UploadTemplateTabSection({ onUploaded, notify }) {
   const [applicableModule, setApplicableModule] = useState("Certificates");
   const [description, setDescription] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [errors, setErrors] = useState({});
 
   const [watermark, setWatermark] = useState(true);
   const [signatureBlock, setSignatureBlock] = useState(true);
@@ -2388,36 +2649,61 @@ function UploadTemplateTabSection({ onUploaded, notify }) {
     const file = e.target.files?.[0];
     if (file) {
       if (file.size > 20 * 1024 * 1024) {
+        setErrors((prev) => ({ ...prev, file: "File exceeds maximum size of 20MB." }));
         notify("File exceeds maximum size of 20MB.");
         return;
       }
       setSelectedFile(file);
-      if (!templateName) setTemplateName(file.name.replace(/\.[^/.]+$/, ""));
+      setErrors((prev) => ({ ...prev, file: "" }));
+      if (!templateName) {
+        setTemplateName(file.name.replace(/\.[^/.]+$/, ""));
+        setErrors((prev) => ({ ...prev, name: "" }));
+      }
     }
+  };
+
+  const handleDownloadSample = () => {
+    const sampleContent = `SAMPLE CERTIFICATE TEMPLATE\n===========================\n\nThis is to certify that {{student_name}} (Admission No: {{admission_no}}) is a bonafide student of {{college_name}} in {{group_name}} ({{academic_year}}).\n\nPlace: {{place}}\nDate: {{issue_date}}\n`;
+    const blob = new Blob([sampleContent], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "sample_template.txt";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    notify("Sample template downloaded.");
   };
 
   const handleUploadSubmit = async (e) => {
     e.preventDefault();
     if (uploading) return;
-    if (!selectedFile) {
-      notify("Please select a file to upload.");
+
+    const nextErrors = {};
+    if (!selectedFile) nextErrors.file = "Please select a template file (PDF, DOCX, XLSX, PPTX).";
+    if (!templateName.trim()) nextErrors.name = "Template name is required.";
+    if (!version.trim()) nextErrors.version = "Version is required.";
+
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      notify(nextErrors.file || nextErrors.name || nextErrors.version);
       return;
     }
-    if (!templateName.trim()) {
-      notify("Please enter a template name.");
-      return;
-    }
+
+    setErrors({});
     const newTemp = {
       id: `upload-${Date.now()}`,
-      name: templateName,
+      name: templateName.trim(),
       type: templateType,
       category,
       status: "Active",
       format: selectedFile.name.endsWith(".xlsx") ? "Excel" : selectedFile.name.endsWith(".docx") ? "Word" : "PDF",
-      version,
+      version: version.trim(),
       builtIn: false,
-      lastModified: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
-      description,
+      lastModified: getPresentDateFormatted(),
+      description: description.trim() || `Uploaded ${templateType} template (${selectedFile.name}).`,
+      content: description.trim() || `Uploaded template from ${selectedFile.name} for ${applicableModule}.`,
       orientation: "Landscape",
     };
     setUploading(true);
@@ -2441,9 +2727,14 @@ function UploadTemplateTabSection({ onUploaded, notify }) {
               <UploadCloud size={44} className="upload-cloud-icon" />
               <strong>Drag and drop your file here</strong>
               <span>Support: PDF, DOCX, XLSX, PPTX (Max 20 MB)</span>
-              <button type="button" className="cms-btn cms-btn-primary choose-file-btn">Choose File</button>
+              <span className="cms-btn cms-btn-primary choose-file-btn">Choose File</span>
             </div>
           </label>
+          {errors.file && (
+            <p className="field-error-text" role="alert" style={{ color: "#dc2626", fontSize: "12.5px", marginTop: "8px", fontWeight: 500 }}>
+              {errors.file}
+            </p>
+          )}
 
           {selectedFile && (
             <div className="file-info-badge">
@@ -2457,17 +2748,31 @@ function UploadTemplateTabSection({ onUploaded, notify }) {
           )}
 
           <div className="download-sample-wrap">
-            <button type="button" className="cms-btn cms-btn-ghost sample-btn" onClick={() => notify("Downloaded sample template.")}>
+            <button type="button" className="cms-btn cms-btn-ghost sample-btn" onClick={handleDownloadSample}>
               <Download size={14} /> Download Sample Template
             </button>
           </div>
         </div>
 
-        <form className="upload-center-box" onSubmit={handleUploadSubmit}>
+        <form className="upload-center-box" onSubmit={handleUploadSubmit} noValidate>
           <h3>Template Details</h3>
           <div className="form-group">
             <label>Template Name *</label>
-            <input type="text" placeholder="Enter template name" value={templateName} onChange={(e) => setTemplateName(e.target.value)} className="cms-input" required />
+            <input
+              type="text"
+              placeholder="Enter template name"
+              value={templateName}
+              onChange={(e) => {
+                setTemplateName(e.target.value);
+                if (errors.name) setErrors((prev) => ({ ...prev, name: "" }));
+              }}
+              className="cms-input"
+            />
+            {errors.name && (
+              <small className="field-error-text" role="alert" style={{ color: "#dc2626", display: "block", marginTop: "4px" }}>
+                {errors.name}
+              </small>
+            )}
           </div>
 
           <div className="form-row">
@@ -2495,7 +2800,20 @@ function UploadTemplateTabSection({ onUploaded, notify }) {
           <div className="form-row">
             <div className="form-group">
               <label>Version *</label>
-              <input type="text" value={version} onChange={(e) => setVersion(e.target.value)} className="cms-input" />
+              <input
+                type="text"
+                value={version}
+                onChange={(e) => {
+                  setVersion(e.target.value);
+                  if (errors.version) setErrors((prev) => ({ ...prev, version: "" }));
+                }}
+                className="cms-input"
+              />
+              {errors.version && (
+                <small className="field-error-text" role="alert" style={{ color: "#dc2626", display: "block", marginTop: "4px" }}>
+                  {errors.version}
+                </small>
+              )}
             </div>
             <div className="form-group">
               <label>Applicable Module *</label>
@@ -2566,29 +2884,55 @@ function AddTemplateWizardScreen({ onAdd }) {
   const [description, setDescription] = useState("");
   const [duplicateFrom, setDuplicateFrom] = useState("none");
   const [creating, setCreating] = useState(false);
+  const [nameError, setNameError] = useState("");
+
+  const handleNextToConfirm = () => {
+    if (!name.trim()) {
+      setNameError("Template name is required before proceeding.");
+      return;
+    }
+    setNameError("");
+    setStep(3);
+  };
 
   const handleSubmit = async () => {
     if (creating) return;
+    if (!name.trim()) {
+      setNameError("Template name is required.");
+      setStep(2);
+      return;
+    }
+
     let baseTemplate = {};
     if (type === "Certificate" && duplicateFrom !== "none") {
       const found = DEFAULT_CERTIFICATE_TEMPLATES.find((t) => t.id === duplicateFrom);
-      if (found) baseTemplate = { ...found };
+      if (found) {
+        const { id: _ignoreId, templateCode: _ignoreCode, builtIn: _ignoreBuiltIn, ...rest } = found;
+        baseTemplate = rest;
+      }
     }
+
+    const cleanName = name.trim();
+    const generatedCode = `${cleanName.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 32)}_${Date.now()}`;
 
     setCreating(true);
     try {
       await onAdd({
         ...baseTemplate,
         id: `custom-${Date.now()}`,
-        name: name || baseTemplate.name || "Custom Template",
+        templateCode: generatedCode,
+        name: cleanName,
+        title: cleanName,
         type,
+        certificateType: type,
         category,
         status: "Active",
-        format: "PDF",
-        version: "1.0",
-        builtIn: false, // Custom templates are Admin-created
-        lastModified: new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }),
-        description: description || baseTemplate.description || "",
+        format: type === "Report" ? "Excel" : "PDF",
+        version: "1",
+        builtIn: false,
+        lastModified: getPresentDateFormatted(),
+        description: description.trim() || baseTemplate.description || "",
+        content: baseTemplate.content || description.trim() || `${cleanName} template.`,
         orientation: baseTemplate.orientation || "Landscape",
       });
     } finally {
@@ -2633,7 +2977,21 @@ function AddTemplateWizardScreen({ onAdd }) {
               <h3>Template Details</h3>
               <div className="form-group">
                 <label>Template Name *</label>
-                <input type="text" placeholder="e.g. Character & Merit Certificate 2026" value={name} onChange={(e) => setName(e.target.value)} className="cms-input" />
+                <input
+                  type="text"
+                  placeholder="e.g. Character & Merit Certificate 2026"
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (nameError) setNameError("");
+                  }}
+                  className="cms-input"
+                />
+                {nameError && (
+                  <small className="field-error-text" role="alert" style={{ color: "#dc2626", display: "block", marginTop: "4px" }}>
+                    {nameError}
+                  </small>
+                )}
               </div>
               {type === "Certificate" && (
                 <div className="form-group">
@@ -2653,6 +3011,8 @@ function AddTemplateWizardScreen({ onAdd }) {
                   <option value="Academic">Academic</option>
                   <option value="Report">Report</option>
                   <option value="HR">HR</option>
+                  <option value="Finance">Finance</option>
+                  <option value="Admission">Admission</option>
                 </select>
               </div>
               <div className="form-group">
@@ -2661,7 +3021,7 @@ function AddTemplateWizardScreen({ onAdd }) {
               </div>
               <div className="wizard-foot">
                 <button type="button" className="cms-btn cms-btn-ghost" onClick={() => setStep(1)}><ChevronLeft size={14} /> Back</button>
-                <button type="button" className="cms-btn cms-btn-primary" onClick={() => setStep(3)}>Next Step <ChevronRight size={14} /></button>
+                <button type="button" className="cms-btn cms-btn-primary" onClick={handleNextToConfirm}>Next Step <ChevronRight size={14} /></button>
               </div>
             </div>
           )}
@@ -2685,13 +3045,36 @@ function AddTemplateWizardScreen({ onAdd }) {
 }
 
 // Sub-Component: Template Preview Screen (Full Read-Only Visual Preview with Demo Student Data)
-function TemplatePreviewScreen({ template, onDownload, notify }) {
+function TemplatePreviewScreen({ template, branding, onDownload, notify }) {
   const navigate = useNavigate();
-  const renderedContent = useMemo(() => renderWithDemoData(template.content, template), [template]);
+  const resolvedBranding = branding || getActiveInstitutionBranding();
+  const collegeUpper = resolvedBranding.collegeName.toUpperCase();
+  const renderedContent = useMemo(
+    () =>
+      renderWithDemoData(template.content, template, {
+        college_name: resolvedBranding.collegeName,
+        college_address: resolvedBranding.campusAddress,
+        place: template.place || resolvedBranding.place,
+      }),
+    [template, resolvedBranding]
+  );
   const renderedPurpose = useMemo(() => renderWithDemoData(template.purpose, template), [template]);
 
   const isReport = template.type === "Report";
   const isLetter = template.type === "Letter";
+
+  const previewCrest = template.logoPath ? (
+    <img src={template.logoPath} alt={resolvedBranding.collegeName} className="cert-logo-img" />
+  ) : resolvedBranding.isTenantCollege ? (
+    <div
+      className="cert-seal-stamp"
+      style={{ width: "52px", height: "52px", borderColor: template.borderColor || "#1e3a8a", color: template.borderColor || "#1e3a8a", fontSize: "12px" }}
+    >
+      <span>{resolvedBranding.initials}</span>
+    </div>
+  ) : (
+    <img src={pirnavCollegeCrest} alt={resolvedBranding.collegeName} className="cert-logo-img" />
+  );
 
   return (
     <DashboardLayout
@@ -2723,19 +3106,17 @@ function TemplatePreviewScreen({ template, onDownload, notify }) {
           {isReport ? (
             <div className="visual-report-canvas">
               <header className="report-canvas-header">
-                <div className="report-header-crest">
-                  <img src={pirnavCollegeCrest} alt="Pirnav College" className="cert-logo-img" />
-                </div>
+                <div className="report-header-crest">{previewCrest}</div>
                 <div className="report-header-titles">
-                  <h1 className="report-inst-title">PIRNAV COLLEGE</h1>
-                  <p className="report-sub">Affiliated to Board of Intermediate Education, Andhra Pradesh (BIEAP)</p>
+                  <h1 className="report-inst-title">{collegeUpper}</h1>
+                  <p className="report-sub">Affiliated to {resolvedBranding.boardName}</p>
                   <div className="report-doc-badge">
                     <h2>{template.name.toUpperCase()}</h2>
                   </div>
                 </div>
                 <div className="report-meta-box">
                   <div className="report-meta-row"><span>Ref Code:</span> <strong>{template.templateCode || template.id}</strong></div>
-                  <div className="report-meta-row"><span>Academic Year:</span> <strong>2026-2027</strong></div>
+                  <div className="report-meta-row"><span>Academic Year:</span> <strong>{resolvedBranding.academicYear}</strong></div>
                   <div className="report-meta-row"><span>Generated Date:</span> <strong>{template.issueDate || getPresentDateFormatted()}</strong></div>
                   <div className="report-meta-row"><span>Export Format:</span> <strong className="format-tag">{template.format || "Excel"}</strong></div>
                 </div>
@@ -2782,18 +3163,18 @@ function TemplatePreviewScreen({ template, onDownload, notify }) {
 
               <footer className="report-canvas-footer">
                 <div className="report-footer-note">
-                  <small>Generated automatically by Pirnav College Management System. Verified data register.</small>
+                  <small>Generated automatically by {resolvedBranding.collegeName} Management System. Verified data register.</small>
                 </div>
                 <div className="report-footer-sigs">
                   <div className="sig-block">
                     <span className="sig-handwritten style-cursive-hand">Verified by</span>
                     <strong>Dean of Academics</strong>
-                    <small>Pirnav College</small>
+                    <small>{resolvedBranding.collegeName}</small>
                   </div>
                   <div className="sig-block">
                     <span className="sig-handwritten style-cursive-hand">Dr. S. K. Rao</span>
                     <strong>Principal</strong>
-                    <small>Pirnav College</small>
+                    <small>{resolvedBranding.collegeName}</small>
                   </div>
                 </div>
               </footer>
@@ -2801,13 +3182,11 @@ function TemplatePreviewScreen({ template, onDownload, notify }) {
           ) : isLetter ? (
             <div className="visual-letter-canvas">
               <header className="letter-canvas-header">
-                <div className="letter-header-left">
-                  <img src={pirnavCollegeCrest} alt="Pirnav College" className="cert-logo-img" />
-                </div>
+                <div className="letter-header-left">{previewCrest}</div>
                 <div className="letter-header-center">
-                  <h1>PIRNAV COLLEGE</h1>
-                  <p className="letter-header-sub">Recognized & Affiliated to Board of Intermediate Education, A.P.</p>
-                  <p className="letter-header-addr">D.No. 12-3-45, College Road, Vijayawada - 520 001 | Phone: 0866-2456789 | Email: info@pirnavcollege.edu.in</p>
+                  <h1>{collegeUpper}</h1>
+                  <p className="letter-header-sub">Recognized & Affiliated to {resolvedBranding.boardName}</p>
+                  <p className="letter-header-addr">{resolvedBranding.campusAddress}</p>
                 </div>
               </header>
               <div className="letter-divider" />
@@ -2821,7 +3200,7 @@ function TemplatePreviewScreen({ template, onDownload, notify }) {
                 <p><strong>To,</strong></p>
                 <p>The Parents / Guardian of <strong>{DEMO_STUDENT.student_name}</strong></p>
                 <p>Admission No: {DEMO_STUDENT.admission_no} | Class: {DEMO_STUDENT.course_name}</p>
-                <p>Pirnav College Campus, Vijayawada</p>
+                <p>{resolvedBranding.collegeName}{resolvedBranding.campusName ? `, ${resolvedBranding.campusName}` : ""}</p>
               </div>
 
               <div className="letter-subject-line">
@@ -2844,7 +3223,7 @@ function TemplatePreviewScreen({ template, onDownload, notify }) {
               <footer className="letter-canvas-footer">
                 <div className="letter-footer-left">
                   <div className="cert-seal-stamp" style={{ borderColor: "#1e3a8a", color: "#1e3a8a" }}>
-                    <span>PIRNAV<br/>COLLEGE</span>
+                    <span>{collegeUpper}</span>
                   </div>
                   {template.qrEnabled !== false && (
                     <div className="cert-qr-placeholder" style={{ marginTop: "12px" }}>
@@ -2852,7 +3231,7 @@ function TemplatePreviewScreen({ template, onDownload, notify }) {
                         className="cert-qr-svg-wrap"
                         dangerouslySetInnerHTML={{
                           __html: generateQrCodeSvg(
-                            `https://pirnavcollege.edu.in/verify-doc/${template.refPrefix || "LTR"}-2026-042`,
+                            `${typeof window !== "undefined" ? window.location.origin : ""}/verify-doc/${template.refPrefix || "LTR"}-2026-042`,
                             40,
                             "#1e3a8a"
                           ),
@@ -2870,7 +3249,7 @@ function TemplatePreviewScreen({ template, onDownload, notify }) {
                   </div>
                   <strong>{DEMO_STUDENT.principal_name}</strong>
                   <p className="sig-title">{template.signatureType || "Principal"}</p>
-                  <small>Pirnav College, Vijayawada</small>
+                  <small>{resolvedBranding.collegeName}{resolvedBranding.place ? `, ${resolvedBranding.place}` : ""}</small>
                 </div>
               </footer>
             </div>
@@ -2891,25 +3270,22 @@ function TemplatePreviewScreen({ template, onDownload, notify }) {
                 {/* Header Branding */}
                 <header className="cert-header">
                   <div className="cert-header-grid">
-                    <div className="cert-header-left">
-                      <img src={pirnavCollegeCrest} alt="Pirnav College" className="cert-logo-img" />
-                    </div>
+                    <div className="cert-header-left">{previewCrest}</div>
                     <div className="cert-header-center">
                       <h1 className="cert-institution-name" style={{ color: template.borderColor || "#1e3a8a" }}>
-                        PIRNAV COLLEGE
+                        {collegeUpper}
                       </h1>
                       <p className="cert-tagline" style={{ color: template.borderColor || "#b45309" }}>
-                        (Intermediate / Junior College)
+                        {resolvedBranding.tagline}
                       </p>
                       <p className="cert-address">
-                        D.No. 12-3-45, College Road, Vijayawada - 520 001, Andhra Pradesh
+                        {resolvedBranding.campusAddress}
                       </p>
                     </div>
                     <div className="cert-header-right">
                       <small>Affiliated to</small>
-                      <strong>Board of Intermediate Education</strong>
-                      <small>Andhra Pradesh (BIEAP)</small>
-                      <small>College Code: 12345</small>
+                      <strong>{resolvedBranding.boardName}</strong>
+                      {resolvedBranding.collegeCode && <small>Code: {resolvedBranding.collegeCode}</small>}
                     </div>
                   </div>
 
@@ -2937,7 +3313,7 @@ function TemplatePreviewScreen({ template, onDownload, notify }) {
                 {/* Footer Section */}
                 <footer className="cert-footer-area">
                   <div className="cert-footer-col left">
-                    <p>Place: <strong>{template.place || "Vijayawada"}</strong></p>
+                    <p>Place: <strong>{template.place || resolvedBranding.place}</strong></p>
                     <p>Date: <strong>{template.issueDate || getPresentDateFormatted()}</strong></p>
                     {template.qrEnabled !== false && (
                       <div className="cert-qr-placeholder">
@@ -2945,7 +3321,7 @@ function TemplatePreviewScreen({ template, onDownload, notify }) {
                           className="cert-qr-svg-wrap"
                           dangerouslySetInnerHTML={{
                             __html: generateQrCodeSvg(
-                              `https://pirnavcollege.edu.in/verify-certificate/${template.refPrefix || "BC"}-2026-001`,
+                              `${typeof window !== "undefined" ? window.location.origin : ""}/verify-certificate/${template.refPrefix || "BC"}-2026-001`,
                               44,
                               template.borderColor || "#1e3a8a"
                             ),
@@ -2958,7 +3334,7 @@ function TemplatePreviewScreen({ template, onDownload, notify }) {
 
                   <div className="cert-footer-col center">
                     <div className="cert-seal-stamp" style={{ borderColor: template.borderColor || "#1e3a8a", color: template.borderColor || "#1e3a8a" }}>
-                      <span>PIRNAV<br/>COLLEGE</span>
+                      <span>{collegeUpper}</span>
                     </div>
                   </div>
 
@@ -2968,7 +3344,7 @@ function TemplatePreviewScreen({ template, onDownload, notify }) {
                         {template.signatureType || "Principal"} Signature
                       </span>
                       <strong className="sig-title">{template.signatureType || "Principal"}</strong>
-                      <small>Pirnav College</small>
+                      <small>{resolvedBranding.collegeName}</small>
                     </div>
                   </div>
                 </footer>

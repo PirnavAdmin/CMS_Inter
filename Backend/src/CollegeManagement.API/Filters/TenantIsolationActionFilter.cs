@@ -105,6 +105,11 @@ namespace CollegeManagement.API.Filters
             int effectiveCampusId = ownedCampuses.Count > 0 ? ownedCampuses[0] : NoCampusSentinel;
             if (context.HttpContext.Request.Headers.TryGetValue("X-Campus-Id", out var headerCampusOverride) && int.TryParse(headerCampusOverride.FirstOrDefault(), out int parsedHeaderCampus) && parsedHeaderCampus > 0 && parsedHeaderCampus != NoCampusSentinel && ownedSet.Contains(parsedHeaderCampus)) { effectiveCampusId = parsedHeaderCampus; }
 
+            bool allowAllCampusesForReport =
+                string.Equals(controllerName, "Reports", StringComparison.OrdinalIgnoreCase) &&
+                (string.Equals(context.HttpContext.Request.Query["AllCampuses"].FirstOrDefault(), "true", StringComparison.OrdinalIgnoreCase) ||
+                 context.ActionArguments.Values.Any(v => v is CollegeManagement.API.DTOs.Reports.ReportFilterDto rf && rf.AllCampuses));
+
             // 1. Strict X-Campus-Id header validation
             if (context.HttpContext.Request.Headers.TryGetValue("X-Campus-Id", out var headerVal))
             {
@@ -127,20 +132,23 @@ namespace CollegeManagement.API.Filters
             }
 
             // 2. Ensure any optional campus parameter declared on the action descriptor is initialized
-            foreach (var p in context.ActionDescriptor.Parameters)
+            if (!allowAllCampusesForReport)
             {
-                if (string.Equals(p.Name, "campusId", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(p.Name, "selectedCampusId", StringComparison.OrdinalIgnoreCase))
+                foreach (var p in context.ActionDescriptor.Parameters)
                 {
-                    if (!context.ActionArguments.ContainsKey(p.Name) || context.ActionArguments[p.Name] == null)
+                    if (string.Equals(p.Name, "campusId", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(p.Name, "selectedCampusId", StringComparison.OrdinalIgnoreCase))
                     {
-                        if (p.ParameterType == typeof(long) || p.ParameterType == typeof(long?))
+                        if (!context.ActionArguments.ContainsKey(p.Name) || context.ActionArguments[p.Name] == null)
                         {
-                            context.ActionArguments[p.Name] = (long)effectiveCampusId;
-                        }
-                        else if (p.ParameterType == typeof(int) || p.ParameterType == typeof(int?))
-                        {
-                            context.ActionArguments[p.Name] = effectiveCampusId;
+                            if (p.ParameterType == typeof(long) || p.ParameterType == typeof(long?))
+                            {
+                                context.ActionArguments[p.Name] = (long)effectiveCampusId;
+                            }
+                            else if (p.ParameterType == typeof(int) || p.ParameterType == typeof(int?))
+                            {
+                                context.ActionArguments[p.Name] = effectiveCampusId;
+                            }
                         }
                     }
                 }
@@ -171,7 +179,7 @@ namespace CollegeManagement.API.Filters
                             return;
                         }
                     }
-                    else
+                    else if (!allowAllCampusesForReport)
                     {
                         var param = context.ActionDescriptor.Parameters
                             .FirstOrDefault(p => string.Equals(p.Name, key, StringComparison.OrdinalIgnoreCase));
@@ -209,7 +217,7 @@ namespace CollegeManagement.API.Filters
                                 return;
                             }
                         }
-                        else
+                        else if (!allowAllCampusesForReport)
                         {
                             if (campusProp.PropertyType == typeof(long) || campusProp.PropertyType == typeof(long?))
                             {
@@ -238,20 +246,23 @@ namespace CollegeManagement.API.Filters
             }
 
             // 4. Ensure omitted campusId parameters receive effectiveCampusId
-            foreach (var param in context.ActionDescriptor.Parameters)
+            if (!allowAllCampusesForReport)
             {
-                if (string.Equals(param.Name, "campusId", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(param.Name, "selectedCampusId", StringComparison.OrdinalIgnoreCase))
+                foreach (var param in context.ActionDescriptor.Parameters)
                 {
-                    if (!context.ActionArguments.ContainsKey(param.Name))
+                    if (string.Equals(param.Name, "campusId", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(param.Name, "selectedCampusId", StringComparison.OrdinalIgnoreCase))
                     {
-                        if (param.ParameterType == typeof(long) || param.ParameterType == typeof(long?))
+                        if (!context.ActionArguments.ContainsKey(param.Name))
                         {
-                            context.ActionArguments[param.Name] = (long)effectiveCampusId;
-                        }
-                        else if (param.ParameterType == typeof(int) || param.ParameterType == typeof(int?))
-                        {
-                            context.ActionArguments[param.Name] = effectiveCampusId;
+                            if (param.ParameterType == typeof(long) || param.ParameterType == typeof(long?))
+                            {
+                                context.ActionArguments[param.Name] = (long)effectiveCampusId;
+                            }
+                            else if (param.ParameterType == typeof(int) || param.ParameterType == typeof(int?))
+                            {
+                                context.ActionArguments[param.Name] = effectiveCampusId;
+                            }
                         }
                     }
                 }
@@ -680,6 +691,8 @@ namespace CollegeManagement.API.Filters
                 ["TransportRoute"] = ("TransportRoutes", "RouteId", true, true),
                 ["Assignments"] = ("Assignments", "AssignmentId", true, true),
                 ["StudyMaterials"] = ("StudyMaterials", "MaterialId", true, true),
+                ["Department"] = ("Departments", "DepartmentId", true, true),
+                ["Designation"] = ("Designations", "Id", true, true),
             };
 
             if (tableMap.TryGetValue(ctrl, out var meta))

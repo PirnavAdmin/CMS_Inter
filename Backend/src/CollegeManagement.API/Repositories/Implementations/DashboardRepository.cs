@@ -46,44 +46,118 @@ public class DashboardRepository : IDashboardRepository
         var conn = await GetOpenConnectionAsync();
         var academicYears = new List<DashboardLookupItemDto>();
         var boards = new List<DashboardLookupItemDto>();
+        int resolvedCollegeId = await ResolveCollegeIdAsync(conn, null);
 
         try
         {
-            using var multi = await conn.QueryMultipleAsync(
-                "sp_GetDashboardFilters",
-                commandType: CommandType.StoredProcedure);
-
-            var rawYears = (await multi.ReadAsync<dynamic>()).ToList();
-            foreach (var y in rawYears)
+            if (resolvedCollegeId > 0)
             {
-                academicYears.Add(new DashboardLookupItemDto
+                var rawYears = (await conn.QueryAsync<dynamic>(@"
+                    SELECT AcademicYearId AS Id, COALESCE(BoardId, AcademicYearId) AS BoardId,
+                           COALESCE(AcademicYearName, '') AS Name, COALESCE(AcademicYearName, '') AS Code,
+                           COALESCE(IsActive, 1) AS IsActive,
+                           CASE WHEN CURDATE() BETWEEN StartDate AND EndDate THEN 1 ELSE 0 END AS IsCurrent
+                    FROM AcademicYears ay
+                    WHERE (ay.IsActive = 1 OR ay.IsActive IS NULL)
+                      AND (
+                          ay.CollegeId = @CollegeId
+                          OR (ay.CollegeId IS NULL AND ay.CampusId IS NOT NULL AND EXISTS (
+                              SELECT 1 FROM Campuses c WHERE c.CampusId = ay.CampusId AND c.CollegeId = @CollegeId
+                          ))
+                      )
+                    ORDER BY ay.StartDate DESC;", new { CollegeId = resolvedCollegeId })).ToList();
+
+                foreach (var y in rawYears)
                 {
-                    Id = Convert.ToInt32(y.Id),
-                    BoardId = y.BoardId != null ? Convert.ToInt32(y.BoardId) : Convert.ToInt32(y.Id),
-                    Name = (string)(y.Name ?? ""),
-                    Code = (string)(y.Code ?? y.Name ?? ""),
-                    IsActive = Convert.ToBoolean(y.IsActive),
-                    IsCurrent = Convert.ToBoolean(y.IsCurrent)
-                });
+                    academicYears.Add(new DashboardLookupItemDto
+                    {
+                        Id = Convert.ToInt32(y.Id),
+                        BoardId = y.BoardId != null ? Convert.ToInt32(y.BoardId) : Convert.ToInt32(y.Id),
+                        Name = (string)(y.Name ?? ""),
+                        Code = (string)(y.Code ?? y.Name ?? ""),
+                        IsActive = Convert.ToBoolean(y.IsActive),
+                        IsCurrent = Convert.ToBoolean(y.IsCurrent)
+                    });
+                }
+
+                var rawBoards = (await conn.QueryAsync<dynamic>(@"
+                    SELECT DISTINCT b.BoardId AS Id, b.BoardId, COALESCE(b.BoardName, '') AS Name,
+                           COALESCE(b.BoardCode, b.BoardName, '') AS Code, COALESCE(b.IsActive, 1) AS IsActive
+                    FROM Boards b
+                    WHERE (b.IsActive = 1 OR b.IsActive IS NULL)
+                      AND (
+                          b.CollegeId = @CollegeId
+                          OR EXISTS (
+                              SELECT 1 FROM CampusBoards cb
+                              INNER JOIN Campuses c ON c.CampusId = cb.CampusId
+                              WHERE cb.BoardId = b.BoardId AND c.CollegeId = @CollegeId
+                          )
+                          OR EXISTS (
+                              SELECT 1 FROM Students st
+                              INNER JOIN Campuses c ON c.CampusId = st.CampusId
+                              WHERE st.BoardId = b.BoardId AND c.CollegeId = @CollegeId AND (st.IsActive = 1 OR st.IsActive IS NULL)
+                          )
+                          OR EXISTS (
+                              SELECT 1 FROM Sections sec
+                              INNER JOIN Campuses c ON c.CampusId = sec.CampusId
+                              WHERE sec.BoardId = b.BoardId AND c.CollegeId = @CollegeId AND (sec.IsActive = 1 OR sec.IsActive IS NULL)
+                          )
+                      )
+                    ORDER BY Name ASC;", new { CollegeId = resolvedCollegeId })).ToList();
+
+                foreach (var b in rawBoards)
+                {
+                    boards.Add(new DashboardLookupItemDto
+                    {
+                        Id = Convert.ToInt32(b.Id),
+                        BoardId = Convert.ToInt32(b.BoardId),
+                        Name = (string)(b.Name ?? ""),
+                        Code = (string)(b.Code ?? b.Name ?? ""),
+                        IsActive = Convert.ToBoolean(b.IsActive),
+                        IsCurrent = true
+                    });
+                }
             }
-
-            var rawBoards = (await multi.ReadAsync<dynamic>()).ToList();
-            foreach (var b in rawBoards)
+            else
             {
-                boards.Add(new DashboardLookupItemDto
+                using var multi = await conn.QueryMultipleAsync(
+                    "sp_GetDashboardFilters",
+                    commandType: CommandType.StoredProcedure);
+
+                var rawYears = (await multi.ReadAsync<dynamic>()).ToList();
+                foreach (var y in rawYears)
                 {
-                    Id = Convert.ToInt32(b.Id),
-                    BoardId = Convert.ToInt32(b.BoardId),
-                    Name = (string)(b.Name ?? ""),
-                    Code = (string)(b.Code ?? b.Name ?? ""),
-                    IsActive = Convert.ToBoolean(b.IsActive),
-                    IsCurrent = true
-                });
+                    academicYears.Add(new DashboardLookupItemDto
+                    {
+                        Id = Convert.ToInt32(y.Id),
+                        BoardId = y.BoardId != null ? Convert.ToInt32(y.BoardId) : Convert.ToInt32(y.Id),
+                        Name = (string)(y.Name ?? ""),
+                        Code = (string)(y.Code ?? y.Name ?? ""),
+                        IsActive = Convert.ToBoolean(y.IsActive),
+                        IsCurrent = Convert.ToBoolean(y.IsCurrent)
+                    });
+                }
+
+                var rawBoards = (await multi.ReadAsync<dynamic>()).ToList();
+                foreach (var b in rawBoards)
+                {
+                    boards.Add(new DashboardLookupItemDto
+                    {
+                        Id = Convert.ToInt32(b.Id),
+                        BoardId = Convert.ToInt32(b.BoardId),
+                        Name = (string)(b.Name ?? ""),
+                        Code = (string)(b.Code ?? b.Name ?? ""),
+                        IsActive = Convert.ToBoolean(b.IsActive),
+                        IsCurrent = true
+                    });
+                }
             }
         }
         catch (Exception ex)
         {
-            _logger?.LogWarning(ex, "sp_GetDashboardFilters failed; running fallback Dapper queries");
+            _logger?.LogWarning(ex, "Dashboard filter load failed; attempting scoped fallback");
+            academicYears.Clear();
+            boards.Clear();
             try
             {
                 var rawYears = (await conn.QueryAsync<dynamic>(@"
@@ -93,7 +167,8 @@ public class DashboardRepository : IDashboardRepository
                            CASE WHEN CURDATE() BETWEEN StartDate AND EndDate THEN 1 ELSE 0 END AS IsCurrent
                     FROM AcademicYears
                     WHERE (IsActive = 1 OR IsActive IS NULL)
-                    ORDER BY StartDate DESC;")).ToList();
+                      AND (@CollegeId = 0 OR CollegeId = @CollegeId)
+                    ORDER BY StartDate DESC;", new { CollegeId = resolvedCollegeId })).ToList();
 
                 foreach (var y in rawYears)
                 {
@@ -113,7 +188,8 @@ public class DashboardRepository : IDashboardRepository
                            COALESCE(BoardCode, BoardName, '') AS Code, COALESCE(IsActive, 1) AS IsActive
                     FROM Boards
                     WHERE (IsActive = 1 OR IsActive IS NULL)
-                    ORDER BY BoardName ASC;")).ToList();
+                      AND (@CollegeId = 0 OR CollegeId = @CollegeId)
+                    ORDER BY BoardName ASC;", new { CollegeId = resolvedCollegeId })).ToList();
 
                 foreach (var b in rawBoards)
                 {
@@ -344,6 +420,27 @@ public class DashboardRepository : IDashboardRepository
         return new DashboardSummaryResponseDto();
     }
 
+    private async Task<int> ResolveCollegeIdAsync(DbConnection conn, int? campusId)
+    {
+        int resolvedCollegeId = 0;
+        if (campusId.HasValue && campusId.Value > 0 && campusId.Value != 999999999)
+        {
+            resolvedCollegeId = await conn.ExecuteScalarAsync<int>(
+                "SELECT COALESCE((SELECT CollegeId FROM Campuses WHERE CampusId = @CampusId), 0);",
+                new { CampusId = campusId.Value });
+        }
+        if (resolvedCollegeId <= 0 && _httpContextAccessor?.HttpContext?.User != null)
+        {
+            var claim = _httpContextAccessor.HttpContext.User.FindFirst("CollegeId")?.Value
+                     ?? _httpContextAccessor.HttpContext.User.FindFirst("collegeId")?.Value;
+            if (int.TryParse(claim, out int cid) && cid > 0)
+            {
+                resolvedCollegeId = cid;
+            }
+        }
+        return resolvedCollegeId;
+    }
+
     public async Task<StudentsOverviewResponseDto> GetStudentsOverviewAsync(
         int? boardId,
         int? academicYearId,
@@ -354,7 +451,9 @@ public class DashboardRepository : IDashboardRepository
 
         try
         {
-            // Direct live query from StudentAdmissions table (Source of Truth for Student Admissions module)
+            int resolvedCollegeId = await ResolveCollegeIdAsync(conn, campusId);
+
+            // Direct live query from StudentAdmissions table scoped to active College & Campus
             var admSummary = await conn.QueryFirstOrDefaultAsync<dynamic>(@"
                 SELECT 
                     COUNT(*) AS TotalAdmissions,
@@ -363,11 +462,13 @@ public class DashboardRepository : IDashboardRepository
                     SUM(CASE WHEN sa.IsActive = 1 OR sa.IsActive IS NULL THEN 1 ELSE 0 END) AS ActiveStudents,
                     SUM(CASE WHEN sa.IsActive = 0 THEN 1 ELSE 0 END) AS InactiveStudents
                 FROM `StudentAdmissions` sa
+                LEFT JOIN `Campuses` c ON sa.CampusId = c.CampusId
                 WHERE (sa.IsActive = 1 OR sa.IsActive IS NULL)
+                  AND (@p_CollegeId = 0 OR c.CollegeId = @p_CollegeId)
                   AND (@p_CampusId IS NULL OR @p_CampusId = 0 OR sa.CampusId = @p_CampusId)
                   AND (@p_AcademicYearId IS NULL OR @p_AcademicYearId = 0 OR sa.AcademicYearId = @p_AcademicYearId)
                   AND (@p_BoardId IS NULL OR @p_BoardId = 0 OR sa.BoardId = @p_BoardId);",
-                new { p_CampusId = campusId, p_AcademicYearId = academicYearId, p_BoardId = boardId });
+                new { p_CollegeId = resolvedCollegeId, p_CampusId = campusId, p_AcademicYearId = academicYearId, p_BoardId = boardId });
 
             var totalAdm = Convert.ToInt32(admSummary?.TotalAdmissions ?? 0);
             var maleAdm = Convert.ToInt32(admSummary?.MaleStudents ?? 0);
@@ -380,7 +481,9 @@ public class DashboardRepository : IDashboardRepository
                     DATE_FORMAT(COALESCE(sa.AdmissionDate, sa.CreatedAt), '%b %Y') AS Period,
                     COUNT(*) AS StudentsJoined
                 FROM `StudentAdmissions` sa
+                LEFT JOIN `Campuses` c ON sa.CampusId = c.CampusId
                 WHERE (sa.IsActive = 1 OR sa.IsActive IS NULL)
+                  AND (@p_CollegeId = 0 OR c.CollegeId = @p_CollegeId)
                   AND (@p_CampusId IS NULL OR @p_CampusId = 0 OR sa.CampusId = @p_CampusId)
                   AND (@p_AcademicYearId IS NULL OR @p_AcademicYearId = 0 OR sa.AcademicYearId = @p_AcademicYearId)
                   AND (@p_BoardId IS NULL OR @p_BoardId = 0 OR sa.BoardId = @p_BoardId)
@@ -390,7 +493,7 @@ public class DashboardRepository : IDashboardRepository
                          MONTH(COALESCE(sa.AdmissionDate, sa.CreatedAt))
                 ORDER BY YEAR(COALESCE(sa.AdmissionDate, sa.CreatedAt)) ASC, 
                          MONTH(COALESCE(sa.AdmissionDate, sa.CreatedAt)) ASC;",
-                new { p_CampusId = campusId, p_AcademicYearId = academicYearId, p_BoardId = boardId })).ToList();
+                new { p_CollegeId = resolvedCollegeId, p_CampusId = campusId, p_AcademicYearId = academicYearId, p_BoardId = boardId })).ToList();
 
             var overview = new StudentsOverviewResponseDto
             {
@@ -426,14 +529,16 @@ public class DashboardRepository : IDashboardRepository
         CancellationToken ct = default)
     {
         var conn = await GetOpenConnectionAsync();
-        var parameters = new DynamicParameters();
-        parameters.Add("p_BoardId", boardId, DbType.Int32);
-        parameters.Add("p_AcademicYearId", academicYearId, DbType.Int32);
-        parameters.Add("p_CampusId", campusId, DbType.Int32);
 
         try
         {
-            // Direct query from Groups and Students to guarantee all active board groups (MPC, BiPC, CEC, etc.) are included
+            int resolvedCollegeId = await ResolveCollegeIdAsync(conn, campusId);
+            if (campusId == 999999999)
+            {
+                return new GroupDistributionResponseDto();
+            }
+
+            // Direct query from Groups and Students strictly scoped to active College & Board
             var items = (await conn.QueryAsync<GroupDistributionItemDto>(@"
                 SELECT 
                     g.GroupId,
@@ -449,13 +554,19 @@ public class DashboardRepository : IDashboardRepository
                                        AND (@p_AcademicYearId IS NULL OR @p_AcademicYearId = 0 OR s.AcademicYearId = @p_AcademicYearId) 
                                        AND (@p_BoardId IS NULL OR @p_BoardId = 0 OR s.BoardId = @p_BoardId)
                 WHERE (g.IsActive = 1 OR g.IsActive IS NULL)
+                  AND (@p_CollegeId = 0 OR g.CollegeId = @p_CollegeId)
                   AND (@p_BoardId IS NULL OR @p_BoardId = 0 OR g.BoardId = @p_BoardId)
+                  AND (@p_AcademicYearId IS NULL OR @p_AcademicYearId = 0 OR g.AcademicYearId = @p_AcademicYearId OR g.AcademicYearId IS NULL)
                 GROUP BY g.GroupId, COALESCE(NULLIF(g.GroupCode, ''), g.GroupName), COALESCE(g.GroupName, g.GroupCode)
                 ORDER BY TotalStudents DESC, GroupName ASC;",
-                new { p_CampusId = campusId, p_AcademicYearId = academicYearId, p_BoardId = boardId })).ToList();
+                new { p_CollegeId = resolvedCollegeId, p_CampusId = campusId, p_AcademicYearId = academicYearId, p_BoardId = boardId })).ToList();
 
-            if (!items.Any())
+            if (!items.Any() && resolvedCollegeId <= 0)
             {
+                var parameters = new DynamicParameters();
+                parameters.Add("p_BoardId", boardId, DbType.Int32);
+                parameters.Add("p_AcademicYearId", academicYearId, DbType.Int32);
+                parameters.Add("p_CampusId", campusId, DbType.Int32);
                 items = (await conn.QueryAsync<GroupDistributionItemDto>(
                     "sp_GetDashboardGroupDistribution",
                     parameters,
@@ -494,6 +605,23 @@ public class DashboardRepository : IDashboardRepository
         return new GroupDistributionResponseDto();
     }
 
+    private async Task<List<int>?> ResolveMultiCampusScopeAsync(DbConnection conn, int? campusId)
+    {
+        if (campusId.HasValue && campusId.Value > 0 && campusId.Value != 999999999)
+            return null;
+
+        if (campusId == 999999999)
+            return new List<int>();
+
+        int resolvedCollegeId = await ResolveCollegeIdAsync(conn, null);
+        if (resolvedCollegeId <= 0)
+            return null;
+
+        return (await conn.QueryAsync<int>(
+            "SELECT CampusId FROM Campuses WHERE CollegeId = @CollegeId AND IsActive = 1 ORDER BY IsHQ DESC, CampusId ASC;",
+            new { CollegeId = resolvedCollegeId })).ToList();
+    }
+
     public async Task<StudentsAttendanceTodayResponseDto> GetStudentAttendanceAsync(
         int? boardId,
         int? academicYearId,
@@ -504,6 +632,44 @@ public class DashboardRepository : IDashboardRepository
     {
         var dateVal = targetDate?.Date ?? DateTime.UtcNow.Date;
         var conn = await GetOpenConnectionAsync();
+
+        var ownedCampuses = await ResolveMultiCampusScopeAsync(conn, campusId);
+        if (ownedCampuses != null)
+        {
+            if (ownedCampuses.Count == 0)
+                return new StudentsAttendanceTodayResponseDto { ViewBy = viewBy ?? "Overall" };
+
+            if (ownedCampuses.Count == 1)
+                return await GetStudentAttendanceAsync(boardId, academicYearId, dateVal, viewBy, ownedCampuses[0], ct);
+
+            var parts = new List<StudentsAttendanceTodayResponseDto>(ownedCampuses.Count);
+            foreach (var cid in ownedCampuses)
+                parts.Add(await GetStudentAttendanceAsync(boardId, academicYearId, dateVal, viewBy, cid, ct));
+
+            var totalStudents = parts.Sum(x => x.TotalStudents);
+            var markedStudents = parts.Sum(x => x.MarkedStudents);
+            var present = parts.Sum(x => x.Present);
+            var absent = parts.Sum(x => x.Absent);
+            var halfDay = parts.Sum(x => x.HalfDay);
+            int denom = markedStudents > 0 ? markedStudents : totalStudents;
+
+            return new StudentsAttendanceTodayResponseDto
+            {
+                ViewBy = viewBy ?? "Overall",
+                TotalStudents = totalStudents,
+                MarkedStudents = markedStudents,
+                Present = present,
+                Absent = absent,
+                HalfDay = halfDay,
+                AttendancePercentage = denom > 0 ? Math.Round(present * 100.0m / denom, 1) : 0m,
+                PresentPercentage = denom > 0 ? Math.Round(present * 100.0m / denom, 1) : 0m,
+                AbsentPercentage = denom > 0 ? Math.Round(absent * 100.0m / denom, 1) : 0m,
+                HalfDayPercentage = denom > 0 ? Math.Round(halfDay * 100.0m / denom, 1) : 0m,
+                LastUpdatedTime = parts.Where(x => x.LastUpdatedTime.HasValue).Select(x => x.LastUpdatedTime).Max(),
+                Breakdown = parts.SelectMany(x => x.Breakdown).ToList()
+            };
+        }
+
         var parameters = new DynamicParameters();
         parameters.Add("p_BoardId", boardId, DbType.Int32);
         parameters.Add("p_AcademicYearId", academicYearId, DbType.Int32);
@@ -544,6 +710,46 @@ public class DashboardRepository : IDashboardRepository
     {
         var dateVal = targetDate?.Date ?? DateTime.UtcNow.Date;
         var conn = await GetOpenConnectionAsync();
+
+        var ownedCampuses = await ResolveMultiCampusScopeAsync(conn, campusId);
+        if (ownedCampuses != null)
+        {
+            if (ownedCampuses.Count == 0)
+                return new StaffAttendanceTodayResponseDto { StaffType = staffType ?? "all" };
+
+            if (ownedCampuses.Count == 1)
+                return await GetStaffAttendanceAsync(boardId, dateVal, staffType, ownedCampuses[0], ct);
+
+            var parts = new List<StaffAttendanceTodayResponseDto>(ownedCampuses.Count);
+            foreach (var cid in ownedCampuses)
+                parts.Add(await GetStaffAttendanceAsync(boardId, dateVal, staffType, cid, ct));
+
+            var totalStaff = parts.Sum(x => x.TotalStaff);
+            var markedStaff = parts.Sum(x => x.MarkedStaff);
+            var present = parts.Sum(x => x.Present);
+            var absent = parts.Sum(x => x.Absent);
+            var late = parts.Sum(x => x.Late);
+            var onLeave = parts.Sum(x => x.OnLeave);
+            int denom = markedStaff > 0 ? markedStaff : totalStaff;
+
+            return new StaffAttendanceTodayResponseDto
+            {
+                StaffType = staffType ?? "All Staff",
+                TotalStaff = totalStaff,
+                MarkedStaff = markedStaff,
+                Present = present,
+                Absent = absent,
+                Late = late,
+                OnLeave = onLeave,
+                AttendancePercentage = denom > 0 ? Math.Round(present * 100.0m / denom, 1) : 0m,
+                PresentPercentage = denom > 0 ? Math.Round(present * 100.0m / denom, 1) : 0m,
+                AbsentPercentage = denom > 0 ? Math.Round(absent * 100.0m / denom, 1) : 0m,
+                LatePercentage = denom > 0 ? Math.Round(late * 100.0m / denom, 1) : 0m,
+                OnLeavePercentage = denom > 0 ? Math.Round(onLeave * 100.0m / denom, 1) : 0m,
+                LastUpdatedTime = parts.Where(x => x.LastUpdatedTime.HasValue).Select(x => x.LastUpdatedTime).Max()
+            };
+        }
+
         var parameters = new DynamicParameters();
         parameters.Add("p_BoardId", boardId, DbType.Int32);
         parameters.Add("p_AcademicYearId", null, DbType.Int32);
@@ -580,6 +786,57 @@ public class DashboardRepository : IDashboardRepository
         CancellationToken ct = default)
     {
         var conn = await GetOpenConnectionAsync();
+
+        var ownedCampuses = await ResolveMultiCampusScopeAsync(conn, campusId);
+        if (ownedCampuses != null)
+        {
+            if (ownedCampuses.Count == 0)
+                return new CertificateRequestsSummaryResponseDto();
+
+            if (ownedCampuses.Count == 1)
+                return await GetCertificateRequestsAsync(boardId, academicYearId, limit, ownedCampuses[0], ct);
+
+            var parts = new List<CertificateRequestsSummaryResponseDto>(ownedCampuses.Count);
+            foreach (var cid in ownedCampuses)
+                parts.Add(await GetCertificateRequestsAsync(boardId, academicYearId, limit, cid, ct));
+
+            var mergedTypes = parts
+                .SelectMany(p => p.Types)
+                .GroupBy(t => t.Type ?? string.Empty, StringComparer.OrdinalIgnoreCase)
+                .Select(g => new CertificateTypeSummaryDto
+                {
+                    Type = g.First().Type,
+                    Count = g.Sum(x => x.Count),
+                    Icon = g.First().Icon,
+                    Color = g.First().Color
+                }).ToList();
+
+            var recent = parts
+                .SelectMany(p => p.RecentRequests)
+                .GroupBy(r => r.CertificateId)
+                .Select(g => g.First())
+                .OrderByDescending(r => r.RequestedAt)
+                .Take(limit > 0 ? limit : 6)
+                .ToList();
+
+            return new CertificateRequestsSummaryResponseDto
+            {
+                TotalRequests = parts.Sum(p => p.TotalRequests),
+                Bonafide = parts.Sum(p => p.Bonafide),
+                Study = parts.Sum(p => p.Study),
+                Conduct = parts.Sum(p => p.Conduct),
+                Transfer = parts.Sum(p => p.Transfer),
+                Others = parts.Sum(p => p.Others),
+                GeneratedCount = parts.Sum(p => p.GeneratedCount),
+                ReviewedCount = parts.Sum(p => p.ReviewedCount),
+                ApprovedCount = parts.Sum(p => p.ApprovedCount),
+                IssuedCount = parts.Sum(p => p.IssuedCount),
+                CancelledCount = parts.Sum(p => p.CancelledCount),
+                Types = mergedTypes,
+                RecentRequests = recent
+            };
+        }
+
         var parameters = new DynamicParameters();
         parameters.Add("p_BoardId", boardId, DbType.Int32);
         parameters.Add("p_AcademicYearId", academicYearId, DbType.Int32);
@@ -620,12 +877,34 @@ public class DashboardRepository : IDashboardRepository
     {
         var conn = await GetOpenConnectionAsync();
         var dateVal = targetDate?.Date ?? DateTime.UtcNow.Date;
+        int effLimit = limit > 0 ? limit : 6;
+
+        var ownedCampuses = await ResolveMultiCampusScopeAsync(conn, campusId);
+        if (ownedCampuses != null)
+        {
+            if (ownedCampuses.Count == 0)
+                return Array.Empty<UpcomingExaminationItemDto>();
+
+            if (ownedCampuses.Count == 1)
+                return await GetUpcomingExaminationsAsync(boardId, academicYearId, dateVal, effLimit, ownedCampuses[0], ct);
+
+            var combined = new List<UpcomingExaminationItemDto>();
+            foreach (var cid in ownedCampuses)
+                combined.AddRange(await GetUpcomingExaminationsAsync(boardId, academicYearId, dateVal, effLimit, cid, ct));
+
+            return combined
+                .GroupBy(e => (e.ScheduleId, e.ExamId, e.SubjectCode, e.Date))
+                .Select(g => g.First())
+                .OrderBy(e => e.Date)
+                .Take(effLimit)
+                .ToList();
+        }
 
         var parameters = new DynamicParameters();
         parameters.Add("p_BoardId", boardId, DbType.Int32);
         parameters.Add("p_AcademicYearId", academicYearId, DbType.Int32);
         parameters.Add("p_TargetDate", dateVal, DbType.Date);
-        parameters.Add("p_Limit", limit > 0 ? limit : 6, DbType.Int32);
+        parameters.Add("p_Limit", effLimit, DbType.Int32);
         parameters.Add("p_CampusId", campusId, DbType.Int32);
 
         try
@@ -667,6 +946,28 @@ public class DashboardRepository : IDashboardRepository
         var conn = await GetOpenConnectionAsync();
         var dateVal = targetDate?.Date ?? DateTime.UtcNow.Date;
 
+        var ownedCampuses = await ResolveMultiCampusScopeAsync(conn, campusId);
+        if (ownedCampuses != null)
+        {
+            if (ownedCampuses.Count == 0)
+                return new TodaysHighlightsResponseDto();
+
+            if (ownedCampuses.Count == 1)
+                return await GetTodaysHighlightsAsync(boardId, academicYearId, dateVal, ownedCampuses[0], ct);
+
+            var parts = new List<TodaysHighlightsResponseDto>(ownedCampuses.Count);
+            foreach (var cid in ownedCampuses)
+                parts.Add(await GetTodaysHighlightsAsync(boardId, academicYearId, dateVal, cid, ct));
+
+            return new TodaysHighlightsResponseDto
+            {
+                AdmissionsToday = parts.Sum(p => p.AdmissionsToday),
+                CertificateRequestsToday = parts.Sum(p => p.CertificateRequestsToday),
+                ExaminationsToday = parts.Sum(p => p.ExaminationsToday),
+                BirthdaysToday = parts.Sum(p => p.BirthdaysToday)
+            };
+        }
+
         var parameters = new DynamicParameters();
         parameters.Add("p_BoardId", boardId, DbType.Int32);
         parameters.Add("p_AcademicYearId", academicYearId, DbType.Int32);
@@ -699,6 +1000,63 @@ public class DashboardRepository : IDashboardRepository
         CancellationToken ct = default)
     {
         var conn = await GetOpenConnectionAsync();
+
+        var ownedCampuses = await ResolveMultiCampusScopeAsync(conn, campusId);
+        if (ownedCampuses != null)
+        {
+            if (ownedCampuses.Count == 0)
+            {
+                return new WeeklyAttendanceResponseDto
+                {
+                    StartDate = startDate.ToString("yyyy-MM-dd"),
+                    EndDate = endDate.ToString("yyyy-MM-dd")
+                };
+            }
+
+            if (ownedCampuses.Count == 1)
+                return await GetWeeklyAttendanceAsync(boardId, academicYearId, startDate, endDate, ownedCampuses[0], ct);
+
+            var parts = new List<WeeklyAttendanceResponseDto>(ownedCampuses.Count);
+            foreach (var cid in ownedCampuses)
+                parts.Add(await GetWeeklyAttendanceAsync(boardId, academicYearId, startDate, endDate, cid, ct));
+
+            var mergedDaily = parts
+                .SelectMany(p => p.DailyAttendance)
+                .GroupBy(d => d.Date)
+                .OrderBy(g => g.Key)
+                .Select(g =>
+                {
+                    var first = g.First();
+                    int total = g.Sum(x => x.Total);
+                    int present = g.Sum(x => x.Present);
+                    int absent = g.Sum(x => x.Absent);
+                    int late = g.Sum(x => x.Late);
+                    int leave = g.Sum(x => x.Leave);
+                    return new DailyAttendanceItemDto
+                    {
+                        Date = first.Date,
+                        FormattedDate = first.FormattedDate,
+                        Day = first.Day,
+                        DayName = first.DayName,
+                        Total = total,
+                        Present = present,
+                        Absent = absent,
+                        Late = late,
+                        Leave = leave,
+                        Percentage = total > 0 ? Math.Round(present * 100.0m / total, 1) : 0m
+                    };
+                }).ToList();
+
+            return new WeeklyAttendanceResponseDto
+            {
+                StartDate = startDate.ToString("yyyy-MM-dd"),
+                EndDate = endDate.ToString("yyyy-MM-dd"),
+                AveragePercentage = mergedDaily.Any() ? Math.Round(mergedDaily.Average(i => i.Percentage), 1) : 0m,
+                TotalStudents = mergedDaily.Any() ? mergedDaily.Max(i => i.Total) : 0,
+                DailyAttendance = mergedDaily
+            };
+        }
+
         var parameters = new DynamicParameters();
         parameters.Add("p_BoardId", boardId, DbType.Int32);
         parameters.Add("p_AcademicYearId", academicYearId, DbType.Int32);
@@ -761,8 +1119,63 @@ public class DashboardRepository : IDashboardRepository
         CancellationToken ct = default)
     {
         var conn = await GetOpenConnectionAsync();
+        int effLimit = limit > 0 ? limit : 15;
+        int resolvedCollegeId = await ResolveCollegeIdAsync(conn, null);
+
+        if (resolvedCollegeId > 0)
+        {
+            try
+            {
+                var rows = (await conn.QueryAsync<RecentActivityItemDto>(@"
+                    SELECT
+                        al.`AuditLogId` AS `Id`,
+                        COALESCE(NULLIF(al.`Module`, ''), al.`Action`) AS `Title`,
+                        al.`Action`,
+                        COALESCE(al.`Description`, al.`Action`) AS `Description`,
+                        COALESCE(al.`UserName`, 'System') AS `UserName`,
+                        COALESCE(al.`EntityName`, '') AS `EntityName`,
+                        al.`CreatedAt` AS `Timestamp`,
+                        DATE_FORMAT(al.`CreatedAt`, '%Y-%m-%dT%H:%i:%sZ') AS `CreatedAt`,
+                        CASE
+                            WHEN LOWER(COALESCE(al.`Severity`, '')) IN ('error', 'critical') THEN 'danger'
+                            WHEN LOWER(COALESCE(al.`Severity`, '')) = 'warning' THEN 'warning'
+                            ELSE 'info'
+                        END AS `BadgeType`
+                    FROM `AuditLogs` al
+                    WHERE al.`CollegeId` = @CollegeId
+                       OR (al.`CollegeId` IS NULL AND al.`UserId` IS NOT NULL AND EXISTS (
+                           SELECT 1 FROM `Users` u WHERE u.`UserId` = al.`UserId` AND u.`CollegeId` = @CollegeId
+                       ))
+                       OR (al.`CollegeId` IS NULL AND al.`StaffId` IS NOT NULL AND EXISTS (
+                           SELECT 1 FROM `Staff` st
+                           INNER JOIN `Campuses` c ON c.`CampusId` = st.`CampusId`
+                           WHERE st.`Id` = al.`StaffId` AND c.`CollegeId` = @CollegeId
+                       ))
+                    ORDER BY al.`CreatedAt` DESC
+                    LIMIT @Limit;",
+                    new { CollegeId = resolvedCollegeId, Limit = effLimit })).ToList();
+
+                var now = DateTime.UtcNow;
+                foreach (var item in rows)
+                {
+                    var diff = now - item.Timestamp;
+                    if (diff.TotalMinutes < 1) item.TimeAgo = "Just now";
+                    else if (diff.TotalHours < 1) item.TimeAgo = $"{(int)diff.TotalMinutes}m ago";
+                    else if (diff.TotalDays < 1) item.TimeAgo = $"{(int)diff.TotalHours}h ago";
+                    else item.TimeAgo = $"{(int)diff.TotalDays}d ago";
+                }
+
+                return rows;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Failed to query tenant-scoped recent activity for CollegeId {CollegeId}", resolvedCollegeId);
+                return Array.Empty<RecentActivityItemDto>();
+            }
+        }
+
         var parameters = new DynamicParameters();
-        parameters.Add("p_Limit", limit > 0 ? limit : 15, DbType.Int32);
+        parameters.Add("p_Limit", effLimit, DbType.Int32);
 
         try
         {
@@ -788,6 +1201,34 @@ public class DashboardRepository : IDashboardRepository
         CancellationToken ct = default)
     {
         var conn = await GetOpenConnectionAsync();
+
+        var ownedCampuses = await ResolveMultiCampusScopeAsync(conn, campusId);
+        if (ownedCampuses != null)
+        {
+            if (ownedCampuses.Count == 0)
+                return Array.Empty<FacultyWorkloadItemDto>();
+
+            if (ownedCampuses.Count == 1)
+                return await GetFacultyWorkloadAsync(boardId, academicYearId, ownedCampuses[0], ct);
+
+            var combined = new List<FacultyWorkloadItemDto>();
+            foreach (var cid in ownedCampuses)
+                combined.AddRange(await GetFacultyWorkloadAsync(boardId, academicYearId, cid, ct));
+
+            return combined
+                .GroupBy(w => w.FacultyId)
+                .Select(g => new FacultyWorkloadItemDto
+                {
+                    FacultyId = g.Key,
+                    FacultyName = g.First().FacultyName,
+                    Department = g.First().Department,
+                    HoursPerWeek = g.Sum(x => x.HoursPerWeek),
+                    AssignedSubjects = g.Sum(x => x.AssignedSubjects)
+                })
+                .OrderByDescending(w => w.HoursPerWeek)
+                .ToList();
+        }
+
         var parameters = new DynamicParameters();
         parameters.Add("p_BoardId", boardId, DbType.Int32);
         parameters.Add("p_AcademicYearId", academicYearId, DbType.Int32);
@@ -818,10 +1259,33 @@ public class DashboardRepository : IDashboardRepository
         CancellationToken ct = default)
     {
         var conn = await GetOpenConnectionAsync();
+        int effLimit = limit > 0 ? limit : 20;
+
+        var ownedCampuses = await ResolveMultiCampusScopeAsync(conn, campusId);
+        if (ownedCampuses != null)
+        {
+            if (ownedCampuses.Count == 0)
+                return Array.Empty<UpcomingHolidayItemDto>();
+
+            if (ownedCampuses.Count == 1)
+                return await GetUpcomingHolidaysAsync(boardId, academicYearId, effLimit, ownedCampuses[0], ct);
+
+            var combined = new List<UpcomingHolidayItemDto>();
+            foreach (var cid in ownedCampuses)
+                combined.AddRange(await GetUpcomingHolidaysAsync(boardId, academicYearId, effLimit, cid, ct));
+
+            return combined
+                .GroupBy(h => (h.HolidayName, h.StartDate.Date))
+                .Select(g => g.First())
+                .OrderBy(h => h.StartDate)
+                .Take(effLimit)
+                .ToList();
+        }
+
         var parameters = new DynamicParameters();
         parameters.Add("p_BoardId", boardId, DbType.Int32);
         parameters.Add("p_AcademicYearId", academicYearId, DbType.Int32);
-        parameters.Add("p_Limit", limit > 0 ? limit : 20, DbType.Int32);
+        parameters.Add("p_Limit", effLimit, DbType.Int32);
         parameters.Add("p_CampusId", campusId, DbType.Int32);
 
         try

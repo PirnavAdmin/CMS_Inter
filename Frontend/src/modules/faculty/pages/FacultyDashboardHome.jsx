@@ -808,28 +808,13 @@ export default function FacultyDashboardHome() {
 
       let res = await apiClient.get(endpoint, { params }).catch(() => null);
 
-      let data = Array.isArray(res?.data)
+      const data = Array.isArray(res?.data)
         ? res.data
         : Array.isArray(res?.data?.data)
         ? res.data.data
         : Array.isArray(res)
         ? res
         : [];
-
-      // Fallback: If filtered call yields no slots, try endpoint without query params
-      if (!data.length && (selectedCampusId || selectedAcademicYearId)) {
-        const fallbackRes = await apiClient.get(endpoint).catch(() => null);
-        const fallbackData = Array.isArray(fallbackRes?.data)
-          ? fallbackRes.data
-          : Array.isArray(fallbackRes?.data?.data)
-          ? fallbackRes.data.data
-          : Array.isArray(fallbackRes)
-          ? fallbackRes
-          : [];
-        if (fallbackData.length) {
-          data = fallbackData;
-        }
-      }
 
       setTimetableSlots(data);
       facultyDashboardCache.timetableSlots = data;
@@ -856,8 +841,11 @@ export default function FacultyDashboardHome() {
   const fetchDutiesAndEvals = useCallback(async () => {
     if (!facultyId) return;
     try {
+      const dutyParams = { staffId: facultyId };
+      if (selectedCampusId) dutyParams.campusId = selectedCampusId;
+      if (selectedAcademicYearId) dutyParams.academicYearId = selectedAcademicYearId;
       const [dutiesRes, evalsRes] = await Promise.allSettled([
-        apiClient.get(`/api/v1/examinations/duties?staffId=${facultyId}`),
+        apiClient.get("/api/v1/examinations/duties", { params: dutyParams }),
         apiClient.get(`/api/v1/faculty/evaluations?facultyId=${facultyId}`),
       ]);
       if (dutiesRes.status === "fulfilled" && dutiesRes.value?.data) {
@@ -873,7 +861,7 @@ export default function FacultyDashboardHome() {
         facultyDashboardCache.liveMarksEvals = evals;
       }
     } catch {}
-  }, [facultyId]);
+  }, [facultyId, selectedCampusId, selectedAcademicYearId]);
 
   const todayDayIndex = new Date().getDay(); // 0: Sunday, 1..6: Mon..Sat
   const dayNames = useMemo(

@@ -295,20 +295,46 @@ function buildReportQuery(filters) {
     from: "FromDate",
     to: "ToDate",
   };
-  return Object.entries(mapping).reduce((params, [filterKey, queryKey]) => {
+  const params = Object.entries(mapping).reduce((acc, [filterKey, queryKey]) => {
     const value = filters[filterKey];
-    if (value === undefined || value === null || value === "") return params;
+    if (value === undefined || value === null || value === "") return acc;
     if (["from", "to"].includes(filterKey)) {
       const normalized = String(value).trim();
       if (/^\d{4}-\d{2}-\d{2}$/.test(normalized)) {
-        params[queryKey] = `${normalized}T${filterKey === "from" ? "00:00:00" : "23:59:59"}`;
+        acc[queryKey] = `${normalized}T${filterKey === "from" ? "00:00:00" : "23:59:59"}`;
       }
-      return params;
+      return acc;
     }
     const id = Number(value);
-    if (Number.isInteger(id) && id > 0) params[queryKey] = id;
-    return params;
+    if (Number.isInteger(id) && id > 0) acc[queryKey] = id;
+    return acc;
   }, { "api-version": REPORTS_API_VERSION });
+
+  if (!positiveId(filters?.campus)) {
+    params.AllCampuses = true;
+  }
+  return params;
+}
+
+function reportRequestConfig(filters, extra = {}) {
+  return { skipCampusHeader: !positiveId(filters?.campus), ...extra };
+}
+
+async function validateExportBlob(blob, format) {
+  if (!blob || blob.size === 0) {
+    throw new Error("The server returned an empty export file.");
+  }
+  const headBytes = new Uint8Array(await blob.slice(0, 5).arrayBuffer());
+  if (format === "pdf") {
+    const sig = String.fromCharCode(...headBytes);
+    if (!sig.startsWith("%PDF-")) {
+      throw new Error("Unable to preview PDF because the server did not return a valid PDF document.");
+    }
+  } else if (format === "excel") {
+    if (headBytes.length < 2 || headBytes[0] !== 0x50 || headBytes[1] !== 0x4b) {
+      throw new Error("Unable to preview Excel workbook because the server did not return a valid .xlsx file.");
+    }
+  }
 }
 
 function downloadBlob(blob, filename) {
@@ -504,7 +530,7 @@ function DetailDataTable({
         </tr>
       );
     } else if (cardKey === "attendance") {
-      headers = ["Attendance Date", "Group", "Section", "Subject", "Total Marked", "Present", "Absent", "Late", "Leave", "Attendance %", "Compliance Status"];
+      headers = ["Attendance Date", "Group", "Section", "Subject", "Marked Entries", "Present", "Absent", "Late", "Leave", "Attendance %", "Compliance Status"];
       renderRow = (item, idx) => (
         <tr key={`${item.period || idx}-${item.groupName || ""}-${item.sectionName || ""}-${idx}`}>
           <td>{item.attendanceDate ? new Date(item.attendanceDate).toLocaleDateString("en-IN") : (item.period || "—")}</td>
@@ -746,7 +772,7 @@ function DetailDataTable({
             className="cms-btn cms-btn-ghost"
             type="button"
             onClick={() => onExport("pdf")}
-            disabled={exportingPdf}
+            disabled={exportingPdf || filteredItems.length === 0}
             title="Export filtered records to PDF"
           >
             <Download size={13} /> {exportingPdf ? "Exporting..." : "PDF"}
@@ -755,7 +781,7 @@ function DetailDataTable({
             className="cms-btn cms-btn-ghost"
             type="button"
             onClick={() => onExport("excel")}
-            disabled={exportingExcel}
+            disabled={exportingExcel || filteredItems.length === 0}
             title="Export filtered records to Excel"
           >
             <FileSpreadsheet size={13} /> {exportingExcel ? "Exporting..." : "Excel"}
@@ -912,7 +938,8 @@ export default function ReportsPage() {
     setBoardsLoading(true);
     try {
       const campusId = positiveId(campusVal);
-      const res = await getReportBoards(campusId ? { campusId } : {}, { signal: controller.signal, skipGlobalLoader: true });
+      const params = campusId ? { campusId } : { AllCampuses: true };
+      const res = await getReportBoards(params, { signal: controller.signal, skipGlobalLoader: true, skipCampusHeader: !campusId });
       if (!mountedRef.current || controller.signal.aborted) return;
       const boards = activeFilterOptions(res.data, ["boards", "Boards"], ["boardId", "BoardId", "id", "Id"], ["boardName", "BoardName", "name", "Name"]);
       setMasterOptions((curr) => ({ ...curr, boards }));
@@ -933,8 +960,8 @@ export default function ReportsPage() {
       const campusId = positiveId(selectedCampusId || selectedCampus?.id);
       const boardId = positiveId(selectedBoardId || selectedBoard?.id);
       const [boardsRes, yearsRes] = await Promise.allSettled([
-        getReportBoards(campusId ? { campusId } : {}, { signal: controller.signal, skipGlobalLoader: true }),
-        getReportAcademicYears({ ...(boardId ? { boardId } : {}), ...(campusId ? { campusId } : {}) }, { signal: controller.signal, skipGlobalLoader: true }),
+        getReportBoards(campusId ? { campusId } : { AllCampuses: true }, { signal: controller.signal, skipGlobalLoader: true, skipCampusHeader: !campusId }),
+        getReportAcademicYears({ ...(boardId ? { boardId } : {}), ...(campusId ? { campusId } : { AllCampuses: true }) }, { signal: controller.signal, skipGlobalLoader: true, skipCampusHeader: !campusId }),
       ]);
       if (!mountedRef.current || controller.signal.aborted) return;
 
@@ -971,15 +998,20 @@ export default function ReportsPage() {
     loadMasterOptions();
   }, [loadMasterOptions]);
 
-  // Load Academic Years when Board changes
+  // Load Academic Years when Board or Campus changes
   useEffect(() => {
     const boardId = positiveId(filters.board);
+    const campusId = positiveId(filters.campus);
     const controller = beginRequest("academicYears");
     setYearsLoading(true);
-    const params = boardId ? { boardId } : {};
+    const params = {};
+    if (boardId) params.boardId = boardId;
+    if (campusId) params.campusId = campusId;
+    else params.AllCampuses = true;
     getReportAcademicYears(params, {
       signal: controller.signal,
       skipGlobalLoader: true,
+      skipCampusHeader: !campusId,
     }).then((res) => {
       if (controller.signal.aborted) return;
       const years = activeAcademicYearOptions(res.data);
@@ -990,7 +1022,7 @@ export default function ReportsPage() {
       if (!controller.signal.aborted) setYearsLoading(false);
       finishRequest("academicYears", controller);
     });
-  }, [beginRequest, filters.board, finishRequest]);
+  }, [beginRequest, filters.board, filters.campus, finishRequest, showToast]);
 
   // Refresh campus boards whenever local or context campus changes
   useEffect(() => {
@@ -1096,10 +1128,11 @@ export default function ReportsPage() {
   }, [beginRequest, finishRequest, filters.campus, filters.board, filters.year, filters.level, selectedCampusId, selectedCampus, selectedBoardId, selectedBoard, selectedAcademicYearId, selectedAcademicYear]);
 
   useEffect(() => {
+    const isAllCampuses = filters.campus === "";
     const scope = {
-      campusId: positiveId(filters.campus) || positiveId(selectedCampusId) || positiveId(selectedCampus?.id),
-      boardId: positiveId(filters.board) || positiveId(selectedBoardId) || positiveId(selectedBoard?.id),
-      academicYearId: positiveId(filters.year) || positiveId(selectedAcademicYearId) || positiveId(selectedAcademicYear?.id),
+      campusId: isAllCampuses ? null : (positiveId(filters.campus) || positiveId(selectedCampusId) || positiveId(selectedCampus?.id)),
+      boardId: positiveId(filters.board) || (!isAllCampuses ? (positiveId(selectedBoardId) || positiveId(selectedBoard?.id)) : null),
+      academicYearId: positiveId(filters.year) || (!isAllCampuses ? (positiveId(selectedAcademicYearId) || positiveId(selectedAcademicYear?.id)) : null),
       academicLevelId: positiveId(filters.level),
       groupId: positiveId(filters.group),
     };
@@ -1120,6 +1153,7 @@ export default function ReportsPage() {
     setSectionsLoading(true);
     const params = {};
     if (scope.campusId) params.campusId = scope.campusId;
+    else params.AllCampuses = true;
     if (scope.groupId) params.groupId = scope.groupId;
     if (scope.boardId) params.boardId = scope.boardId;
     if (scope.academicYearId) params.academicYearId = scope.academicYearId;
@@ -1127,6 +1161,7 @@ export default function ReportsPage() {
     getReportSections(params, {
       signal: controller.signal,
       skipGlobalLoader: true,
+      skipCampusHeader: !scope.campusId,
     }).then((res) => {
       if (controller.signal.aborted) return;
       const responseData = res?.data;
@@ -1170,7 +1205,7 @@ export default function ReportsPage() {
       syncedCampusRef.current = rawCampusId;
       setReportGenerated(false);
       setDashboardData(null);
-      setFilters((prev) => ({ ...prev, campus: rawCampusId, board: "", level: "", group: "", section: "" }));
+      setFilters((prev) => ({ ...prev, campus: rawCampusId, board: "", year: "", level: "", group: "", section: "" }));
     }
   }, [selectedCampusId, selectedCampus]);
 
@@ -1245,7 +1280,7 @@ export default function ReportsPage() {
       setReportGenerated(false);
       setDashboardData(null);
       setFilters((prev) => ({ ...prev, year: nextYear, group: "", section: "" }));
-    } else if (availableYears.length > 0 && filters.board) {
+    } else if (availableYears.length > 0) {
       setFilters((prev) => {
         if (!prev.year) return prev;
         const stillValid = availableYears.some((y) => String(y.value) === String(prev.year));
@@ -1308,7 +1343,7 @@ export default function ReportsPage() {
     setFilters((prev) => {
       const next = { ...prev, [name]: value };
       if (name === "campus") {
-        Object.assign(next, { board: "", level: "", group: "", section: "" });
+        Object.assign(next, { board: "", year: "", level: "", group: "", section: "" });
       }
       if (name === "board") {
         Object.assign(next, { level: "", group: "", section: "" });
@@ -1327,6 +1362,8 @@ export default function ReportsPage() {
     const card = allReportConfigs.find((c) => c.key === cardKey);
     if (!card) return;
     const apiFn = DETAIL_API_MAP[card.key] || DETAIL_API_MAP[card.reportType];
+    const effectiveFilters = activeFilters || filters;
+    const controller = beginRequest("detailReport");
 
     setSelectedCardKey(cardKey);
     setDetailLoading(true);
@@ -1334,17 +1371,22 @@ export default function ReportsPage() {
     setDetailPage(1);
     setDetailSearch("");
     try {
-      const params = buildReportQuery(activeFilters || filters);
-      const res = apiFn ? await apiFn(params) : await apiClient.get(`/api/v1/reports/details/${card.reportType}`, { params });
+      const params = buildReportQuery(effectiveFilters);
+      const cfg = reportRequestConfig(effectiveFilters, { signal: controller.signal });
+      const res = apiFn ? await apiFn(params, cfg) : await apiClient.get(`/api/v1/reports/details/${card.reportType}`, { params, ...cfg });
+      if (controller.signal.aborted) return;
       const rawList = res.data?.details || res.data?.results || res.data?.toppers || res.data?.items || (Array.isArray(res.data) ? res.data : []);
       setDetailData(rawList);
     } catch (err) {
-      setDetailError(getApiErrorMessage(err) || `Failed to load ${card.label} records.`);
-      setDetailData([]);
+      if (!controller.signal.aborted && !isCanceledRequest(err)) {
+        setDetailError(getApiErrorMessage(err) || `Failed to load ${card.label} records.`);
+        setDetailData([]);
+      }
     } finally {
-      setDetailLoading(false);
+      if (!controller.signal.aborted) setDetailLoading(false);
+      finishRequest("detailReport", controller);
     }
-  }, [filters]);
+  }, [beginRequest, filters, finishRequest]);
 
   const selectDetailCard = (card) => {
     loadDetailData(card.key);
@@ -1359,6 +1401,7 @@ export default function ReportsPage() {
         return;
       }
     }
+    const controller = beginRequest("dashboard");
     setLoading(true);
     setError("");
     setPreviewFile((prev) => {
@@ -1367,16 +1410,20 @@ export default function ReportsPage() {
     });
     try {
       const params = buildReportQuery(activeFilters);
-      const res = await getReportsDashboard(params);
+      const res = await getReportsDashboard(params, reportRequestConfig(activeFilters, { signal: controller.signal }));
+      if (controller.signal.aborted) return;
       setDashboardData(res.data);
       setReportGenerated(true);
       if (selectedCardKey) loadDetailData(selectedCardKey, activeFilters);
     } catch (err) {
-      setError(getApiErrorMessage(err) || "Failed to generate report overview.");
+      if (!controller.signal.aborted && !isCanceledRequest(err)) {
+        setError(getApiErrorMessage(err) || "Failed to generate report overview.");
+      }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
+      finishRequest("dashboard", controller);
     }
-  }, [filters, loadDetailData, loading, selectedCardKey, showToast]);
+  }, [beginRequest, filters, finishRequest, loadDetailData, loading, selectedCardKey, showToast]);
 
   const resetReports = () => {
     const defaultFilters = {
@@ -1430,10 +1477,13 @@ export default function ReportsPage() {
         exportCsv(rows, ["Metric", "Value"], `Reports-Overview-${new Date().toISOString().slice(0, 10)}.csv`);
         showToast("Overview CSV exported successfully.", "success");
       } else {
+        const params = buildReportQuery(filters);
+        const cfg = reportRequestConfig(filters);
         const res = format === "pdf"
-          ? await exportReportPdf(OVERVIEW_REPORT_TYPE, buildReportQuery(filters))
-          : await exportReportExcel(OVERVIEW_REPORT_TYPE, buildReportQuery(filters));
+          ? await exportReportPdf(OVERVIEW_REPORT_TYPE, params, cfg)
+          : await exportReportExcel(OVERVIEW_REPORT_TYPE, params, cfg);
         const blob = responseBlob(res);
+        await validateExportBlob(blob, format);
         const filename = responseFilename(res, `Reports-Overview-${new Date().toISOString().slice(0, 10)}.${format === "pdf" ? "pdf" : "xlsx"}`);
         downloadBlob(blob, filename);
         showToast(`Reports Overview ${format.toUpperCase()} exported successfully.`, "success");
@@ -1446,13 +1496,17 @@ export default function ReportsPage() {
   };
 
   const previewReport = async (format) => {
+    if (previewing) return;
     setPreviewing(format);
     setPdfPreviewLoaded(false);
     try {
+      const params = buildReportQuery(filters);
+      const cfg = reportRequestConfig(filters);
       const res = format === "pdf"
-        ? await exportReportPdf(OVERVIEW_REPORT_TYPE, buildReportQuery(filters))
-        : await exportReportExcel(OVERVIEW_REPORT_TYPE, buildReportQuery(filters));
+        ? await exportReportPdf(OVERVIEW_REPORT_TYPE, params, cfg)
+        : await exportReportExcel(OVERVIEW_REPORT_TYPE, params, cfg);
       const blob = responseBlob(res);
+      await validateExportBlob(blob, format);
       const filename = responseFilename(res, `Reports-Overview-${new Date().toISOString().slice(0, 10)}.${format === "pdf" ? "pdf" : "xlsx"}`);
       const file = { blob, filename, format, title: "Reports Overview" };
       if (format === "excel") Object.assign(file, await excelPreview(blob));
@@ -1461,24 +1515,29 @@ export default function ReportsPage() {
         return { ...file, url: format === "pdf" ? URL.createObjectURL(blob) : "" };
       });
     } catch (err) {
-      showToast(getApiErrorMessage(err) || "Preview failed.", "error");
+      showToast(getApiErrorMessage(err) || err?.message || "Preview failed.", "error");
     } finally {
       setPreviewing("");
     }
   };
 
   const printBackendReport = async () => {
+    if (exportingOverview) return;
+    setExportingOverview("print");
     try {
       showToast("Preparing document for printing...", "info");
-      const res = await exportReportPdf(OVERVIEW_REPORT_TYPE, buildReportQuery(filters));
+      const params = buildReportQuery(filters);
+      const res = await exportReportPdf(OVERVIEW_REPORT_TYPE, params, reportRequestConfig(filters));
       const blob = responseBlob(res);
+      await validateExportBlob(blob, "pdf");
       const url = URL.createObjectURL(blob);
       const iframe = document.createElement("iframe");
       iframe.style.position = "fixed";
       iframe.style.right = "0";
       iframe.style.bottom = "0";
-      iframe.style.width = "0";
-      iframe.style.height = "0";
+      iframe.style.width = "1px";
+      iframe.style.height = "1px";
+      iframe.style.visibility = "hidden";
       iframe.style.border = "0";
       iframe.src = url;
       document.body.appendChild(iframe);
@@ -1496,10 +1555,12 @@ export default function ReportsPage() {
             }
             URL.revokeObjectURL(url);
           }, 60000);
-        }, 500);
+        }, 300);
       };
     } catch (err) {
-      showToast(getApiErrorMessage(err) || "Print failed.", "error");
+      showToast(getApiErrorMessage(err) || err?.message || "Print failed.", "error");
+    } finally {
+      setExportingOverview("");
     }
   };
 
@@ -1509,15 +1570,18 @@ export default function ReportsPage() {
     if (exportingCards[reqKey]) return;
     setExportingCards((prev) => ({ ...prev, [reqKey]: true }));
     try {
+      const params = buildReportQuery(filters);
+      const cfg = reportRequestConfig(filters);
       const res = format === "pdf"
-        ? await exportReportPdf(card.reportType, buildReportQuery(filters))
-        : await exportReportExcel(card.reportType, buildReportQuery(filters));
+        ? await exportReportPdf(card.reportType, params, cfg)
+        : await exportReportExcel(card.reportType, params, cfg);
       const blob = responseBlob(res);
+      await validateExportBlob(blob, format);
       const filename = responseFilename(res, `${card.reportType}-report-${new Date().toISOString().slice(0, 10)}.${format === "pdf" ? "pdf" : "xlsx"}`);
       downloadBlob(blob, filename);
       showToast(`${card.label} ${format.toUpperCase()} exported successfully.`, "success");
     } catch (err) {
-      showToast(getApiErrorMessage(err) || "Export failed.", "error");
+      showToast(getApiErrorMessage(err) || err?.message || "Export failed.", "error");
     } finally {
       setExportingCards((prev) => {
         const next = { ...prev };

@@ -105,6 +105,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 IsActive = Convert.ToBoolean(dict["IsActive"]),
                 Version = dict.ContainsKey("Version") && dict["Version"] != null ? dict["Version"].ToString() ?? "1" : "1",
                 CampusId = dict.ContainsKey("CampusId") && dict["CampusId"] != null && dict["CampusId"] != DBNull.Value ? Convert.ToInt32(dict["CampusId"]) : null,
+                CollegeId = dict.ContainsKey("CollegeId") && dict["CollegeId"] != null && dict["CollegeId"] != DBNull.Value ? Convert.ToInt32(dict["CollegeId"]) : 0,
                 CreatedAt = Convert.ToDateTime(dict["CreatedAt"]),
                 UpdatedAt = Convert.ToDateTime(dict["UpdatedAt"])
             };
@@ -429,6 +430,67 @@ namespace CollegeManagement.API.Repositories.Implementations
                     parameters,
                     commandType: CommandType.StoredProcedure,
                     cancellationToken: ct));
+        }
+
+        public async Task<(string CollegeName, string CollegeCode, string CampusName, string CampusAddress)> GetBrandingAsync(int? collegeId, int? campusId, CancellationToken ct = default)
+        {
+            string collegeName = string.Empty;
+            string collegeCode = string.Empty;
+            string campusName = string.Empty;
+            string campusAddress = string.Empty;
+
+            try
+            {
+                var conn = await GetOpenConnectionAsync(ct);
+
+                int? resolvedCollegeId = collegeId;
+                if (campusId.HasValue && campusId.Value > 0)
+                {
+                    var campusRow = await conn.QueryFirstOrDefaultAsync<(int CollegeId, string? CampusName, string? Address)>(
+                        new CommandDefinition(
+                            "SELECT CollegeId, CampusName, Address FROM Campuses WHERE CampusId = @campusId LIMIT 1;",
+                            new { campusId = campusId.Value },
+                            cancellationToken: ct));
+
+                    if (campusRow.CollegeId > 0)
+                    {
+                        if (!resolvedCollegeId.HasValue || resolvedCollegeId.Value <= 0)
+                            resolvedCollegeId = campusRow.CollegeId;
+                        campusName = campusRow.CampusName?.Trim() ?? string.Empty;
+                        campusAddress = campusRow.Address?.Trim() ?? string.Empty;
+                    }
+                }
+
+                if (resolvedCollegeId.HasValue && resolvedCollegeId.Value > 0)
+                {
+                    var collegeRow = await conn.QueryFirstOrDefaultAsync<(string? CollegeName, string? CollegeCode)>(
+                        new CommandDefinition(
+                            "SELECT CollegeName, CollegeCode FROM Colleges WHERE CollegeId = @collegeId LIMIT 1;",
+                            new { collegeId = resolvedCollegeId.Value },
+                            cancellationToken: ct));
+
+                    collegeName = collegeRow.CollegeName?.Trim() ?? string.Empty;
+                    collegeCode = collegeRow.CollegeCode?.Trim() ?? string.Empty;
+
+                    if (string.IsNullOrWhiteSpace(campusName) && string.IsNullOrWhiteSpace(campusAddress))
+                    {
+                        var hqRow = await conn.QueryFirstOrDefaultAsync<(string? CampusName, string? Address)>(
+                            new CommandDefinition(
+                                "SELECT CampusName, Address FROM Campuses WHERE CollegeId = @collegeId ORDER BY IsHQ DESC, CampusId ASC LIMIT 1;",
+                                new { collegeId = resolvedCollegeId.Value },
+                                cancellationToken: ct));
+
+                        campusName = hqRow.CampusName?.Trim() ?? string.Empty;
+                        campusAddress = hqRow.Address?.Trim() ?? string.Empty;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Failed to resolve template branding for CollegeId={CollegeId}, CampusId={CampusId}", collegeId, campusId);
+            }
+
+            return (collegeName, collegeCode, campusName, campusAddress);
         }
     }
 }

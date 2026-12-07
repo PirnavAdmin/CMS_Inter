@@ -40,7 +40,8 @@ namespace CollegeManagement.API.Controllers.V1
         public async Task<IActionResult> GetFacultyEvaluations(
             [FromQuery] int? facultyId,
             [FromQuery] string? status,
-            [FromQuery] string? examinationStatus)
+            [FromQuery] string? examinationStatus,
+            [FromQuery] int? campusId = null)
         {
             var currentStaffId = GetCurrentFacultyId();
             var effectiveFacultyId = facultyId ?? currentStaffId;
@@ -48,7 +49,8 @@ namespace CollegeManagement.API.Controllers.V1
             {
                 effectiveFacultyId = currentStaffId;
             }
-            var result = await _evaluationService.GetFacultyEvaluationsAsync(effectiveFacultyId, status, examinationStatus);
+            var resolvedCampusId = ResolveCampusId(campusId);
+            var result = await _evaluationService.GetFacultyEvaluationsAsync(effectiveFacultyId, status, examinationStatus, resolvedCampusId);
             return Ok(result);
         }
 
@@ -58,10 +60,11 @@ namespace CollegeManagement.API.Controllers.V1
         [HttpGet("{evaluationId}/students")]
         [ProducesResponseType(typeof(FacultyEvaluationStudentsResponseDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> GetEvaluationStudents([FromRoute] string evaluationId)
+        public async Task<IActionResult> GetEvaluationStudents([FromRoute] string evaluationId, [FromQuery] int? campusId = null)
         {
             var facultyId = GetCurrentFacultyId();
-            var result = await _evaluationService.GetFacultyEvaluationStudentsAsync(evaluationId, facultyId);
+            var resolvedCampusId = ResolveCampusId(campusId);
+            var result = await _evaluationService.GetFacultyEvaluationStudentsAsync(evaluationId, facultyId, resolvedCampusId);
             if (result == null) return NotFound(new { message = "Evaluation record not found." });
             return Ok(result);
         }
@@ -148,6 +151,19 @@ namespace CollegeManagement.API.Controllers.V1
         private int? GetCurrentFacultyId()
         {
             return _jwtTokenHelper.GetStaffId(User);
+        }
+
+        private int? ResolveCampusId(int? explicitlyProvided = null)
+        {
+            if (explicitlyProvided.HasValue && explicitlyProvided.Value > 0)
+                return explicitlyProvided.Value;
+
+            if (Request.Headers.TryGetValue("X-Campus-Id", out var headerVal) &&
+                int.TryParse(headerVal.FirstOrDefault(), out int hCid) && hCid > 0)
+                return hCid;
+
+            var claim = User.FindFirst("CampusId")?.Value ?? User.FindFirst("campus_id")?.Value ?? User.FindFirst("campusId")?.Value;
+            return int.TryParse(claim, out int cId) && cId > 0 ? cId : null;
         }
     }
 }

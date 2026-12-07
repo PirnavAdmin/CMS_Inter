@@ -94,7 +94,19 @@ function LOPRecordModal({ modalState, onClose, onSave, staffList, defaultBasis, 
     };
   });
 
-  const [calculation, setCalculation] = useState(null);
+  const [calculation, setCalculation] = useState(() => {
+    if (record && (record.deduction !== undefined || record.salaryAfterLOP !== undefined)) {
+      const pDays = record.periodDays || getPeriodDaysForMonth(record.month || payrollMonth(), record.basis || defaultBasis || "calendar");
+      const sal = Number(record.monthlySalary || 0);
+      return {
+        periodDays: pDays,
+        perDayRate: pDays > 0 && sal > 0 ? Math.round((sal / pDays) * 100) / 100 : 0,
+        deduction: Number(record.deduction || 0),
+        salaryAfterLOP: Number(record.salaryAfterLOP || 0),
+      };
+    }
+    return null;
+  });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState({});
@@ -398,6 +410,9 @@ export default function LOPConfigurationPage() {
   const campusCtx = useCampusContext();
   const academicCtx = useAcademicContext?.() || {};
   const campuses = campusCtx?.campuses || [];
+  const campusLoading = Boolean(campusCtx?.loading);
+  const boardsLoading = Boolean(academicCtx?.boardsLoading);
+  const academicYearsLoading = Boolean(academicCtx?.academicYearsLoading);
   const selectedCampusId =
     campusCtx?.selectedCampus?.campusId ||
     campusCtx?.selectedCampus?.id ||
@@ -413,6 +428,12 @@ export default function LOPConfigurationPage() {
     academicCtx?.selectedAcademicYear?.id ||
     academicCtx?.selectedAcademicYearId ||
     "";
+  const selectedAyCampusId = academicCtx?.selectedAcademicYear?.campusId;
+  const isAcademicYearSyncedToCampus =
+    !selectedAyCampusId ||
+    !selectedCampusId ||
+    String(selectedAyCampusId) === String(selectedCampusId);
+  const isScopeReady = !campusLoading && !boardsLoading && !academicYearsLoading && isAcademicYearSyncedToCampus;
 
   const [activeTab, setActiveTab] = useState("policy"); // "policy" | "preview" | "records"
   const [month, setMonth] = useState(payrollMonth());
@@ -447,6 +468,7 @@ export default function LOPConfigurationPage() {
 
   // Fetch Campus/Board/AcademicYear Staff Dropdown
   useEffect(() => {
+    if (!isScopeReady) return;
     const controller = new AbortController();
     lopApi
       .getStaffList({ campusId: campusParam, boardId: boardParam, academicYearId: academicYearParam }, controller.signal)
@@ -455,11 +477,12 @@ export default function LOPConfigurationPage() {
         if (!controller.signal.aborted) setError(getApiErrorMessage(err));
       });
     return () => controller.abort();
-  }, [campusParam, boardParam, academicYearParam, revision]);
+  }, [isScopeReady, campusParam, boardParam, academicYearParam, revision]);
 
   // Fetch Live Monthly Preview & Summary
   const loadPreview = useCallback(
     async (signal) => {
+      if (!isScopeReady) return;
       setPreviewLoading(true);
       try {
         const res = await lopApi.getPreview(
@@ -487,17 +510,19 @@ export default function LOPConfigurationPage() {
         if (!signal?.aborted) setPreviewLoading(false);
       }
     },
-    [month, previewSearch, campusParam, boardParam, academicYearParam, staffTypeFilter, impactedOnly],
+    [isScopeReady, month, previewSearch, campusParam, boardParam, academicYearParam, staffTypeFilter, impactedOnly],
   );
 
   useEffect(() => {
+    if (!isScopeReady) return;
     const controller = new AbortController();
     loadPreview(controller.signal);
     return () => controller.abort();
-  }, [loadPreview, revision]);
+  }, [isScopeReady, loadPreview, revision]);
 
   // Fetch Persistent Records & KPIs
   useEffect(() => {
+    if (!isScopeReady) return;
     const controller = new AbortController();
     setRecordsLoading(true);
     lopApi
@@ -523,7 +548,7 @@ export default function LOPConfigurationPage() {
         if (!controller.signal.aborted) setRecordsLoading(false);
       });
     return () => controller.abort();
-  }, [recordsMonth, recordsSearch, recordsSource, campusParam, boardParam, academicYearParam, revision]);
+  }, [isScopeReady, recordsMonth, recordsSearch, recordsSource, campusParam, boardParam, academicYearParam, revision]);
 
   const visiblePreviewItems = useMemo(() => {
     if (!hideNoSalary) return previewData.items;
@@ -720,7 +745,13 @@ export default function LOPConfigurationPage() {
               <span>Active Formula Basis</span>
               <Settings2 size={18} />
             </div>
-            <strong>{activePolicy ? `${activePolicy.deductionComponent} Salary` : "—"}</strong>
+            <strong>
+              {activePolicy
+                ? `${activePolicy.deductionComponent} Salary`
+                : previewLoading
+                  ? "—"
+                  : "Not Configured"}
+            </strong>
             <small>
               {activePolicy
                 ? `Divisor: ${
@@ -730,7 +761,9 @@ export default function LOPConfigurationPage() {
                         ? "26 Working Days"
                         : "Calendar Days"
                   } · Rounding: ${activePolicy.roundingMode}`
-                : "Loading policy formula..."}
+                : previewLoading
+                  ? "Loading policy formula..."
+                  : "Configure & save a rule in Tab 1"}
             </small>
           </article>
         </section>

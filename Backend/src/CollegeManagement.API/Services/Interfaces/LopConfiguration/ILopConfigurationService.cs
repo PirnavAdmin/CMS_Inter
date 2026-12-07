@@ -14,7 +14,7 @@ namespace CollegeManagement.API.Services.Interfaces.LopConfiguration
         Task<LopRecordsResponseDto> GetRecordsWithKpisAsync(string? month = null, string? searchTerm = null, int? campusId = null, string? source = null, CancellationToken ct = default, int? collegeId = null, int? boardId = null, int? academicYearId = null);
         Task<LopStaffRecordDto?> GetRecordByIdAsync(int id, CancellationToken ct = default);
         Task<LopKpisDto> GetKpisAsync(string? month = null, int? campusId = null, CancellationToken ct = default, int? collegeId = null, int? boardId = null, int? academicYearId = null);
-        Task<LopStaffRecordDto> CreateRecordAsync(SaveLopStaffRecordRequest request, int? userId = null, CancellationToken ct = default);
+        Task<LopStaffRecordDto> CreateRecordAsync(SaveLopStaffRecordRequest request, int? userId = null, CancellationToken ct = default, int? collegeId = null);
         Task<bool> UpdateRecordAsync(int id, UpdateLopStaffRecordRequest request, int? userId = null, CancellationToken ct = default);
         Task<bool> UpdateRecordStatusAsync(int id, UpdateLopRecordStatusRequest request, int? userId = null, CancellationToken ct = default);
         Task<bool> DeleteRecordAsync(int id, int? userId = null, CancellationToken ct = default);

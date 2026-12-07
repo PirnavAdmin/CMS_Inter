@@ -96,15 +96,6 @@ namespace CollegeManagement.API.Repositories.Implementations
                 commandType: CommandType.StoredProcedure)).ToList();
 
             // Strictly preserve requested campusId and academicYearId scope (no cross-campus fallback).
-            {
-                parameters.Add("p_AcademicYearId", null, DbType.Int32);
-                parameters.Add("p_CampusId", null, DbType.Int32);
-                items = (await conn.QueryAsync<TimetableResponseDto>(
-                    "sp_GetTimetablesFull",
-                    parameters,
-                    commandType: CommandType.StoredProcedure)).ToList();
-            }
-
             return items;
         }
 

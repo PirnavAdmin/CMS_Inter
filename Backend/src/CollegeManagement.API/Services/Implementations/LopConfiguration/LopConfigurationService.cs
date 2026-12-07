@@ -124,7 +124,7 @@ namespace CollegeManagement.API.Services.Implementations.LopConfiguration
             return await _repository.GetKpisAsync(month, campusId, ct, collegeId, boardId, academicYearId);
         }
 
-        public async Task<LopStaffRecordDto> CreateRecordAsync(SaveLopStaffRecordRequest request, int? userId = null, CancellationToken ct = default)
+        public async Task<LopStaffRecordDto> CreateRecordAsync(SaveLopStaffRecordRequest request, int? userId = null, CancellationToken ct = default, int? collegeId = null)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             if (string.IsNullOrWhiteSpace(request.StaffId)) throw new ArgumentException("Staff member is required.");
@@ -132,7 +132,7 @@ namespace CollegeManagement.API.Services.Implementations.LopConfiguration
             if (request.Days <= 0) throw new ArgumentException("LOP days must be greater than 0.");
             if (string.IsNullOrWhiteSpace(request.Reason)) throw new ArgumentException("Reason is required.");
 
-            var staffList = await _repository.GetStaffListForLopAsync(null, ct);
+            var staffList = await _repository.GetStaffListForLopAsync(null, ct, collegeId);
             var staff = staffList.FirstOrDefault(s => s.StaffId == request.StaffId || s.Id == request.StaffId)
                 ?? throw new ArgumentException("Selected staff member was not found.");
 

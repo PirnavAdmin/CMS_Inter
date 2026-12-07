@@ -129,12 +129,19 @@ namespace CollegeManagement.API.Repositories.Implementations
             }
 
             var conn = await GetOpenConnectionAsync();
-            int resolvedCollegeId = department.CollegeId.HasValue && department.CollegeId.Value > 0 
-                ? department.CollegeId.Value 
-                : (department.CampusId.HasValue 
-                    ? await conn.ExecuteScalarAsync<int>("SELECT COALESCE((SELECT CollegeId FROM Campuses WHERE CampusId = @CampusId), 1);", new { CampusId = department.CampusId }) 
-                    : (ResolveCollegeId() ?? 1));
-            department.CollegeId = resolvedCollegeId;
+            int? resolvedCollegeId = department.CollegeId is > 0 ? department.CollegeId : null;
+            if (!resolvedCollegeId.HasValue && department.CampusId is > 0)
+            {
+                resolvedCollegeId = await conn.ExecuteScalarAsync<int?>(
+                    "SELECT CollegeId FROM Campuses WHERE CampusId = @CampusId LIMIT 1;",
+                    new { CampusId = department.CampusId });
+            }
+            resolvedCollegeId ??= ResolveCollegeId();
+            if (!resolvedCollegeId.HasValue || resolvedCollegeId.Value <= 0)
+            {
+                throw new InvalidOperationException("College context is required to create a department.");
+            }
+            department.CollegeId = resolvedCollegeId.Value;
 
             var id = await conn.ExecuteScalarAsync<int>(
                 "sp_CreateDepartment",
@@ -207,10 +214,12 @@ namespace CollegeManagement.API.Repositories.Implementations
         public async Task<(bool HasDependencies, int DesignationCount, int StaffCount)> GetDependenciesAsync(int departmentId)
         {
             var conn = await GetOpenConnectionAsync();
-            var res = await conn.QueryFirstOrDefaultAsync<dynamic>(
-                "sp_GetDepartmentDependencies",
-                new { p_DepartmentId = departmentId },
-                commandType: CommandType.StoredProcedure);
+            // Count both active and inactive designations because Designations.DepartmentId FK blocks deletion regardless of IsActive.
+            const string sql = @"
+                SELECT
+                    (SELECT COUNT(*) FROM `Designations` WHERE DepartmentId = @DepartmentId) AS DesignationCount,
+                    (SELECT COUNT(*) FROM `Staff` WHERE DepartmentId = @DepartmentId AND COALESCE(IsDeleted, 0) = 0) AS StaffCount;";
+            var res = await conn.QueryFirstOrDefaultAsync<dynamic>(sql, new { DepartmentId = departmentId });
 
             int designationCount = res?.DesignationCount != null ? Convert.ToInt32(res.DesignationCount) : 0;
             int staffCount = res?.StaffCount != null ? Convert.ToInt32(res.StaffCount) : 0;

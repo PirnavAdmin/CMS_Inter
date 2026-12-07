@@ -170,6 +170,8 @@ export function simulatePolicyDeduction(policy, {
     : 0;
 
   let rawTotal = absentLopDays + halfDayLopDays + latePenaltyDays + missedCheckoutPenaltyDays + weeklyMissedPenaltyDays;
+  const uncappedLopDays = rawTotal;
+  const isCapped = Boolean(active && p.maxLopDaysPerMonth != null && p.maxLopDaysPerMonth > 0 && rawTotal > p.maxLopDaysPerMonth);
   if (p.maxLopDaysPerMonth != null && p.maxLopDaysPerMonth > 0) {
     rawTotal = Math.min(rawTotal, p.maxLopDaysPerMonth);
   }
@@ -183,6 +185,7 @@ export function simulatePolicyDeduction(policy, {
 
   return {
     periodDays,
+    grossSalary,
     baseSalary,
     perDayRate,
     latePenaltyDays,
@@ -191,6 +194,9 @@ export function simulatePolicyDeduction(policy, {
     halfDayLopDays,
     weeklyMissedPenaltyDays,
     weeklyMissedTriggerCount: Number(weeklyMissedTriggerCount || 0),
+    uncappedLopDays,
+    isCapped,
+    cappedAt: p.maxLopDaysPerMonth,
     lopDays,
     deduction,
     salaryAfterLOP,

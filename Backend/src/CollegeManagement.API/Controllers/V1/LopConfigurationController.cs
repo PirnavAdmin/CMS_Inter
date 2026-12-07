@@ -129,7 +129,8 @@ namespace CollegeManagement.API.Controllers.V1
                 }
 
                 var userId = GetCurrentUserId();
-                var saved = await _service.SavePolicyAsync(request, userId, ct);
+                var collegeId = GetCollegeIdFromUser();
+                var saved = await _service.SavePolicyAsync(request, userId, ct, collegeId);
                 if (_realtimeEventService != null)
                 {
                     await _realtimeEventService.PublishDomainChangeAsync("LopConfiguration", "PolicySaved", request.CampusId);
@@ -352,7 +353,8 @@ namespace CollegeManagement.API.Controllers.V1
                 }
 
                 var userId = GetCurrentUserId();
-                var created = await _service.CreateRecordAsync(request, userId, ct);
+                var collegeId = GetCollegeIdFromUser();
+                var created = await _service.CreateRecordAsync(request, userId, ct, collegeId);
 
                 return Ok(new
                 {

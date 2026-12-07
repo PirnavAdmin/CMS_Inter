@@ -11,6 +11,7 @@ export async function getTemplates({
   search = "",
   category = "",
   isActive = null,
+  campusId = null,
 } = {}) {
   const params = {
     pageNumber,
@@ -19,6 +20,7 @@ export async function getTemplates({
   if (search && search.trim()) params.search = search.trim();
   if (category && category !== "All Categories" && category !== "All") params.category = category.trim();
   if (typeof isActive === "boolean") params.isActive = isActive;
+  if (campusId) params.campusId = campusId;
 
   const response = await apiClient.get(apiEndpoints.settingsTemplates.list, { params });
   return response.data;
@@ -55,12 +57,16 @@ export async function getTemplateByCode(templateCode) {
  * 5. POST /api/v1/settings/templates
  * Create a new template with dynamic placeholders and HTML content.
  */
-export async function createTemplate(templateData) {
+export async function createTemplate(templateData, campusId = null) {
+  const resolvedCertType =
+    templateData.type && ["Report", "Letter", "Bulk Upload"].includes(templateData.type)
+      ? templateData.type
+      : (templateData.certificateType || templateData.category || null);
   const payload = {
     templateCode: templateData.templateCode || templateData.code || `TMPL_${Date.now()}`,
     title: templateData.title || templateData.name || "Untitled Template",
     category: templateData.category || "Student Certificate",
-    certificateType: templateData.certificateType || templateData.category || null,
+    certificateType: resolvedCertType,
     contentBody: templateData.contentBody || templateData.content || "",
     placeholders: Array.isArray(templateData.placeholders)
       ? templateData.placeholders
@@ -69,9 +75,10 @@ export async function createTemplate(templateData) {
       : [],
     logoPath: templateData.logoPath || null,
     isDefault: Boolean(templateData.isDefault),
-    isActive: templateData.isActive !== false && templateData.status !== "Inactive",
+    isActive: templateData.isActive !== false && templateData.status !== "Inactive" && templateData.status !== "Draft",
   };
-  const response = await apiClient.post(apiEndpoints.settingsTemplates.create, payload);
+  const params = campusId ? { campusId } : undefined;
+  const response = await apiClient.post(apiEndpoints.settingsTemplates.create, payload, { params });
   return response.data;
 }
 
@@ -79,11 +86,15 @@ export async function createTemplate(templateData) {
  * 6. PUT /api/v1/settings/templates/{id}
  * Update an existing template (auto-increments Version and updates UpdatedAt).
  */
-export async function updateTemplate(id, templateData) {
+export async function updateTemplate(id, templateData, campusId = null) {
+  const resolvedCertType =
+    templateData.type && ["Report", "Letter", "Bulk Upload"].includes(templateData.type)
+      ? templateData.type
+      : (templateData.certificateType || templateData.category || null);
   const payload = {
     title: templateData.title || templateData.name,
     category: templateData.category || "Student Certificate",
-    certificateType: templateData.certificateType || templateData.category || null,
+    certificateType: resolvedCertType,
     contentBody: templateData.contentBody || templateData.content || "",
     placeholders: Array.isArray(templateData.placeholders)
       ? templateData.placeholders
@@ -92,9 +103,10 @@ export async function updateTemplate(id, templateData) {
       : [],
     logoPath: templateData.logoPath || null,
     isDefault: Boolean(templateData.isDefault),
-    isActive: templateData.isActive !== false && templateData.status !== "Inactive",
+    isActive: templateData.isActive !== false && templateData.status !== "Inactive" && templateData.status !== "Draft",
   };
-  const response = await apiClient.put(apiEndpoints.settingsTemplates.update(id), payload);
+  const params = campusId ? { campusId } : undefined;
+  const response = await apiClient.put(apiEndpoints.settingsTemplates.update(id), payload, { params });
   return response.data;
 }
 
@@ -102,8 +114,9 @@ export async function updateTemplate(id, templateData) {
  * 7. DELETE /api/v1/settings/templates/{id}
  * Soft-delete / deactivate a template.
  */
-export async function deleteTemplate(id) {
-  const response = await apiClient.delete(apiEndpoints.settingsTemplates.delete(id));
+export async function deleteTemplate(id, campusId = null) {
+  const params = campusId ? { campusId } : undefined;
+  const response = await apiClient.delete(apiEndpoints.settingsTemplates.delete(id), { params });
   return response.data;
 }
 
@@ -111,8 +124,9 @@ export async function deleteTemplate(id) {
  * 8. PATCH /api/v1/settings/templates/{id}/toggle-active
  * Toggle the active status of a template.
  */
-export async function toggleTemplateActive(id) {
-  const response = await apiClient.patch(apiEndpoints.settingsTemplates.toggleActive(id));
+export async function toggleTemplateActive(id, campusId = null) {
+  const params = campusId ? { campusId } : undefined;
+  const response = await apiClient.patch(apiEndpoints.settingsTemplates.toggleActive(id), null, { params });
   return response.data;
 }
 
@@ -120,8 +134,9 @@ export async function toggleTemplateActive(id) {
  * 9. POST /api/v1/settings/templates/preview
  * Dynamically render a template with real or sample placeholders.
  */
-export async function previewTemplate(previewPayload) {
-  const response = await apiClient.post(apiEndpoints.settingsTemplates.preview, previewPayload);
+export async function previewTemplate(previewPayload, campusId = null) {
+  const params = campusId ? { campusId } : undefined;
+  const response = await apiClient.post(apiEndpoints.settingsTemplates.preview, previewPayload, { params });
   return response.data;
 }
 
@@ -135,15 +150,21 @@ export async function uploadTemplateLogo(file) {
   const response = await apiClient.post(apiEndpoints.settingsTemplates.uploadLogo, formData, {
     headers: { "Content-Type": "multipart/form-data" },
   });
-  return response.data;
+  const data = response.data || {};
+  return {
+    ...data,
+    logoUrl: data.logoUrl || data.url || null,
+    logoPath: data.logoPath || data.path || null,
+  };
 }
 
 /**
  * 11. POST /api/v1/settings/templates/{id}/duplicate
  * Duplicate an existing template.
  */
-export async function duplicateTemplate(id) {
-  const response = await apiClient.post(apiEndpoints.settingsTemplates.duplicate(id));
+export async function duplicateTemplate(id, campusId = null) {
+  const params = campusId ? { campusId } : undefined;
+  const response = await apiClient.post(apiEndpoints.settingsTemplates.duplicate(id), null, { params });
   return response.data;
 }
 
@@ -151,8 +172,9 @@ export async function duplicateTemplate(id) {
  * 12. POST /api/v1/settings/templates/{id}/set-default
  * Mark a template as default for its category.
  */
-export async function setDefaultTemplate(id) {
-  const response = await apiClient.post(apiEndpoints.settingsTemplates.setDefault(id));
+export async function setDefaultTemplate(id, campusId = null) {
+  const params = campusId ? { campusId } : undefined;
+  const response = await apiClient.post(apiEndpoints.settingsTemplates.setDefault(id), null, { params });
   return response.data;
 }
 

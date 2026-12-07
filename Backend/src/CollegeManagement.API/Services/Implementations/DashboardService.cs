@@ -21,9 +21,25 @@ public class DashboardService : IDashboardService
         _cache = cache;
         _httpContextAccessor = httpContextAccessor;
     }
+
+    private string GetTenantCacheScope(int? campusId = null)
+    {
+        var user = _httpContextAccessor?.HttpContext?.User;
+        var col = user?.FindFirst("CollegeId")?.Value
+               ?? user?.FindFirst("collegeId")?.Value
+               ?? user?.FindFirst("college_id")?.Value
+               ?? "0";
+        var camp = campusId.HasValue
+            ? campusId.Value.ToString()
+            : (_httpContextAccessor?.HttpContext?.Request?.Headers["X-Campus-Id"].FirstOrDefault() ?? "0");
+        return $"c{col}:p{camp}";
+    }
+
     public async Task<DashboardFilterOptionsResponseDto> GetFilterOptionsAsync(CancellationToken ct = default)
     {
-        return await _repository.GetFilterOptionsAsync(ct);
+        if (_cache == null) return await _repository.GetFilterOptionsAsync(ct);
+        string key = $"dashboard:filters:{GetTenantCacheScope()}";
+        return await _cache.GetOrCreateAsync(key, () => _repository.GetFilterOptionsAsync(ct), TimeSpan.FromMinutes(2));
     }
 
     public async Task<DashboardSummaryResponseDto> GetSummaryAsync(int? academicYearId, int? boardId, DateTime? date, int? campusId = null, CancellationToken ct = default)
@@ -63,7 +79,7 @@ public class DashboardService : IDashboardService
     public async Task<CertificateRequestsSummaryResponseDto> GetCertificateRequestsAsync(int? academicYearId, int? boardId, DateTime? date, int? campusId = null, CancellationToken ct = default)
     {
         if (_cache == null) return await _repository.GetCertificateRequestsAsync(boardId, academicYearId, 6, campusId, ct);
-        string key = $"dashboard:certs:{academicYearId}:{boardId}:{campusId}";
+        string key = $"dashboard:certs:{GetTenantCacheScope(campusId)}:{academicYearId}:{boardId}";
         return await _cache.GetOrCreateAsync(key, () => _repository.GetCertificateRequestsAsync(boardId, academicYearId, 6, campusId, ct), TimeSpan.FromMinutes(2));
     }
 
@@ -77,7 +93,7 @@ public class DashboardService : IDashboardService
     {
         var today = DateTime.UtcNow.Date;
         if (_cache == null) return await _repository.GetTodaysHighlightsAsync(boardId, academicYearId, today, campusId, ct);
-        string key = $"dashboard:highlights:{academicYearId}:{boardId}:{campusId}:{today:yyyyMMdd}";
+        string key = $"dashboard:highlights:{GetTenantCacheScope(campusId)}:{academicYearId}:{boardId}:{today:yyyyMMdd}";
         return await _cache.GetOrCreateAsync(key, () => _repository.GetTodaysHighlightsAsync(boardId, academicYearId, today, campusId, ct), TimeSpan.FromMinutes(2));
     }
 
@@ -86,23 +102,21 @@ public class DashboardService : IDashboardService
         var sDate = startDate?.Date ?? DateTime.UtcNow.Date.AddDays(-6);
         var eDate = endDate?.Date ?? DateTime.UtcNow.Date;
         if (_cache == null) return await _repository.GetWeeklyAttendanceAsync(boardId, academicYearId, sDate, eDate, campusId, ct);
-        string key = $"dashboard:weekly_att:{academicYearId}:{boardId}:{campusId}:{sDate:yyyyMMdd}:{eDate:yyyyMMdd}";
+        string key = $"dashboard:weekly_att:{GetTenantCacheScope(campusId)}:{academicYearId}:{boardId}:{sDate:yyyyMMdd}:{eDate:yyyyMMdd}";
         return await _cache.GetOrCreateAsync(key, () => _repository.GetWeeklyAttendanceAsync(boardId, academicYearId, sDate, eDate, campusId, ct), TimeSpan.FromMinutes(5));
     }
 
     public async Task<IReadOnlyList<RecentActivityItemDto>> GetRecentActivityAsync(int limit = 15, CancellationToken ct = default)
     {
         if (_cache == null) return await _repository.GetRecentActivityAsync(limit, ct);
-        var col = _httpContextAccessor?.HttpContext?.User?.FindFirst("CollegeId")?.Value ?? _httpContextAccessor?.HttpContext?.User?.FindFirst("collegeId")?.Value ?? "0";
-        var camp = _httpContextAccessor?.HttpContext?.Request?.Headers["X-Campus-Id"].FirstOrDefault() ?? "0";
-        string key = $"dashboard:recent_activity:c{col}:p{camp}:{limit}";
+        string key = $"dashboard:recent_activity:{GetTenantCacheScope()}:{limit}";
         return await _cache.GetOrCreateAsync(key, () => _repository.GetRecentActivityAsync(limit, ct), TimeSpan.FromSeconds(30));
     }
 
     public async Task<IReadOnlyList<FacultyWorkloadItemDto>> GetFacultyWorkloadAsync(int? academicYearId, int? boardId, int? campusId = null, CancellationToken ct = default)
     {
         if (_cache == null) return await _repository.GetFacultyWorkloadAsync(boardId, academicYearId, campusId, ct);
-        string key = $"dashboard:faculty_workload:{academicYearId}:{boardId}:{campusId}";
+        string key = $"dashboard:faculty_workload:{GetTenantCacheScope(campusId)}:{academicYearId}:{boardId}";
         return await _cache.GetOrCreateAsync(key, () => _repository.GetFacultyWorkloadAsync(boardId, academicYearId, campusId, ct), TimeSpan.FromMinutes(5));
     }
 
@@ -115,7 +129,7 @@ public class DashboardService : IDashboardService
     {
         var targetDate = date?.Date ?? DateTime.UtcNow.Date;
         if (_cache == null) return await _repository.GetPrincipalDashboardAsync(boardId, academicYearId, targetDate, campusId, ct);
-        string key = $"dashboard:principal:{academicYearId}:{boardId}:{campusId}:{targetDate:yyyyMMdd}";
+        string key = $"dashboard:principal:{GetTenantCacheScope(campusId)}:{academicYearId}:{boardId}:{targetDate:yyyyMMdd}";
         return await _cache.GetOrCreateAsync(key, () => _repository.GetPrincipalDashboardAsync(boardId, academicYearId, targetDate, campusId, ct), TimeSpan.FromSeconds(30));
     }
 
@@ -145,7 +159,7 @@ public class DashboardService : IDashboardService
     public async Task<PrincipalDashboardResponseDto> GetPrincipalOverviewAsync(int campusId, int? academicYearId, int? boardId, CancellationToken ct = default)
     {
         if (_cache == null) return await _repository.GetPrincipalOverviewAsync(campusId, academicYearId, boardId, ct);
-        string key = $"dashboard:principal:{campusId}:{academicYearId}:{boardId}";
+        string key = $"dashboard:principal:{GetTenantCacheScope(campusId)}:{academicYearId}:{boardId}";
         return await _cache.GetOrCreateAsync(key, () => _repository.GetPrincipalOverviewAsync(campusId, academicYearId, boardId, ct), TimeSpan.FromSeconds(30));
     }
 }

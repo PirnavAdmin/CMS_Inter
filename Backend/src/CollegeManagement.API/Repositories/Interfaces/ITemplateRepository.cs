@@ -20,6 +20,7 @@ namespace CollegeManagement.API.Repositories.Interfaces
         Task<bool> DeleteAsync(int id, int? campusId = null, CancellationToken ct = default, int? collegeId = null);
         Task<bool> ToggleActiveAsync(int id, int? campusId = null, CancellationToken ct = default, int? collegeId = null);
         Task<StudentTemplateLookupDto?> GetStudentPreviewDetailsAsync(int? studentId, string? admissionNo, CancellationToken ct = default);
+        Task<(string CollegeName, string CollegeCode, string CampusName, string CampusAddress)> GetBrandingAsync(int? collegeId, int? campusId, CancellationToken ct = default);
         Task EnsureSeedsAsync(int? collegeId = null, CancellationToken ct = default);
     }
 }
