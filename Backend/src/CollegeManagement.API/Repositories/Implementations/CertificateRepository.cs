@@ -313,13 +313,60 @@ public class CertificateRepository : ICertificateRepository
             }
 
             var tParams = new DynamicParameters();
-            tParams.Add("p_ShortCode", shortCode, DbType.String);
-            tParams.Add("p_CodeGuess", codeGuess, DbType.String);
-            tParams.Add("p_CanonicalType", canonicalType, DbType.String);
             int? resolvedCollegeId = dict.ContainsKey("CollegeId") && dict["CollegeId"] != null && dict["CollegeId"] != DBNull.Value
                 ? Convert.ToInt32(dict["CollegeId"])
                 : (int?)null;
 
+            string collegeName = string.Empty;
+            string collegeCode = string.Empty;
+            string campusName = string.Empty;
+            string campusAddress = string.Empty;
+
+            if (resolvedCampusId.HasValue && resolvedCampusId.Value > 0)
+            {
+                var campusInfo = await connection.QueryFirstOrDefaultAsync<(int CollegeId, string? CampusName, string? Address)>(
+                    new CommandDefinition(
+                        "SELECT CollegeId, CampusName, Address FROM `Campuses` WHERE `CampusId` = @campusId LIMIT 1;",
+                        new { campusId = resolvedCampusId.Value },
+                        cancellationToken: ct));
+
+                if (campusInfo.CollegeId > 0 && (!resolvedCollegeId.HasValue || resolvedCollegeId.Value <= 0))
+                    resolvedCollegeId = campusInfo.CollegeId;
+                campusName = campusInfo.CampusName?.Trim() ?? string.Empty;
+                campusAddress = campusInfo.Address?.Trim() ?? string.Empty;
+            }
+
+            if (resolvedCollegeId.HasValue && resolvedCollegeId.Value > 0)
+            {
+                var collegeInfo = await connection.QueryFirstOrDefaultAsync<(string? CollegeName, string? CollegeCode)>(
+                    new CommandDefinition(
+                        "SELECT CollegeName, CollegeCode FROM `Colleges` WHERE `CollegeId` = @collegeId LIMIT 1;",
+                        new { collegeId = resolvedCollegeId.Value },
+                        cancellationToken: ct));
+
+                collegeName = collegeInfo.CollegeName?.Trim() ?? string.Empty;
+                collegeCode = collegeInfo.CollegeCode?.Trim() ?? string.Empty;
+
+                if (string.IsNullOrWhiteSpace(campusName) && string.IsNullOrWhiteSpace(campusAddress))
+                {
+                    var hqInfo = await connection.QueryFirstOrDefaultAsync<(string? CampusName, string? Address)>(
+                        new CommandDefinition(
+                            "SELECT CampusName, Address FROM `Campuses` WHERE `CollegeId` = @collegeId ORDER BY IsHQ DESC, CampusId ASC LIMIT 1;",
+                            new { collegeId = resolvedCollegeId.Value },
+                            cancellationToken: ct));
+
+                    campusName = hqInfo.CampusName?.Trim() ?? string.Empty;
+                    campusAddress = hqInfo.Address?.Trim() ?? string.Empty;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(collegeName)) collegeName = "College";
+            if (string.IsNullOrWhiteSpace(campusAddress)) campusAddress = !string.IsNullOrWhiteSpace(campusName) ? campusName : "Campus";
+            string resolvedPlace = ExtractPlaceFromAddress(campusAddress, campusName);
+
+            tParams.Add("p_ShortCode", shortCode, DbType.String);
+            tParams.Add("p_CodeGuess", codeGuess, DbType.String);
+            tParams.Add("p_CanonicalType", canonicalType, DbType.String);
             tParams.Add("p_RawType", certType.Trim(), DbType.String);
             tParams.Add("p_CampusId", resolvedCampusId, DbType.Int32);
             tParams.Add("p_CollegeId", resolvedCollegeId, DbType.Int32);
@@ -383,7 +430,7 @@ public class CertificateRepository : ICertificateRepository
             {
                 if (templateCode.Contains("BONAFIDE", StringComparison.OrdinalIgnoreCase) || certType.Contains("Bonafide", StringComparison.OrdinalIgnoreCase) || templateCode == "BC")
                 {
-                    rawBody = "This is to certify that Mr./Ms. {{student_name}} (S/o / D/o {{father_name}}) bearing Admission Number {{admission_no}} is a bonafide student of Pirnav College (Intermediate / Junior College), Vijayawada. He/She is studying in {{group_name}} Group, {{academic_level}}, Section {{section}} during the academic year {{academic_year}}.";
+                    rawBody = "This is to certify that Mr./Ms. {{student_name}} (S/o / D/o {{father_name}}) bearing Admission Number {{admission_no}} is a bonafide student of {{college_name}}, {{place}}. He/She is studying in {{group_name}} Group, {{academic_level}}, Section {{section}} during the academic year {{academic_year}}.";
                 }
                 else if (templateCode.Contains("STUDY", StringComparison.OrdinalIgnoreCase) || certType.Contains("Study", StringComparison.OrdinalIgnoreCase) || templateCode == "SC")
                 {
@@ -503,8 +550,14 @@ public class CertificateRepository : ICertificateRepository
                 ["requestDate"] = reqDate.ToString("dd/MM/yyyy"),
                 ["RequestDate"] = reqDate.ToString("dd/MM/yyyy"),
 
-                ["place"] = "Vijayawada",
-                ["Place"] = "Vijayawada",
+                ["place"] = resolvedPlace,
+                ["Place"] = resolvedPlace,
+                ["campus_name"] = campusName,
+                ["CampusName"] = campusName,
+                ["campus_id"] = resolvedCampusId?.ToString() ?? string.Empty,
+                ["college_id"] = resolvedCollegeId?.ToString() ?? string.Empty,
+                ["college_code"] = collegeCode,
+                ["CollegeCode"] = collegeCode,
                 ["purpose"] = purpose,
                 ["Purpose"] = purpose,
                 ["remarks"] = remarks,
@@ -560,10 +613,10 @@ public class CertificateRepository : ICertificateRepository
                 ["transport_dues"] = "NO DUES",
                 ["overall_dues_status"] = "CLEARED",
 
-                ["college_name"] = "Pirnav College",
-                ["CollegeName"] = "Pirnav College",
-                ["college_address"] = "D.No. 12-3-45, College Road, Vijayawada - 520 001, Andhra Pradesh",
-                ["CollegeAddress"] = "D.No. 12-3-45, College Road, Vijayawada - 520 001, Andhra Pradesh",
+                ["college_name"] = collegeName,
+                ["CollegeName"] = collegeName,
+                ["college_address"] = campusAddress,
+                ["CollegeAddress"] = campusAddress,
                 ["custom_body"] = !string.IsNullOrWhiteSpace(purpose) ? purpose : "has demonstrated commendable academic performance and exemplary conduct",
                 ["CustomBody"] = !string.IsNullOrWhiteSpace(purpose) ? purpose : "has demonstrated commendable academic performance and exemplary conduct"
             };
@@ -603,6 +656,7 @@ public class CertificateRepository : ICertificateRepository
             string hydratedParagraphOne = ExtractCleanCertificateBody(Interpolate(cleanRawBody));
             if (string.IsNullOrWhiteSpace(hydratedParagraphOne)) hydratedParagraphOne = ExtractCleanCertificateBody(Interpolate(rawBody));
             if (string.IsNullOrWhiteSpace(hydratedParagraphOne)) hydratedParagraphOne = Interpolate(rawBody);
+            hydratedParagraphOne = SanitizeLegacyTenantText(hydratedParagraphOne, collegeName, campusName, resolvedPlace);
 
             string hydratedParagraphTwo = !string.IsNullOrWhiteSpace(purpose)
                 ? (purpose.Trim().StartsWith("This certificate", StringComparison.OrdinalIgnoreCase)
@@ -610,22 +664,29 @@ public class CertificateRepository : ICertificateRepository
                     : $"This certificate is issued for the purpose of {ExtractCleanCertificateBody(Interpolate(purpose))}.")
                 : string.Empty;
 
+            var initialChar = !string.IsNullOrWhiteSpace(collegeName) ? char.ToUpperInvariant(collegeName[0]).ToString() : "C";
+            var encodedCollegeUpper = System.Net.WebUtility.HtmlEncode(collegeName.ToUpperInvariant());
+            var encodedTagline = System.Net.WebUtility.HtmlEncode(!string.IsNullOrWhiteSpace(campusName) ? campusName : "Academic Administration");
+            var encodedAddress = System.Net.WebUtility.HtmlEncode(campusAddress);
+            var encodedBoard = System.Net.WebUtility.HtmlEncode(boardName);
+            var encodedPlace = System.Net.WebUtility.HtmlEncode(resolvedPlace);
+
             string htmlContent = $@"
 <div class=""visual-certificate-canvas {orientation.ToLowerInvariant()}"" style=""background-color: #ffffff;"">
   <div class=""cert-inner-border"" style=""border-color: {borderColor}; border-style: double; border-width: 4px;"">
     <header class=""cert-header"">
       <div class=""cert-header-grid"">
         <div class=""cert-header-left"">
-          <div class=""cert-default-logo"" style=""background-color: {borderColor};"">P</div>
+          <div class=""cert-default-logo"" style=""background-color: {borderColor};"">{initialChar}</div>
         </div>
         <div class=""cert-header-center"">
-          <h1 class=""cert-institution-name"" style=""color: {borderColor};"">PIRNAV COLLEGE</h1>
-          <p class=""cert-tagline"" style=""color: {borderColor};"">(Intermediate / Junior College)</p>
-          <p class=""cert-address"">D.No. 12-3-45, College Road, Vijayawada - 520 001, Andhra Pradesh</p>
+          <h1 class=""cert-institution-name"" style=""color: {borderColor};"">{encodedCollegeUpper}</h1>
+          <p class=""cert-tagline"" style=""color: {borderColor};"">{encodedTagline}</p>
+          <p class=""cert-address"">{encodedAddress}</p>
         </div>
         <div class=""cert-header-right"">
           <small>Affiliated to</small>
-          <strong>Board of Intermediate Education</strong>
+          <strong>{encodedBoard}</strong>
         </div>
       </div>
       <div class=""cert-title-badge-wrapper"">
@@ -646,10 +707,10 @@ public class CertificateRepository : ICertificateRepository
     <footer class=""cert-footer"">
       <div class=""cert-footer-left"">
         <p><strong>Date:</strong> {issDate:dd/MM/yyyy}</p>
-        <p><strong>Place:</strong> Vijayawada</p>
+        <p><strong>Place:</strong> {encodedPlace}</p>
       </div>
       <div class=""cert-footer-center"">
-        <div class=""cert-seal-box"">(College Seal)</div>
+        <div class=""cert-seal-box"">({encodedCollegeUpper} SEAL)</div>
       </div>
       <div class=""cert-footer-right"">
         <div class=""cert-signature-line""></div>
@@ -672,6 +733,7 @@ public class CertificateRepository : ICertificateRepository
                 BorderColor = borderColor,
                 BadgeBgColor = badgeBgColor,
                 BadgeTextColor = badgeTextColor,
+                SealText = $"{collegeName.ToUpperInvariant()}\n{resolvedPlace.ToUpperInvariant()}",
                 Purpose = purpose,
                 Remarks = remarks,
                 Status = status,
@@ -1047,25 +1109,18 @@ public class CertificateRepository : ICertificateRepository
         }
     }
 
-    // =========================================================
-    // UPDATE FEE CLEARANCE (100% Stored Procedure)
-    // =========================================================
-    public async Task<bool> UpdateFeeClearanceAsync(
+    private async Task<bool> ExecuteFeeClearanceRemarkUpdateAsync(
         int id,
-        CertificateFeeClearanceRequestDto request,
+        string remarksAddition,
         CancellationToken ct = default)
     {
         if (id <= 0) return false;
         using var connection = _database.CreateConnection();
         try
         {
-            var clearedBy = request?.ClearedBy ?? "Accounts Desk";
-            var status = request?.Status ?? "Cleared";
-            var remarksAddition = $" [Fee Clearance: {status} by {clearedBy} on {DateTime.UtcNow:dd/MM/yyyy}]";
-
             var parameters = new DynamicParameters();
             parameters.Add("p_CertificateId", id, DbType.Int32);
-            parameters.Add("p_FeeClearanceRemarks", remarksAddition, DbType.String);
+            parameters.Add("p_RemarksAddition", remarksAddition, DbType.String);
             parameters.Add("p_CampusId", null, DbType.Int32);
 
             var affected = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
@@ -1077,45 +1132,40 @@ public class CertificateRepository : ICertificateRepository
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "[CertificateRepository.UpdateFeeClearanceAsync] Error: {Message}", ex.Message);
+            _logger.LogError(ex, "[CertificateRepository.ExecuteFeeClearanceRemarkUpdateAsync] Error: {Message}", ex.Message);
             return false;
         }
     }
 
     // =========================================================
-    // GRANT FEE EXEMPTION (100% Stored Procedure)
+    // UPDATE FEE CLEARANCE (100% Stored Procedure)
     // =========================================================
-    public async Task<bool> GrantFeeExemptionAsync(
+    public Task<bool> UpdateFeeClearanceAsync(
         int id,
         CertificateFeeClearanceRequestDto request,
         CancellationToken ct = default)
     {
-        if (id <= 0) return false;
-        using var connection = _database.CreateConnection();
-        try
-        {
-            var reason = request?.ExemptionReason ?? "Principal verbal permission";
-            var authorizedBy = request?.ClearedBy ?? "Principal";
-            var dueAmt = request?.DueAmount ?? 0;
-            var remarksAddition = $" [Principal Permission Granted: {reason} (Due: Rs.{dueAmt}) by {authorizedBy} on {DateTime.UtcNow:dd/MM/yyyy}]";
+        if (id <= 0) return Task.FromResult(false);
+        var clearedBy = request?.ClearedBy ?? "Accounts Desk";
+        var status = request?.Status ?? "Cleared";
+        var remarksAddition = $" [Fee Clearance: {status} by {clearedBy} on {DateTime.UtcNow:dd/MM/yyyy HH:mm}]";
+        return ExecuteFeeClearanceRemarkUpdateAsync(id, remarksAddition, ct);
+    }
 
-            var parameters = new DynamicParameters();
-            parameters.Add("p_CertificateId", id, DbType.Int32);
-            parameters.Add("p_FeeClearanceRemarks", remarksAddition, DbType.String);
-            parameters.Add("p_CampusId", null, DbType.Int32);
-
-            var affected = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-                "sp_UpdateCertificateFeeClearance",
-                parameters,
-                commandType: CommandType.StoredProcedure,
-                cancellationToken: ct));
-            return affected > 0;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "[CertificateRepository.GrantFeeExemptionAsync] Error: {Message}", ex.Message);
-            return false;
-        }
+    // =========================================================
+    // GRANT FEE EXEMPTION (100% Stored Procedure)
+    // =========================================================
+    public Task<bool> GrantFeeExemptionAsync(
+        int id,
+        CertificateFeeClearanceRequestDto request,
+        CancellationToken ct = default)
+    {
+        if (id <= 0) return Task.FromResult(false);
+        var reason = (request?.ExemptionReason ?? "Principal verbal permission").Replace("[", "(").Replace("]", ")");
+        var authorizedBy = request?.ClearedBy ?? "Principal";
+        var dueAmt = request?.DueAmount ?? 0;
+        var remarksAddition = $" [Principal Permission Granted: {reason} (Due: Rs.{dueAmt}) by {authorizedBy} on {DateTime.UtcNow:dd/MM/yyyy HH:mm}]";
+        return ExecuteFeeClearanceRemarkUpdateAsync(id, remarksAddition, ct);
     }
 
     // =========================================================
@@ -1194,6 +1244,7 @@ public class CertificateRepository : ICertificateRepository
             return new List<CertificateResponseDto>();
 
         var results = new List<CertificateResponseDto>();
+        Exception? lastError = null;
 
         foreach (var admissionNo in request.AdmissionNos.Distinct())
         {
@@ -1218,8 +1269,14 @@ public class CertificateRepository : ICertificateRepository
             }
             catch (Exception ex)
             {
+                lastError = ex;
                 _logger.LogError(ex, "Error bulk generating for {AdmissionNo}: {Message}", admissionNo, ex.Message);
             }
+        }
+
+        if (results.Count == 0 && lastError != null)
+        {
+            throw lastError;
         }
 
         return results;
@@ -1446,8 +1503,11 @@ public class CertificateRepository : ICertificateRepository
             feeClearanceStatus = "Principal Permitted";
         else if (feeDueAmount > 0)
             feeClearanceStatus = "Dues Pending";
-        else if (string.IsNullOrWhiteSpace(feeClearanceStatus) || feeClearanceStatus.Equals("Pending Clearance", StringComparison.OrdinalIgnoreCase))
-            feeClearanceStatus = feeDueAmount == 0 ? "Cleared" : "Dues Pending";
+
+        ApplyFeeMarkersFromRemarks(remarks, ref feeClearanceStatus, ref feeExemptionReason, ref feeDueAmount);
+
+        if (string.IsNullOrWhiteSpace(feeClearanceStatus) || feeClearanceStatus.Equals("Pending Clearance", StringComparison.OrdinalIgnoreCase))
+            feeClearanceStatus = feeDueAmount > 0 ? "Dues Pending" : "Cleared";
 
         return new CertificateResponseDto
         {
@@ -1484,6 +1544,73 @@ public class CertificateRepository : ICertificateRepository
             GeneratedBy = generatedBy,
             IsActive = !status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase) && !status.Equals("Deleted", StringComparison.OrdinalIgnoreCase)
         };
+    }
+
+    private static string ExtractPlaceFromAddress(string? address, string? campusName)
+    {
+        if (!string.IsNullOrWhiteSpace(address))
+        {
+            var parts = address.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length > 0)
+            {
+                var candidate = parts[^1];
+                // Strip trailing pincode digits if last segment is "City - 500001" or "Telangana"
+                var cleaned = Regex.Replace(candidate, @"\s*[-–]?\s*\d{6}\s*$", "").Trim();
+                if (!string.IsNullOrWhiteSpace(cleaned) && !cleaned.Equals("India", StringComparison.OrdinalIgnoreCase))
+                    return cleaned;
+            }
+        }
+        return !string.IsNullOrWhiteSpace(campusName) ? campusName.Trim() : "Campus";
+    }
+
+    private static string SanitizeLegacyTenantText(string text, string collegeName, string campusName, string place)
+    {
+        if (string.IsNullOrWhiteSpace(text) || collegeName.Contains("Pirnav", StringComparison.OrdinalIgnoreCase))
+            return text;
+
+        var campusLabel = !string.IsNullOrWhiteSpace(campusName) ? $"{collegeName} ({campusName})" : collegeName;
+        var updated = Regex.Replace(
+            text,
+            @"Pirnav\s+College\s*\([^)]*\)\s*,?\s*(?:Vijayawada)?",
+            campusLabel,
+            RegexOptions.IgnoreCase);
+        updated = Regex.Replace(updated, @"Pirnav\s+(?:Educational\s+Society|Junior\s+College|College)", collegeName, RegexOptions.IgnoreCase);
+        updated = Regex.Replace(updated, @"\bVijayawada\b", place, RegexOptions.IgnoreCase);
+        return updated;
+    }
+
+    private static void ApplyFeeMarkersFromRemarks(
+        string? remarks,
+        ref string feeClearanceStatus,
+        ref string? feeExemptionReason,
+        ref decimal feeDueAmount)
+    {
+        if (string.IsNullOrWhiteSpace(remarks)) return;
+
+        var exemptionMatches = Regex.Matches(remarks, @"\[Principal Permission Granted:\s*([^\]]+)\]", RegexOptions.IgnoreCase);
+        if (exemptionMatches.Count > 0)
+        {
+            var rawNote = exemptionMatches[^1].Groups[1].Value.Trim();
+            var reasonOnly = Regex.Replace(rawNote, @"\s*\(Due:\s*Rs\.[^)]*\)\s*by\s+.*$", "", RegexOptions.IgnoreCase).Trim();
+            feeClearanceStatus = "Principal Permitted";
+            feeExemptionReason = !string.IsNullOrWhiteSpace(reasonOnly) ? reasonOnly : "Principal Permission Granted";
+            return;
+        }
+
+        var clearanceMatches = Regex.Matches(remarks, @"\[Fee Clearance:\s*([^\]\r\n]+)\]", RegexOptions.IgnoreCase);
+        if (clearanceMatches.Count > 0)
+        {
+            var latestClearance = clearanceMatches[^1].Groups[1].Value.Trim();
+            if (latestClearance.StartsWith("Cleared", StringComparison.OrdinalIgnoreCase))
+            {
+                feeClearanceStatus = "Cleared";
+                feeDueAmount = 0m;
+            }
+            else if (latestClearance.StartsWith("Dues Pending", StringComparison.OrdinalIgnoreCase))
+            {
+                feeClearanceStatus = "Dues Pending";
+            }
+        }
     }
 
     public static string DeriveFatherName(string? studentName)

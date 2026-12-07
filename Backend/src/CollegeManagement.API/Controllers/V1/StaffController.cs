@@ -76,6 +76,16 @@ namespace CollegeManagement.API.Controllers.V1
                 }
             }
 
+            bool isSuperAdmin = User.IsInRole("Super Admin") || User.IsInRole("SuperAdmin");
+            if (!isSuperAdmin)
+            {
+                var collegeClaim = User.Claims.FirstOrDefault(c => c.Type == "CollegeId" || c.Type == "college_id" || c.Type == "collegeId");
+                if (collegeClaim != null && int.TryParse(collegeClaim.Value, out int claimCollegeId) && claimCollegeId > 0)
+                {
+                    collegeId = claimCollegeId;
+                }
+            }
+
             if (!collegeId.HasValue || collegeId <= 0)
             {
                 if (Request.Headers.TryGetValue("X-College-Id", out var colHeader) && int.TryParse(colHeader, out int colId) && colId > 0)
@@ -200,6 +210,15 @@ namespace CollegeManagement.API.Controllers.V1
         [ProducesResponseType(typeof(StaffPayrollDetailsDto), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetStaffPayrollDetails([FromRoute] int id)
         {
+            if (!IsAdminOrPrincipal() && !User.IsInRole("HR"))
+            {
+                var callerId = GetCallerStaffId();
+                if (!callerId.HasValue || callerId.Value != id)
+                {
+                    return Forbid();
+                }
+            }
+
             var details = await _staffService.GetStaffPayrollDetailsAsync(id);
             if (details == null)
                 return NotFound(new { message = $"Staff payroll details for ID {id} not found." });

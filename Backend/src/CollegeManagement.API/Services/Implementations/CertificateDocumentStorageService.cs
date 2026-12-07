@@ -18,13 +18,16 @@ public class CertificateDocumentStorageService : ICertificateDocumentStorageServ
 {
     private readonly string _storageRootFullPath;
     private readonly ILogger<CertificateDocumentStorageService> _logger;
+    private readonly ITenantContext? _tenantContext;
 
     public CertificateDocumentStorageService(
         IWebHostEnvironment env,
         IConfiguration configuration,
-        ILogger<CertificateDocumentStorageService> logger)
+        ILogger<CertificateDocumentStorageService> logger,
+        ITenantContext? tenantContext = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _tenantContext = tenantContext;
 
         // 1. Resolve configurable storage root:
         // Priority: Environment Variable > appsettings.json > Default App_Data/PrivateStorage/Certificates
@@ -117,7 +120,10 @@ public class CertificateDocumentStorageService : ICertificateDocumentStorageServ
         var fileName = $"{safeCertNo}.pdf";
 
         var now = DateTime.UtcNow;
-        var subDir = Path.Combine(now.Year.ToString("D4"), now.Month.ToString("D2"));
+        int? collegeId = _tenantContext?.CollegeId;
+        var subDir = collegeId.HasValue && collegeId.Value > 0
+            ? Path.Combine($"college_{collegeId.Value}", now.Year.ToString("D4"), now.Month.ToString("D2"))
+            : Path.Combine(now.Year.ToString("D4"), now.Month.ToString("D2"));
         var targetDirectory = Path.Combine(_storageRootFullPath, subDir);
 
         if (!Directory.Exists(targetDirectory))
@@ -131,7 +137,9 @@ public class CertificateDocumentStorageService : ICertificateDocumentStorageServ
         await File.WriteAllBytesAsync(destinationFullPath, documentBytes, ct);
 
         var fileInfo = new FileInfo(destinationFullPath);
-        var relativePath = $"certificates/{now.Year:D4}/{now.Month:D2}/{fileName}";
+        var relativePath = collegeId.HasValue && collegeId.Value > 0
+            ? $"certificates/college_{collegeId.Value}/{now.Year:D4}/{now.Month:D2}/{fileName}"
+            : $"certificates/{now.Year:D4}/{now.Month:D2}/{fileName}";
 
         _logger.LogInformation("[CertificateStorage] Successfully saved document {CertNo} ({Size} bytes) at {RelativePath}", 
             certificateNumber, fileInfo.Length, relativePath);

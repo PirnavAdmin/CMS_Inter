@@ -38,6 +38,7 @@ import * as XLSX from "xlsx";
 import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
 import { useCampusContext } from "@/context/CampusContext.jsx";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
+import { getAuthUser } from "@/modules/auth/authStorage.js";
 import apiClient from "@/api/axios.js";
 import templateApi from "@/api/templateApi.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
@@ -201,8 +202,23 @@ const BLANK_TEMPLATE = {
 
 export default function OfferLetterConfigurationPage() {
   const navigate = useNavigate();
-  const { selectedCampus } = useCampusContext?.() || {};
+  const { selectedCampus, selectedCampusId, loading: campusLoading } = useCampusContext?.() || {};
   const { selectedBoard } = useAcademicContext?.() || {};
+  const authUser = getAuthUser();
+  const isTenantCollege = Boolean(authUser?.collegeId && Number(authUser.collegeId) > 1);
+  const resolvedCollegeName = (
+    authUser?.collegeName ||
+    selectedCampus?.collegeName ||
+    selectedCampus?.campusName ||
+    selectedCampus?.name ||
+    "Institution"
+  ).trim();
+  const resolvedCollegeInitials = resolvedCollegeName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 3)
+    .map((w) => w[0]?.toUpperCase() || "")
+    .join("") || "CMS";
 
   // 3 Tabs: catalog, editor, automation
   const [activeTab, setActiveTab] = useState("catalog");
@@ -214,6 +230,9 @@ export default function OfferLetterConfigurationPage() {
   const [toastMessage, setToastMessage] = useState("");
   const [toastType, setToastType] = useState("success");
   const [saving, setSaving] = useState(false);
+  const [designerErrors, setDesignerErrors] = useState({});
+  const [automationErrors, setAutomationErrors] = useState({});
+  const [tokenModalError, setTokenModalError] = useState("");
 
   // Dynamic token management with admin-created custom tokens
   const [availableTokens, setAvailableTokens] = useState(() => {
@@ -293,7 +312,7 @@ export default function OfferLetterConfigurationPage() {
 
   const loadWorkflowConfig = async () => {
     try {
-      const res = await apiClient.get(apiEndpoints.staff.offerLetterWorkflowConfig);
+      const res = await apiClient.get(apiEndpoints.faculty.offerLetterWorkflowConfig);
       if (res?.data) {
         setAutomationSettings((prev) => ({
           ...prev,
@@ -306,12 +325,28 @@ export default function OfferLetterConfigurationPage() {
     }
   };
 
-  const loadRequests = async () => {
+  const isRequestPending = (profileStatus) => {
+    const s = String(profileStatus || "").trim().toLowerCase();
+    return (
+      s !== "completed" &&
+      s !== "approved" &&
+      s !== "underverification" &&
+      s !== "changes required" &&
+      s !== "needscorrection" &&
+      s !== "onboarding discontinued" &&
+      s !== "discontinued"
+    );
+  };
+
+  const loadRequests = async (forceRefresh = false) => {
     setLoadingRequests(true);
     try {
-      const campusId = selectedCampus?.campusId ?? selectedCampus?.id;
-      const res = await apiClient.get(apiEndpoints.staff.offerLetterWorkflowRequests, {
-        params: campusId ? { campusId } : undefined,
+      const campusId = selectedCampusId ?? selectedCampus?.campusId ?? selectedCampus?.id;
+      const params = {};
+      if (campusId) params.campusId = campusId;
+      if (forceRefresh === true) params._t = Date.now();
+      const res = await apiClient.get(apiEndpoints.faculty.offerLetterWorkflowRequests, {
+        params: Object.keys(params).length > 0 ? params : undefined,
       });
       if (Array.isArray(res?.data)) {
         setRequests(res.data);
@@ -327,9 +362,10 @@ export default function OfferLetterConfigurationPage() {
   };
 
   useEffect(() => {
+    if (campusLoading) return;
     loadWorkflowConfig();
     loadRequests();
-  }, [selectedCampus]);
+  }, [campusLoading, selectedCampus, selectedCampusId]);
 
   useEffect(() => {
     const tab = searchParams.get("tab");
@@ -363,10 +399,11 @@ export default function OfferLetterConfigurationPage() {
   const [loadingProofingPayroll, setLoadingProofingPayroll] = useState(false);
 
   useEffect(() => {
+    if (campusLoading) return;
     let isMounted = true;
     async function loadProofingStaff() {
       try {
-        const campusId = selectedCampus?.campusId ?? selectedCampus?.id;
+        const campusId = selectedCampusId ?? selectedCampus?.campusId ?? selectedCampus?.id;
         const res = await apiClient.get(apiEndpoints.faculty.list, {
           params: { PageNumber: 1, PageSize: 50, CampusId: campusId || undefined }
         });
@@ -380,7 +417,7 @@ export default function OfferLetterConfigurationPage() {
     }
     loadProofingStaff();
     return () => { isMounted = false; };
-  }, [selectedCampus]);
+  }, [campusLoading, selectedCampus, selectedCampusId]);
 
   useEffect(() => {
     let isMounted = true;
@@ -489,7 +526,7 @@ export default function OfferLetterConfigurationPage() {
           AnnualCtc: ctcStr,
           Hra: "As per institutional bylaws",
           SpecialAllowance: "Included in Gross Salary",
-          InstitutionName: currentDraft?.institutionName || selectedCampus?.collegeName || campusName || "Institution",
+          InstitutionName: currentDraft?.institutionName || resolvedCollegeName,
         },
       };
     }
@@ -530,19 +567,20 @@ export default function OfferLetterConfigurationPage() {
         AnnualCtc: isPrincipal ? "₹16,20,000" : isNonTeaching ? "₹5,76,000" : "₹8,22,000",
         Hra: "As per institutional bylaws",
         SpecialAllowance: "Included in Gross Salary",
-        InstitutionName: currentDraft?.institutionName || selectedCampus?.collegeName || campusName || "Institution",
+        InstitutionName: currentDraft?.institutionName || resolvedCollegeName,
       },
     };
-  }, [selectedCampus, selectedBoard, currentDraft, selectedProofingStaffId, proofingStaffList, proofingStaffPayroll]);
+  }, [selectedCampus, selectedBoard, currentDraft, selectedProofingStaffId, proofingStaffList, proofingStaffPayroll, resolvedCollegeName]);
 
   // Fetch live number series config from ID & Number Series module with fallback to cached/canonical
   const [liveSeriesConfig, setLiveSeriesConfig] = useState(null);
 
   useEffect(() => {
+    if (campusLoading) return;
     let active = true;
     async function loadSeries() {
       try {
-        const campusId = selectedCampus?.id ?? selectedCampus?.campusId;
+        const campusId = selectedCampusId ?? selectedCampus?.campusId ?? selectedCampus?.id;
         const res = await getNumberSeriesList(campusId);
         const list = res?.data || res || [];
         if (Array.isArray(list)) {
@@ -563,12 +601,13 @@ export default function OfferLetterConfigurationPage() {
     }
     loadSeries();
     return () => { active = false; };
-  }, [selectedCampus]);
+  }, [campusLoading, selectedCampus, selectedCampusId]);
 
   const offerLetterSeriesConfig = useMemo(() => {
     if (liveSeriesConfig) return liveSeriesConfig;
+    const campusId = selectedCampusId ?? selectedCampus?.campusId ?? selectedCampus?.id;
     try {
-      const allSeries = readNumberSeriesSettings();
+      const allSeries = readNumberSeriesSettings(campusId);
       const found = allSeries.find(
         (s) =>
           s.seriesCode === "OFFER_LETTER_NO" ||
@@ -582,23 +621,25 @@ export default function OfferLetterConfigurationPage() {
       seriesCode: "OFFER_LETTER_NO",
       name: "Staff Offer Letter Number",
       format: "{CAMPUS}-OL/{YEAR}/{SEQ}",
-      prefix: "PC-OL",
+      prefix: "OL",
       numberLength: 4,
     };
-  }, [liveSeriesConfig]);
+  }, [liveSeriesConfig, selectedCampusId, selectedCampus]);
 
-  // Format preview (showing pattern rather than hardcoded sequential count like 0001)
+  // Format preview (replacing {PREFIX}, {CAMPUS}, {YEAR}, and preserving/expanding {SEQ})
   const offerLetterFormatPreview = useMemo(() => {
-    const campusCode = selectedCampus?.campusCode || "MAIN";
+    const campusCode = selectedCampus?.campusCode || selectedCampus?.code || "MAIN";
     const year = new Date().getFullYear();
-    const rawFormat = offerLetterSeriesConfig?.format || "{CAMPUS}-OL/{YEAR}/{SEQ}";
+    const rawFormat = offerLetterSeriesConfig?.format || offerLetterSeriesConfig?.formatPattern || "{CAMPUS}-OL/{YEAR}/{SEQ}";
+    const prefix = offerLetterSeriesConfig?.prefix || `${campusCode}-OL`;
     return rawFormat
+      .replace(/{PREFIX}/gi, prefix)
       .replace(/{CAMPUS}/gi, campusCode)
       .replace(/{YEAR}|{YYYY}/gi, String(year))
       .replace(/{DEPT}/gi, "{DEPT}");
   }, [selectedCampus, offerLetterSeriesConfig]);
 
-  // Combined roles from Database (/api/v1/roles) + Standard intermediate presets
+  // Combined roles from Database (/api/v1/roles) + Standard intermediate presets (excluding non-staff portal roles)
   const combinedRoleCategories = useMemo(() => {
     const base = [
       "Teaching Staff",
@@ -607,9 +648,12 @@ export default function OfferLetterConfigurationPage() {
       "Non-Teaching Staff",
       "All Staff",
     ];
+    const excludedNonStaff = new Set(["student", "parent", "parents", "guardian", "alumni"]);
     dbRoles.forEach((r) => {
-      if (!base.some((b) => b.toLowerCase() === r.toLowerCase())) {
-        base.push(r);
+      const normalized = String(r || "").trim();
+      if (!normalized || excludedNonStaff.has(normalized.toLowerCase())) return;
+      if (!base.some((b) => b.toLowerCase() === normalized.toLowerCase())) {
+        base.push(normalized);
       }
     });
     return base;
@@ -637,64 +681,82 @@ export default function OfferLetterConfigurationPage() {
   }, []);
 
   // Load Offer Letter templates strictly for the current college/campus from Backend API
-  useEffect(() => {
-    let active = true;
-    async function loadBackendTemplates() {
-      try {
-        const campusId = selectedCampus?.campusId ?? selectedCampus?.id;
-        const res = await templateApi.getTemplates({
-          category: "Offer Letter",
-          ...(campusId ? { campusId } : {}),
-        });
-        const rawItems = res?.items || res?.data?.items || (Array.isArray(res) ? res : []);
-        if (!active) return;
-        if (Array.isArray(rawItems) && rawItems.length > 0) {
-          const loaded = rawItems.map((item) => {
-            let parsedMeta = {};
+  const reloadOfferLetterTemplates = React.useCallback(async () => {
+    if (campusLoading) return;
+    try {
+      const campusId = selectedCampusId ?? selectedCampus?.campusId ?? selectedCampus?.id;
+      const res = await templateApi.getTemplates({
+        pageSize: 100,
+        ...(campusId ? { campusId } : {}),
+      });
+      const rawItems = res?.items || res?.data?.items || (Array.isArray(res) ? res : []);
+      const offerItems = (Array.isArray(rawItems) ? rawItems : []).filter((item) => {
+        const cat = String(item.category || "").trim().toLowerCase();
+        const code = String(item.templateCode || "").trim().toLowerCase();
+        const title = String(item.title || "").trim().toLowerCase();
+        if (code === "offer_letter_automation_config" || cat === "offerletterconfig") return false;
+        return (
+          cat === "offerletter" ||
+          cat === "offer letter" ||
+          code.startsWith("offer_letter") ||
+          (cat === "letter" && title.includes("offer letter"))
+        );
+      });
+
+      if (offerItems.length > 0) {
+        const loaded = offerItems.map((item) => {
+          let parsedMeta = {};
+          const rawBody = String(item.contentBody || "").trim();
+          if (rawBody.startsWith("{")) {
             try {
-              parsedMeta = JSON.parse(item.contentBody || "{}");
+              parsedMeta = JSON.parse(rawBody);
             } catch {}
-            return {
-              id: item.id || item.templateCode || `TMPL_${Date.now()}`,
-              dbId: item.id,
-              templateCode: item.templateCode,
-              title: item.title,
-              category: "Offer Letter",
-              roleCategory: parsedMeta.roleCategory || "Teaching Staff",
-              isDefault: Boolean(item.isDefault ?? item.isActive),
-              version: String(item.version || "1.0"),
-              numberSeriesCode: parsedMeta.numberSeriesCode || "OFFER_LETTER_NO",
-              subject: parsedMeta.subject || "Letter of Appointment & Service Terms",
-              institutionName: parsedMeta.institutionName || selectedCampus?.collegeName || selectedCampus?.campusName || "",
-              departmentOffice: parsedMeta.departmentOffice || "OFFICE OF HUMAN RESOURCES & ADMINISTRATION",
-              documentHeading: parsedMeta.documentHeading || "OFFICIAL APPOINTMENT ORDER",
-              probationPeriodMonths: parsedMeta.probationPeriodMonths || 6,
-              noticePeriodMonths: parsedMeta.noticePeriodMonths || 3,
-              openingStatement: parsedMeta.openingStatement || BLANK_TEMPLATE.openingStatement,
-              termsAndConditions: parsedMeta.termsAndConditions || BLANK_TEMPLATE.termsAndConditions,
-              authorizedSignatoryName: parsedMeta.authorizedSignatoryName || BLANK_TEMPLATE.authorizedSignatoryName,
-              authorizedSignatoryRole: parsedMeta.authorizedSignatoryRole || BLANK_TEMPLATE.authorizedSignatoryRole,
-              includeSalaryTable: parsedMeta.includeSalaryTable !== false,
-              includeSpecsBox: parsedMeta.includeSpecsBox !== false,
-              includeAcceptanceSlip: parsedMeta.includeAcceptanceSlip !== false,
-            };
-          });
-          setTemplates(loaded);
-          setSelectedTemplateId((curr) => (loaded.some((t) => String(t.id) === String(curr)) ? curr : loaded[0].id));
-        } else {
-          setTemplates([]);
-          setSelectedTemplateId(null);
-        }
-      } catch (err) {
-        if (active) {
-          setTemplates([]);
-          setSelectedTemplateId(null);
-        }
+          }
+          return {
+            id: item.id || item.templateCode || `TMPL_${Date.now()}`,
+            dbId: item.id,
+            templateCode: item.templateCode,
+            title: item.title,
+            category: "OfferLetter",
+            roleCategory: parsedMeta.roleCategory || "Teaching Staff",
+            isDefault: Boolean(item.isDefault),
+            isActive: item.isActive !== false,
+            version: String(item.version || "1"),
+            numberSeriesCode: parsedMeta.numberSeriesCode || "OFFER_LETTER_NO",
+            subject: parsedMeta.subject || "Letter of Appointment & Service Terms",
+            institutionName: parsedMeta.institutionName || resolvedCollegeName,
+            departmentOffice: parsedMeta.departmentOffice || "OFFICE OF HUMAN RESOURCES & ADMINISTRATION",
+            documentHeading: parsedMeta.documentHeading || "OFFICIAL APPOINTMENT ORDER",
+            probationPeriodMonths: parsedMeta.probationPeriodMonths ?? 6,
+            noticePeriodMonths: parsedMeta.noticePeriodMonths ?? 3,
+            openingStatement:
+              parsedMeta.openingStatement ||
+              (!rawBody.startsWith("{") && rawBody && !/<[a-z][\s\S]*>/i.test(rawBody)
+                ? rawBody
+                : BLANK_TEMPLATE.openingStatement),
+            termsAndConditions: parsedMeta.termsAndConditions || BLANK_TEMPLATE.termsAndConditions,
+            authorizedSignatoryName: parsedMeta.authorizedSignatoryName || BLANK_TEMPLATE.authorizedSignatoryName,
+            authorizedSignatoryRole: parsedMeta.authorizedSignatoryRole || BLANK_TEMPLATE.authorizedSignatoryRole,
+            includeSalaryTable: parsedMeta.includeSalaryTable !== false,
+            includeSpecsBox: parsedMeta.includeSpecsBox !== false,
+            includeAcceptanceSlip: parsedMeta.includeAcceptanceSlip !== false,
+          };
+        });
+        setTemplates(loaded);
+        setSelectedTemplateId((curr) => (loaded.some((t) => String(t.id) === String(curr)) ? curr : loaded[0].id));
+      } else {
+        setTemplates([]);
+        setSelectedTemplateId(null);
       }
+    } catch (err) {
+      setTemplates([]);
+      setSelectedTemplateId(null);
     }
-    loadBackendTemplates();
-    return () => { active = false; };
-  }, [selectedCampus]);
+  }, [campusLoading, selectedCampus, selectedCampusId, resolvedCollegeName]);
+
+  useEffect(() => {
+    reloadOfferLetterTemplates();
+  }, [reloadOfferLetterTemplates]);
 
   const notify = (msg, type = "success") => {
     setToastMessage(msg);
@@ -703,6 +765,9 @@ export default function OfferLetterConfigurationPage() {
   };
 
   const handleUpdateActiveTemplate = (field, value) => {
+    if (designerErrors[field]) {
+      setDesignerErrors((prev) => ({ ...prev, [field]: "" }));
+    }
     if (isCreatingNew) {
       setNewTemplateDraft((prev) => ({
         ...prev,
@@ -721,7 +786,7 @@ export default function OfferLetterConfigurationPage() {
   const handleInsertToken = (token) => {
     const currentVal = isCreatingNew
       ? newTemplateDraft.termsAndConditions || ""
-      : activeTemplate.termsAndConditions || "";
+      : activeTemplate?.termsAndConditions || "";
     handleUpdateActiveTemplate("termsAndConditions", currentVal + "\n" + token);
     notify(`Inserted ${token} into terms & conditions`);
   };
@@ -729,9 +794,10 @@ export default function OfferLetterConfigurationPage() {
   // Start fresh template creation (never saves to DB or catalog until user clicks Save)
   const handleStartCreateTemplate = () => {
     const newId = `OFFER_LETTER_CUSTOM_${Date.now()}`;
+    setDesignerErrors({});
     setNewTemplateDraft({
       ...BLANK_TEMPLATE,
-      institutionName: selectedCampus?.collegeName || selectedCampus?.campusName || "",
+      institutionName: resolvedCollegeName,
       id: newId,
       templateCode: newId,
       title: "",
@@ -743,67 +809,78 @@ export default function OfferLetterConfigurationPage() {
   // Cancel template creation and discard draft
   const handleCancelCreateTemplate = () => {
     setIsCreatingNew(false);
+    setDesignerErrors({});
     setNewTemplateDraft(BLANK_TEMPLATE);
     setActiveTab("catalog");
   };
 
-  // Explicit Save Template
+  // Explicit Save Template with strict validation & honest API persistence
   const handleSaveTemplate = async () => {
     const target = isCreatingNew ? newTemplateDraft : activeTemplate;
-    if (!target.title || !target.title.trim()) {
-      notify("Please provide a Template Title before saving.", "error");
+    if (!target) return;
+
+    const errors = {};
+    if (!target.title || !target.title.trim()) errors.title = "Please provide a Template Title before saving.";
+    if (!target.documentHeading || !target.documentHeading.trim()) errors.documentHeading = "Document Title Header is required.";
+    const prob = Number(target.probationPeriodMonths);
+    if (!Number.isInteger(prob) || prob < 0 || prob > 24) {
+      errors.probationPeriodMonths = "Probation period must be an integer between 0 and 24 months.";
+    }
+    const notice = Number(target.noticePeriodMonths);
+    if (!Number.isInteger(notice) || notice < 0 || notice > 12) {
+      errors.noticePeriodMonths = "Notice period must be an integer between 0 and 12 months.";
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setDesignerErrors(errors);
+      notify(Object.values(errors)[0], "error");
       return;
     }
 
+    setDesignerErrors({});
+    const wasCreating = isCreatingNew;
     setSaving(true);
     try {
-      let updatedTemplates = [...templates];
-      if (isCreatingNew) {
-        const finalNew = {
-          ...target,
-          id: target.id || `OFFER_LETTER_CUSTOM_${Date.now()}`,
-          templateCode: target.templateCode || `OFFER_LETTER_CUSTOM_${Date.now().toString().slice(-4)}`,
-        };
-        updatedTemplates.push(finalNew);
-        setTemplates(updatedTemplates);
-        setSelectedTemplateId(finalNew.id);
-        setIsCreatingNew(false);
+      const campusId = selectedCampusId ?? selectedCampus?.campusId ?? selectedCampus?.id;
+      const cleanTarget = {
+        ...target,
+        title: target.title.trim(),
+        subject: (target.subject || "Letter of Appointment & Service Terms").trim(),
+        documentHeading: target.documentHeading.trim(),
+        probationPeriodMonths: prob,
+        noticePeriodMonths: notice,
+      };
+      const payload = {
+        templateCode: cleanTarget.templateCode || `OFFER_LETTER_${Date.now()}`,
+        title: cleanTarget.title,
+        category: "OfferLetter",
+        certificateType: "OfferLetter",
+        contentBody: JSON.stringify(cleanTarget),
+        placeholders: availableTokens.map((p) => p.token),
+        isDefault: Boolean(cleanTarget.isDefault),
+        isActive: true,
+      };
+
+      let savedRecord = null;
+      if (cleanTarget.dbId) {
+        savedRecord = await templateApi.updateTemplate(cleanTarget.dbId, payload, campusId);
+      } else {
+        savedRecord = await templateApi.createTemplate(payload, campusId);
       }
 
-      // Persisting directly to backend database per college
-
-      // Save to backend template repository (update existing DB row or create new)
-      try {
-        const campusId = selectedCampus?.campusId ?? selectedCampus?.id;
-        const payload = {
-          templateCode: target.templateCode || `OFFER_LETTER_${Date.now()}`,
-          title: target.title,
-          category: "Offer Letter",
-          contentBody: JSON.stringify(target),
-          placeholders: availableTokens.map((p) => p.token),
-          isDefault: Boolean(target.isDefault),
-          isActive: true,
-        };
-        if (target.dbId) {
-          await templateApi.updateTemplate(target.dbId, payload, campusId);
-        } else {
-          const created = await templateApi.createTemplate(payload, campusId);
-          if (created?.id) {
-            setTemplates((prev) => prev.map((t) => (String(t.id) === String(target.id) || t.templateCode === payload.templateCode ? { ...t, id: created.id, dbId: created.id } : t)));
-            setSelectedTemplateId(created.id);
-          }
-        }
-      } catch (apiErr) {
-        console.warn("Offer letter template DB save error:", apiErr);
+      setIsCreatingNew(false);
+      await reloadOfferLetterTemplates();
+      if (savedRecord?.id) {
+        setSelectedTemplateId(savedRecord.id);
       }
-
       notify(
-        isCreatingNew
+        wasCreating
           ? "New offer letter template created and saved successfully!"
           : "Offer letter template updated successfully!"
       );
-    } catch (err) {
-      notify("Saved to browser storage successfully.");
+    } catch (apiErr) {
+      const msg = apiErr?.response?.data?.message || apiErr?.message || "Failed to save offer letter template.";
+      notify(msg, "error");
     } finally {
       setSaving(false);
     }
@@ -811,41 +888,64 @@ export default function OfferLetterConfigurationPage() {
 
   const handleDeleteTemplate = async (id) => {
     const target = templates.find((t) => String(t.id) === String(id));
-    if (target?.dbId || typeof id === "number") {
-      try {
-        await templateApi.deleteTemplate(target?.dbId || id);
-      } catch (err) {
-        console.warn("Delete offer letter template error:", err);
+    const campusId = selectedCampusId ?? selectedCampus?.campusId ?? selectedCampus?.id;
+    try {
+      if (target?.dbId || (typeof id === "number" && id > 0)) {
+        await templateApi.deleteTemplate(target?.dbId || id, campusId);
       }
+      const filtered = templates.filter((t) => String(t.id) !== String(id));
+      setTemplates(filtered);
+      if (String(selectedTemplateId) === String(id)) {
+        setSelectedTemplateId(filtered[0]?.id || null);
+      }
+      notify("Template deleted successfully.");
+    } catch (err) {
+      notify(err?.response?.data?.message || "Failed to delete offer letter template.", "error");
     }
-    const filtered = templates.filter((t) => String(t.id) !== String(id));
-    setTemplates(filtered);
-    if (String(selectedTemplateId) === String(id)) {
-      setSelectedTemplateId(filtered[0]?.id || null);
-    }
-    notify("Template deleted successfully.");
   };
 
   const handleSaveAutomation = async () => {
+    const errors = {};
+    const ccEmail = (automationSettings.ccHrEmail || "").trim();
+    if (ccEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ccEmail)) {
+      errors.ccHrEmail = "Enter a valid Notification CC email address.";
+    }
+    if (!automationSettings.attachPdfFilenamePattern || !automationSettings.attachPdfFilenamePattern.trim()) {
+      errors.attachPdfFilenamePattern = "Attached PDF Filename Pattern is required.";
+    } else if (!/\.pdf$/i.test(automationSettings.attachPdfFilenamePattern.trim())) {
+      errors.attachPdfFilenamePattern = "Filename pattern must end with .pdf.";
+    }
+    if (!automationSettings.emailSubject || !automationSettings.emailSubject.trim()) {
+      errors.emailSubject = "Email Subject is required.";
+    }
+    if (!automationSettings.emailBody || !automationSettings.emailBody.trim()) {
+      errors.emailBody = "Email Body Message is required.";
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setAutomationErrors(errors);
+      notify(Object.values(errors)[0], "error");
+      return;
+    }
+
+    setAutomationErrors({});
     try {
       const pref = automationSettings.workflowPreference || (automationSettings.autoSendOnSubmission ? "Automatic" : "AdminApproval");
       const payload = {
         workflowPreference: pref,
         autoSendOnSubmission: pref === "Automatic",
         autoSendOnApproval: true,
-        ccHrEmail: automationSettings.ccHrEmail || "",
-        emailSubject: automationSettings.emailSubject || "",
-        emailBody: automationSettings.emailBody || "",
-        attachPdfFilenamePattern: automationSettings.attachPdfFilenamePattern || "Offer_Letter_{{EmployeeId}}.pdf",
+        ccHrEmail: ccEmail,
+        emailSubject: automationSettings.emailSubject.trim(),
+        emailBody: automationSettings.emailBody.trim(),
+        attachPdfFilenamePattern: automationSettings.attachPdfFilenamePattern.trim(),
       };
-      await apiClient.post(apiEndpoints.staff.offerLetterWorkflowConfig, payload);
-      // Persisted directly per college via API
+      await apiClient.post(apiEndpoints.faculty.offerLetterWorkflowConfig, payload);
       setAutomationSettings((prev) => ({ ...prev, ...payload }));
       notify("Offer letter workflow and automation preferences saved successfully!");
     } catch (err) {
       console.error("Save automation failed:", err);
-      // Persisted directly per college via API
-      notify("Saved locally. Could not synchronize to server.", "error");
+      notify(err?.response?.data?.message || "Failed to save offer letter workflow configuration.", "error");
     }
   };
 
@@ -853,7 +953,7 @@ export default function OfferLetterConfigurationPage() {
     if (!activeVerifyRequest) return;
     setIsSubmittingDecision(true);
     try {
-      await apiClient.post(apiEndpoints.staff.offerLetterWorkflowVerify(activeVerifyRequest.staffId), {
+      await apiClient.post(apiEndpoints.faculty.offerLetterWorkflowVerify(activeVerifyRequest.staffId), {
         verificationNotes: verificationNotes.trim()
       });
       notify(`Staff #${activeVerifyRequest.employeeId} onboarding marked as Under Verification.`);
@@ -871,7 +971,7 @@ export default function OfferLetterConfigurationPage() {
     if (!activeApproveRequest) return;
     setIsSubmittingDecision(true);
     try {
-      await apiClient.post(apiEndpoints.staff.offerLetterWorkflowApprove(activeApproveRequest.staffId), {
+      await apiClient.post(apiEndpoints.faculty.offerLetterWorkflowApprove(activeApproveRequest.staffId), {
         remarks: approvalRemarks.trim()
       });
       notify(`Offer letter approved and emailed to ${activeApproveRequest.staffName}!`);
@@ -897,7 +997,7 @@ export default function OfferLetterConfigurationPage() {
     }
     setIsSubmittingDecision(true);
     try {
-      await apiClient.post(apiEndpoints.staff.offerLetterWorkflowReject(activeRejectRequest.staffId), {
+      await apiClient.post(apiEndpoints.faculty.offerLetterWorkflowReject(activeRejectRequest.staffId), {
         rejectionReason: rejectionReason.trim(),
         scenario: rejectionScenario,
         revisedOnboardingDate: revisedDate ? new Date(revisedDate).toISOString() : null,
@@ -918,7 +1018,7 @@ export default function OfferLetterConfigurationPage() {
 
   const handleDownloadStaffOfferPdf = async (staffId, empId) => {
     try {
-      const res = await apiClient.get(apiEndpoints.staff.offerLetterPdf(staffId), {
+      const res = await apiClient.get(apiEndpoints.faculty.offerLetterPdf(staffId), {
         responseType: "blob",
       });
       const blob = new Blob([res.data], { type: "application/pdf" });
@@ -936,42 +1036,69 @@ export default function OfferLetterConfigurationPage() {
     }
   };
 
-  // Mark as active default template (ensures only one default exists within scope)
-  const handleSetDefault = (id) => {
-    const updated = templates.map((t) => ({
-      ...t,
-      isDefault: t.id === id,
-    }));
-    setTemplates(updated);
-    // Persisted directly per college via API
-    const target = templates.find((t) => t.id === id);
-    notify(`Template "${target?.title || id}" marked as active default.`);
+  // Mark as active default template via Backend API
+  const handleSetDefault = async (id) => {
+    const target = templates.find((t) => String(t.id) === String(id));
+    const campusId = selectedCampusId ?? selectedCampus?.campusId ?? selectedCampus?.id;
+    try {
+      if (target?.dbId || (typeof id === "number" && id > 0)) {
+        await templateApi.setDefaultTemplate(target?.dbId || id, campusId);
+        await reloadOfferLetterTemplates();
+      } else {
+        setTemplates((prev) => prev.map((t) => ({ ...t, isDefault: String(t.id) === String(id) })));
+      }
+      notify(`Template "${target?.title || id}" marked as active default.`);
+    } catch (err) {
+      notify(err?.response?.data?.message || "Failed to set template as default.", "error");
+    }
   };
 
-  // Unmark / Remove default status
-  const handleRemoveDefault = (id) => {
-    const updated = templates.map((t) => (t.id === id ? { ...t, isDefault: false } : t));
-    setTemplates(updated);
-    // Persisted directly per college via API
-    const target = templates.find((t) => t.id === id);
-    notify(`Default status removed from "${target?.title || id}".`);
+  // Unmark / Remove default status via Backend API
+  const handleRemoveDefault = async (id) => {
+    const target = templates.find((t) => String(t.id) === String(id));
+    const campusId = selectedCampusId ?? selectedCampus?.campusId ?? selectedCampus?.id;
+    try {
+      if (target?.dbId) {
+        const cleanTarget = { ...target, isDefault: false };
+        await templateApi.updateTemplate(
+          target.dbId,
+          {
+            templateCode: cleanTarget.templateCode,
+            title: cleanTarget.title,
+            category: "OfferLetter",
+            certificateType: "OfferLetter",
+            contentBody: JSON.stringify(cleanTarget),
+            placeholders: availableTokens.map((p) => p.token),
+            isDefault: false,
+            isActive: true,
+          },
+          campusId
+        );
+        await reloadOfferLetterTemplates();
+      } else {
+        setTemplates((prev) => prev.map((t) => (String(t.id) === String(id) ? { ...t, isDefault: false } : t)));
+      }
+      notify(`Default status removed from "${target?.title || id}".`);
+    } catch (err) {
+      notify(err?.response?.data?.message || "Failed to remove default status.", "error");
+    }
   };
 
   const handleDuplicateTemplate = (tmpl) => {
-    const newId = `${tmpl.id}_COPY_${Date.now().toString().slice(-4)}`;
+    const newId = `${tmpl.templateCode || tmpl.id}_COPY_${Date.now().toString().slice(-4)}`;
     const newTmpl = {
       ...tmpl,
       id: newId,
+      dbId: undefined,
       templateCode: newId,
       title: `${tmpl.title} (Copy)`,
       isDefault: false,
     };
-    const updated = [...templates, newTmpl];
-    setTemplates(updated);
-    // Persisted directly per college via API
-    setSelectedTemplateId(newId);
+    setDesignerErrors({});
+    setNewTemplateDraft(newTmpl);
+    setIsCreatingNew(true);
     setActiveTab("editor");
-    notify("Template duplicated successfully.");
+    notify("Template loaded as a new draft — click Save to persist.");
   };
 
   // Live Token Replacer for Document Preview
@@ -983,17 +1110,15 @@ export default function OfferLetterConfigurationPage() {
       const reg = new RegExp(`{{${k}}}`, "g");
       resolved = resolved.replace(reg, String(val));
     });
-    // Replace custom tokens
     availableTokens.forEach((t) => {
       if (t.sampleValue) {
         resolved = resolved.split(t.token).join(t.sampleValue);
       }
     });
-    // Replace institutional tokens
-    resolved = resolved.replace(/{{InstitutionName}}/g, tmpl?.institutionName || selectedCampus?.collegeName || selectedCampus?.campusName || "Institution");
+    resolved = resolved.replace(/{{InstitutionName}}/g, tmpl?.institutionName || resolvedCollegeName);
     resolved = resolved.replace(/{{DepartmentOffice}}/g, tmpl?.departmentOffice || "OFFICE OF HUMAN RESOURCES & ADMINISTRATION");
-    resolved = resolved.replace(/{{AuthorizedSignatoryName}}/g, tmpl.authorizedSignatoryName || "Director of HR");
-    resolved = resolved.replace(/{{AuthorizedSignatoryRole}}/g, tmpl.authorizedSignatoryRole || "Human Resources");
+    resolved = resolved.replace(/{{AuthorizedSignatoryName}}/g, tmpl?.authorizedSignatoryName || "Director of HR");
+    resolved = resolved.replace(/{{AuthorizedSignatoryRole}}/g, tmpl?.authorizedSignatoryRole || "Human Resources");
     return resolved;
   };
 
@@ -1001,14 +1126,17 @@ export default function OfferLetterConfigurationPage() {
     e.preventDefault();
     const cleanKey = newTokenKey.replace(/[^a-zA-Z0-9]/g, "").trim();
     if (!cleanKey) {
+      setTokenModalError("Please enter a valid token key (alphanumeric only).");
       notify("Please enter a valid token key (alphanumeric only).", "error");
       return;
     }
     const tokenTag = `{{${cleanKey}}}`;
     if (availableTokens.some((t) => t.token.toLowerCase() === tokenTag.toLowerCase())) {
+      setTokenModalError(`Token ${tokenTag} already exists.`);
       notify(`Token ${tokenTag} already exists.`, "error");
       return;
     }
+    setTokenModalError("");
     const label = newTokenLabel.trim() || cleanKey;
     const sampleVal = newTokenFallback.trim() || `[${label}]`;
     const tokenObj = {
@@ -1034,12 +1162,13 @@ export default function OfferLetterConfigurationPage() {
     window.print();
   };
 
-  // Download official PDF with visual fidelity matching the live preview
-  const handleDownloadPdf = async () => {
+  // Download official PDF (QuestPDF for real staff, client jsPDF for sample proofing so Preview modal never hangs)
+  const handleDownloadPdf = async (tmplOverride = null) => {
+    const tmpl = tmplOverride && tmplOverride.title ? tmplOverride : currentDraft;
     notify("Preparing official Offer Letter PDF download...");
     try {
       if (activeCandidate.isRealStaff && activeCandidate.staffId) {
-        const res = await apiClient.get(apiEndpoints.staff.offerLetterPdf(activeCandidate.staffId), {
+        const res = await apiClient.get(apiEndpoints.faculty.offerLetterPdf(activeCandidate.staffId), {
           responseType: "blob",
         });
         const blob = new Blob([res.data], { type: "application/pdf" });
@@ -1047,15 +1176,43 @@ export default function OfferLetterConfigurationPage() {
         const link = document.createElement("a");
         link.href = url;
         link.download = `Offer_Letter_${activeCandidate.data.EmployeeId}.pdf`;
+        document.body.appendChild(link);
         link.click();
+        link.remove();
         window.URL.revokeObjectURL(url);
         notify("Official PDF downloaded successfully via QuestPDF engine.");
         return;
       }
-      // Print/Save dialog fallback for sample candidate
-      window.print();
+
+      const { jsPDF } = await import("jspdf");
+      const doc = new jsPDF({ unit: "pt", format: "a4" });
+      const inst = tmpl?.institutionName || resolvedCollegeName;
+      let y = 54;
+      doc.setFont("times", "bold");
+      doc.setFontSize(15);
+      doc.text(inst.toUpperCase(), 48, y);
+      y += 16;
+      doc.setFontSize(10);
+      doc.setFont("times", "normal");
+      doc.text(tmpl?.departmentOffice || "OFFICE OF HUMAN RESOURCES & ADMINISTRATION", 48, y);
+      y += 14;
+      doc.setFont("times", "bold");
+      doc.text(tmpl?.documentHeading || "OFFICIAL APPOINTMENT ORDER", 48, y);
+      y += 22;
+      doc.setFont("times", "normal");
+      doc.text(`Ref: ${offerLetterFormatPreview.replace("{SEQ}", activeCandidate.data.EmployeeId)}   |   Date: ${activeCandidate.data.OfferDate}`, 48, y);
+      y += 24;
+      doc.text(`Dear ${activeCandidate.data.StaffName},`, 48, y);
+      y += 18;
+      const openingLines = doc.splitTextToSize(resolveTokens(tmpl?.openingStatement || "", tmpl), 500);
+      doc.text(openingLines, 48, y);
+      y += openingLines.length * 14 + 14;
+      const termLines = doc.splitTextToSize(resolveTokens(tmpl?.termsAndConditions || "", tmpl), 500);
+      doc.text(termLines.slice(0, 30), 48, y);
+      doc.save(`Offer_Letter_${activeCandidate.data.EmployeeId}_Sample.pdf`);
+      notify("Sample Offer Letter PDF downloaded.");
     } catch {
-      window.print();
+      notify("Failed to generate Offer Letter PDF.", "error");
     }
   };
 
@@ -1066,8 +1223,8 @@ export default function OfferLetterConfigurationPage() {
       const tmpl = currentDraft;
 
       const specRows = [
-        [`${tmpl?.institutionName || selectedCampus?.collegeName || "INSTITUTION"} - OFFICIAL APPOINTMENT ORDER SPECIFICATIONS`, ""],
-        ["Document Ref:", `PC-OL/${new Date().getFullYear()}/${empId}`],
+        [`${tmpl?.institutionName || resolvedCollegeName.toUpperCase()} - OFFICIAL APPOINTMENT ORDER SPECIFICATIONS`, ""],
+        ["Document Ref:", offerLetterFormatPreview.replace("{SEQ}", empId)],
         ["Date of Issue:", activeCandidate.data.OfferDate || new Date().toLocaleDateString()],
         ["Candidate / Staff Name:", activeCandidate.data.StaffName || ""],
         ["Employee ID:", activeCandidate.data.EmployeeId || ""],
@@ -1146,14 +1303,14 @@ export default function OfferLetterConfigurationPage() {
         </head>
         <body>
           <div class='header'>
-            <div class='inst-name'>${tmpl.institutionName || selectedCampus?.collegeName || selectedCampus?.campusName || "Institution"}</div>
+            <div class='inst-name'>${tmpl.institutionName || resolvedCollegeName}</div>
             <div class='inst-sub'>${tmpl.departmentOffice || "DIRECTORATE OF INTERMEDIATE ACADEMICS & HUMAN RESOURCES"}</div>
             <div class='doc-heading'>${tmpl.documentHeading || "OFFICIAL APPOINTMENT ORDER"}</div>
           </div>
 
           <table class='meta-table'>
             <tr>
-              <td><strong>Ref:</strong> PC-OL/${new Date().getFullYear()}/${activeCandidate.data.EmployeeId}</td>
+              <td><strong>Ref:</strong> ${offerLetterFormatPreview.replace("{SEQ}", activeCandidate.data.EmployeeId)}</td>
               <td style='text-align: right;'><strong>Date:</strong> ${activeCandidate.data.OfferDate}</td>
             </tr>
           </table>
@@ -1190,7 +1347,7 @@ export default function OfferLetterConfigurationPage() {
                 <div style='margin-bottom: 40px;'>_____________________________</div>
                 <strong>${tmpl.authorizedSignatoryName || "Director of HR"}</strong><br/>
                 <span>${tmpl.authorizedSignatoryRole || "Human Resources"}</span><br/>
-                <span>${tmpl.institutionName || selectedCampus?.collegeName || selectedCampus?.campusName || "Institution"}</span>
+                <span>${tmpl.institutionName || resolvedCollegeName}</span>
               </td>
               <td style='text-align: right;'>
                 <div style='margin-bottom: 40px;'>_____________________________</div>
@@ -1241,14 +1398,34 @@ export default function OfferLetterConfigurationPage() {
         <div className="olc-sheet-header" style={{ borderBottom: "2px solid #0f172a", paddingBottom: "14px", marginBottom: "18px" }}>
           <div className="olc-sheet-top-row" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-              <img
-                src={pirnavCollegeCrest}
-                alt="College Crest"
-                style={{ width: compact ? "44px" : "54px", height: compact ? "44px" : "54px", objectFit: "contain" }}
-              />
+              {isTenantCollege ? (
+                <div
+                  style={{
+                    width: compact ? "44px" : "54px",
+                    height: compact ? "44px" : "54px",
+                    borderRadius: "50%",
+                    border: "2px solid #0f172a",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontWeight: 800,
+                    fontSize: compact ? "12px" : "14px",
+                    color: "#0f172a",
+                    flexShrink: 0,
+                  }}
+                >
+                  {resolvedCollegeInitials}
+                </div>
+              ) : (
+                <img
+                  src={pirnavCollegeCrest}
+                  alt="College Crest"
+                  style={{ width: compact ? "44px" : "54px", height: compact ? "44px" : "54px", objectFit: "contain" }}
+                />
+              )}
               <div>
                 <h1 className="olc-sheet-inst-name" style={{ fontSize: compact ? "15px" : "18px", margin: 0, color: "#0f172a", fontWeight: 800 }}>
-                  {tmpl?.institutionName || selectedCampus?.collegeName || selectedCampus?.campusName || "Institution"}
+                  {tmpl?.institutionName || resolvedCollegeName}
                 </h1>
                 <div className="olc-sheet-inst-dept" style={{ fontSize: compact ? "9.5px" : "11px", color: "#475569", fontWeight: 700, marginTop: "2px" }}>
                   {tmpl.departmentOffice || "DIRECTORATE OF INTERMEDIATE ACADEMICS & HUMAN RESOURCES"}
@@ -1259,7 +1436,7 @@ export default function OfferLetterConfigurationPage() {
               </div>
             </div>
             <div className="olc-sheet-meta" style={{ textAlign: "right", fontSize: compact ? "9px" : "10.5px", color: "#334155" }}>
-              <div><strong>Ref:</strong> PC-OL/{new Date().getFullYear()}/{activeCandidate.data.EmployeeId}</div>
+              <div><strong>Ref:</strong> {offerLetterFormatPreview.replace("{SEQ}", activeCandidate.data.EmployeeId)}</div>
               <div style={{ marginTop: "2px" }}><strong>Date:</strong> {activeCandidate.data.OfferDate}</div>
             </div>
           </div>
@@ -1718,7 +1895,7 @@ export default function OfferLetterConfigurationPage() {
                       <button
                         type="button"
                         className="cms-btn cms-btn-primary"
-                        onClick={handleDownloadPdf}
+                        onClick={() => handleDownloadPdf(previewModalTemplate)}
                         style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontSize: "12px" }}
                       >
                         <Download size={13} /> Download PDF
@@ -1818,6 +1995,11 @@ export default function OfferLetterConfigurationPage() {
                       value={currentDraft.title || ""}
                       onChange={(e) => handleUpdateActiveTemplate("title", e.target.value)}
                     />
+                    {designerErrors.title && (
+                      <small role="alert" style={{ color: "#dc2626", fontSize: "11.5px", marginTop: "4px", display: "block" }}>
+                        {designerErrors.title}
+                      </small>
+                    )}
                   </div>
                 </div>
 
@@ -1940,13 +2122,18 @@ export default function OfferLetterConfigurationPage() {
 
                 <div className="olc-form-row">
                   <div className="olc-form-group">
-                    <label>Document Title Header</label>
+                    <label>Document Title Header <span style={{ color: "#dc2626" }}>*</span></label>
                     <input
                       type="text"
                       className="olc-input"
                       value={currentDraft.documentHeading || ""}
                       onChange={(e) => handleUpdateActiveTemplate("documentHeading", e.target.value)}
                     />
+                    {designerErrors.documentHeading && (
+                      <small role="alert" style={{ color: "#dc2626", fontSize: "11.5px", marginTop: "4px", display: "block" }}>
+                        {designerErrors.documentHeading}
+                      </small>
+                    )}
                   </div>
                 </div>
 
@@ -1997,22 +2184,32 @@ export default function OfferLetterConfigurationPage() {
                     <input
                       type="number"
                       className="olc-input"
-                      min={1}
+                      min={0}
                       max={24}
-                      value={currentDraft.probationPeriodMonths || 6}
-                      onChange={(e) => handleUpdateActiveTemplate("probationPeriodMonths", Number(e.target.value))}
+                      value={currentDraft.probationPeriodMonths ?? 6}
+                      onChange={(e) => handleUpdateActiveTemplate("probationPeriodMonths", e.target.value === "" ? "" : Number(e.target.value))}
                     />
+                    {designerErrors.probationPeriodMonths && (
+                      <small role="alert" style={{ color: "#dc2626", fontSize: "11.5px", marginTop: "4px", display: "block" }}>
+                        {designerErrors.probationPeriodMonths}
+                      </small>
+                    )}
                   </div>
                   <div className="olc-form-group">
                     <label>Notice Period (Months)</label>
                     <input
                       type="number"
                       className="olc-input"
-                      min={1}
+                      min={0}
                       max={12}
-                      value={currentDraft.noticePeriodMonths || 3}
-                      onChange={(e) => handleUpdateActiveTemplate("noticePeriodMonths", Number(e.target.value))}
+                      value={currentDraft.noticePeriodMonths ?? 3}
+                      onChange={(e) => handleUpdateActiveTemplate("noticePeriodMonths", e.target.value === "" ? "" : Number(e.target.value))}
                     />
+                    {designerErrors.noticePeriodMonths && (
+                      <small role="alert" style={{ color: "#dc2626", fontSize: "11.5px", marginTop: "4px", display: "block" }}>
+                        {designerErrors.noticePeriodMonths}
+                      </small>
+                    )}
                   </div>
                 </div>
 
@@ -2290,44 +2487,76 @@ export default function OfferLetterConfigurationPage() {
                         type="email"
                         className="olc-input"
                         value={automationSettings.ccHrEmail || ""}
-                        onChange={(e) => setAutomationSettings({ ...automationSettings, ccHrEmail: e.target.value })}
+                        onChange={(e) => {
+                          setAutomationSettings({ ...automationSettings, ccHrEmail: e.target.value });
+                          if (automationErrors.ccHrEmail) setAutomationErrors((prev) => ({ ...prev, ccHrEmail: "" }));
+                        }}
                         placeholder="hr@yourcollege.edu.in"
                       />
+                      {automationErrors.ccHrEmail && (
+                        <small role="alert" style={{ color: "#dc2626", fontSize: "11.5px", marginTop: "4px", display: "block" }}>
+                          {automationErrors.ccHrEmail}
+                        </small>
+                      )}
                       <small style={{ color: "#64748b", fontSize: "11px" }}>
                         An institutional audit copy of released offer letters will be carbon-copied here.
                       </small>
                     </div>
 
                     <div className="olc-form-group">
-                      <label>Attached PDF Filename Pattern</label>
+                      <label>Attached PDF Filename Pattern <span style={{ color: "#dc2626" }}>*</span></label>
                       <input
                         type="text"
                         className="olc-input"
-                        value={automationSettings.attachPdfFilenamePattern || "Offer_Letter_{{EmployeeId}}.pdf"}
-                        onChange={(e) => setAutomationSettings({ ...automationSettings, attachPdfFilenamePattern: e.target.value })}
+                        value={automationSettings.attachPdfFilenamePattern ?? ""}
+                        onChange={(e) => {
+                          setAutomationSettings({ ...automationSettings, attachPdfFilenamePattern: e.target.value });
+                          if (automationErrors.attachPdfFilenamePattern) setAutomationErrors((prev) => ({ ...prev, attachPdfFilenamePattern: "" }));
+                        }}
                       />
+                      {automationErrors.attachPdfFilenamePattern && (
+                        <small role="alert" style={{ color: "#dc2626", fontSize: "11.5px", marginTop: "4px", display: "block" }}>
+                          {automationErrors.attachPdfFilenamePattern}
+                        </small>
+                      )}
                     </div>
                   </div>
 
                   <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
                     <div className="olc-form-group">
-                      <label>Email Subject</label>
+                      <label>Email Subject <span style={{ color: "#dc2626" }}>*</span></label>
                       <input
                         type="text"
                         className="olc-input"
                         value={automationSettings.emailSubject || ""}
-                        onChange={(e) => setAutomationSettings({ ...automationSettings, emailSubject: e.target.value })}
+                        onChange={(e) => {
+                          setAutomationSettings({ ...automationSettings, emailSubject: e.target.value });
+                          if (automationErrors.emailSubject) setAutomationErrors((prev) => ({ ...prev, emailSubject: "" }));
+                        }}
                       />
+                      {automationErrors.emailSubject && (
+                        <small role="alert" style={{ color: "#dc2626", fontSize: "11.5px", marginTop: "4px", display: "block" }}>
+                          {automationErrors.emailSubject}
+                        </small>
+                      )}
                     </div>
 
                     <div className="olc-form-group">
-                      <label>Email Body Message</label>
+                      <label>Email Body Message <span style={{ color: "#dc2626" }}>*</span></label>
                       <textarea
                         className="olc-textarea"
                         rows={4}
                         value={automationSettings.emailBody || ""}
-                        onChange={(e) => setAutomationSettings({ ...automationSettings, emailBody: e.target.value })}
+                        onChange={(e) => {
+                          setAutomationSettings({ ...automationSettings, emailBody: e.target.value });
+                          if (automationErrors.emailBody) setAutomationErrors((prev) => ({ ...prev, emailBody: "" }));
+                        }}
                       />
+                      {automationErrors.emailBody && (
+                        <small role="alert" style={{ color: "#dc2626", fontSize: "11.5px", marginTop: "4px", display: "block" }}>
+                          {automationErrors.emailBody}
+                        </small>
+                      )}
                       <small style={{ color: "#64748b", fontSize: "11px" }}>
                         Supports dynamic tokens like {'{{StaffName}}'}, {'{{EmployeeId}}'}, {'{{Designation}}'}.
                       </small>
@@ -2353,7 +2582,7 @@ export default function OfferLetterConfigurationPage() {
                   <button
                     type="button"
                     className="cms-btn cms-btn-secondary"
-                    onClick={loadRequests}
+                    onClick={() => loadRequests(true)}
                     disabled={loadingRequests}
                     style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
                   >
@@ -2376,7 +2605,7 @@ export default function OfferLetterConfigurationPage() {
                   ].map((tab) => {
                     const count = requests.filter((r) => {
                       if (tab.key === "all") return true;
-                      if (tab.key === "pending") return ["pendingapproval", "submitted"].includes(String(r.profileStatus || "").toLowerCase());
+                      if (tab.key === "pending") return isRequestPending(r.profileStatus);
                       return String(r.profileStatus || "").toLowerCase() === tab.key.toLowerCase();
                     }).length;
                     return (
@@ -2451,7 +2680,7 @@ export default function OfferLetterConfigurationPage() {
                       {requests
                         .filter((r) => {
                           if (requestsStatusFilter === "pending") {
-                            return ["pendingapproval", "submitted"].includes(String(r.profileStatus || "").toLowerCase());
+                            return isRequestPending(r.profileStatus);
                           }
                           if (requestsStatusFilter !== "all") {
                             return String(r.profileStatus || "").toLowerCase() === requestsStatusFilter.toLowerCase();
@@ -2913,7 +3142,7 @@ export default function OfferLetterConfigurationPage() {
                 </button>
               </div>
 
-              <form onSubmit={handleAddCustomToken} style={{ padding: "18px 22px" }}>
+              <form onSubmit={handleAddCustomToken} noValidate style={{ padding: "18px 22px" }}>
                 <div className="olc-form-row">
                   <div className="olc-form-group" style={{ flex: 1 }}>
                     <label>Token Key <span style={{ color: "#dc2626" }}>*</span></label>
@@ -2922,9 +3151,16 @@ export default function OfferLetterConfigurationPage() {
                       className="olc-input"
                       placeholder="e.g. ReportingTime, ProbationTarget"
                       value={newTokenKey}
-                      onChange={(e) => setNewTokenKey(e.target.value)}
-                      required
+                      onChange={(e) => {
+                        setNewTokenKey(e.target.value);
+                        if (tokenModalError) setTokenModalError("");
+                      }}
                     />
+                    {tokenModalError && (
+                      <small role="alert" style={{ color: "#dc2626", fontSize: "11.5px", marginTop: "4px", display: "block" }}>
+                        {tokenModalError}
+                      </small>
+                    )}
                     <span style={{ fontSize: "11px", color: "#64748b", marginTop: "3px" }}>
                       Previews as: <strong style={{ color: "var(--cms-primary, #355e3b)" }}>&#123;&#123;{newTokenKey.replace(/[^a-zA-Z0-9]/g, "") || "YourToken"}&#125;&#125;</strong>
                     </span>

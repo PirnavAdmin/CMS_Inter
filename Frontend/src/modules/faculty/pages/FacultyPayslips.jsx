@@ -225,24 +225,7 @@ export default function FacultyPayslips() {
       setTimeout(() => window.URL.revokeObjectURL(url), 2000);
       notify(`Payslip for ${label} downloaded successfully.`);
     } catch (err) {
-      console.error("download-pdf failed, trying /pdf endpoint:", err);
-      try {
-        const fallbackRes = await apiClient.get(`/api/v1/Payroll/payslips/${slipId}/pdf`, {
-          responseType: "blob",
-        });
-        const blob = new Blob([fallbackRes.data], { type: "application/pdf" });
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `Payslip_${slip.employeeId || "Staff"}_${slip.payrollYear || ""}_${String(slip.payrollMonth || "").padStart(2, "0")}.pdf`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => window.URL.revokeObjectURL(url), 2000);
-        notify(`Payslip for ${label} downloaded successfully.`);
-      } catch (fallbackErr) {
-        notify(getApiErrorMessage(fallbackErr || err) || "Failed to download payslip PDF.", "error");
-      }
+      notify(getApiErrorMessage(err) || "Failed to download payslip PDF.", "error");
     } finally {
       setDownloadingId(null);
     }

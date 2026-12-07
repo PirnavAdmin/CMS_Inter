@@ -237,7 +237,7 @@
 .cert-bulk-search { position: relative; display: flex; align-items: center; min-width: 0; }
 .cert-bulk-search :is(svg, .cms-search-3d-icon) { position: absolute; left: 12px; z-index: 2; color: var(--cms-muted); pointer-events: none; }
 .cert-form-card .cert-bulk-search input { width: 100%; min-height: 36px; padding: 7px 11px 7px 36px; border: 1px solid var(--cms-border); border-radius: 8px; background: var(--cms-surface); color: var(--cms-text); font: inherit; font-size: 12px; }
-.cert-form-card .cert-bulk-filter-row select { width: 100%; min-width: 0; min-height: 36px; padding: 7px 30px 7px 10px; border: 1px solid var(--cms-border); border-radius: 8px; background-color: var(--cms-surface); color: var(--cms-text); font: inherit; font-size: 11px; font-weight: 600; }
+.cert-form-card .cert-bulk-filter-row select { width: 100%; min-width: 0; height: 36px; min-height: 36px; padding: 7px 30px 7px 10px; border: 1px solid var(--cms-border); border-radius: 8px; background-color: var(--cms-surface); color: var(--cms-text); font: inherit; font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cert-bulk-select-actions { display: flex; align-items: center; justify-content: flex-start; gap: 8px; white-space: nowrap; }
 .cert-bulk-select-actions button { padding: 5px 9px; border: 1px solid var(--cms-border); border-radius: 7px; background: var(--cms-surface); color: var(--cms-primary); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
 .cert-bulk-select-actions button:disabled { cursor: not-allowed; opacity: .5; }
@@ -3101,11 +3101,11 @@
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
-  background-color: var(--cms-card-bg, #ffffff);
+  background-color: var(--cms-surface, #ffffff);
   border: 1px solid var(--cms-border, #e2e8f0);
   border-radius: 8px;
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
-  z-index: 100;
+  z-index: 300;
   min-width: 190px;
   padding: 6px;
   display: flex;

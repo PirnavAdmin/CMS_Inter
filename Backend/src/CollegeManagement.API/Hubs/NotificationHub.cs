@@ -96,7 +96,14 @@ namespace CollegeManagement.API.Hubs
             var userIdClaim = user?.Claims.FirstOrDefault(c => c.Type == ClaimTypes.NameIdentifier || c.Type == "UserId" || c.Type == "sub" || c.Type == "userId")?.Value;
             if (!string.IsNullOrEmpty(userIdClaim))
             {
-                await Groups.AddToGroupAsync(Context.ConnectionId, $"User_{userIdClaim}");
+                if (collegeId > 0)
+                {
+                    await Groups.AddToGroupAsync(Context.ConnectionId, $"College_{collegeId}_User_{userIdClaim}");
+                }
+                else
+                {
+                    await Groups.AddToGroupAsync(Context.ConnectionId, $"User_{userIdClaim}");
+                }
             }
 
             if (isSuperAdmin)
@@ -140,13 +147,27 @@ namespace CollegeManagement.API.Hubs
             var staffClaim = user?.Claims.FirstOrDefault(c => c.Type == "StaffId" || c.Type == "staff_id" || c.Type == "staffId")?.Value;
             if (!string.IsNullOrEmpty(staffClaim))
             {
-                await Groups.AddToGroupAsync(Context.ConnectionId, $"Staff_{staffClaim}");
+                if (collegeId > 0)
+                {
+                    await Groups.AddToGroupAsync(Context.ConnectionId, $"College_{collegeId}_Staff_{staffClaim}");
+                }
+                else
+                {
+                    await Groups.AddToGroupAsync(Context.ConnectionId, $"Staff_{staffClaim}");
+                }
             }
 
             var studentClaim = user?.Claims.FirstOrDefault(c => c.Type == "StudentId" || c.Type == "student_id" || c.Type == "studentId")?.Value;
             if (!string.IsNullOrEmpty(studentClaim))
             {
-                await Groups.AddToGroupAsync(Context.ConnectionId, $"Student_{studentClaim}");
+                if (collegeId > 0)
+                {
+                    await Groups.AddToGroupAsync(Context.ConnectionId, $"College_{collegeId}_Student_{studentClaim}");
+                }
+                else
+                {
+                    await Groups.AddToGroupAsync(Context.ConnectionId, $"Student_{studentClaim}");
+                }
             }
 
             await base.OnConnectedAsync();

@@ -35,7 +35,8 @@ export const CustomerDashboardPage = () => {
     selectedCategory,
     setSelectedCategory,
     selectedFoodType,
-    setSelectedFoodType
+    setSelectedFoodType,
+    loading = false
   } = useCustomerMenu();
 
   const {
@@ -647,12 +648,25 @@ export const CustomerDashboardPage = () => {
             <span>Popular Items</span>
           </h2>
           <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-            Showing {filteredDishes.length} {filteredDishes.length === 1 ? 'dish' : 'dishes'}
+            {loading ? 'Loading dishes...' : `Showing ${filteredDishes.length} ${filteredDishes.length === 1 ? 'dish' : 'dishes'}`}
           </div>
         </div>
 
         {/* Product Cards Grid with Compact "+Cart" and "Buy" */}
-        {filteredDishes.length > 0 ? (
+        {loading && filteredDishes.length === 0 ? (
+          <div style={{
+            padding: '40px 20px',
+            textAlign: 'center',
+            backgroundColor: 'var(--bg-surface)',
+            borderRadius: '14px',
+            border: '1px dashed var(--border-color)',
+            color: 'var(--text-muted)'
+          }}>
+            <p style={{ margin: 0, fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)' }}>
+              Loading campus menu items...
+            </p>
+          </div>
+        ) : filteredDishes.length > 0 ? (
           <div style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',

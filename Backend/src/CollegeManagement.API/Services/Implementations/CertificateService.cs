@@ -92,6 +92,64 @@ public class CertificateService : ICertificateService
         catch { }
     }
 
+    private static bool HasManualFeeOverride(CertificateResponseDto? cert)
+    {
+        if (cert == null) return false;
+        if (!string.IsNullOrWhiteSpace(cert.FeeExemptionReason)) return true;
+        if (string.Equals(cert.FeeClearanceStatus, "Principal Permitted", StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.Equals(cert.FeeClearanceStatus, "Exempted", StringComparison.OrdinalIgnoreCase)) return true;
+        return !string.IsNullOrWhiteSpace(cert.Remarks)
+            && (cert.Remarks.Contains("[Principal Permission Granted:", StringComparison.OrdinalIgnoreCase)
+                || cert.Remarks.Contains("[Fee Clearance: Cleared", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task EnrichFeeStatusAsync(IEnumerable<CertificateResponseDto> certs, CancellationToken ct)
+    {
+        if (_feeService == null) return;
+        var list = certs?.Where(c => c != null && c.StudentId > 0 && !HasManualFeeOverride(c)).ToList();
+        if (list == null || list.Count == 0) return;
+
+        var distinctStudentIds = list.Select(c => c.StudentId).Distinct().ToList();
+        var balanceByStudent = new Dictionary<int, decimal>();
+
+        try
+        {
+            if (distinctStudentIds.Count == 1)
+            {
+                var singleId = distinctStudentIds[0];
+                var single = await _feeService.GetStudentFeeDetailsByStudentAsync(singleId);
+                if (single != null)
+                {
+                    balanceByStudent[singleId] = single.OutstandingBalance;
+                }
+            }
+            else
+            {
+                var bulkDetails = await _feeService.GetBulkStudentFeeDetailsAsync(distinctStudentIds);
+                foreach (var kvp in bulkDetails)
+                {
+                    if (kvp.Value != null)
+                    {
+                        balanceByStudent[kvp.Key] = kvp.Value.OutstandingBalance;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "[CertificateService.EnrichFeeStatusAsync] Bulk fee lookup failed for {Count} students", distinctStudentIds.Count);
+        }
+
+        foreach (var cert in list)
+        {
+            if (balanceByStudent.TryGetValue(cert.StudentId, out var due))
+            {
+                cert.FeeDueAmount = due;
+                cert.FeeClearanceStatus = due > 0 ? "Dues Pending" : "Cleared";
+            }
+        }
+    }
+
     public async Task<IReadOnlyList<CertificateResponseDto>> GetAllAsync(
         string? search = null,
         string? status = null,
@@ -101,7 +159,9 @@ public class CertificateService : ICertificateService
         int? academicYearId = null,
         CancellationToken ct = default)
     {
-        return await _repository.GetAllAsync(search, status, certificateType, campusId, boardId, academicYearId, ct);
+        var items = await _repository.GetAllAsync(search, status, certificateType, campusId, boardId, academicYearId, ct);
+        await EnrichFeeStatusAsync(items, ct);
+        return items;
     }
 
     public async Task<CertificateResponseDto?> GetByIdAsync(
@@ -109,7 +169,12 @@ public class CertificateService : ICertificateService
         CancellationToken ct = default)
     {
         if (id <= 0) return null;
-        return await _repository.GetByIdAsync(id, ct);
+        var cert = await _repository.GetByIdAsync(id, ct);
+        if (cert != null)
+        {
+            await EnrichFeeStatusAsync(new[] { cert }, ct);
+        }
+        return cert;
     }
 
     public async Task<CertificatePreviewResponseDto?> GetPreviewAsync(
@@ -123,6 +188,13 @@ public class CertificateService : ICertificateService
         string? admissionNo = null;
         if (preview.DataPayload.TryGetValue("admission_no", out var adm)) admissionNo = adm;
         else if (preview.DataPayload.TryGetValue("AdmissionNo", out var admNo)) admissionNo = admNo;
+
+        int? previewCampusId = preview.DataPayload.TryGetValue("campus_id", out var cidStr) && int.TryParse(cidStr, out var parsedCid) && parsedCid > 0
+            ? parsedCid
+            : null;
+        int? previewCollegeId = preview.DataPayload.TryGetValue("college_id", out var colStr) && int.TryParse(colStr, out var parsedCol) && parsedCol > 0
+            ? parsedCol
+            : null;
 
         var renderRequest = new CollegeManagement.API.DTOs.Settings.RenderCertificateTemplateRequestDto
         {
@@ -138,13 +210,17 @@ public class CertificateService : ICertificateService
 
         try
         {
-            var rendered = await _templateService.RenderTemplateAsync(renderRequest, null, ct);
+            var rendered = await _templateService.RenderTemplateAsync(renderRequest, previewCampusId, ct, previewCollegeId);
             if (rendered != null && !string.IsNullOrWhiteSpace(rendered.RenderedHtml))
             {
                 preview.HtmlContent = rendered.RenderedHtml;
                 foreach (var kvp in rendered.AppliedPlaceholders)
                 {
-                    preview.DataPayload[kvp.Key] = kvp.Value;
+                    var key = kvp.Key.Trim('{', '}', ' ');
+                    if (!string.IsNullOrWhiteSpace(key) && !string.IsNullOrWhiteSpace(kvp.Value))
+                    {
+                        preview.DataPayload[key] = kvp.Value;
+                    }
                 }
             }
         }
@@ -322,7 +398,9 @@ public class CertificateService : ICertificateService
         string? admissionNo,
         CancellationToken ct = default)
     {
-        return await _repository.GetHistoryAsync(admissionNo, ct);
+        var items = await _repository.GetHistoryAsync(admissionNo, ct);
+        await EnrichFeeStatusAsync(items, ct);
+        return items;
     }
 
     public async Task<CertificateResponseDto?> VerifyAsync(
@@ -396,25 +474,10 @@ public class CertificateService : ICertificateService
 
         if (status.Equals("Issued", StringComparison.OrdinalIgnoreCase))
         {
-            var cert = await _repository.GetByIdAsync(id, ct);
-            if (cert != null)
+            var cert = await GetByIdAsync(id, ct);
+            if (cert != null && !HasManualFeeOverride(cert) && cert.FeeDueAmount.GetValueOrDefault() > 0)
             {
-                bool isPermitted = !string.IsNullOrWhiteSpace(cert.FeeExemptionReason)
-                    || string.Equals(cert.FeeClearanceStatus, "Principal Permitted", StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(cert.FeeClearanceStatus, "Exempted", StringComparison.OrdinalIgnoreCase);
-
-                if (!isPermitted && _feeService != null && cert.StudentId > 0)
-                {
-                    var feeDetails = await _feeService.GetStudentFeeDetailsByStudentAsync(cert.StudentId);
-                    if (feeDetails != null && feeDetails.OutstandingBalance > 0)
-                    {
-                        throw new InvalidOperationException($"Cannot issue certificate {cert.CertificateNumber}. Student {cert.StudentName} (Admission No: {cert.AdmissionNo}) has pending fee dues of ₹{feeDetails.OutstandingBalance:N2}. Fee clearance or Principal Permission is required.");
-                    }
-                }
-                else if (!isPermitted && cert.FeeDueAmount.GetValueOrDefault() > 0)
-                {
-                    throw new InvalidOperationException($"Cannot issue certificate {cert.CertificateNumber}. Student {cert.StudentName} (Admission No: {cert.AdmissionNo}) has pending fee dues of ₹{cert.FeeDueAmount.GetValueOrDefault():N2}. Fee clearance or Principal Permission is required.");
-                }
+                throw new InvalidOperationException($"Cannot issue certificate {cert.CertificateNumber}. Student {cert.StudentName} (Admission No: {cert.AdmissionNo}) has pending fee dues of ₹{cert.FeeDueAmount.GetValueOrDefault():N2}. Fee clearance or Principal Permission is required.");
             }
         }
 
@@ -463,12 +526,42 @@ public class CertificateService : ICertificateService
         int? campusId = null,
         CancellationToken ct = default)
     {
-        var count = await _repository.BulkIssueAsync(issuedBy, campusId, ct);
-        if (count > 0)
+        var approvedCerts = await GetAllAsync(status: "Approved", campusId: campusId, ct: ct);
+        if (approvedCerts.Count == 0)
+        {
+            return 0;
+        }
+
+        int issuedCount = 0;
+        var blocked = new List<CertificateResponseDto>();
+
+        foreach (var cert in approvedCerts)
+        {
+            if (ct.IsCancellationRequested) break;
+            if (!HasManualFeeOverride(cert) && cert.FeeDueAmount.GetValueOrDefault() > 0)
+            {
+                blocked.Add(cert);
+                continue;
+            }
+
+            if (await _repository.MoveStatusAsync(cert.CertificateId, "Issued", issuedBy, ct))
+            {
+                issuedCount++;
+            }
+        }
+
+        if (issuedCount > 0)
         {
             await BroadcastCertificateEventAsync("CERTIFICATE_STATUS_UPDATED", campusId, true, ct);
         }
-        return count;
+        else if (blocked.Count > 0)
+        {
+            var first = blocked[0];
+            throw new InvalidOperationException(
+                $"Cannot bulk issue {blocked.Count} approved certificate(s) due to pending fee dues (e.g., {first.StudentName} owes ₹{first.FeeDueAmount.GetValueOrDefault():N2}). Fee clearance or Principal Permission is required before issuing.");
+        }
+
+        return issuedCount;
     }
 
     public async Task<bool> UpdateFeeClearanceAsync(
@@ -494,26 +587,56 @@ public class CertificateService : ICertificateService
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var list = await _repository.BulkGenerateAsync(request, ct);
-        if (list.Count > 0)
+        if (request.AdmissionNos == null || !request.AdmissionNos.Any())
+            return new List<CertificateResponseDto>();
+
+        var results = new List<CertificateResponseDto>();
+        Exception? lastError = null;
+        int? firstCampusId = null;
+
+        foreach (var admissionNo in request.AdmissionNos
+            .Where(a => !string.IsNullOrWhiteSpace(a))
+            .Select(a => a.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            foreach (var cert in list)
+            if (ct.IsCancellationRequested) break;
+
+            var singleReq = new GenerateCertificateRequestDto
             {
-                try
+                AdmissionNo = admissionNo,
+                CertificateType = request.CertificateType,
+                Purpose = request.Purpose,
+                RequestDate = request.RequestDate ?? DateTime.UtcNow,
+                Remarks = request.Remarks
+            };
+
+            try
+            {
+                var created = await GenerateAsync(singleReq, ct);
+                if (created != null)
                 {
-                    var (content, fileName, contentType) = await GetOrGenerateDocumentAsync(cert.CertificateId, ct);
-                    cert.FileName = fileName;
-                    cert.FileType = contentType;
-                    cert.FileSize = content.Length;
-                }
-                catch (Exception ex)
-                {
-                    _logger?.LogWarning(ex, "[CertificateService.BulkGenerateAsync] Could not save document for {CertId}: {Message}", cert.CertificateId, ex.Message);
+                    firstCampusId ??= created.CampusId;
+                    results.Add(created);
                 }
             }
-            await BroadcastCertificateEventAsync("NEW_CERTIFICATE_REQUEST", null, false, ct);
+            catch (Exception ex)
+            {
+                lastError = ex;
+                _logger?.LogError(ex, "[CertificateService.BulkGenerateAsync] Error for {AdmissionNo}: {Message}", admissionNo, ex.Message);
+            }
         }
-        return list;
+
+        if (results.Count == 0 && lastError != null)
+        {
+            throw lastError;
+        }
+
+        if (results.Count > 0)
+        {
+            await BroadcastCertificateEventAsync("NEW_CERTIFICATE_REQUEST", firstCampusId, false, ct);
+        }
+
+        return results;
     }
 
     public async Task<IReadOnlyList<BulkEligibleStudentDto>> GetBulkEligibleStudentsAsync(

@@ -193,7 +193,7 @@ namespace CollegeManagement.API.Services.Implementations.Reimbursement
                 throw new KeyNotFoundException("Reimbursement claim not found.");
             }
 
-            if (existing.StaffId == reviewedBy)
+            if (existing.StaffId > 0 && existing.StaffId == reviewedBy)
             {
                 throw new InvalidOperationException("Claimants are not permitted to approve or verify their own reimbursement claims.");
             }

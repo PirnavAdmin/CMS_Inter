@@ -325,6 +325,19 @@ namespace CollegeManagement.API.Repositories.Implementations
                     Description = "Configure code format for examination schedules and assessments.",
                     CampusId = campusId,
                     IsActive = 1
+                },
+                new {
+                    CollegeId = collegeId,
+                    SeriesCode = "CERTIFICATE_NO",
+                    SeriesName = "Certificate Number",
+                    Prefix = "CERT-",
+                    FormatPattern = "{PREFIX}{YYYY}{SEQ}",
+                    NumberLength = 5,
+                    StartNumber = 1,
+                    CurrentSequence = 0,
+                    Description = "Official sequential numbering for Bonafide, Study, Conduct and Transfer Certificates.",
+                    CampusId = campusId,
+                    IsActive = 1
                 }
             };
 
@@ -527,6 +540,25 @@ namespace CollegeManagement.API.Repositories.Implementations
                 LastLogin = r.LastLogin != null ? ((DateTime)r.LastLogin).ToString("yyyy-MM-dd HH:mm") : null,
                 CreatedAt = r.CreatedAt != null ? ((DateTime)r.CreatedAt).ToString("yyyy-MM-dd") : null
             };
+        }
+
+        public async Task<(int? CollegeId, string? Email, string? RoleName, bool IsActive)?> GetRawUserIdentityAsync(int userId)
+        {
+            var row = await Connection.QueryFirstOrDefaultAsync<dynamic>(@"
+                SELECT u.CollegeId, u.Email, r.RoleName, u.IsActive
+                FROM Users u
+                LEFT JOIN Roles r ON u.RoleId = r.RoleId
+                WHERE u.UserId = @UserId
+                LIMIT 1;",
+                new { UserId = userId });
+
+            if (row == null) return null;
+
+            int? collegeId = row.CollegeId != null ? Convert.ToInt32(row.CollegeId) : null;
+            string? email = row.Email as string;
+            string? roleName = row.RoleName as string;
+            bool isActive = row.IsActive != null && Convert.ToBoolean(row.IsActive);
+            return (collegeId, email, roleName, isActive);
         }
 
         public async Task<bool> UpdateUserAsync(int userId, SuperAdminUpdateUserRequest request)

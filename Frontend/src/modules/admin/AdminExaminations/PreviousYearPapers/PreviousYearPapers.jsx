@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertCircle,
   Download,
   Eye,
   FileText,
-  Pencil,
+  MoreVertical,
   RefreshCw,
   Search,
   Trash2,
@@ -26,7 +27,7 @@ import {
 } from "./examPaperService";
 import "./PreviousYearPapers.css";
 
-const PAGE_SIZE = 10;
+const DEFAULT_PAGE_SIZE = 5;
 
 const formatTimestamp = (value) => {
   if (!value) return "—";
@@ -58,27 +59,53 @@ export default function PreviousYearPapers({
   records = [],
   loading = false,
   onOpenUpload,
-  onEditRecord,
   onDeleteFile,
   onReplaceFile,
   showToast,
 }) {
   const previewUrlRef = useRef(null);
   const replaceInputRef = useRef(null);
+  const replaceTargetRef = useRef(null);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [examYearFilter, setExamYearFilter] = useState("");
   const [groupFilter, setGroupFilter] = useState("");
   const [programFilter, setProgramFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [subjectFilter, setSubjectFilter] = useState("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [isCustomPageSize, setIsCustomPageSize] = useState(false);
+  const [customPageSizeInput, setCustomPageSizeInput] = useState(String(DEFAULT_PAGE_SIZE));
 
   const [previewState, setPreviewState] = useState(null);
   const [replacingFile, setReplacingFile] = useState(false);
   const [downloadingId, setDownloadingId] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null); // { recordId, file }
   const [deletingFile, setDeletingFile] = useState(false);
+  const [moreMenu, setMoreMenu] = useState(null); // { recordId, file, top, left }
+
+  useEffect(() => {
+    if (!moreMenu) return undefined;
+    const handlePointerDown = (e) => {
+      if (e.target.closest?.(".pyp-more-menu") || e.target.closest?.(".cms-action-btn.more")) {
+        return;
+      }
+      setMoreMenu(null);
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") setMoreMenu(null);
+    };
+    const handleScroll = () => setMoreMenu(null);
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("scroll", handleScroll, true);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("scroll", handleScroll, true);
+    };
+  }, [moreMenu]);
 
   useEffect(() => {
     return () => {
@@ -132,6 +159,16 @@ export default function PreviousYearPapers({
     return Array.from(set).sort();
   }, [records, groupFilter]);
 
+  const subjectOptions = useMemo(() => {
+    const set = new Set();
+    records.forEach((row) => {
+      if (row.subjectName && row.subjectName !== "—") {
+        set.add(String(row.subjectName));
+      }
+    });
+    return Array.from(set).sort();
+  }, [records]);
+
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const filtered = records.filter((row) => {
@@ -172,7 +209,7 @@ export default function PreviousYearPapers({
         if (!rowPrograms.includes(programFilter)) return false;
       }
 
-      if (statusFilter && row.uploadStatus !== statusFilter) {
+      if (subjectFilter && String(row.subjectName) !== subjectFilter) {
         return false;
       }
 
@@ -187,22 +224,22 @@ export default function PreviousYearPapers({
     examYearFilter,
     groupFilter,
     programFilter,
-    statusFilter,
+    subjectFilter,
   ]);
 
   useEffect(() => {
     setPage(1);
-  }, [searchQuery, categoryFilter, examYearFilter, groupFilter, programFilter, statusFilter]);
+  }, [searchQuery, categoryFilter, examYearFilter, groupFilter, programFilter, subjectFilter]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
   const safePage = Math.min(page, totalPages);
   const paginatedRecords = useMemo(() => {
-    const start = (safePage - 1) * PAGE_SIZE;
-    return filteredRecords.slice(start, start + PAGE_SIZE);
-  }, [filteredRecords, safePage]);
+    const start = (safePage - 1) * pageSize;
+    return filteredRecords.slice(start, start + pageSize);
+  }, [filteredRecords, safePage, pageSize]);
 
-  const rangeStart = filteredRecords.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1;
-  const rangeEnd = Math.min(filteredRecords.length, safePage * PAGE_SIZE);
+  const rangeStart = filteredRecords.length === 0 ? 0 : (safePage - 1) * pageSize + 1;
+  const rangeEnd = Math.min(filteredRecords.length, safePage * pageSize);
 
   const hasActiveFilters = Boolean(
     searchQuery ||
@@ -210,7 +247,7 @@ export default function PreviousYearPapers({
       examYearFilter ||
       groupFilter ||
       programFilter ||
-      statusFilter
+      subjectFilter
   );
 
   const clearFilters = () => {
@@ -219,7 +256,7 @@ export default function PreviousYearPapers({
     setExamYearFilter("");
     setGroupFilter("");
     setProgramFilter("");
-    setStatusFilter("");
+    setSubjectFilter("");
   };
 
   const closePreview = () => {
@@ -271,10 +308,18 @@ export default function PreviousYearPapers({
     }
   };
 
+  const triggerReplaceFile = (recordId, file) => {
+    if (replacingFile) return;
+    replaceTargetRef.current = { recordId, file };
+    replaceInputRef.current?.click();
+  };
+
   const handleReplaceFileSelect = async (e) => {
     const newFile = e.target.files?.[0];
     e.target.value = "";
-    if (!newFile || !previewState || replacingFile) return;
+    const target = replaceTargetRef.current;
+    replaceTargetRef.current = null;
+    if (!newFile || !target || replacingFile) return;
 
     const lowerName = newFile.name.toLowerCase();
     const hasValidExt = ALLOWED_PAPER_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
@@ -291,37 +336,8 @@ export default function PreviousYearPapers({
 
     setReplacingFile(true);
     try {
-      const savedFile = await onReplaceFile?.(
-        previewState.recordId,
-        previewState.file.id,
-        newFile
-      );
-
-      const updatedFile = savedFile || {
-        ...previewState.file,
-        fileSize: Number(newFile.size) || 0,
-        mimeType: newFile.type || "application/pdf",
-        uploadedAt: new Date().toISOString(),
-      };
-
-      if (previewUrlRef.current) {
-        URL.revokeObjectURL(previewUrlRef.current);
-        previewUrlRef.current = null;
-      }
-      const nextUrl = URL.createObjectURL(newFile);
-      previewUrlRef.current = nextUrl;
-      setPreviewState((prev) =>
-        prev
-          ? {
-              ...prev,
-              file: updatedFile,
-              url: nextUrl,
-              loading: false,
-              error: "",
-            }
-          : null
-      );
-      showToast?.(`Replaced "${updatedFile.fileName || previewState.file.fileName}" successfully.`, "success");
+      await onReplaceFile?.(target.recordId, target.file.id, newFile);
+      showToast?.(`Replaced "${target.file.fileName}" successfully.`, "success");
     } catch (err) {
       showToast?.(getApiErrorMessage(err, "Failed to replace question paper file."), "error");
     } finally {
@@ -364,7 +380,7 @@ export default function PreviousYearPapers({
                 <X size={14} />
               </button>
             )}
-          </div>
+    </div>
 
           <select
             className="pyp-filter-select"
@@ -427,15 +443,25 @@ export default function PreviousYearPapers({
 
           <select
             className="pyp-filter-select"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Filter by upload status"
+            value={subjectFilter}
+            onChange={(e) => setSubjectFilter(e.target.value)}
+            aria-label="Filter by subject"
           >
-            <option value="">All Statuses</option>
-            <option value="Uploaded">Uploaded</option>
-            <option value="Partially Uploaded">Partially Uploaded</option>
-            <option value="Not Uploaded">Not Uploaded</option>
+            <option value="">All Subjects</option>
+            {subjectOptions.map((sub) => (
+              <option key={sub} value={sub}>
+                {sub}
+              </option>
+            ))}
           </select>
+
+          <input
+            ref={replaceInputRef}
+            type="file"
+            accept={ALLOWED_PAPER_EXTENSIONS.join(",")}
+            style={{ display: "none" }}
+            onChange={handleReplaceFileSelect}
+          />
 
           {hasActiveFilters && (
             <button
@@ -453,7 +479,7 @@ export default function PreviousYearPapers({
         <div className="pyp-empty-state">
           <div className="pyp-empty-icon">
             <FileText size={24} />
-          </div>
+    </div>
           <h4>Loading previous year exam papers...</h4>
           <p>Fetching question paper records from the server.</p>
         </div>
@@ -461,7 +487,7 @@ export default function PreviousYearPapers({
         <div className="pyp-empty-state">
           <div className="pyp-empty-icon">
             <FileText size={24} />
-          </div>
+    </div>
           <h4>
             {records.length === 0
               ? "No previous year exam papers uploaded yet"
@@ -497,7 +523,6 @@ export default function PreviousYearPapers({
                   <th>Academic Level</th>
                   <th>Subject</th>
                   <th>Uploaded Papers</th>
-                  <th>Upload Status</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -513,7 +538,7 @@ export default function PreviousYearPapers({
                     Array.isArray(row.academicLevelNames) && row.academicLevelNames.length > 0
                       ? row.academicLevelNames.join(", ")
                       : row.academicLevelName || "—";
-                  const serialNo = (safePage - 1) * PAGE_SIZE + idx + 1;
+                  const serialNo = (safePage - 1) * pageSize + idx + 1;
 
                   return (
                     <tr key={row.id}>
@@ -570,65 +595,73 @@ export default function PreviousYearPapers({
                                     {formatFileSize(file.fileSize)}
                                   </span>
                                 )}
-                              </div>
+                        </div>
                             ))}
-                          </div>
+                    </div>
                         )}
                       </td>
-                      <td>{renderStatusBadge(row.uploadStatus)}</td>
                       <td>
                         {row.files.length === 0 ? (
                           <span style={{ color: "var(--cms-muted)" }}>—</span>
                         ) : (
                           <div className="pyp-actions-cell">
-                            {row.files.map((file, fileIdx) => (
-                              <div key={file.id} className="pyp-file-action-row">
-                                <button
-                                  type="button"
-                                  className="pyp-icon-btn"
-                                  onClick={() =>
-                                    handlePreviewFile(file, row.examinationName, fileIdx, row.id)
-                                  }
-                                  title={`Preview: ${file.fileName}`}
-                                  aria-label={`Preview ${file.fileName}`}
-                                >
-                                  <Eye size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="pyp-icon-btn"
-                                  onClick={() =>
-                                    handleDownloadFile(file, row.examinationName, fileIdx)
-                                  }
-                                  disabled={downloadingId === file.id}
-                                  title={`Download: ${file.fileName}`}
-                                  aria-label={`Download ${file.fileName}`}
-                                >
-                                  <Download size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="pyp-icon-btn"
-                                  onClick={() => onEditRecord?.(row)}
-                                  title={`Edit details / replace file: ${file.fileName}`}
-                                  aria-label={`Edit ${file.fileName}`}
-                                >
-                                  <Pencil size={14} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="pyp-icon-btn"
-                                  onClick={() =>
-                                    setDeleteTarget({ recordId: row.id, file })
-                                  }
-                                  title={`Delete: ${file.fileName}`}
-                                  aria-label={`Delete ${file.fileName}`}
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              </div>
-                            ))}
+                            {row.files.map((file, fileIdx) => {
+                              const menuKey = `${row.id}_${file.id}`;
+                              const isOpen = moreMenu?.key === menuKey;
+                              return (
+                                <div key={file.id} className="pyp-file-action-row">
+                                  <button
+                                    type="button"
+                                    className="cms-action-btn view"
+                                    onClick={() =>
+                                      handlePreviewFile(file, row.examinationName, fileIdx, row.id)
+                                    }
+                                    title={`Preview: ${file.fileName}`}
+                                    aria-label={`Preview ${file.fileName}`}
+                                  >
+                                    <Eye size={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="cms-action-btn print"
+                                    onClick={() =>
+                                      handleDownloadFile(file, row.examinationName, fileIdx)
+                                    }
+                                    disabled={downloadingId === file.id}
+                                    title={`Download: ${file.fileName}`}
+                                    aria-label={`Download ${file.fileName}`}
+                                  >
+                                    <Download size={15} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="cms-action-btn more"
+                                    aria-label="More actions"
+                                    title="More actions"
+                                    aria-haspopup="menu"
+                                    aria-expanded={isOpen}
+                                    onClick={(event) => {
+                                      if (isOpen) {
+                                        setMoreMenu(null);
+                                        return;
+                                      }
+                                      const rect = event.currentTarget.getBoundingClientRect();
+                                      const openAbove = rect.bottom + 100 > window.innerHeight;
+                                      setMoreMenu({
+                                        key: menuKey,
+                                        recordId: row.id,
+                                        file,
+                                        top: openAbove ? rect.top - 92 : rect.bottom + 6,
+                                        left: Math.max(8, rect.right - 170),
+                                      });
+                                    }}
+                                  >
+                                    <MoreVertical size={15} />
+                                  </button>
                           </div>
+                              );
+                            })}
+                    </div>
                         )}
                       </td>
                     </tr>
@@ -636,13 +669,58 @@ export default function PreviousYearPapers({
                 })}
               </tbody>
             </table>
-          </div>
+    </div>
 
           <div className="cms-pagination">
             <span className="cms-page-info">
               Showing {rangeStart}–{rangeEnd} of {filteredRecords.length} records
             </span>
             <div className="cms-pagination-actions">
+              <div className="pyp-page-size-wrap">
+                <span className="pyp-page-size-label">Per page:</span>
+                <select
+                  className="pyp-page-size-select"
+                  aria-label="Papers per page"
+                  value={isCustomPageSize ? "custom" : pageSize}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === "custom") {
+                      setIsCustomPageSize(true);
+                      setCustomPageSizeInput(String(pageSize));
+                    } else {
+                      setIsCustomPageSize(false);
+                      setPageSize(Number(val));
+                      setPage(1);
+                    }
+                  }}
+                >
+                  <option value={5}>5</option>
+                  <option value={10}>10</option>
+                  <option value={15}>15</option>
+                  <option value={25}>25</option>
+                  <option value="custom">Custom</option>
+                </select>
+                {isCustomPageSize && (
+                  <input
+                    type="number"
+                    min="1"
+                    max="200"
+                    className="pyp-page-size-custom-input"
+                    value={customPageSizeInput}
+                    placeholder="Qty"
+                    aria-label="Custom papers per page"
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setCustomPageSizeInput(val);
+                      const num = parseInt(val, 10);
+                      if (Number.isInteger(num) && num > 0) {
+                        setPageSize(Math.min(num, 200));
+                        setPage(1);
+                      }
+                    }}
+                  />
+                )}
+              </div>
               <button
                 type="button"
                 className="cms-page-btn"
@@ -672,47 +750,6 @@ export default function PreviousYearPapers({
           title={`Preview: ${previewState.file.fileName}`}
           className="pyp-preview-modal"
           onClose={closePreview}
-          footer={
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              <input
-                ref={replaceInputRef}
-                type="file"
-                accept={ALLOWED_PAPER_EXTENSIONS.join(",")}
-                style={{ display: "none" }}
-                onChange={handleReplaceFileSelect}
-              />
-              <button
-                type="button"
-                className="cms-btn cms-btn-ghost"
-                onClick={closePreview}
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                className="cms-btn cms-btn-ghost"
-                disabled={replacingFile}
-                onClick={() => replaceInputRef.current?.click()}
-                title={`Replace ${previewState.file.fileName} with a new PDF`}
-              >
-                <RefreshCw size={14} /> {replacingFile ? "Replacing..." : "Replace"}
-              </button>
-              <button
-                type="button"
-                className="cms-btn cms-btn-primary"
-                onClick={() =>
-                  handleDownloadFile(
-                    previewState.file,
-                    previewState.examinationName,
-                    previewState.fileIndex
-                  )
-                }
-                disabled={downloadingId === previewState.file.id}
-              >
-                <Download size={14} /> Download
-              </button>
-            </div>
-          }
         >
           <div className="pyp-preview-body">
             {previewState.loading ? (
@@ -721,7 +758,7 @@ export default function PreviousYearPapers({
               <div className="pyp-preview-fallback">
                 <AlertCircle size={28} />
                 <div>{previewState.error}</div>
-              </div>
+        </div>
             ) : isPreviewablePdf(previewState.file.mimeType, previewState.file.fileName) ? (
               <iframe
                 title={previewState.file.fileName}
@@ -739,13 +776,13 @@ export default function PreviousYearPapers({
                 <FileText size={32} />
                 <div>
                   <strong>{previewState.file.fileName}</strong>
-                </div>
+          </div>
                 <div>
                   Inline preview is unavailable for this file format. Use Download to open it locally.
-                </div>
-              </div>
-            )}
           </div>
+        </div>
+            )}
+    </div>
         </Modal>
       )}
 
@@ -771,6 +808,41 @@ export default function PreviousYearPapers({
           }}
         />
       )}
+      {moreMenu && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="pyp-more-menu"
+              role="menu"
+              style={{ top: moreMenu.top, left: moreMenu.left }}
+            >
+              <button
+                type="button"
+                className="pyp-more-item"
+                role="menuitem"
+                onClick={() => {
+                  const { recordId, file } = moreMenu;
+                  setMoreMenu(null);
+                  triggerReplaceFile(recordId, file);
+                }}
+              >
+                <RefreshCw size={15} aria-hidden="true" /> Replace File
+              </button>
+              <button
+                type="button"
+                className="pyp-more-item danger"
+                role="menuitem"
+                onClick={() => {
+                  const { recordId, file } = moreMenu;
+                  setMoreMenu(null);
+                  setDeleteTarget({ recordId, file });
+                }}
+              >
+                <Trash2 size={15} aria-hidden="true" /> Delete File
+              </button>
+            </div>,
+            document.body
+          )
+        : null}
     </div>
   );
 }

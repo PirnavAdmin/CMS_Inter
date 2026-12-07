@@ -112,7 +112,8 @@ namespace CollegeManagement.API.Repositories.Implementations
                 new { CollegeId = collegeId, SeriesCode = "RECEIPT_NO", SeriesName = "Receipt No.", Prefix = "FEE", FormatPattern = "{CAMPUS}-{PREFIX}-{YYYYMMDD}-{SEQ}", NumberLength = 6, StartNumber = 1, CurrentSequence = 0, Description = "Configure receipt number format for fee collections.", CampusId = campusId, IsActive = 1 },
                 new { CollegeId = collegeId, SeriesCode = "OFFER_LETTER_NO", SeriesName = "Staff Offer Letter Number", Prefix = $"{acronym}-OL", FormatPattern = "{CAMPUS}-{PREFIX}/{YEAR}/{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Official serial numbering sequence for institutional faculty & staff offer letters.", CampusId = campusId, IsActive = 1 },
                 new { CollegeId = collegeId, SeriesCode = "TRANSFER_ORDER_NO", SeriesName = "Staff Transfer Order Number", Prefix = "TRF", FormatPattern = "{CAMPUS}-{PREFIX}/{YEAR}/{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Official serial numbering sequence for inter-campus faculty and staff transfer orders.", CampusId = campusId, IsActive = 1 },
-                new { CollegeId = collegeId, SeriesCode = "EXAM_CODE", SeriesName = "Exam Code", Prefix = "EXAM", FormatPattern = "{GROUP}-{TYPE}-{YEAR}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Configure code format for examination schedules and assessments.", CampusId = campusId, IsActive = 1 }
+                new { CollegeId = collegeId, SeriesCode = "EXAM_CODE", SeriesName = "Exam Code", Prefix = "EXAM", FormatPattern = "{GROUP}-{TYPE}-{YEAR}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Configure code format for examination schedules and assessments.", CampusId = campusId, IsActive = 1 },
+                new { CollegeId = collegeId, SeriesCode = "CERTIFICATE_NO", SeriesName = "Certificate Number", Prefix = "CERT-", FormatPattern = "{PREFIX}{YYYY}{SEQ}", NumberLength = 5, StartNumber = 1, CurrentSequence = 0, Description = "Official sequential numbering for Bonafide, Study, Conduct and Transfer Certificates.", CampusId = campusId, IsActive = 1 }
             };
 
             foreach (var s in seriesList)
@@ -151,7 +152,8 @@ namespace CollegeManagement.API.Repositories.Implementations
                 new { collegeId = effectiveCollegeId, campusId = campusId, includeSubCounters = includeSubCounters ? 1 : 0 },
                 transaction: _context.Database.CurrentTransaction?.GetDbTransaction())).ToList();
 
-            if (!result.Any(r => !r.SeriesCode.Contains('|')))
+            if (!result.Any(r => !r.SeriesCode.Contains('|')) ||
+                !result.Any(r => string.Equals(r.SeriesCode, "CERTIFICATE_NO", StringComparison.OrdinalIgnoreCase)))
             {
                 await EnsureCollegeSeriesSeededAsync(effectiveCollegeId, campusId);
                 result = (await conn.QueryAsync<NumberSeriesConfiguration>(

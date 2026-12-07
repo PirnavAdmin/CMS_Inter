@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CollegeManagement.API.Repositories.Interfaces;
 using CollegeManagement.API.Services.Implementations;
+using CollegeManagement.API.Services.Interfaces;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -17,14 +18,14 @@ namespace CollegeManagement.API.Services.Background
     /// </summary>
     public class NotificationHistoryCleanupWorker : BackgroundService
     {
-        private readonly IServiceProvider _serviceProvider;
+        private readonly ITenantJobRunner _tenantJobRunner;
         private readonly ILogger<NotificationHistoryCleanupWorker> _logger;
 
         public NotificationHistoryCleanupWorker(
-            IServiceProvider serviceProvider,
+            ITenantJobRunner tenantJobRunner,
             ILogger<NotificationHistoryCleanupWorker> logger)
         {
-            _serviceProvider = serviceProvider;
+            _tenantJobRunner = tenantJobRunner;
             _logger = logger;
         }
 
@@ -40,17 +41,19 @@ namespace CollegeManagement.API.Services.Background
                 {
                     try
                     {
-                        using var scope = _serviceProvider.CreateScope();
-                        var repo = scope.ServiceProvider.GetRequiredService<INotificationRepository>();
-                        int deleted = await repo.PurgeAllExpiredHistoryAsync();
-                        if (deleted > 0)
+                        await _tenantJobRunner.RunForAllTenantsAsync(nameof(NotificationHistoryCleanupWorker), async (sp, collegeId, ct) =>
                         {
-                            var distributedCache = scope.ServiceProvider.GetService<IDistributedCache>();
-                            await NotificationService.InvalidateAllUserCachesAsync(distributedCache);
-                            _logger.LogInformation(
-                                "NotificationHistoryCleanupWorker purged {DeletedCount} expired or excess notification history records.",
-                                deleted);
-                        }
+                            var repo = sp.GetRequiredService<INotificationRepository>();
+                            int deleted = await repo.PurgeAllExpiredHistoryAsync();
+                            if (deleted > 0)
+                            {
+                                var distributedCache = sp.GetService<IDistributedCache>();
+                                await NotificationService.InvalidateAllUserCachesAsync(distributedCache);
+                                _logger.LogInformation(
+                                    "NotificationHistoryCleanupWorker purged {DeletedCount} expired or excess notification history records in CollegeId {CollegeId}.",
+                                    deleted, collegeId);
+                            }
+                        }, stoppingToken);
                     }
                     catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                     {

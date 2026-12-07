@@ -239,14 +239,22 @@ namespace CollegeManagement.API.Controllers.V1
         /// <summary>
         /// Updates the default permission matrix for a role.
         /// Accepts both { modules: [...] } and frontend-native { permissions: [...] }.
-        /// Only platform Super Admin can modify system-wide role permissions.
+        /// Allowed for both Super Admin and Admin (Admin cannot modify the Super Admin role itself).
         /// </summary>
         [HttpPut("{roleId:int}/permissions")]
-        [Authorize(Roles = "Super Admin")]
+        [Authorize(Roles = "Super Admin,Admin")]
         public async Task<IActionResult> UpdateRolePermissions(int roleId, [FromBody] UpdateRolePermissionsRequest request)
         {
             try
             {
+                bool actingIsSuperAdmin = User.IsInRole("Super Admin")
+                    || User.HasClaim(c => (c.Type == ClaimTypes.Role || c.Type == "role")
+                        && string.Equals(c.Value, "Super Admin", StringComparison.OrdinalIgnoreCase));
+                if (roleId == 1 && !actingIsSuperAdmin)
+                {
+                    return StatusCode(403, new { success = false, message = "Only Super Admin can modify Super Admin role permissions." });
+                }
+
                 var success = await _roleManagementService.UpdateRolePermissionsAsync(roleId, request);
                 if (_realtimeEventService != null)
                 {

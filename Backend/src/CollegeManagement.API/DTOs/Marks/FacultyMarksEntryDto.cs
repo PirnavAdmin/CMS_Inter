@@ -5,6 +5,8 @@ namespace CollegeManagement.API.DTOs.Evaluations
 {
     public class FacultyMarksEntryDto
     {
+        public int? CampusId { get; set; }
+
         [Required]
         public int BoardId { get; set; }
 

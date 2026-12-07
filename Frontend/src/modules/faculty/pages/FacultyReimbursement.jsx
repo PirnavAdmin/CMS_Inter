@@ -31,6 +31,7 @@ import reimbursementIcon from "@/assets/sidebar-3d/reimbursement.svg";
 import { Modal, Toast } from "@/shared/components/Ui.jsx";
 import { getAuthUser } from "@/modules/auth/authStorage.js";
 import { useFacultySafe } from "../FacultyContext.jsx";
+import { useCampusContext } from "@/context/CampusContext.jsx";
 import apiClient, { getApiErrorMessage } from "@/api/apiClient.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
 import * as reimbursementService from "@/services/reimbursementService.js";
@@ -69,6 +70,7 @@ function dataUrlToBlob(dataUrl) {
 export default function FacultyReimbursement() {
   // ── Authentication & Faculty Profile Context ──────────────────────────────
   const facultyContext = useFacultySafe();
+  const { selectedCampusId } = useCampusContext?.() || {};
   const profileData = facultyContext?.profileData || {};
 
   const authUser = useMemo(() => {
@@ -88,11 +90,9 @@ export default function FacultyReimbursement() {
   const defaultFacultyId =
     profileData.employeeId ||
     profileData.staffId ||
-    profileData.id ||
     authUser.employeeId ||
     authUser.staffId ||
-    authUser.id ||
-    "EMP-1042";
+    (authUser.id ? `USR-${authUser.id}` : "");
 
   const defaultFacultyName =
     profileData.fullName ||
@@ -105,7 +105,7 @@ export default function FacultyReimbursement() {
     profileData.department ||
     authUser.department ||
     authUser.departmentName ||
-    "Languages";
+    "";
 
   const defaultDesignation =
     profileData.designation ||
@@ -521,16 +521,14 @@ export default function FacultyReimbursement() {
       // Resolve staffId number if available
       const rawStaffId =
         profileData.staffId ||
-        profileData.employeeId ||
         profileData.id ||
         authUser.staffId ||
-        authUser.employeeId ||
         authUser.id ||
         0;
-      const parsedStaffId = Number.parseInt(String(rawStaffId).replace(/\D/g, ""), 10) || 0;
+      const parsedStaffId = Number(rawStaffId) || 0;
 
-      // Resolve campus ID
-      const resolvedCampusId = Number(authUser?.campusId || profileData?.campusId || 1);
+      // Resolve campus ID from active campus context or authenticated user profile
+      const resolvedCampusId = Number(selectedCampusId || authUser?.campusId || profileData?.campusId || 0) || undefined;
 
       // Format ISO date (YYYY-MM-DD)
       const formattedDate = formData.expenseDate

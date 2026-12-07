@@ -1344,7 +1344,13 @@ export default function DashboardLayout({
             </div>
             <ThemeToggle variant="dashboard" />
             <NotificationBell />
-            <button className="cms-profile-btn" onClick={() => { setProfileOpen((v) => !v); setNotifOpen(false); }}>
+            <button
+              type="button"
+              className="cms-profile-btn"
+              aria-label={profileName || "Profile"}
+              title={profileName ? `${profileName}${profileRole ? ` (${profileRole})` : ""}` : "Profile"}
+              onClick={() => { setProfileOpen((v) => !v); setNotifOpen(false); }}
+            >
               {activeAdminPhoto && !adminPhotoError ? (
                 <img
                   src={activeAdminPhoto}
@@ -1356,7 +1362,6 @@ export default function DashboardLayout({
               ) : (
                 <TransparentAvatar size={34} className="cms-avatar" />
               )}
-              <span className="cms-profile-meta"><strong>{profileName}</strong><span>{profileRole}</span></span>
             </button>
 
             {/* Universal NotificationBell active */}

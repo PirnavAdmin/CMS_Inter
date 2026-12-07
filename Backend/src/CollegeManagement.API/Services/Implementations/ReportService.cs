@@ -21,17 +21,19 @@ namespace CollegeManagement.API.Services.Implementations;
 public class ReportService : IReportService
 {
     private readonly IReportRepository _repo;
+    private readonly ITenantSecurityService? _tenantSecurityService;
     private readonly ILogger<ReportService> _logger;
 
-    public ReportService(IReportRepository repo, ILogger<ReportService>? logger = null)
+    public ReportService(IReportRepository repo, ITenantSecurityService? tenantSecurityService = null, ILogger<ReportService>? logger = null)
     {
         _repo = repo;
+        _tenantSecurityService = tenantSecurityService;
         _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ReportService>.Instance;
     }
 
-    private static ReportFilterModel M(ReportFilterDto f) => new()
+    private static ReportFilterModel M(ReportFilterDto f, int? overrideCampusId = null) => new()
     {
-        CampusId = f.CampusId,
+        CampusId = overrideCampusId ?? f.CampusId,
         BoardId = f.BoardId,
         AcademicYearId = f.AcademicYearId,
         AcademicLevelId = f.AcademicLevelId,
@@ -40,6 +42,35 @@ public class ReportService : IReportService
         FromDate = f.FromDate,
         ToDate = f.ToDate
     };
+
+    private async Task<List<int>?> ResolveAggregateCampusesAsync(ReportFilterDto f)
+    {
+        if (!f.AllCampuses || f.CampusId is > 0 || !f.CollegeId.HasValue || _tenantSecurityService == null)
+            return null;
+        var owned = await _tenantSecurityService.GetCampusesForCollegeAsync(f.CollegeId.Value);
+        return owned.Count > 0 ? owned : null;
+    }
+
+    private async Task<IReadOnlyList<T>> ForEachCampusAsync<T>(
+        string opName,
+        ReportFilterDto f,
+        Func<ReportFilterModel, Task<IReadOnlyList<T>>> fetch)
+    {
+        return await SafeListAsync(opName, async () =>
+        {
+            var campuses = await ResolveAggregateCampusesAsync(f);
+            if (campuses == null)
+                return await fetch(M(f));
+
+            var combined = new List<T>();
+            foreach (var cid in campuses)
+            {
+                var rows = await fetch(M(f, cid));
+                if (rows.Count > 0) combined.AddRange(rows);
+            }
+            return combined;
+        });
+    }
 
     // ---------- Generic Safe Helpers with Structured Error Logging ----------
     private async Task<T> SafeAsync<T>(string opName, Func<Task<T>> action, Func<T> fallback)
@@ -69,8 +100,8 @@ public class ReportService : IReportService
     }
 
     // ---------- Cascading Filter Dropdowns ----------
-    public Task<IReadOnlyList<ReportFilterBoardDto>> GetFilterBoardsAsync(int? campusId, CancellationToken ct = default)
-        => SafeListAsync("GetFilterBoardsAsync", () => _repo.GetFilterBoardsAsync(campusId, ct));
+    public Task<IReadOnlyList<ReportFilterBoardDto>> GetFilterBoardsAsync(int? campusId, int? collegeId = null, CancellationToken ct = default)
+        => SafeListAsync("GetFilterBoardsAsync", () => _repo.GetFilterBoardsAsync(campusId, collegeId, ct));
 
     public Task<IReadOnlyList<ReportFilterAcademicYearDto>> GetFilterAcademicYearsAsync(int? boardId, int? campusId = null, int? collegeId = null, CancellationToken ct = default)
         => SafeListAsync("GetFilterAcademicYearsAsync", () => _repo.GetFilterAcademicYearsAsync(boardId, campusId, collegeId, ct));
@@ -81,76 +112,124 @@ public class ReportService : IReportService
     public Task<IReadOnlyList<ReportFilterGroupDto>> GetFilterGroupsAsync(int? boardId, int? academicYearId, int? academicLevelId, CancellationToken ct = default)
         => SafeListAsync("GetFilterGroupsAsync", () => _repo.GetFilterGroupsAsync(boardId, academicYearId, academicLevelId, ct));
 
-    public Task<IReadOnlyList<ReportFilterSectionDto>> GetFilterSectionsAsync(int? campusId, int? groupId, int? boardId, int? academicYearId, int? academicLevelId, CancellationToken ct = default)
-        => SafeListAsync("GetFilterSectionsAsync", () => _repo.GetFilterSectionsAsync(campusId, groupId, boardId, academicYearId, academicLevelId, ct));
+    public Task<IReadOnlyList<ReportFilterSectionDto>> GetFilterSectionsAsync(int? campusId, int? groupId, int? boardId, int? academicYearId, int? academicLevelId, int? collegeId = null, CancellationToken ct = default)
+        => SafeListAsync("GetFilterSectionsAsync", () => _repo.GetFilterSectionsAsync(campusId, groupId, boardId, academicYearId, academicLevelId, collegeId, ct));
 
     // ---------- Dashboard ----------
     public Task<DashboardReportDto> DashboardAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeAsync("DashboardAsync", () => _repo.GetDashboardAsync(M(f), ct), () => new DashboardReportDto());
+        => SafeAsync("DashboardAsync", async () =>
+        {
+            var campuses = await ResolveAggregateCampusesAsync(f);
+            if (campuses == null)
+                return await _repo.GetDashboardAsync(M(f), ct);
+
+            var parts = new List<DashboardReportDto>(campuses.Count);
+            foreach (var cid in campuses)
+            {
+                parts.Add(await _repo.GetDashboardAsync(M(f, cid), ct));
+            }
+
+            if (parts.Count == 1) return parts[0];
+
+            var attNonZero = parts.Where(p => p.Attendance > 0).ToList();
+            var staffAttNonZero = parts.Where(p => p.StaffAttendance > 0).ToList();
+            var passNonZero = parts.Where(p => p.ResultsPublished > 0).ToList();
+
+            return new DashboardReportDto
+            {
+                Admissions = parts.Sum(p => p.Admissions),
+                Attendance = attNonZero.Count > 0 ? Math.Round(attNonZero.Average(p => p.Attendance), 2) : 0m,
+                StaffAttendance = staffAttNonZero.Count > 0 ? Math.Round(staffAttNonZero.Average(p => p.StaffAttendance), 2) : 0m,
+                FeeCollection = parts.Sum(p => p.FeeCollection),
+                DueFees = parts.Sum(p => p.DueFees),
+                Examinations = parts.Sum(p => p.Examinations),
+                ResultsPublished = parts.Sum(p => p.ResultsPublished),
+                FacultyWorkload = parts.Sum(p => p.FacultyWorkload),
+                StudentStrength = parts.Sum(p => p.StudentStrength),
+                PassPercentage = passNonZero.Count > 0 ? Math.Round(passNonZero.Average(p => p.PassPercentage), 2) : 0m,
+                ToppersIdentified = parts.Sum(p => p.ToppersIdentified),
+                AttendanceEligibleCount = parts.Sum(p => p.AttendanceEligibleCount),
+                AttendanceCondonationCount = parts.Sum(p => p.AttendanceCondonationCount),
+                AttendanceDetainedCount = parts.Sum(p => p.AttendanceDetainedCount),
+                StudentsWithDuesCount = parts.Sum(p => p.StudentsWithDuesCount),
+                StudentsClearedCount = parts.Sum(p => p.StudentsClearedCount),
+            };
+        }, () => new DashboardReportDto());
 
     // ---------- Admissions ----------
     public Task<IReadOnlyList<AdmissionReportDto>> AdmissionsAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeListAsync("AdmissionsAsync", () => _repo.GetAdmissionsAsync(M(f), ct));
+        => ForEachCampusAsync("AdmissionsAsync", f, m => _repo.GetAdmissionsAsync(m, ct));
 
     // ---------- Student Strength ----------
     public Task<IReadOnlyList<StudentStrengthReportDto>> StudentStrengthAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeListAsync("StudentStrengthAsync", () => _repo.GetStudentStrengthAsync(M(f), ct));
+        => ForEachCampusAsync("StudentStrengthAsync", f, m => _repo.GetStudentStrengthAsync(m, ct));
 
     // ---------- Attendance ----------
     public Task<IReadOnlyList<AttendanceReportDto>> AttendanceAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeListAsync("AttendanceAsync", () => _repo.GetAttendanceAsync(M(f), ct));
+        => ForEachCampusAsync("AttendanceAsync", f, m => _repo.GetAttendanceAsync(m, ct));
 
     // ---------- Faculty Attendance ----------
     public Task<IReadOnlyList<FacultyAttendanceReportDto>> FacultyAttendanceAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeListAsync("FacultyAttendanceAsync", () => _repo.GetFacultyAttendanceAsync(M(f), ct));
+        => ForEachCampusAsync("FacultyAttendanceAsync", f, m => _repo.GetFacultyAttendanceAsync(m, ct));
 
     // ---------- Fee Collection ----------
     public Task<IReadOnlyList<FeeCollectionReportDto>> FeeCollectionAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeListAsync("FeeCollectionAsync", () => _repo.GetFeeCollectionAsync(M(f), ct));
+        => ForEachCampusAsync("FeeCollectionAsync", f, m => _repo.GetFeeCollectionAsync(m, ct));
 
     // ---------- Outstanding Fees ----------
     public Task<IReadOnlyList<OutstandingFeeReportDto>> OutstandingFeesAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeListAsync("OutstandingFeesAsync", () => _repo.GetOutstandingFeesAsync(M(f), ct));
+        => ForEachCampusAsync("OutstandingFeesAsync", f, m => _repo.GetOutstandingFeesAsync(m, ct));
 
     // ---------- Examinations ----------
     public Task<IReadOnlyList<ExaminationReportDto>> ExaminationsAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeListAsync("ExaminationsAsync", () => _repo.GetExaminationsAsync(M(f), ct));
+        => ForEachCampusAsync("ExaminationsAsync", f, m => _repo.GetExaminationsAsync(m, ct));
 
     // ---------- Results ----------
     public Task<IReadOnlyList<ResultAnalysisReportDto>> ResultsAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeListAsync("ResultsAsync", () => _repo.GetResultsAsync(M(f), ct));
+        => ForEachCampusAsync("ResultsAsync", f, m => _repo.GetResultsAsync(m, ct));
 
     // ---------- Pass Percentage ----------
     public Task<IReadOnlyList<PassPercentageReportDto>> PassPercentageAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeListAsync("PassPercentageAsync", () => _repo.GetPassPercentageAsync(M(f), ct));
+        => ForEachCampusAsync("PassPercentageAsync", f, m => _repo.GetPassPercentageAsync(m, ct));
 
     // ---------- Toppers ----------
     public Task<IReadOnlyList<TopperReportDto>> ToppersAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeListAsync("ToppersAsync", () => _repo.GetToppersAsync(M(f), ct));
+        => ForEachCampusAsync("ToppersAsync", f, m => _repo.GetToppersAsync(m, ct));
 
     // ---------- Subjects ----------
     public Task<IReadOnlyList<SubjectWiseReportDto>> SubjectsAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeListAsync("SubjectsAsync", () => _repo.GetSubjectsAsync(M(f), ct));
+        => ForEachCampusAsync("SubjectsAsync", f, m => _repo.GetSubjectsAsync(m, ct));
 
     // ---------- Groups ----------
-    public Task<IReadOnlyList<GroupWiseReportDto>> GroupsAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeListAsync("GroupsAsync", () => _repo.GetGroupsAsync(M(f), ct));
+    public async Task<IReadOnlyList<GroupWiseReportDto>> GroupsAsync(ReportFilterDto f, CancellationToken ct = default)
+    {
+        var raw = await ForEachCampusAsync("GroupsAsync", f, m => _repo.GetGroupsAsync(m, ct));
+        if (!f.AllCampuses || f.CampusId is > 0 || raw.Count <= 1) return raw;
+        return raw.GroupBy(g => g.GroupId).Select(g => new GroupWiseReportDto
+        {
+            GroupId = g.Key,
+            GroupName = g.First().GroupName,
+            StudentCount = g.Sum(x => x.StudentCount),
+            AveragePercentage = g.Any(x => x.AveragePercentage > 0) ? Math.Round(g.Where(x => x.AveragePercentage > 0).Average(x => x.AveragePercentage), 2) : 0m,
+            PassPercentage = g.Any(x => x.PassPercentage > 0) ? Math.Round(g.Where(x => x.PassPercentage > 0).Average(x => x.PassPercentage), 2) : 0m,
+        }).OrderBy(x => x.GroupName).ToList();
+    }
 
     // ---------- Sections ----------
     public Task<IReadOnlyList<SectionWiseReportDto>> SectionsAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeListAsync("SectionsAsync", () => _repo.GetSectionsAsync(M(f), ct));
+        => ForEachCampusAsync("SectionsAsync", f, m => _repo.GetSectionsAsync(m, ct));
 
     // ---------- Faculty Workload ----------
     public Task<IReadOnlyList<FacultyWorkloadReportDto>> FacultyWorkloadAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeListAsync("FacultyWorkloadAsync", () => _repo.GetFacultyWorkloadAsync(M(f), ct));
+        => ForEachCampusAsync("FacultyWorkloadAsync", f, m => _repo.GetFacultyWorkloadAsync(m, ct));
 
     // ---------- Student Performance ----------
     public Task<IReadOnlyList<StudentPerformanceReportDto>> StudentPerformanceAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeListAsync("StudentPerformanceAsync", () => _repo.GetStudentPerformanceAsync(M(f), ct));
+        => ForEachCampusAsync("StudentPerformanceAsync", f, m => _repo.GetStudentPerformanceAsync(m, ct));
 
     // ---------- Audit Logs ----------
     public Task<IReadOnlyList<AuditLogDto>> AuditLogsAsync(ReportFilterDto f, CancellationToken ct = default)
-        => SafeListAsync("AuditLogsAsync", () => _repo.GetAuditLogsAsync(M(f), ct));
+        => SafeListAsync("AuditLogsAsync", () => _repo.GetAuditLogsAsync(M(f), f.CollegeId, ct));
 
     // ---------- Custom Report ----------
     public async Task<object> CustomAsync(
@@ -194,6 +273,8 @@ public class ReportService : IReportService
         {
             ReportType = reportType,
             CampusId = filter.CampusId,
+            AllCampuses = filter.AllCampuses,
+            CollegeId = filter.CollegeId,
             BoardId = filter.BoardId,
             AcademicYearId = filter.AcademicYearId,
             AcademicLevelId = filter.AcademicLevelId,

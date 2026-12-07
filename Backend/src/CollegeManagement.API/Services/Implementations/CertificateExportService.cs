@@ -83,7 +83,7 @@ public class CertificateExportService : ICertificateExportService
         {
             var issueDateStr = c.IssueDate != default ? c.IssueDate.ToString("dd/MM/yyyy") : "";
             var reqDateStr = c.RequestDate != default ? c.RequestDate.ToString("dd/MM/yyyy") : "";
-            var verifyUrl = $"https://pirnavcollege.edu.in/verify-certificate/{c.CertificateNumber}";
+            var verifyUrl = $"/verify-certificate/{c.CertificateNumber}";
             sb.AppendLine($"{sNo},\"{c.CertificateNumber}\",\"{c.AdmissionNo}\",\"{c.StudentName}\",\"{c.AcademicLevel}\",\"{c.GroupName}\",\"{c.CertificateType}\",\"{reqDateStr}\",\"{issueDateStr}\",\"{c.Status}\",\"{c.IssuedBy ?? "Principal"}\",\"{c.Purpose?.Replace("\"", "\"\"")}\",\"{c.Remarks?.Replace("\"", "\"\"")}\",\"{verifyUrl}\"");
             sNo++;
         }
@@ -132,7 +132,7 @@ public class CertificateExportService : ICertificateExportService
         if (certType.Contains("Bonafide", StringComparison.OrdinalIgnoreCase) || certType.Equals("BC", StringComparison.OrdinalIgnoreCase))
         {
             heading = "Bonafide Certificate";
-            paragraphOne = $"This is to certify that Mr./Ms. {studentName} (S/o / D/o {fatherName}) bearing Student ID {studentIdStr} and Admission Number {admissionNo} is a bonafide student of Pirnav College (Intermediate / Junior College), Vijayawada. He/She is studying in {groupName} Group, {academicLevel} during the academic year {academicYear}.";
+            paragraphOne = $"This is to certify that Mr./Ms. {studentName} (S/o / D/o {fatherName}) bearing Student ID {studentIdStr} and Admission Number {admissionNo} is a bonafide student of this institution. He/She is studying in {groupName} Group, {academicLevel} during the academic year {academicYear}.";
             borderColor = "#1e3a8a";
             badgeBgColor = "#1e3a8a";
         }
@@ -187,6 +187,21 @@ public class CertificateExportService : ICertificateExportService
         };
     }
 
+    private static string ResolvePayloadValue(CertificatePreviewResponseDto preview, string fallback, params string[] keys)
+    {
+        if (preview?.DataPayload != null)
+        {
+            foreach (var key in keys)
+            {
+                if (preview.DataPayload.TryGetValue(key, out var val) && !string.IsNullOrWhiteSpace(val))
+                {
+                    return val.Trim();
+                }
+            }
+        }
+        return fallback;
+    }
+
     private static void RenderCertificatePage(PageDescriptor page, CertificatePreviewResponseDto preview, string? crestPath, string? signaturePath)
     {
         var borderColor = !string.IsNullOrWhiteSpace(preview.BorderColor) ? preview.BorderColor : "#1e3a8a";
@@ -194,7 +209,12 @@ public class CertificateExportService : ICertificateExportService
         var badgeTextColor = !string.IsNullOrWhiteSpace(preview.BadgeTextColor) ? preview.BadgeTextColor : "#ffffff";
         var taglineColor = "#b45309";
         var isPortrait = string.Equals(preview.Orientation, "Portrait", StringComparison.OrdinalIgnoreCase);
-        var verifyUrl = $"https://pirnavcollege.edu.in/verify-certificate/{Uri.EscapeDataString(preview.CertificateNumber)}";
+        var collegeName = ResolvePayloadValue(preview, "Authorized Educational Institution", "college_name", "CollegeName");
+        var collegeAddress = ResolvePayloadValue(preview, "Institutional Campus", "college_address", "CollegeAddress");
+        var place = ResolvePayloadValue(preview, "Campus", "place", "Place");
+        var boardName = ResolvePayloadValue(preview, "Board of Intermediate Education", "board_name", "BoardName");
+        var collegeCode = ResolvePayloadValue(preview, "", "college_code", "CollegeCode", "campus_code", "CampusCode");
+        var verifyUrl = $"/verify-certificate/{Uri.EscapeDataString(preview.CertificateNumber)}";
 
         page.Size(isPortrait ? PageSizes.A4.Portrait() : PageSizes.A4.Landscape());
         page.Margin(isPortrait ? 18 : 14);
@@ -213,29 +233,31 @@ public class CertificateExportService : ICertificateExportService
                 {
                     headerRow.ConstantItem(isPortrait ? 120 : 155).AlignLeft().AlignMiddle().Column(c =>
                     {
-                        if (!string.IsNullOrWhiteSpace(crestPath) && File.Exists(crestPath))
+                        if (collegeName.Contains("Pirnav", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(crestPath) && File.Exists(crestPath))
                         {
                             c.Item().Width(isPortrait ? 42 : 46).Height(isPortrait ? 42 : 46).Image(crestPath);
                         }
                         else
                         {
-                            c.Item().Width(isPortrait ? 38 : 42).Height(isPortrait ? 38 : 42).Svg(GetCollegeLogoSvg(borderColor));
+                            c.Item().Width(isPortrait ? 38 : 42).Height(isPortrait ? 38 : 42).Svg(GetCollegeLogoSvg(borderColor, collegeName));
                         }
                     });
 
                     headerRow.RelativeItem().AlignCenter().AlignMiddle().Column(c =>
                     {
-                        c.Item().AlignCenter().Text("PIRNAV COLLEGE").Bold().FontSize(isPortrait ? 18 : 20).FontColor(borderColor);
-                        c.Item().AlignCenter().Text("(Intermediate / Junior College)").Bold().FontSize(isPortrait ? 9f : 9.5f).FontColor(taglineColor);
-                        c.Item().AlignCenter().Text("D.No. 12-3-45, College Road, Vijayawada - 520 001, Andhra Pradesh").FontSize(isPortrait ? 7.8f : 8.5f).FontColor("#64748b");
+                        c.Item().AlignCenter().Text(collegeName.ToUpperInvariant()).Bold().FontSize(isPortrait ? 18 : 20).FontColor(borderColor);
+                        c.Item().AlignCenter().Text("(Academic & Institutional Administration)").Bold().FontSize(isPortrait ? 9f : 9.5f).FontColor(taglineColor);
+                        c.Item().AlignCenter().Text(collegeAddress).FontSize(isPortrait ? 7.8f : 8.5f).FontColor("#64748b");
                     });
 
                     headerRow.ConstantItem(isPortrait ? 120 : 155).AlignRight().AlignMiddle().Column(c =>
                     {
                         c.Item().AlignRight().Text("Affiliated to").FontSize(isPortrait ? 7.2f : 7.8f).FontColor("#64748b");
-                        c.Item().AlignRight().Text("Board of Intermediate Education").Bold().FontSize(isPortrait ? 7.8f : 8.5f).FontColor("#1e293b");
-                        c.Item().AlignRight().Text("Andhra Pradesh (BIEAP)").FontSize(isPortrait ? 7.2f : 7.8f).FontColor("#64748b");
-                        c.Item().AlignRight().Text("College Code: 12345").FontSize(isPortrait ? 7.2f : 7.8f).FontColor("#64748b");
+                        c.Item().AlignRight().Text(boardName).Bold().FontSize(isPortrait ? 7.8f : 8.5f).FontColor("#1e293b");
+                        if (!string.IsNullOrWhiteSpace(collegeCode))
+                        {
+                            c.Item().AlignRight().Text($"Code: {collegeCode}").FontSize(isPortrait ? 7.2f : 7.8f).FontColor("#64748b");
+                        }
                     });
                 });
 
@@ -295,7 +317,7 @@ public class CertificateExportService : ICertificateExportService
                     : (preview.RequestDate.HasValue ? preview.RequestDate.Value.ToString("dd/MM/yyyy") : DateTime.UtcNow.ToString("dd/MM/yyyy"));
                 footerRow.RelativeItem(1.2f).AlignBottom().Column(leftCol =>
                 {
-                    leftCol.Item().Text("Place: Vijayawada").FontSize(10).FontColor("#334155");
+                    leftCol.Item().Text($"Place: {place}").FontSize(10).FontColor("#334155");
                     leftCol.Item().Text($"Date: {issueDateStr}").FontSize(10).FontColor("#334155");
                     leftCol.Item().PaddingTop(3).Row(qrRow =>
                     {
@@ -309,7 +331,7 @@ public class CertificateExportService : ICertificateExportService
 
                 footerRow.RelativeItem(1f).AlignCenter().AlignBottom().Column(centerCol =>
                 {
-                    centerCol.Item().Width(64).Height(64).Svg(GetCollegeSealSvg(borderColor));
+                    centerCol.Item().Width(64).Height(64).Svg(GetCollegeSealSvg(borderColor, collegeName));
                 });
 
                 footerRow.RelativeItem(1.2f).AlignRight().AlignBottom().Column(rightCol =>
@@ -324,7 +346,7 @@ public class CertificateExportService : ICertificateExportService
                         rightCol.Item().AlignRight().Width(110).Height(30).Svg(GetSignatureSvg("Principal", "#1e3a8a"));
                     }
                     rightCol.Item().AlignRight().Text("Principal").Bold().FontSize(10).FontColor("#1e293b");
-                    rightCol.Item().AlignRight().Text("Pirnav College").FontSize(8.5f).FontColor("#64748b");
+                    rightCol.Item().AlignRight().Text(collegeName).FontSize(8.5f).FontColor("#64748b");
                 });
             });
         });
@@ -366,20 +388,26 @@ public class CertificateExportService : ICertificateExportService
         return $"K. {studentName.Trim()} Rao";
     }
 
-    private static string GetCollegeLogoSvg(string color = "#1e3a8a")
+    private static string GetCollegeLogoSvg(string color = "#1e3a8a", string? collegeName = null)
     {
+        var initial = string.IsNullOrWhiteSpace(collegeName) ? "C" : collegeName.Trim()[0].ToString().ToUpperInvariant();
         return $@"<svg xmlns=""http://www.w3.org/2000/svg"" viewBox=""0 0 50 50"" width=""50"" height=""50"">
           <circle cx=""25"" cy=""25"" r=""23"" fill=""{color}"" />
-          <text x=""25"" y=""33"" font-size=""24"" font-weight=""bold"" fill=""#ffffff"" text-anchor=""middle"" font-family=""sans-serif"">P</text>
+          <text x=""25"" y=""33"" font-size=""24"" font-weight=""bold"" fill=""#ffffff"" text-anchor=""middle"" font-family=""sans-serif"">{System.Security.SecurityElement.Escape(initial)}</text>
         </svg>";
     }
 
-    private static string GetCollegeSealSvg(string color = "#1e3a8a")
+    private static string GetCollegeSealSvg(string color = "#1e3a8a", string? collegeName = null)
     {
+        var words = (collegeName ?? "OFFICIAL SEAL").Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var line1 = words.Length > 0 ? words[0].ToUpperInvariant() : "OFFICIAL";
+        var line2 = words.Length > 1 ? string.Join(" ", words.Skip(1).Take(2)).ToUpperInvariant() : "SEAL";
+        if (line1.Length > 10) line1 = line1[..10];
+        if (line2.Length > 12) line2 = line2[..12];
         return $@"<svg xmlns=""http://www.w3.org/2000/svg"" viewBox=""0 0 80 80"" width=""80"" height=""80"">
           <circle cx=""40"" cy=""40"" r=""36"" fill=""none"" stroke=""{color}"" stroke-width=""2"" stroke-dasharray=""4,3"" />
-          <text x=""40"" y=""37"" font-size=""10"" font-weight=""800"" fill=""{color}"" text-anchor=""middle"" font-family=""Arial, sans-serif"" letter-spacing=""1"">PIRNAV</text>
-          <text x=""40"" y=""51"" font-size=""10"" font-weight=""800"" fill=""{color}"" text-anchor=""middle"" font-family=""Arial, sans-serif"" letter-spacing=""1"">COLLEGE</text>
+          <text x=""40"" y=""37"" font-size=""9"" font-weight=""800"" fill=""{color}"" text-anchor=""middle"" font-family=""Arial, sans-serif"" letter-spacing=""0.8"">{System.Security.SecurityElement.Escape(line1)}</text>
+          <text x=""40"" y=""51"" font-size=""8"" font-weight=""800"" fill=""{color}"" text-anchor=""middle"" font-family=""Arial, sans-serif"" letter-spacing=""0.8"">{System.Security.SecurityElement.Escape(line2)}</text>
         </svg>";
     }
 

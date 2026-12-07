@@ -36,22 +36,18 @@ namespace CollegeManagement.API.Controllers.V1
 
         private int? ResolveCollegeId(int? queryCollegeId = null)
         {
-            if (queryCollegeId.HasValue && queryCollegeId.Value > 0)
-            {
-                return queryCollegeId.Value;
-            }
             if (User?.Identity?.IsAuthenticated != true) return null;
             var role = _jwtTokenHelper.GetRole(User);
             if (User.IsInRole("Super Admin") || string.Equals(role, "Super Admin", System.StringComparison.OrdinalIgnoreCase))
             {
-                return null;
+                return queryCollegeId.HasValue && queryCollegeId.Value > 0 ? queryCollegeId.Value : null;
             }
             var collegeId = _jwtTokenHelper.GetCollegeId(User);
             if (collegeId.HasValue && collegeId.Value > 0)
             {
                 return collegeId.Value;
             }
-            return null;
+            return queryCollegeId.HasValue && queryCollegeId.Value > 0 ? queryCollegeId.Value : null;
         }
 
         /// <summary>
@@ -189,9 +185,9 @@ namespace CollegeManagement.API.Controllers.V1
         /// </summary>
         [HttpGet("validate-name")]
         [BypassPermission]
-        public async Task<IActionResult> ValidateName([FromQuery] string name, [FromQuery] int? excludeId = null, [FromQuery] int? campusId = null)
+        public async Task<IActionResult> ValidateName([FromQuery] string name, [FromQuery] int? excludeId = null, [FromQuery] int? campusId = null, [FromQuery] int? collegeId = null)
         {
-            var isValid = await _designationService.ValidateNameAsync(name, excludeId, campusId);
+            var isValid = await _designationService.ValidateNameAsync(name, excludeId, campusId, ResolveCollegeId(collegeId));
             return Ok(new { isValid, message = isValid ? "Name is available." : "Name is already in use." });
         }
 
@@ -208,6 +204,7 @@ namespace CollegeManagement.API.Controllers.V1
             {
                 return BadRequest(new { message = "Please provide a valid Excel file (.xlsx or .xls)." });
             }
+
             var result = await _designationService.ImportDesignationsFromExcelAsync(dto.File, dto.DefaultStaffType, dto.DefaultDepartmentId, campusId, ResolveCollegeId(collegeId));
             return Ok(result);
         }

@@ -21,6 +21,8 @@ namespace CollegeManagement.API.DTOs.Payroll
         public decimal InsuranceOtherDeduction { get; set; }
 
         public string Status { get; set; } = "Active";
+        public int? CollegeId { get; set; }
+        public int? CampusId { get; set; }
     }
 
     public class UpdateSalaryStructureRequest

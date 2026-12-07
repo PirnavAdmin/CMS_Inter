@@ -579,8 +579,12 @@ export default function FacultyMarks() {
     const staffId = context?.profile?.staffId || context?.profileData?.staffId || authUser?.staffId || authUser?.id;
     if (!staffId) return;
 
+    const timetableParams = Number(academicCtx.selectedCampus) > 0
+      ? { campusId: Number(academicCtx.selectedCampus) }
+      : undefined;
+
     apiClient
-      .get(`/api/v1/timetable/faculty/${staffId}`)
+      .get(`/api/v1/timetable/faculty/${staffId}`, { params: timetableParams })
       .then((res) => {
         const slots = res.data?.data || res.data || [];
         if (!isMounted || !Array.isArray(slots)) return;
@@ -603,7 +607,7 @@ export default function FacultyMarks() {
       .catch((err) => console.warn("Could not load faculty subject allocations:", err));
 
     return () => { isMounted = false; };
-  }, [context?.profile?.staffId, context?.profileData?.staffId, context?.profileData?.allocatedSubjects]);
+  }, [context?.profile?.staffId, context?.profileData?.staffId, context?.profileData?.allocatedSubjects, academicCtx.selectedCampus]);
 
   // Load fallback academic levels and programs if needed
   useEffect(() => {
@@ -975,7 +979,10 @@ export default function FacultyMarks() {
     setLoadingStudents(true);
     try {
       const authUser = getAuthUser();
-      const effectiveCampusId = context?.profile?.campusId || authUser?.campusId || academicCtx.selectedCampus || 1;
+      const effectiveCampusId =
+        (Number(academicCtx.selectedCampus) > 0 ? Number(academicCtx.selectedCampus) : null) ||
+        (Number(context?.profile?.campusId) > 0 ? Number(context?.profile?.campusId) : null) ||
+        (Number(authUser?.campusId) > 0 ? Number(authUser?.campusId) : null);
       const cleanBoard = extractId(selectedBoard);
       const cleanYear = extractId(selectedYear);
 

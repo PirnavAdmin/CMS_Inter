@@ -37,20 +37,31 @@ export const COLLEGE_WORKING_DAYS = [
   { dayOfWeek: 6, key: "SAT", full: "Saturday" },
 ];
 
-// Admin Portal Timetable Canonical Period Structure (Periods 1-8 + Break Slots)
-// Derived authoritatively from Admin Timetable Management (Active Structure 17: 09:00 - 15:20)
-export const ADMIN_CANONICAL_PERIODS = [
-  { id: 831, periodId: 831, periodNumber: 1, name: "Period 1", startTime: "09:00:00", endTime: "09:40:00", timeRange: "09:00 - 09:40", isBreak: false },
-  { id: 832, periodId: 832, periodNumber: 2, name: "Period 2", startTime: "09:40:00", endTime: "10:20:00", timeRange: "09:40 - 10:20", isBreak: false },
-  { id: 833, periodId: 833, periodNumber: null, name: "Tea Break", startTime: "10:20:00", endTime: "10:30:00", timeRange: "10:20 - 10:30", isBreak: true },
-  { id: 834, periodId: 834, periodNumber: 3, name: "Period 3", startTime: "10:30:00", endTime: "11:10:00", timeRange: "10:30 - 11:10", isBreak: false },
-  { id: 835, periodId: 835, periodNumber: 4, name: "Period 4", startTime: "11:10:00", endTime: "11:50:00", timeRange: "11:10 - 11:50", isBreak: false },
-  { id: 836, periodId: 836, periodNumber: null, name: "Lunch Break", startTime: "11:50:00", endTime: "12:40:00", timeRange: "11:50 - 12:40", isBreak: true },
-  { id: 837, periodId: 837, periodNumber: 5, name: "Period 5", startTime: "12:40:00", endTime: "13:20:00", timeRange: "12:40 - 13:20", isBreak: false },
-  { id: 838, periodId: 838, periodNumber: 6, name: "Period 6", startTime: "13:20:00", endTime: "14:00:00", timeRange: "13:20 - 14:00", isBreak: false },
-  { id: 839, periodId: 839, periodNumber: 7, name: "Period 7", startTime: "14:00:00", endTime: "14:40:00", timeRange: "14:00 - 14:40", isBreak: false },
-  { id: 840, periodId: 840, periodNumber: 8, name: "Period 8", startTime: "14:40:00", endTime: "15:20:00", timeRange: "14:40 - 15:20", isBreak: false },
-];
+function derivePeriodsFromSlots(slots = []) {
+  const byKey = new Map();
+  slots.forEach((s, idx) => {
+    const pId = Number(s.periodId || 0);
+    const pName = s.periodName || (s.periodNumber ? `Period ${s.periodNumber}` : `Period ${idx + 1}`);
+    const key = pId > 0 ? `id-${pId}` : `name-${String(pName).toLowerCase()}-${String(s.startTime || "").slice(0, 5)}`;
+    if (!byKey.has(key)) {
+      const numMatch = String(pName).match(/\d+/);
+      byKey.set(key, {
+        id: pId > 0 ? pId : idx + 1,
+        periodId: pId > 0 ? pId : idx + 1,
+        periodNumber: s.periodNumber ?? (numMatch ? parseInt(numMatch[0], 10) : idx + 1),
+        name: pName,
+        startTime: s.startTime || "",
+        endTime: s.endTime || "",
+        timeRange: formatSlotTimeRange(s.startTime, s.endTime),
+        isBreak: false,
+      });
+    }
+  });
+  return Array.from(byKey.values()).sort((a, b) => {
+    if (a.startTime && b.startTime) return String(a.startTime).localeCompare(String(b.startTime));
+    return Number(a.periodNumber || a.periodId || 0) - Number(b.periodNumber || b.periodId || 0);
+  });
+}
 
 function formatTime12h(timeStr) {
   if (!timeStr) return "";
@@ -110,7 +121,7 @@ export default function FacultyTimetable() {
 
   const [timetableSlots, setTimetableSlots] = useState([]);
   const [allocatedSubjects, setAllocatedSubjects] = useState([]);
-  const [canonicalPeriods, setCanonicalPeriods] = useState(ADMIN_CANONICAL_PERIODS);
+  const [canonicalPeriods, setCanonicalPeriods] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState(null);
@@ -186,18 +197,6 @@ export default function FacultyTimetable() {
           : [];
       }
 
-      // Fallback: Query without contextual filters if campus/year filter excluded slots
-      if (!items.length && (selectedCampusId || selectedAcademicYearId)) {
-        const fallbackRes = await apiClient.get(endpoint).catch(() => null);
-        items = Array.isArray(fallbackRes?.data)
-          ? fallbackRes.data
-          : Array.isArray(fallbackRes?.data?.data)
-          ? fallbackRes.data.data
-          : Array.isArray(fallbackRes)
-          ? fallbackRes
-          : [];
-      }
-
       setTimetableSlots(items);
 
       if (allocRes.status === "fulfilled") {
@@ -221,7 +220,7 @@ export default function FacultyTimetable() {
       try {
         const structRes = await apiClient.get(apiEndpoints.periodStructures.context, { params: contextParams });
         const list = Array.isArray(structRes?.data) ? structRes.data : structRes?.data?.data;
-        if (Array.isArray(list) && list.length >= 8) {
+        if (Array.isArray(list) && list.length > 0) {
           rawPeriods = list;
         }
       } catch {
@@ -232,7 +231,7 @@ export default function FacultyTimetable() {
         try {
           const pRes = await apiClient.get(apiEndpoints.periods.getAll, { params: contextParams });
           const list = Array.isArray(pRes?.data) ? pRes.data : pRes?.data?.data;
-          if (Array.isArray(list) && list.length >= 8) {
+          if (Array.isArray(list) && list.length > 0) {
             rawPeriods = list;
           }
         } catch {
@@ -240,7 +239,7 @@ export default function FacultyTimetable() {
         }
       }
 
-      if (rawPeriods.length >= 8) {
+      if (rawPeriods.length > 0) {
         const sorted = [...rawPeriods].sort((a, b) => {
           const ordA = Number(a.displayOrder ?? a.DisplayOrder ?? a.periodId ?? a.PeriodId ?? 0);
           const ordB = Number(b.displayOrder ?? b.DisplayOrder ?? b.periodId ?? b.PeriodId ?? 0);
@@ -266,7 +265,7 @@ export default function FacultyTimetable() {
         });
         setCanonicalPeriods(mappedPeriods);
       } else {
-        setCanonicalPeriods(ADMIN_CANONICAL_PERIODS);
+        setCanonicalPeriods(derivePeriodsFromSlots(items));
       }
     } catch (err) {
       console.warn("Failed to fetch faculty timetable:", err);
@@ -515,7 +514,10 @@ export default function FacultyTimetable() {
               <thead>
                 <tr>
                   <th>Day</th>
-                  {canonicalPeriods.map((period) => (
+                  {(canonicalPeriods.length > 0
+                    ? canonicalPeriods
+                    : [1, 2, 3, 4, 5, 6].map((n) => ({ id: `sk-${n}`, name: `Period ${n}`, isBreak: false }))
+                  ).map((period) => (
                     <th key={period.id}>
                       {period.name}
                       {period.timeRange ? <small>{period.timeRange}</small> : null}
@@ -527,7 +529,10 @@ export default function FacultyTimetable() {
                 {COLLEGE_WORKING_DAYS.map((day) => (
                   <tr key={day.key}>
                     <th>{day.full}</th>
-                    {canonicalPeriods.map((period) => (
+                    {(canonicalPeriods.length > 0
+                      ? canonicalPeriods
+                      : [1, 2, 3, 4, 5, 6].map((n) => ({ id: `sk-${n}`, name: `Period ${n}`, isBreak: false }))
+                    ).map((period) => (
                       <td key={period.id} className={period.isBreak ? "break" : "slot"}>
                         {period.isBreak ? (
                           String(period.name).toLowerCase().includes("lunch") ? "Lunch Break" : "Tea Break"
