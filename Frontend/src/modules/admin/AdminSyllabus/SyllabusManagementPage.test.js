@@ -29,15 +29,15 @@ test("screen has scoped service calls and no browser demo persistence", () => {
   assert.match(source, /data\.plans/); assert.match(source, /result=\{data\.items\}/);
   assert.match(source, /sectionPageSize: 5/); assert.match(source, /delayedPageSize: 5/);
   assert.match(source, /facultyStaffId/); assert.match(source, /idKey="staffId"/);
-  assert.match(source, /chapters: \[\.\.\.old\.chapters, newChapter\(\)\]/);
-  assert.match(source, /topics: \[\.\.\.old\.topics, \{ topicId: null, topicName: "", description: "" \}\]/);
+  assert.match(source, /const addFormChapter = \(\) => \{ const index = form\.chapters\.length; setForm\(\(old\) => \(\{ \.\.\.old, chapters: \[\.\.\.old\.chapters, newChapter\(\)\] \}\)\); setExpandedChapter\(index\)/);
+  assert.match(source, /topics: \[\.\.\.chapter\.topics, \{ topicId: null, topicName: "", description: "" \}\]/);
 });
 test("PDF selection validates type and the documented 10 MB limit", async () => {
   const snippet = source.slice(source.indexOf("export const SYLLABUS_PDF_MAX_BYTES"), source.indexOf("function Workspace")).replace(/^export /gm, "");
   const output = await transformWithOxc(snippet, "pdf-workflow.js");
   const context = {};
-  vm.runInNewContext(output.code + "; globalThis.helpers = { SYLLABUS_PDF_MAX_BYTES, validateSyllabusPdf, formatSyllabusFileSize, withSelectedSyllabusPdf, withoutSelectedSyllabusPdf };", context);
-  const { SYLLABUS_PDF_MAX_BYTES, validateSyllabusPdf, formatSyllabusFileSize, withSelectedSyllabusPdf, withoutSelectedSyllabusPdf } = context.helpers;
+  vm.runInNewContext(output.code + "; globalThis.helpers = { SYLLABUS_PDF_MAX_BYTES, validateSyllabusPdf, formatSyllabusFileSize, withSelectedSyllabusPdf, withoutSelectedSyllabusPdf, withSelectedExtractionPdf, withoutSelectedExtractionPdf };", context);
+  const { SYLLABUS_PDF_MAX_BYTES, validateSyllabusPdf, formatSyllabusFileSize, withSelectedSyllabusPdf, withoutSelectedSyllabusPdf, withSelectedExtractionPdf, withoutSelectedExtractionPdf } = context.helpers;
   const firstFile = { name: "course.pdf", type: "application/pdf", size: 100 };
   const replacement = { name: "replacement.pdf", type: "application/pdf", size: 200 };
   assert.equal(validateSyllabusPdf(firstFile), "");
@@ -51,10 +51,32 @@ test("PDF selection validates type and the documented 10 MB limit", async () => 
   assert.equal(withoutSelectedSyllabusPdf(selected).hasPdf, true);
   assert.equal(withoutSelectedSyllabusPdf({ hasPdf: true, pdf: null }).removePdf, true);
   assert.equal(withoutSelectedSyllabusPdf({ hasPdf: false, pdf: firstFile }).removePdf, false);
-  assert.equal(source.includes("Extract Chapters &amp; Topics"), true);
+  const importForm = withSelectedExtractionPdf({ pdf: null }, firstFile);
+  assert.equal(importForm.extractionPdf, firstFile);
+  assert.equal(importForm.pdf, null);
+  assert.equal(withoutSelectedExtractionPdf(importForm).extractionPdf, null);
+  assert.equal(source.includes("Extract Chapters & Topics"), true);
   assert.equal(source.includes("Retry extraction"), true);
   assert.equal(source.includes("Confirm &amp; Use Extracted Content"), true);
   assert.match(source, /syllabusApi\.extractFromPdf\(file\)/);
+});
+test("Add and Edit use the dedicated full-page route and chapter-first editor", () => {
+  assert.match(source, /next\.set\("syllabusMode", "add"\)/);
+  assert.match(source, /next\.set\("syllabusMode", "edit"\)/);
+  assert.match(source, /syllabusApi\.details\(editorId, controller\.signal\)/);
+  assert.match(source, /className="cms-syllabus-editor"/);
+  assert.match(source, /const \[expandedChapter, setExpandedChapter\] = useState\(null\)/);
+  assert.match(source, /aria-expanded=\{expanded\}/);
+  assert.match(source, /if \(editorMode\) return/);
+  assert.doesNotMatch(source, /\{form && <Modal title=/);
+  assert.match(source, /setExpandedChapter\(index\); setTimeout\(\(\) => document\.getElementById\(`syllabus-chapter-name-/);
+  assert.match(source, /document\.getElementById\(`syllabus-topic-name-/);
+  assert.match(source, /Replace Existing Chapters/);
+  assert.match(source, /Append Extracted Chapters/);
+  assert.match(source, /form\.extractionPdf/);
+  assert.match(source, /selectOfficialPdf/);
+  assert.match(source, /description: c\.description \|\| ""/);
+  assert.match(source, /description: t\.description \|\| ""/);
 });
 test("extraction review supports title edits, add/delete, ordering, and existing chapter-topic mapping", async () => {
   const snippet = source.slice(source.indexOf("export const SYLLABUS_PDF_MAX_BYTES"), source.indexOf("function Workspace")).replace(/^export /gm, "");
@@ -189,7 +211,8 @@ test("API failures preserve the backend error message", async () => {
 });
 
 test("list effect ignores cancelled and superseded responses and keeps successful data on refresh", async () => {
-  const start = source.indexOf("  useEffect(() => {\n    const controller = new AbortController(); const sequence");
+  const requestParamsIndex = source.indexOf("const requestParams = JSON.parse(requestQuery)");
+  const start = source.lastIndexOf("useEffect(() => {", requestParamsIndex);
   const end = source.indexOf("\n  const run =", start);
   assert.ok(start >= 0 && end > start);
   const effect = source.slice(start, end);
@@ -197,7 +220,7 @@ test("list effect ignores cancelled and superseded responses and keeps successfu
   const pending = [];
   const state = { loaded: null, error: "", loading: false, cleanup: null };
   const context = {
-    AbortController, tab: "setup", revision: 0, request: { current: 0 },
+    AbortController, tab: "setup", editorMode: false, revision: 0, request: { current: 0 },
     requestQuery: JSON.stringify({ campusId: 1, boardId: 1, academicYearId: 23, pageNumber: 1, pageSize: 5 }),
     setPage() {}, message: (error) => error.message,
     setLoading: (value) => { state.loading = value; },
