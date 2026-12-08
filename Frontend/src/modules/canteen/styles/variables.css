@@ -17,18 +17,18 @@
   --bg-muted: var(--cms-subtle, #f1f5f9);
   --bg-subtle: var(--cms-border, #e2e8f0);
   
-  /* Sidebar Styles - Theme-Aware */
-  --bg-sidebar: var(--cms-sidebar-bg, var(--cms-surface, #f8fafc));
-  --bg-sidebar-hover: var(--cms-hover, #e2e8f0);
-  --bg-sidebar-active: var(--cms-primary, #2563eb);
-  --text-sidebar: var(--cms-text, #0f172a);
-  --text-sidebar-muted: var(--cms-muted, #334155);
-  --text-sidebar-hover: var(--cms-text, #0f172a);
-  --sidebar-border: var(--cms-border, #e2e8f0);
+  /* Sidebar Styles - Theme-Aware matching Student/Parent CMS palettes */
+  --bg-sidebar: var(--cms-sidebar-surface-bg, var(--cms-sidebar-bg, var(--cms-surface, #f8fafc)));
+  --bg-sidebar-hover: var(--cms-sidebar-link-hover-bg, var(--cms-hover, #e2e8f0));
+  --bg-sidebar-active: var(--cms-sidebar-active, var(--cms-primary, #2563eb));
+  --text-sidebar: var(--cms-sidebar-link-color, var(--cms-text, #0f172a));
+  --text-sidebar-muted: var(--cms-sidebar-group-color, var(--cms-muted, #334155));
+  --text-sidebar-hover: var(--cms-sidebar-link-hover-color, var(--cms-text, #0f172a));
+  --sidebar-border: var(--cms-nav-chrome-border, var(--cms-border, #e2e8f0));
   --brand-title-color: var(--cms-text, #0f172a);
   --institution-badge-bg: var(--cms-subtle, #f1f5f9);
   --institution-name-color: var(--cms-text, #1e293b);
-  --header-bg: var(--cms-header-bg, var(--cms-surface, #ffffff));
+  --header-bg: var(--cms-topbar-surface-bg, var(--cms-header-bg, var(--cms-surface, #ffffff)));
   --modal-bg: var(--cms-surface, #ffffff);
 
   /* Text Colors */
@@ -119,18 +119,18 @@
   --bg-muted: var(--cms-subtle, #1e293b);
   --bg-subtle: var(--cms-border, #334155);
   
-  /* Sidebar Styles - Theme-Aware Dark */
-  --bg-sidebar: var(--cms-sidebar-bg, var(--cms-surface, #0f172a));
-  --bg-sidebar-hover: var(--cms-hover, #1e293b);
-  --bg-sidebar-active: var(--cms-primary, #2563eb);
-  --text-sidebar: var(--cms-text, #f8fafc);
-  --text-sidebar-muted: var(--cms-muted, #94a3b8);
-  --text-sidebar-hover: var(--cms-text, #ffffff);
-  --sidebar-border: var(--cms-border, rgba(255, 255, 255, 0.08));
+  /* Sidebar Styles - Theme-Aware Dark matching Student/Parent CMS palettes */
+  --bg-sidebar: var(--cms-sidebar-surface-bg, var(--cms-sidebar-bg, var(--cms-surface, #0f172a)));
+  --bg-sidebar-hover: var(--cms-sidebar-link-hover-bg, var(--cms-hover, #1e293b));
+  --bg-sidebar-active: var(--cms-sidebar-active, var(--cms-primary, #2563eb));
+  --text-sidebar: var(--cms-sidebar-link-color, var(--cms-text, #f8fafc));
+  --text-sidebar-muted: var(--cms-sidebar-group-color, var(--cms-muted, #94a3b8));
+  --text-sidebar-hover: var(--cms-sidebar-link-hover-color, var(--cms-text, #ffffff));
+  --sidebar-border: var(--cms-nav-chrome-border, var(--cms-border, rgba(255, 255, 255, 0.08)));
   --brand-title-color: var(--cms-text, #ffffff);
   --institution-badge-bg: var(--cms-subtle, rgba(0, 0, 0, 0.3));
   --institution-name-color: var(--cms-text, #e2e8f0);
-  --header-bg: var(--cms-header-bg, var(--cms-surface, #0f172a));
+  --header-bg: var(--cms-topbar-surface-bg, var(--cms-header-bg, var(--cms-surface, #0f172a)));
   --modal-bg: var(--cms-surface, #1e293b);
 
   /* Text Colors */
@@ -163,9 +163,9 @@
   --color-info-text: #7dd3fc;
 
   /* Borders & Dividers */
-  --border-color: #334155;           /* Slate 700 */
-  --border-color-subtle: #1e293b;    /* Slate 800 */
-  --border-color-focus: #60a5fa;
+  --border-color: var(--cms-border, #334155);
+  --border-color-subtle: var(--cms-subtle, #1e293b);
+  --border-color-focus: var(--cms-primary, #60a5fa);
 
   /* Shadows for dark mode */
   --shadow-xs: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
