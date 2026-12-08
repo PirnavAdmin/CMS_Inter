@@ -249,7 +249,7 @@ export default function PublicSiteLayout({
               />
             </Link>
             <p className="footer-brand-desc">
-              {content.footerDescription || "PIRNAV Intermediate College empowers scholars with academic rigor, modern laboratories, and transparent campus administration."}
+              {content.footerDescription || "PIRNAV Intermediate College supports students with structured academics, modern laboratories, and clear campus administration."}
             </p>
 
             {/* Configured Social Media Links (Admin DB) */}

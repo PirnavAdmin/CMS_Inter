@@ -249,7 +249,7 @@ export const StaffDashboardPage = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* Page Header matching Admin */}
       <PageHeader
-        title="Canteen Staff Dashboard"
+        title="Canteen Chef Dashboard"
         description="Daily operational queue, kitchen preparation stages, and inventory alerts."
         badge={
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>

@@ -529,6 +529,7 @@ export function normalizeRoleCode(value = "") {
   if (code.includes("LIBRAR")) return "LIBRARIAN";
   if (code === "DRIVER") return "BUS_DRIVER";
   if (code === "RECEPTION" || code === "RECEPTIONIST" || code === "FRONT_DESK" || code === "FRONT_OFFICE") return "RECEPTIONIST";
+  if (code === "CANTEEN_CHEF" || code === "CANTEENCHEF" || code === "CANTEEN_STAFF" || code === "CANTEENSTAFF") return "CANTEEN_STAFF";
   return code;
 }
 export const ROLE_PRIORITY_ORDER = Object.freeze([

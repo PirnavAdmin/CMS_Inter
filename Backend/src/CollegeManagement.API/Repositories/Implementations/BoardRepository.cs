@@ -64,6 +64,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             parameters.Add("p_StateId", board.StateId, DbType.Int32);
             parameters.Add("p_GradingSystemId", board.GradingSystemId, DbType.Int32);
             parameters.Add("p_IsActive", board.IsActive, DbType.Boolean);
+            parameters.Add("p_CollegeId", board.CollegeId > 0 ? board.CollegeId : 1, DbType.Int32);
 
             var boardId = await conn.ExecuteScalarAsync<int>(
                 "sp_CreateBoard",
@@ -364,6 +365,45 @@ namespace CollegeManagement.API.Repositories.Implementations
                 new { p_GradingSystemId = gradingSystemId },
                 commandType: CommandType.StoredProcedure);
             return count > 0;
+        }
+
+        /// <summary>
+        /// Resolves an active grading system by name or inserts a new one and returns its ID.
+        /// </summary>
+        public async Task<int> ResolveOrCreateGradingSystemAsync(string gradingSystemName, IDbTransaction? transaction = null)
+        {
+            var trimmed = gradingSystemName.Trim();
+            var conn = await GetOpenConnectionAsync(transaction);
+
+            var existingId = await conn.QueryFirstOrDefaultAsync<int?>(
+                "SELECT GradingSystemId FROM GradingSystems WHERE LOWER(GradingSystemName) = LOWER(@Name) AND IsActive = 1 LIMIT 1;",
+                new { Name = trimmed },
+                transaction);
+
+            if (existingId.HasValue && existingId.Value > 0)
+            {
+                return existingId.Value;
+            }
+
+            var sanitized = new string(trimmed.ToUpperInvariant()
+                .Select(c => char.IsLetterOrDigit(c) ? c : '_')
+                .ToArray())
+                .Trim('_');
+            if (string.IsNullOrEmpty(sanitized)) sanitized = "CUSTOM";
+            var codePrefix = "CUST_" + (sanitized.Length > 10 ? sanitized.Substring(0, 10) : sanitized);
+            var suffix = (Math.Abs(trimmed.GetHashCode()) % 9000 + 1000).ToString();
+            var code = codePrefix.Length + 1 + suffix.Length > 20
+                ? codePrefix.Substring(0, 20 - 1 - suffix.Length) + "_" + suffix
+                : codePrefix + "_" + suffix;
+
+            var newId = await conn.ExecuteScalarAsync<int>(
+                @"INSERT INTO GradingSystems (GradingSystemCode, GradingSystemName, Description, DisplayOrder, IsActive, CreatedAt)
+                  VALUES (@Code, @Name, NULL, 99, 1, UTC_TIMESTAMP());
+                  SELECT LAST_INSERT_ID();",
+                new { Code = code, Name = trimmed },
+                transaction);
+
+            return newId;
         }
 
         /// <summary>

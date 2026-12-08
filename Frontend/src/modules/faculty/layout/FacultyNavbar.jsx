@@ -1,4 +1,5 @@
 import NotificationBell from '@/components/common/NotificationBell.jsx';
+import WalletBalanceBadge from '@/modules/canteen/components/common/WalletBalanceBadge.jsx';
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, User, LogOut, CheckCircle2, Building2, Lock, Palette } from "lucide-react";
@@ -807,6 +808,9 @@ export default function FacultyNavbar() {
 
         {/* Theme Toggle */}
         <ThemeToggle variant="dashboard" />
+
+        {/* Campus Wallet Balance Pill */}
+        <WalletBalanceBadge to="/faculty-dashboard/canteen/wallet" compact />
 
         {/* Universal Notification Bell active */}
         <NotificationBell />

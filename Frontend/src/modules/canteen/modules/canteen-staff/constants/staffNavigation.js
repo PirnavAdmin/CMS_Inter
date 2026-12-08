@@ -119,8 +119,8 @@ export const STAFF_NAV_CONFIG = [
 ];
 
 export const STAFF_APP_CONFIG = {
-  institutionName: 'Pirnav College',
-  portalName: 'Canteen Staff Portal',
+  institutionName: 'Apex Institute of Technology & Sciences',
+  portalName: 'Canteen Chef Portal'
 };
 
 export default STAFF_NAV_CONFIG;

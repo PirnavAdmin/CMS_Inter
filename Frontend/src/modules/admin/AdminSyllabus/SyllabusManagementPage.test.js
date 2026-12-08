@@ -54,22 +54,26 @@ test("PDF selection validates type and the documented 10 MB limit", async () => 
   assert.equal(source.includes("Extract Chapters &amp; Topics"), true);
   assert.equal(source.includes("Retry extraction"), true);
   assert.equal(source.includes("Confirm &amp; Use Extracted Content"), true);
-  assert.doesNotMatch(source, /syllabusApi\.(?:extract|extractPdf|parsePdf)\b/);
+  assert.match(source, /syllabusApi\.extractFromPdf\(file\)/);
 });
 test("extraction review supports title edits, add/delete, ordering, and existing chapter-topic mapping", async () => {
   const snippet = source.slice(source.indexOf("export const SYLLABUS_PDF_MAX_BYTES"), source.indexOf("function Workspace")).replace(/^export /gm, "");
   const output = await transformWithOxc(snippet, "pdf-review.js");
   const context = {};
-  vm.runInNewContext(output.code + "; globalThis.helpers = { normalizeExtractedSyllabus, updateSyllabusReviewChapter, updateSyllabusReviewTopic, addSyllabusReviewChapter, addSyllabusReviewTopic, removeSyllabusReviewChapter, removeSyllabusReviewTopic, moveSyllabusItem, applySyllabusReview };", context);
+  vm.runInNewContext(output.code + "; globalThis.helpers = { normalizeExtractedSyllabus, updateSyllabusReviewChapter, updateSyllabusReviewTopic, addSyllabusReviewChapter, addSyllabusReviewTopic, removeSyllabusReviewChapter, removeSyllabusReviewTopic, moveSyllabusItem, applySyllabusReview, appendExtractedSyllabus, hasSyllabusDraftContent, extractionModeLabel };", context);
   const h = context.helpers;
-  let chapters = h.normalizeExtractedSyllabus([{ chapterName: "Unit A", topics: [{ topicName: "Topic A" }, { topicName: "Topic B" }] }]);
+  let chapters = h.normalizeExtractedSyllabus({ chapters: [{ chapterName: "Unit A", description: "Unit detail", estimatedPeriods: 6, sequenceNo: 3, topics: [{ topicName: "Topic A", description: "Topic detail", sequenceNo: 2 }, { topicName: "Topic B" }] }] }).chapters;
   chapters = h.updateSyllabusReviewChapter(chapters, 0, (chapter) => ({ ...chapter, chapterName: "Renamed Unit" }));
   chapters = h.updateSyllabusReviewTopic(chapters, 0, 0, (topic) => ({ ...topic, topicName: "Renamed Topic" }));
   chapters = h.addSyllabusReviewTopic(chapters, 0);
   chapters = h.updateSyllabusReviewTopic(chapters, 0, 2, (topic) => ({ ...topic, topicName: "Added Topic" }));
   chapters = h.moveSyllabusItem(chapters[0].topics, 2, 0).map((topic) => topic);
   assert.deepEqual(Array.from(chapters, (topic) => topic.topicName), ["Added Topic", "Renamed Topic", "Topic B"]);
-  let reviewed = h.normalizeExtractedSyllabus([{ chapterName: "Unit A", topics: [{ topicName: "One" }] }, { chapterName: "Unit B", topics: [] }]);
+  let reviewed = h.normalizeExtractedSyllabus({ chapters: [{ chapterName: "Unit A", estimatedPeriods: 4, description: "Keep me", sequenceNo: 1, topics: [{ topicName: "One", description: "Topic detail", sequenceNo: 1 }] }, { chapterName: "Unit B", topics: [] }] }).chapters;
+  const mappedExtraction = h.applySyllabusReview(reviewed);
+  assert.equal(mappedExtraction[0].estimatedPeriods, 4);
+  assert.equal(mappedExtraction[0].description, "Keep me");
+  assert.equal(mappedExtraction[0].topics[0].description, "Topic detail");
   reviewed = h.addSyllabusReviewChapter(reviewed);
   reviewed = h.updateSyllabusReviewChapter(reviewed, 2, (chapter) => ({ ...chapter, chapterName: "Unit C" }));
   reviewed = h.removeSyllabusReviewTopic(reviewed, 0, 0);
@@ -79,8 +83,16 @@ test("extraction review supports title edits, add/delete, ordering, and existing
   assert.deepEqual(Array.from(formChapters, (chapter) => chapter.chapterName), ["Unit C", "Unit A"]);
   assert.equal(formChapters[1].topics.length, 0);
   assert.equal(formChapters[1].chapterId, null);
-  assert.equal(formChapters[1].estimatedPeriods, "");
-  assert.throws(() => h.normalizeExtractedSyllabus([{ chapterName: "Unit", topics: "invalid" }]), /invalid chapter or topic structure/);
+  assert.equal(formChapters[1].estimatedPeriods, 4);
+  assert.equal(formChapters[1].description, "Keep me");
+  assert.equal(formChapters[1].sequenceNo, 1);
+  assert.throws(() => h.normalizeExtractedSyllabus({ chapters: [{ chapterName: "Unit", topics: "invalid" }] }), /invalid chapter or topic structure/);
+  assert.throws(() => h.normalizeExtractedSyllabus({ chapters: [] }), /no chapters/);
+  const appended = h.appendExtractedSyllabus([{ chapterName: "Current", sequenceNo: 4, topics: [] }], reviewed);
+  assert.deepEqual(Array.from(appended, (chapter) => chapter.sequenceNo), [4, 5, 6]);
+  assert.equal(h.hasSyllabusDraftContent([{ chapterName: "", topics: [] }]), false);
+  assert.equal(h.hasSyllabusDraftContent([{ chapterName: "Current", topics: [] }]), true);
+  assert.equal(h.extractionModeLabel("Ocr"), "Extracted via OCR");
 });
 test("extraction state shows loading, success, error and retry transitions with mocked services", async () => {
   const snippet = source.slice(source.indexOf("export const SYLLABUS_PDF_MAX_BYTES"), source.indexOf("function Workspace")).replace(/^export /gm, "");
@@ -92,25 +104,45 @@ test("extraction state shows loading, success, error and retry transitions with 
   const file = { name: "unit.pdf" };
   let result = await context.run(file, async (received) => {
     assert.equal(received, file);
-    return [{ chapterName: "Unit A", topics: [{ topicName: "Topic A" }] }];
+    return { extractionMode: "Text", chapters: [{ chapterName: "Unit A", topics: [{ topicName: "Topic A" }] }] };
   }, setState);
   assert.deepEqual(states.map((state) => state.status), ["loading", "success"]);
-  assert.equal(result[0].topics[0].topicName, "Topic A");
+  assert.equal(result.chapters[0].topics[0].topicName, "Topic A");
+  assert.equal(states.at(-1).extractionMode, "Text");
   states.length = 0;
   result = await context.run(file, async () => { throw new Error("Extraction unavailable"); }, setState);
   assert.equal(result, null);
   assert.deepEqual(states.map((state) => state.status), ["loading", "error"]);
   assert.match(states.at(-1).error, /Extraction unavailable/);
   states.length = 0;
-  await context.run(file, async () => [{ chapterName: "Retry result", topics: [] }], setState);
+  await context.run(file, async () => ({ extractionMode: "Ocr", pageCount: 3, warnings: ["Verify OCR"], chapters: [{ chapterName: "Retry result", topics: [{ topicName: "Recognized topic" }] }] }), setState);
   assert.equal(states.at(-1).chapters[0].chapterName, "Retry result");
+  assert.equal(states.at(-1).pageCount, 3);
+  assert.equal(states.at(-1).warnings[0], "Verify OCR");
+  const existingDraft = [{ chapterName: "Do not overwrite", topics: [{ topicName: "Keep" }] }];
+  states.length = 0;
+  await context.run(file, async () => { const err = new Error("Encrypted PDF"); err.response = { status: 400, data: { message: "Encrypted PDF cannot be read." } }; throw err; }, setState);
+  assert.equal(states.at(-1).error, "Encrypted PDF cannot be read.");
+  assert.equal(existingDraft[0].chapterName, "Do not overwrite");
 });
-test("extraction adapter remains disconnected until the backend contract is confirmed", async () => {
-  const snippet = source.slice(source.indexOf("export const SYLLABUS_PDF_MAX_BYTES"), source.indexOf("function Workspace")).replace(/^export /gm, "");
-  const output = await transformWithOxc(snippet, "pdf-adapter.js");
-  const context = {};
-  vm.runInNewContext(output.code + "; globalThis.request = requestSyllabusPdfExtraction;", context);
-  await assert.rejects(context.request({ name: "document.pdf" }), /backend extraction API contract must be confirmed/);
+test("confirmed extraction API sends PDF FormData with timeout and write retries disabled", async () => {
+  const text = (await readFile(new URL("../../../api/syllabusApi.js", import.meta.url), "utf8")).replace(/^import .*;\r?\n/gm, "").replace("export const syllabusApi", "const syllabusApi");
+  const calls = [];
+  const client = { post: async (...args) => {
+    calls.push(args);
+    return { data: { success: true, data: { extractionMode: "Text", chapters: [{ chapterName: "Unit", topics: [] }] } } };
+  } };
+  const api = vm.runInNewContext(text + "; syllabusApi", { apiClient: client, apiEndpoints: { syllabus: { extractFromPdf: "/api/v1/syllabus/extract-from-pdf" } }, FormData, Blob });
+  const file = new Blob(["pdf"], { type: "application/pdf" });
+  Object.defineProperty(file, "name", { value: "unit.pdf" });
+  const response = await api.extractFromPdf(file);
+  assert.equal(calls[0][0], "/api/v1/syllabus/extract-from-pdf");
+  assert.equal(calls[0][1].get("file").name, "unit.pdf");
+  assert.equal(calls[0][2].timeout, 60000);
+  assert.equal(calls[0][2].skipNetworkRetry, true);
+  assert.equal(calls[0][2].headers, undefined);
+  assert.equal(response.extractionMode, "Text");
+  assert.ok((await readFile(new URL("../../../api/apiEndpoints.js", import.meta.url), "utf8")).includes('extractFromPdf: "/api/v1/syllabus/extract-from-pdf"'));
 });
 test("API service sends scope, disables write retries, and preserves progress fields", async () => {
   const text = (await readFile(new URL("../../../api/syllabusApi.js", import.meta.url), "utf8")).replace(/^import .*;\r?\n/gm, "").replace("export const syllabusApi", "const syllabusApi");

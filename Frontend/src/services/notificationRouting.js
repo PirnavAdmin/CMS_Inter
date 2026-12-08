@@ -16,33 +16,14 @@ function isCanteenAdminRole(roleLower) {
   return roleLower === "canteen admin" || roleLower === "canteen_admin" || roleLower === "canteen-admin";
 }
 
-function isCanteenStaffRole(roleLower, user = null) {
-  if (user?.roleType === "canteen_staff") return true;
-  const tokens = [
-    roleLower,
-    user?.role,
-    user?.roleCode,
-    user?.roleName,
-    user?.designation,
-    user?.Designation,
-    user?.designationName,
-    user?.department,
-    user?.Department,
-    user?.departmentName,
-  ]
-    .filter(Boolean)
-    .map((v) => String(v).trim().toLowerCase());
-  if (tokens.some((t) => t.includes("cashier") || t.includes("canteen admin") || t.includes("canteen_admin"))) {
-    return false;
-  }
-  return tokens.some(
-    (t) =>
-      t === "canteen staff" ||
-      t === "canteen_staff" ||
-      t === "canteen-staff" ||
-      t.includes("kitchen") ||
-      t.includes("chef") ||
-      t === "canteen"
+function isCanteenStaffRole(roleLower) {
+  return (
+    roleLower === "canteen chef" ||
+    roleLower === "canteen_chef" ||
+    roleLower === "canteen-chef" ||
+    roleLower === "canteen staff" ||
+    roleLower === "canteen_staff" ||
+    roleLower === "canteen-staff"
   );
 }
 
@@ -185,6 +166,15 @@ export function resolveNotificationTarget(notif, authUser = null) {
   // Non-SuperAdmin users cannot access Enquiry Management
   if (typeLower.includes("enquir") || rawPath.includes("enquir") || titleLower.includes("enquiry")) {
     return null;
+  }
+
+  // 0b. Canteen Wallet Top-Up / Ledger routing
+  if (typeLower.includes("wallet") || rawPath.includes("/wallet")) {
+    if (isStudentRole(roleLower)) return "/student-dashboard/canteen/wallet";
+    if (isNonTeachingRole(roleLower)) return "/non-teaching-dashboard/canteen/wallet";
+    if (isFacultyRole(roleLower)) return "/faculty-dashboard/canteen/wallet";
+    if (isCashierRole(roleLower)) return "/cashier-dashboard/wallets?tab=pending";
+    if (isCanteenAdminRole(roleLower) || isAdminRole(roleLower)) return "/admin-dashboard/canteen/wallets?tab=pending";
   }
 
   // 1. Canteen Orders
