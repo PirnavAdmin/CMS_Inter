@@ -1,4 +1,5 @@
 import NotificationBell from '@/components/common/NotificationBell.jsx';
+import WalletBalanceBadge from '@/modules/canteen/components/common/WalletBalanceBadge.jsx';
 import CampusBrandImage from "@/shared/components/CampusBrandImage.jsx";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -255,15 +256,16 @@ export const menu = [
   {
     section: "Campus Canteen",
     items: [
-      { to: "/admin-dashboard/canteen", label: "Dashboard", icon: dashboardIcon, moduleKey: "canteen-management" },
-      { to: "/admin-dashboard/canteen/menu", label: "Menu", icon: subjectsIcon, moduleKey: "canteen-management" },
-      { to: "/admin-dashboard/canteen/orders", label: "Orders", icon: attendanceIcon, moduleKey: "canteen-management" },
-      { to: "/admin-dashboard/canteen/inventory", label: "Inventory", icon: Boxes, moduleKey: "canteen-management" },
-      { to: "/admin-dashboard/canteen/outlets", label: "Outlets", icon: sectionsIcon, moduleKey: "canteen-management" },
-      { to: "/admin-dashboard/canteen/categories", label: "Categories", icon: generatedSidebarIcons.groups, moduleKey: "canteen-management" },
-      { to: "/admin-dashboard/canteen/reports", label: "Reports", icon: reportsAnalyticsIcon, moduleKey: "canteen-management" },
-      { to: "/admin-dashboard/canteen/feedback", label: "Feedback", icon: settingsTemplatesIcon, moduleKey: "canteen-management" },
-      { to: "/admin-dashboard/canteen/settings", label: "Settings", icon: boardAcademicYearIcon, moduleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen", label: "Dashboard", icon: dashboardIcon, moduleKey: "canteen-dashboard", legacyModuleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/menu", label: "Menu", icon: subjectsIcon, moduleKey: "canteen-menu", legacyModuleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/orders", label: "Orders", icon: attendanceIcon, moduleKey: "canteen-orders", legacyModuleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/inventory", label: "Inventory", icon: Boxes, moduleKey: "canteen-inventory", legacyModuleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/outlets", label: "Outlets", icon: sectionsIcon, moduleKey: "canteen-outlets", legacyModuleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/categories", label: "Categories", icon: generatedSidebarIcons.groups, moduleKey: "canteen-categories", legacyModuleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/reports", label: "Reports", icon: reportsAnalyticsIcon, moduleKey: "canteen-reports", legacyModuleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/feedback", label: "Feedback", icon: settingsTemplatesIcon, moduleKey: "canteen-feedback", legacyModuleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/wallets", label: "Wallets", icon: feeManagementIcon, moduleKey: "canteen-wallets", legacyModuleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/settings", label: "Settings", icon: boardAcademicYearIcon, moduleKey: "canteen-settings", legacyModuleKey: "canteen-management" },
     ],
   },
   {
@@ -445,11 +447,11 @@ const createSearchIndex = (items) => items.flatMap((g) =>
 const CANTEEN_ADMIN_USER_SECTION = {
   section: "HR & Self Service",
   items: [
-    { to: "/admin-dashboard/canteen/profile", label: "My Profile", icon: staffIcon },
-    { to: "/admin-dashboard/canteen/my-attendance", label: "My Attendance", icon: generatedSidebarIcons.staffAttendance },
-    { to: "/admin-dashboard/canteen/leave", label: "Staff Leave", icon: generatedSidebarIcons.staffLeave },
-    { to: "/admin-dashboard/canteen/reimbursements", label: "Reimbursements", icon: reimbursementIcon },
-    { to: "/admin-dashboard/canteen/holidays", label: "Holidays", icon: holidayManagementIcon },
+    { to: "/admin-dashboard/canteen/profile", label: "My Profile", icon: staffIcon, moduleKey: "profile" },
+    { to: "/admin-dashboard/canteen/my-attendance", label: "My Attendance", icon: generatedSidebarIcons.staffAttendance, moduleKey: "staff-attendance" },
+    { to: "/admin-dashboard/canteen/leave", label: "Staff Leave", icon: generatedSidebarIcons.staffLeave, moduleKey: "staff-leave-management" },
+    { to: "/admin-dashboard/canteen/reimbursements", label: "Reimbursements", icon: reimbursementIcon, moduleKey: "reimbursement" },
+    { to: "/admin-dashboard/canteen/holidays", label: "Holidays", icon: holidayManagementIcon, moduleKey: "holiday-management" },
   ],
 };
 
@@ -459,6 +461,7 @@ const cashierMenu = [
     items: [
       { to: "/cashier-dashboard", label: "Dashboard", icon: dashboardIcon },
       { to: "/cashier-dashboard/orders", label: "Order Management", icon: attendanceIcon },
+      { to: "/cashier-dashboard/wallets", label: "Wallets", icon: feeManagementIcon },
       { to: "/cashier-dashboard/reports", label: "Reports", icon: reportsAnalyticsIcon },
     ],
   },
@@ -836,8 +839,9 @@ export default function DashboardLayout({
       else base = menu;
     }
     let filtered = base;
+    let resolvedPerms = null;
     if (user && !hasRole("SUPER_ADMIN", user) && !hasRole("ADMIN", user)) {
-      const resolvedPerms = permsHasFetched
+      resolvedPerms = permsHasFetched
         ? effectivePermissions
         : (effectivePermissions?.length ? effectivePermissions : (user.permissions ?? user.rolePermissions));
       if (Array.isArray(resolvedPerms)) {
@@ -846,14 +850,24 @@ export default function DashboardLayout({
             ...group,
             items: (group.items || []).filter((item) => {
               if (!item.moduleKey) return true;
-              return can(item.moduleKey, ACTIONS.VIEW, resolvedPerms, user, item.screenKey);
+              return (
+                can(item.moduleKey, ACTIONS.VIEW, resolvedPerms, user, item.screenKey) ||
+                (item.legacyModuleKey && can(item.legacyModuleKey, ACTIONS.VIEW, resolvedPerms, user, item.screenKey))
+              );
             }),
           }))
           .filter((group) => group.items.length > 0);
       }
     }
     if (isCanteenAdmin && !menuOverride) {
-      return [...filtered, CANTEEN_ADMIN_USER_SECTION];
+      const userSectionItems = Array.isArray(resolvedPerms)
+        ? CANTEEN_ADMIN_USER_SECTION.items.filter(
+            (item) => !item.moduleKey || can(item.moduleKey, ACTIONS.VIEW, resolvedPerms, user, item.screenKey)
+          )
+        : CANTEEN_ADMIN_USER_SECTION.items;
+      return userSectionItems.length > 0
+        ? [...filtered, { ...CANTEEN_ADMIN_USER_SECTION, items: userSectionItems }]
+        : filtered;
     }
     // Admin and Principal sidebars expose one Canteen Management entry. The
     // individual canteen areas are available from the Canteen Management page,
@@ -1705,6 +1719,9 @@ export default function DashboardLayout({
               </>
             )}
             <ThemeToggle variant="dashboard" />
+            {pathname.startsWith("/non-teaching-dashboard") && (
+              <WalletBalanceBadge to="/non-teaching-dashboard/canteen/wallet" compact />
+            )}
             <NotificationBell />
             <button
               type="button"

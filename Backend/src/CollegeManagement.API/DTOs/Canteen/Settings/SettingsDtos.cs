@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace CollegeManagement.API.DTOs.Canteen.Settings
 {
@@ -26,7 +26,12 @@ namespace CollegeManagement.API.DTOs.Canteen.Settings
         // Campus Smart ID / Student Wallet
         public bool CampusWalletEnabled { get; set; } = true;
         public bool AllowWallet { get => CampusWalletEnabled; set => CampusWalletEnabled = value; }
-        public decimal CampusWalletMaxBalance { get; set; } = 2000.00m;
+        public decimal CampusWalletMaxBalance { get; set; } = 10000.00m;
+        public decimal WalletMinTopUpAmount { get; set; } = 50.00m;
+        public decimal WalletMaxTopUpAmount { get; set; } = 5000.00m;
+        public bool WalletIsTransferable { get; set; } = true;
+        public string WalletNonRefundableNotice { get; set; } =
+            "Wallet balance is non-refundable (no cash or bank withdrawal). Balances are transferable between campus users and carried forward across academic semesters.";
 
         // Cash Settlement at Counter
         public bool CashOnCounterEnabled { get; set; } = true;
@@ -46,7 +51,12 @@ namespace CollegeManagement.API.DTOs.Canteen.Settings
         public string GatewayProvider { get; set; } = "Razorpay";
         public string? GatewayKeyId { get; set; }
         public bool CampusWalletEnabled { get; set; } = true;
-        public decimal CampusWalletMaxBalance { get; set; } = 2000.00m;
+        public decimal CampusWalletMaxBalance { get; set; } = 10000.00m;
+        public decimal WalletMinTopUpAmount { get; set; } = 50.00m;
+        public decimal WalletMaxTopUpAmount { get; set; } = 5000.00m;
+        public bool WalletIsTransferable { get; set; } = true;
+        public string WalletNonRefundableNotice { get; set; } =
+            "Wallet balance is non-refundable (no cash or bank withdrawal). Balances are transferable between campus users and carried forward across academic semesters.";
         public bool CashOnCounterEnabled { get; set; } = true;
         public decimal MinOrderAmount { get; set; } = 10.00m;
         public decimal GstPercent { get; set; } = 5.0m;

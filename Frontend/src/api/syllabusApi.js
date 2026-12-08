@@ -69,6 +69,15 @@ export const syllabusApi = {
   overview: (params, signal) => get(apiEndpoints.syllabus.overview, params, signal),
   list: (params, signal) => get(apiEndpoints.syllabus.list, params, signal),
   details: (id, signal) => get(apiEndpoints.syllabus.byId(id), undefined, signal),
+  extractFromPdf: async (file) => {
+    if (!file || !/\.pdf$/i.test(file.name || "") || file.type !== "application/pdf" || file.size > 10 * 1024 * 1024) throw new Error("Select a PDF file no larger than 10 MB.");
+    const data = new FormData();
+    data.append("file", file, file.name);
+    return readResponse(await apiClient.post(apiEndpoints.syllabus.extractFromPdf, data, {
+      ...mutation,
+      timeout: 60000,
+    }));
+  },
   create: (payload) => post(apiEndpoints.syllabus.list, payload),
   update: (id, payload) => put(apiEndpoints.syllabus.byId(id), payload),
   publish: (id) => post(apiEndpoints.syllabus.publish(id), {}),

@@ -18,6 +18,7 @@ const nonTeachingMenu = [
       { to: "/non-teaching-dashboard/leave", label: "Leave Management", icon: generatedSidebarIcons.staffLeave, moduleKey: "staff-leave-management", screenKey: "staff-leave" },
       { to: "/non-teaching-dashboard/tasks", label: "My Tasks", icon: generatedSidebarIcons.department, moduleKey: "dashboard" },
       { to: "/non-teaching-dashboard/payslip", label: "Salary & Payslips", icon: generatedSidebarIcons.payroll, moduleKey: "payroll" },
+      { to: "/non-teaching-dashboard/canteen/wallet", label: "Canteen Wallet", icon: adminIconAssets.feeManagement, moduleKey: "dashboard" },
       { to: "/non-teaching-dashboard/announcements", label: "Announcements", icon: adminIconAssets.financialReports, moduleKey: "reports-analytics" },
     ],
   },

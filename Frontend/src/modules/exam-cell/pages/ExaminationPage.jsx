@@ -31,6 +31,7 @@ import {
   RefreshCw,
   FileSpreadsheet,
   MoreVertical,
+  Upload,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import apiClient, { getApiErrorMessage } from "@/api/axios.js";
@@ -41,6 +42,14 @@ import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.js
 import Search3DIcon from "@/shared/components/Search3DIcon.jsx";
 import { ConfirmDialog, Modal, SkeletonRow, StatusBadge, Toast } from "@/shared/components/Ui.jsx";
 import { useEffectivePermissions } from "@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js";
+import useLiveModuleSync from "@/hooks/useLiveModuleSync.js";
+import PreviousYearPapers from "./PreviousYearPapers/PreviousYearPapers.jsx";
+import UploadExamPaper from "./PreviousYearPapers/UploadExamPaper.jsx";
+import {
+  deleteExamPaperFile,
+  getPreviousYearPapers,
+  replaceExamPaperFile,
+} from "./PreviousYearPapers/examPaperService.js";
 import "@/modules/admin/AdminExaminations/ExaminationPage.css";
 
 const PAGE_SIZE = 5;
@@ -1901,24 +1910,23 @@ function validateScheduleReadiness(
     }
   } else {
     const selIds = ensureArray(exam.selectedSubjectIds).map(normalizeId).filter(Boolean);
-    let selectedSubs = subjectsList;
-    if (selIds.length > 0) {
-      if (subjectsList.length > 0) {
-        selectedSubs = subjectsList.filter((s) => selIds.includes(normalizeId(s.id ?? s.subjectId)));
-      }
-      if (selectedSubs.length === 0) {
-        selectedSubs = selIds.map((id) => {
-          const matched = subjectsList.find((s) => normalizeId(s.id ?? s.subjectId) === id);
-          return matched || { id, name: `Subject ${id}` };
-        });
-      }
-    }
     groupIds.forEach((gid) => {
       const groupName = nameOf(groupsList, gid, `Group ${gid}`);
-      const groupSubs = selectedSubs.filter((s) => {
-        const sGroupIds = (s.groupIds || (s.groupId ? [s.groupId] : [])).map(normalizeId);
-        return !sGroupIds.length || sGroupIds.includes(gid);
+      const groupSubs = getSelectedSubjectsForExam(exam, gid, subjectsList);
+      const hasScheduledSecondLanguage = entries.some((s) => {
+        const matchesGroup =
+          !s.groupId ||
+          normalizeId(s.groupId) === gid ||
+          matchesScheduleGroup(s, gid, exam, subjectsList) ||
+          groupIds.length <= 1;
+        if (!matchesGroup) return false;
+        const matchedSub = subjectsList.find(
+          (sub) => normalizeId(sub.id ?? sub.subjectId) === normalizeId(s.subjectId)
+        );
+        const subName = matchedSub?.name || s.subjectName || "";
+        return (matchedSub ? isLanguageSubject(matchedSub) : false) && !/^english/i.test(subName.trim());
       });
+
       groupSubs.forEach((subject) => {
         const subId = normalizeId(subject.id ?? subject.subjectId);
         const isScheduled = entries.some(
@@ -1929,7 +1937,14 @@ function validateScheduleReadiness(
             (!s.groupId || normalizeId(s.groupId) === gid || matchesScheduleGroup(s, gid, exam, subjectsList) || groupIds.length <= 1),
         );
         if (!isScheduled) {
-          messages.push(`[${groupName}] ${subject.name || "Subject " + subId} has not been scheduled.`);
+          const isOptionalSecondLanguage =
+            selIds.length === 0 &&
+            isLanguageSubject(subject) &&
+            !/^english/i.test(String(subject.name || "").trim()) &&
+            hasScheduledSecondLanguage;
+          if (!isOptionalSecondLanguage) {
+            messages.push(`[${groupName}] ${subject.name || "Subject " + subId} has not been scheduled.`);
+          }
         }
       });
     });
@@ -2216,12 +2231,12 @@ const normalizeScheduleRecord = (
   const genuineStrength = enrolledStudents.length > 0
     ? enrolledStudents.length
     : (groupReqStrength > 0 ? groupReqStrength : (Number(examContext?.candidateCapacity || examContext?.capacity || 0)));
-  const fallbackStrength = genuineStrength > 0 ? genuineStrength : 30;
+  const fallbackStrength = genuineStrength > 0 ? genuineStrength : 0;
 
   // Reconstruct hallAssignments if missing or empty, checking roomNameVal, hallNames, hallId, roomId, etc.
   let hallAssignments = [];
   if (rawHallAssignments.length > 0) {
-    let remainingCandidates = fallbackStrength > 0 ? fallbackStrength : 30;
+    let remainingCandidates = fallbackStrength > 0 ? fallbackStrength : 0;
     hallAssignments = rawHallAssignments.map((a) => {
       const rawHid = a?.hallId ?? a?.roomId;
       const validHid = resolveRoomId(roomsList, rawHid, a?.roomNumber, a?.roomName, a?.hallName, a?.name);
@@ -3430,7 +3445,17 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
   const requestedEditId = searchParams.get("examId") || initialExamId || location.state?.examId || "";
   const editingExamId = queryTab === "edit" && /^[1-9]\d*$/.test(requestedEditId) ? requestedEditId : null;
   const viewMode = queryTab === "create" ? "add" : editingExamId ? "edit" : "list";
-  const activeTab = queryTab === "schedule" ? "schedule" : "exams";
+  const activeTab =
+    queryTab === "schedule"
+      ? "schedule"
+      : queryTab === "previous-papers"
+      ? "previous-papers"
+      : "exams";
+  const isUploadPaperView = activeTab === "previous-papers" && routeAction === "upload-paper";
+  const [previousYearPapers, setPreviousYearPapers] = useState([]);
+  const [loadingPreviousPapers, setLoadingPreviousPapers] = useState(false);
+  const [previousPapersError, setPreviousPapersError] = useState("");
+  const [editingPaperRecord, setEditingPaperRecord] = useState(null);
   const editingIdRef = useRef(editingExamId);
   useEffect(() => { editingIdRef.current = editingExamId; }, [editingExamId]);
   const setEditingExamId = useCallback((id) => { editingIdRef.current = id; }, []);
@@ -3450,10 +3475,86 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
   }, [searchParams, setSearchParams]);
   const setActiveTab = useCallback((tab) => updateExamNavigation((next) => {
     if (tab === "schedule") next.set("tab", "schedule");
+    else if (tab === "previous-papers") next.set("tab", "previous-papers");
     else if (location.pathname.endsWith("/add")) next.set("tab", "exams");
     else next.delete("tab");
     next.delete("examId"); next.delete("action"); next.delete("scheduleId");
   }), [location.pathname, updateExamNavigation]);
+
+  const openUploadPaperScreen = useCallback(() => {
+    setEditingPaperRecord(null);
+    updateExamNavigation((next) => {
+      next.set("tab", "previous-papers");
+      next.set("action", "upload-paper");
+      next.delete("examId"); next.delete("scheduleId");
+    });
+  }, [updateExamNavigation]);
+
+  const handleEditPaperRecord = useCallback((record) => {
+    setEditingPaperRecord(record);
+    updateExamNavigation((next) => {
+      next.set("tab", "previous-papers");
+      next.set("action", "upload-paper");
+      next.delete("examId"); next.delete("scheduleId");
+    });
+  }, [updateExamNavigation]);
+
+  const backToPreviousPapers = useCallback((savedResult = null) => {
+    if (savedResult) {
+      setPreviousPapersError("");
+      const incomingList = Array.isArray(savedResult) ? savedResult : [savedResult];
+      setPreviousYearPapers((prev) => {
+        let next = [...prev];
+        incomingList.forEach((savedRecord) => {
+          const idx = next.findIndex((item) => String(item.id) === String(savedRecord.id));
+          if (idx >= 0) {
+            next[idx] = savedRecord;
+          } else {
+            next = [savedRecord, ...next];
+          }
+        });
+        return next;
+      });
+    }
+    setEditingPaperRecord(null);
+    updateExamNavigation((next) => {
+      next.set("tab", "previous-papers");
+      next.delete("action"); next.delete("examId"); next.delete("scheduleId");
+    });
+  }, [updateExamNavigation]);
+
+  const handleDeletePaperFile = useCallback(async (recordId, fileId) => {
+    await deleteExamPaperFile(fileId);
+    setPreviousYearPapers((prev) =>
+      prev
+        .map((record) => {
+          if (String(record.id) !== String(recordId)) return record;
+          const remainingFiles = (record.files || []).filter(
+            (f) => String(f.id) !== String(fileId)
+          );
+          return { ...record, files: remainingFiles };
+        })
+        .filter((record) => (record.files || []).length > 0)
+    );
+  }, []);
+
+  const handleReplacePaperFile = useCallback(async (recordId, fileId, newFile) => {
+    const updatedFile = await replaceExamPaperFile(fileId, newFile);
+    const now = updatedFile?.uploadedAt || new Date().toISOString();
+    setPreviousYearPapers((prev) =>
+      prev.map((record) => {
+        if (String(record.id) !== String(recordId)) return record;
+        return {
+          ...record,
+          lastUploadedAt: now,
+          files: (record.files || []).map((f) =>
+            String(f.id) === String(fileId) ? { ...f, ...updatedFile } : f
+          ),
+        };
+      })
+    );
+    return updatedFile;
+  }, []);
   const setViewMode = useCallback((mode) => updateExamNavigation((next) => {
     if (mode === "add") { next.set("tab", "examinations"); next.set("action", "create"); next.delete("examId"); }
     else if (mode === "edit" && editingIdRef.current) { next.set("tab", "examinations"); next.set("action", "edit"); next.set("examId", String(editingIdRef.current)); }
@@ -3596,6 +3697,48 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
     const rawId = selectedCampusId ?? selectedCampus?.id ?? selectedCampus?.campusId ?? effectiveCampus?.campusId ?? effectiveCampus?.id;
     return normalizeId(rawId || "1");
   }, [effectiveCampus, selectedCampus, selectedCampusId]);
+
+  const previousPapersAbortRef = useRef(null);
+
+  const loadPreviousYearPapers = useCallback(async () => {
+    previousPapersAbortRef.current?.abort();
+    const controller = new AbortController();
+    previousPapersAbortRef.current = controller;
+    setLoadingPreviousPapers(true);
+    setPreviousPapersError("");
+    try {
+      const rows = await getPreviousYearPapers(
+        {
+          campusId: effectiveCampusId,
+          boardId: selectedBoardId,
+          academicYearId: selectedAcademicYearId,
+        },
+        controller.signal
+      );
+      if (!controller.signal.aborted) {
+        setPreviousYearPapers(rows);
+      }
+    } catch (err) {
+      if (controller.signal.aborted || err?.name === "CanceledError" || err?.code === "ERR_CANCELED") {
+        return;
+      }
+      const message = getApiErrorMessage(err, "Failed to load previous year question papers.");
+      setPreviousPapersError(message);
+      showToast?.(message, "error");
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoadingPreviousPapers(false);
+      }
+    }
+  }, [effectiveCampusId, selectedBoardId, selectedAcademicYearId, showToast]);
+
+  useEffect(() => {
+    if (activeTab !== "previous-papers" || isUploadPaperView) return undefined;
+    loadPreviousYearPapers();
+    return () => {
+      previousPapersAbortRef.current?.abort();
+    };
+  }, [activeTab, isUploadPaperView, loadPreviousYearPapers]);
 
   const campusAffiliatedBoardIds = useMemo(() => {
     if (!effectiveCampus) return EMPTY_ARRAY;
@@ -3754,26 +3897,7 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
 
       const response = await apiClient.get("/api/v1/examinations", { signal, params, headers });
       if (signal.aborted) return;
-      let raw = unwrap(response);
-
-      if (raw.length === 0 && (params.boardId || params.AcademicYearId)) {
-        try {
-          const fallbackParams = effCampus ? { campusId: Number(effCampus) || effCampus } : {};
-          const fallbackRes = await apiClient.get("/api/v1/examinations", {
-            signal,
-            params: fallbackParams,
-            headers,
-          });
-          if (!signal.aborted) {
-            const fallbackRaw = unwrap(fallbackRes);
-            if (fallbackRaw.length > 0) {
-              raw = fallbackRaw;
-            }
-          }
-        } catch {
-          /* keep original raw */
-        }
-      }
+      const raw = unwrap(response);
 
       const normalized = raw.map((record) => normalizeExamRecord(record));
 
@@ -3815,17 +3939,7 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
         return true;
       });
 
-      // Graceful fallback: If strict Board/Year filtering excludes all examinations but normalized has records for this campus (or overall),
-      // fallback to campus examinations so UI does not show a blank list due to navbar mismatch
-      let finalExams = filteredExams;
-      if (filteredExams.length === 0 && normalized.length > 0) {
-        const campusFallback = normalized.filter((exam) => {
-          if (!effCampusStr) return true;
-          const examCampId = normalizeId(exam.campusId);
-          return !examCampId || examCampId === effCampusStr;
-        });
-        finalExams = campusFallback.length > 0 ? campusFallback : normalized;
-      }
+      const finalExams = filteredExams;
 
       setExams((prev) => {
         const prevMap = new Map(prev.map((e) => [normalizeId(e.id), e]));
@@ -3883,6 +3997,17 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
       if (!signal.aborted) setExamsLoading(false);
     }
   }, [showToast, effectiveCampusId, selectedBoardId, selectedAcademicYearId, selectedAcademicYear, campusAffiliatedBoardIds]);
+
+  useLiveModuleSync({
+    moduleName: "Examinations",
+    campusId: effectiveCampusId,
+    onRefresh: () => {
+      loadExaminations(true);
+      if (activeTab === "previous-papers" && !isUploadPaperView) {
+        loadPreviousYearPapers();
+      }
+    },
+  });
 
   // Dedicated background schedule loader for active exams (invoked on demand when scheduling)
   const loadActiveExamSchedules = useCallback(async (targetCampusId = effectiveCampusId, examList = exams) => {
@@ -4479,34 +4604,41 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
     };
   }, [showToast, fetchStudentsList]);
 
-  // Fetch Teaching Staff directory only when permitted (avoids 403 Forbidden for restricted Exam Cell sessions)
+  // Fetch Teaching Staff directory when permitted, or fall back to Examination invigilators endpoint (avoids 403 Forbidden on /staff)
   useEffect(() => {
-    if (!canLoadStaffDirectory) return undefined;
     let active = true;
     const controller = new AbortController();
     const { signal } = controller;
 
     const loadFacultyDirectory = async () => {
       try {
-        const res = await apiClient
-          .get("/api/v1/staff/dropdown", {
-            signal,
-            params: { staffType: "Teaching" },
-            skipErrorLog: true,
-          })
-          .catch((err) => {
-            const st = err?.response?.status;
-            if (signal.aborted || err?.name === "CanceledError" || err?.code === "ERR_CANCELED" || st === 401 || st === 403) {
-              return null;
-            }
-            return apiClient
-              .get("/api/v1/staff", {
+        const res = canLoadStaffDirectory
+          ? await apiClient
+              .get("/api/v1/staff/dropdown", {
                 signal,
-                params: { staffType: "Teaching", pageSize: 1000 },
+                params: { staffType: "Teaching" },
+                skipErrorLog: true,
+              })
+              .catch((err) => {
+                const st = err?.response?.status;
+                if (signal.aborted || err?.name === "CanceledError" || err?.code === "ERR_CANCELED" || st === 401 || st === 403) {
+                  return null;
+                }
+                return apiClient
+                  .get("/api/v1/staff", {
+                    signal,
+                    params: { staffType: "Teaching", pageSize: 1000 },
+                    skipErrorLog: true,
+                  })
+                  .catch(() => null);
+              })
+          : await apiClient
+              .get("/api/v1/examinations/invigilators", {
+                signal,
+                params: effectiveCampusId ? { campusId: effectiveCampusId } : undefined,
                 skipErrorLog: true,
               })
               .catch(() => null);
-          });
         if (!active || signal.aborted || !res) return;
         const rawFaculty = unwrap(res);
         setFaculty(
@@ -4541,7 +4673,7 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
       active = false;
       controller.abort();
     };
-  }, [canLoadStaffDirectory]);
+  }, [canLoadStaffDirectory, effectiveCampusId]);
 
   // Reactive refresh when navbar campus, board or year changes
   useEffect(() => {
@@ -5825,7 +5957,7 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
     if (examsLoading || examsError) return;
     setDetailState(null); setGlobalPreviewModalState(null); setRemoveState(null); setRemoveScheduleState(null); setCancelExamTargetState(null); setEditingExamState(null);
     if (activeTab === "schedule") setExamIdState(requestedEditId);
-    if (!routeAction || ["create", "edit"].includes(routeAction)) {
+    if (!routeAction || activeTab === "previous-papers" || ["create", "edit", "upload-paper"].includes(routeAction)) {
       if (activeTab === "schedule" && requestedEditId) {
         if (!exams.length) return;
         if (!exams.some((exam) => String(exam.id) === requestedEditId)) showToast("Selected examination is unavailable in this context.", "error");
@@ -5886,13 +6018,33 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
 
   return (
     <DashboardLayout
-      title={activeTab === "schedule" ? "Exam Schedule" : "Examination Management"}
+      title={
+        activeTab === "schedule"
+          ? "Exam Schedule"
+          : isUploadPaperView
+          ? "Upload Exam Paper"
+          : activeTab === "previous-papers"
+          ? "Previous Year Papers"
+          : "Examination Management"
+      }
       subtitle={
         activeTab === "schedule"
           ? "Configure subject-wise or pattern-wise examination dates, timings, halls and invigilators."
+          : isUploadPaperView
+          ? "Upload previous year question paper files for an examination and subject."
+          : activeTab === "previous-papers"
+          ? "Browse, preview, download, and upload previous year examination question papers."
           : "Create and manage academic examinations for Intermediate students."
       }
-      breadcrumb={activeTab === "schedule" ? ["Examinations", "Exam Schedule"] : ["Examinations"]}
+      breadcrumb={
+        activeTab === "schedule"
+          ? ["Examinations", "Exam Schedule"]
+          : isUploadPaperView
+          ? ["Examinations", "Previous Year Papers", "Upload Exam Paper"]
+          : activeTab === "previous-papers"
+          ? ["Examinations", "Previous Year Papers"]
+          : ["Examinations"]
+      }
     >
       <div className="exam-tabs-row">
         <div className="exam-tabs" role="tablist" aria-label="Examination modules">
@@ -5918,6 +6070,14 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
           >
             Exam Schedule
           </button>
+          <button
+            role="tab"
+            aria-selected={activeTab === "previous-papers"}
+            className={activeTab === "previous-papers" ? "active" : ""}
+            onClick={() => setActiveTab("previous-papers")}
+          >
+            Previous Year Papers
+          </button>
         </div>
         {activeTab === "exams" && (
           <button
@@ -5930,9 +6090,47 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
             <Plus size={16} /> Create Examination
           </button>
         )}
+        {activeTab === "previous-papers" && !isUploadPaperView && (
+          <button
+            className="cms-btn cms-btn-primary exam-header-create-btn"
+            onClick={openUploadPaperScreen}
+          >
+            <Upload size={16} /> Upload Exam Paper
+          </button>
+        )}
       </div>
 
-      {activeTab === "exams" ? (
+      {activeTab === "previous-papers" ? (
+        isUploadPaperView ? (
+          <UploadExamPaper
+            key={editingPaperRecord?.id || "new-paper"}
+            effectiveCampusId={effectiveCampusId}
+            selectedBoardId={selectedBoardId}
+            selectedAcademicYearId={selectedAcademicYearId}
+            academicYears={academicYears.length > 0 ? academicYears : contextAcademicYears}
+            groups={groups}
+            programs={programs}
+            academicLevels={academicLevels}
+            subjects={eligibleSubjects}
+            editingRecord={editingPaperRecord}
+            onBack={() => backToPreviousPapers(null)}
+            onUploadSuccess={(savedRecord) => backToPreviousPapers(savedRecord)}
+            showToast={showToast}
+          />
+        ) : (
+          <PreviousYearPapers
+            records={previousYearPapers}
+            loading={loadingPreviousPapers}
+            error={previousPapersError}
+            onRetry={loadPreviousYearPapers}
+            onOpenUpload={openUploadPaperScreen}
+            onEditRecord={handleEditPaperRecord}
+            onDeleteFile={handleDeletePaperFile}
+            onReplaceFile={handleReplacePaperFile}
+            showToast={showToast}
+          />
+        )
+      ) : activeTab === "exams" ? (
         <div className="cms-card exam-list-card">
           <div className="exam-table-toolbar">
             <div className="exam-search">
@@ -6342,7 +6540,7 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
             const baseName = singleExam
               ? (singleExam.name || singleExam.code || "Examination")
               : "Examination_Schedules";
-            const safeFileName = `${baseName.replace(/[\/\\?%*:|"<>]/g, "_")}${isSingle ? "_Schedule" : ""}`;
+            const safeFileName = `${baseName.replace(/[/\\?%*:|"<>]/g, "_")}${isSingle ? "_Schedule" : ""}`;
 
             directExportScheduleExcel(
               globalPreviewModal.targetExams,
@@ -6365,7 +6563,7 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
             const baseName = singleExam
               ? (singleExam.name || singleExam.code || "Examination")
               : "Examination_Schedules";
-            const safeFileName = `${baseName.replace(/[\/\\?%*:|"<>]/g, "_")}${isSingle ? "_Schedule" : ""}`;
+            const safeFileName = `${baseName.replace(/[/\\?%*:|"<>]/g, "_")}${isSingle ? "_Schedule" : ""}`;
 
             try {
               await directExportSchedulePdf(
@@ -9822,9 +10020,9 @@ function ScheduleSection({
           const roomCap = Number(roomObj?.capacity) || 0;
           if (count <= 0 || (fallbackStrength > 0 && count > fallbackStrength)) {
             if (finalAssignments.length === 1) {
-              count = fallbackStrength > 0 ? fallbackStrength : (roomCap > 0 ? roomCap : 40);
+              count = fallbackStrength > 0 ? fallbackStrength : (roomCap > 0 ? roomCap : 0);
             } else {
-              count = roomCap > 0 ? Math.min(remaining, roomCap) : Math.min(remaining, Math.ceil(fallbackStrength / finalAssignments.length) || 40);
+              count = roomCap > 0 ? Math.min(remaining, roomCap) : Math.min(remaining, Math.ceil(fallbackStrength / finalAssignments.length) || 0);
               remaining = Math.max(0, remaining - count);
             }
           }

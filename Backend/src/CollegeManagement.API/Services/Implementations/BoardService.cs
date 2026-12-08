@@ -36,6 +36,7 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly IMemoryCache _memoryCache;
         private readonly IBoardExportService _exportService;
         private readonly AppDbContext _context;
+        private readonly ITenantContext? _tenantContext;
         private readonly Microsoft.Extensions.Logging.ILogger<BoardService>? _logger;
 
         /// <summary>
@@ -53,7 +54,9 @@ namespace CollegeManagement.API.Services.Implementations
             IAuditLogRepository auditRepository,
             IMemoryCache memoryCache,
             IBoardExportService exportService,
-            AppDbContext context, Microsoft.Extensions.Logging.ILogger<BoardService>? logger = null)
+            AppDbContext context,
+            Microsoft.Extensions.Logging.ILogger<BoardService>? logger = null,
+            ITenantContext? tenantContext = null)
         {
             _boardRepository = boardRepository;
             _mapper = mapper;
@@ -68,6 +71,16 @@ namespace CollegeManagement.API.Services.Implementations
             _exportService = exportService;
             _context = context;
             _logger = logger;
+            _tenantContext = tenantContext;
+        }
+
+        private string GetTenantCachePrefix()
+        {
+            if (_tenantContext != null && _tenantContext.IsResolved && _tenantContext.CollegeId.HasValue && _tenantContext.CollegeId.Value > 0)
+            {
+                return $"t{_tenantContext.CollegeId.Value}";
+            }
+            return "default";
         }
 
         #region Core Board Actions
@@ -111,6 +124,13 @@ namespace CollegeManagement.API.Services.Implementations
                 var dbTransaction = transaction.GetDbTransaction();
                 try
                 {
+                    if ((!request.GradingSystemId.HasValue || request.GradingSystemId.Value <= 0) &&
+                        !string.IsNullOrWhiteSpace(request.GradingSystemName))
+                    {
+                        request.GradingSystemId = await _boardRepository.ResolveOrCreateGradingSystemAsync(request.GradingSystemName, dbTransaction);
+                        _cacheService.RemoveByPrefix("lookup:");
+                    }
+
                     var board = _mapper.Map<Board>(request);
                     if (collegeId.HasValue && collegeId.Value > 0)
                     {
@@ -152,7 +172,7 @@ namespace CollegeManagement.API.Services.Implementations
                         Description = $"Board '{savedBoard.BoardName}' was created.",
                         CreatedAt = DateTime.UtcNow
                     };
-                    await _auditRepository.InsertAsync(audit);
+                    await _auditRepository.InsertAsync(audit, dbTransaction);
 
                     await transaction.CommitAsync();
 
@@ -201,6 +221,13 @@ namespace CollegeManagement.API.Services.Implementations
                         throw new ConflictException("Board was modified by another user. Please refresh and try again.");
                     }
 
+                    if ((!request.GradingSystemId.HasValue || request.GradingSystemId.Value <= 0) &&
+                        !string.IsNullOrWhiteSpace(request.GradingSystemName))
+                    {
+                        request.GradingSystemId = await _boardRepository.ResolveOrCreateGradingSystemAsync(request.GradingSystemName, dbTransaction);
+                        _cacheService.RemoveByPrefix("lookup:");
+                    }
+
                     var boardToUpdate = _mapper.Map<Board>(request);
                     boardToUpdate.BoardId = boardId;
 
@@ -229,7 +256,7 @@ namespace CollegeManagement.API.Services.Implementations
                         Description = auditDescription,
                         CreatedAt = DateTime.UtcNow
                     };
-                    await _auditRepository.InsertAsync(audit);
+                    await _auditRepository.InsertAsync(audit, dbTransaction);
 
                     await transaction.CommitAsync();
 
@@ -336,7 +363,7 @@ namespace CollegeManagement.API.Services.Implementations
                         Description = description,
                         CreatedAt = DateTime.UtcNow
                     };
-                    await _auditRepository.InsertAsync(audit);
+                    await _auditRepository.InsertAsync(audit, dbTransaction);
 
                     await transaction.CommitAsync();
 
@@ -377,35 +404,42 @@ namespace CollegeManagement.API.Services.Implementations
         #region Lookup Actions
 
         /// <summary>
-        /// Retrieves all active countries, using memory cache.
+        /// Retrieves all active countries, using tenant-scoped memory cache.
         /// </summary>
         public async Task<IEnumerable<CountryResponse>> GetCountriesAsync()
         {
-            return await _cacheService.GetOrCreateAsync("lookup:countries", async () =>
+            var cacheKey = $"lookup:{GetTenantCachePrefix()}:countries";
+            var items = await _cacheService.GetOrCreateAsync(cacheKey, async () =>
             {
                 var countries = await _boardRepository.GetCountriesAsync();
-                return _mapper.Map<IEnumerable<CountryResponse>>(countries);
+                return _mapper.Map<IEnumerable<CountryResponse>>(countries).ToList();
             });
+            if (!items.Any()) _cacheService.RemoveByPrefix(cacheKey);
+            return items;
         }
 
         /// <summary>
-        /// Retrieves active states for a country, using memory cache.
+        /// Retrieves active states for a country, using tenant-scoped memory cache.
         /// </summary>
         public async Task<IEnumerable<StateResponse>> GetStatesAsync(int countryId)
         {
-            return await _cacheService.GetOrCreateAsync($"lookup:states:{countryId}", async () =>
+            var cacheKey = $"lookup:{GetTenantCachePrefix()}:states:{countryId}";
+            var items = await _cacheService.GetOrCreateAsync(cacheKey, async () =>
             {
                 var states = await _boardRepository.GetStatesByCountryAsync(countryId);
-                return _mapper.Map<IEnumerable<StateResponse>>(states);
+                return _mapper.Map<IEnumerable<StateResponse>>(states).ToList();
             });
+            if (!items.Any()) _cacheService.RemoveByPrefix(cacheKey);
+            return items;
         }
 
         /// <summary>
-        /// Retrieves active academic levels, using memory cache.
+        /// Retrieves active academic levels, using tenant-scoped memory cache.
         /// </summary>
         public async Task<IEnumerable<AcademicLevelResponse>> GetAcademicLevelsAsync(int? boardId = null)
         {
-            var cacheKey = boardId.HasValue && boardId.Value > 0 ? $"lookup:academic-levels:{boardId.Value}" : "lookup:academic-levels";
+            var prefix = GetTenantCachePrefix();
+            var cacheKey = boardId.HasValue && boardId.Value > 0 ? $"lookup:{prefix}:academic-levels:{boardId.Value}" : $"lookup:{prefix}:academic-levels";
             return await _cacheService.GetOrCreateAsync(cacheKey, async () =>
             {
                 var levels = await _boardRepository.GetAcademicLevelsAsync(boardId);
@@ -414,15 +448,18 @@ namespace CollegeManagement.API.Services.Implementations
         }
 
         /// <summary>
-        /// Retrieves active grading systems, using memory cache.
+        /// Retrieves active grading systems, using tenant-scoped memory cache.
         /// </summary>
         public async Task<IEnumerable<GradingSystemResponse>> GetGradingSystemsAsync()
         {
-            return await _cacheService.GetOrCreateAsync("lookup:grading-systems", async () =>
+            var cacheKey = $"lookup:{GetTenantCachePrefix()}:grading-systems";
+            var items = await _cacheService.GetOrCreateAsync(cacheKey, async () =>
             {
                 var systems = await _boardRepository.GetGradingSystemsAsync();
-                return _mapper.Map<IEnumerable<GradingSystemResponse>>(systems);
+                return _mapper.Map<IEnumerable<GradingSystemResponse>>(systems).ToList();
             });
+            if (!items.Any()) _cacheService.RemoveByPrefix(cacheKey);
+            return items;
         }
 
         /// <summary>
@@ -649,7 +686,7 @@ namespace CollegeManagement.API.Services.Implementations
                 throw new ConflictException($"Board code '{request.BoardCode}' already exists.");
             }
 
-            await ValidateLookupDataAsync(request.CountryId, request.StateId, request.GradingSystemId);
+            await ValidateLookupDataAsync(request.CountryId, request.StateId, request.GradingSystemId, request.GradingSystemName);
             await ValidateAcademicLevelsAsync(request.AcademicLevelIds);
         }
 
@@ -675,14 +712,14 @@ namespace CollegeManagement.API.Services.Implementations
                 throw new ConflictException("Board code already exists.");
             }
 
-            await ValidateLookupDataAsync(request.CountryId, request.StateId, request.GradingSystemId);
+            await ValidateLookupDataAsync(request.CountryId, request.StateId, request.GradingSystemId, request.GradingSystemName);
             await ValidateAcademicLevelsAsync(request.AcademicLevelIds);
         }
 
         /// <summary>
         /// Validates metadata relationships and lookup existences.
         /// </summary>
-        private async Task ValidateLookupDataAsync(int countryId, int? stateId, int gradingSystemId)
+        private async Task ValidateLookupDataAsync(int countryId, int? stateId, int? gradingSystemId, string? gradingSystemName)
         {
             if (!await _boardRepository.CountryExistsAsync(countryId))
             {
@@ -702,9 +739,16 @@ namespace CollegeManagement.API.Services.Implementations
                 }
             }
 
-            if (!await _boardRepository.GradingSystemExistsAsync(gradingSystemId))
+            if (gradingSystemId.HasValue && gradingSystemId.Value > 0)
             {
-                throw new NotFoundException($"Grading system with ID {gradingSystemId} was not found.");
+                if (!await _boardRepository.GradingSystemExistsAsync(gradingSystemId.Value))
+                {
+                    throw new NotFoundException($"Grading system with ID {gradingSystemId} was not found.");
+                }
+            }
+            else if (string.IsNullOrWhiteSpace(gradingSystemName))
+            {
+                throw new Exceptions.ValidationException("Either Grading system ID or Grading system name is required.");
             }
         }
 

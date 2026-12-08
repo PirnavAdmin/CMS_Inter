@@ -22,6 +22,7 @@ const AddCategoryPage = lazy(() => import('../modules/admin/categories/pages/Add
 const EditCategoryPage = lazy(() => import('../modules/admin/categories/pages/EditCategoryPage'));
 const CategoryDetailsPage = lazy(() => import('../modules/admin/categories/pages/CategoryDetailsPage'));
 const SettingsPage = lazy(() => import('../modules/admin/settings/pages/SettingsPage'));
+const WalletManagementPage = lazy(() => import('../modules/admin/wallets/pages/WalletManagementPage'));
 
 const FacultyMyAttendance = lazy(() => import('@/modules/faculty/pages/FacultyMyAttendance.jsx'));
 const FacultyLeave = lazy(() => import('@/modules/faculty/pages/FacultyLeave.jsx'));
@@ -46,6 +47,7 @@ const CANTEEN_MANAGEMENT_TABS = [
   { to: '/admin-dashboard/canteen/categories', label: 'Categories' },
   { to: '/admin-dashboard/canteen/reports', label: 'Reports' },
   { to: '/admin-dashboard/canteen/feedback', label: 'Feedback' },
+  { to: '/admin-dashboard/canteen/wallets', label: 'Wallets' },
   { to: '/admin-dashboard/canteen/settings', label: 'Settings' },
 ];
 
@@ -102,6 +104,7 @@ export default function AdminCanteenRoutes() {
               <Route path="categories/create" element={<AddCategoryPage />} />
               <Route path="categories/:id" element={<CategoryDetailsPage />} />
               <Route path="categories/:id/edit" element={<EditCategoryPage />} />
+              <Route path="wallets" element={<WalletManagementPage />} />
               <Route path="settings" element={<SettingsPage />} />
               <Route
                 path="my-attendance"

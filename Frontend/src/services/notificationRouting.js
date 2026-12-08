@@ -17,7 +17,14 @@ function isCanteenAdminRole(roleLower) {
 }
 
 function isCanteenStaffRole(roleLower) {
-  return roleLower === "canteen staff" || roleLower === "canteen_staff" || roleLower === "canteen-staff";
+  return (
+    roleLower === "canteen chef" ||
+    roleLower === "canteen_chef" ||
+    roleLower === "canteen-chef" ||
+    roleLower === "canteen staff" ||
+    roleLower === "canteen_staff" ||
+    roleLower === "canteen-staff"
+  );
 }
 
 function isCashierRole(roleLower) {
@@ -159,6 +166,15 @@ export function resolveNotificationTarget(notif, authUser = null) {
   // Non-SuperAdmin users cannot access Enquiry Management
   if (typeLower.includes("enquir") || rawPath.includes("enquir") || titleLower.includes("enquiry")) {
     return null;
+  }
+
+  // 0b. Canteen Wallet Top-Up / Ledger routing
+  if (typeLower.includes("wallet") || rawPath.includes("/wallet")) {
+    if (isStudentRole(roleLower)) return "/student-dashboard/canteen/wallet";
+    if (isNonTeachingRole(roleLower)) return "/non-teaching-dashboard/canteen/wallet";
+    if (isFacultyRole(roleLower)) return "/faculty-dashboard/canteen/wallet";
+    if (isCashierRole(roleLower)) return "/cashier-dashboard/wallets?tab=pending";
+    if (isCanteenAdminRole(roleLower) || isAdminRole(roleLower)) return "/admin-dashboard/canteen/wallets?tab=pending";
   }
 
   // 1. Canteen Orders

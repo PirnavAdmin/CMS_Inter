@@ -11,10 +11,10 @@ const mapCmsRole = (cmsUser, rawRole) => {
   if (lower.includes('cashier')) {
     return { role: 'Cashier', roleCode: ROLES.CASHIER };
   }
-  if (lower.includes('canteen') && lower.includes('staff')) {
+  if (lower.includes('canteen') && (lower.includes('chef') || lower.includes('staff'))) {
     return { role: 'Staff', roleCode: ROLES.CANTEEN_STAFF };
   }
-  if (lower === 'staff' || lower.includes('kitchen')) {
+  if (lower === 'staff' || lower === 'chef' || lower.includes('kitchen')) {
     return { role: 'Staff', roleCode: ROLES.CANTEEN_STAFF };
   }
   if (lower.includes('canteen') && lower.includes('admin')) {

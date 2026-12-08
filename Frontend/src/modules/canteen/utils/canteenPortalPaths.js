@@ -10,6 +10,7 @@ export const STAFF_CANTEEN_BASE = '/canteen-staff-dashboard';
 export const getCustomerCanteenBase = (pathname = '') => {
   const path = pathname || (typeof window !== 'undefined' ? window.location.pathname : '');
   if (path.startsWith('/faculty-dashboard')) return '/faculty-dashboard/canteen';
+  if (path.startsWith('/non-teaching-dashboard')) return '/non-teaching-dashboard/canteen';
   if (path.startsWith('/student-dashboard')) return '/student-dashboard/canteen';
   if (path.startsWith('/admin-dashboard')) return '/admin-dashboard/canteen';
   return '/student-dashboard/canteen';

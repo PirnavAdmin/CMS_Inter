@@ -100,23 +100,63 @@ namespace CollegeManagement.API.Controllers.V1
                 });
             }
 
-            var result = await _service.GetPagedAsync(request);
-            var items = ownedCampuses != null
-                ? result.Items.Where(y => y.CampusId.HasValue && ownedCampuses.Contains(y.CampusId.Value)).ToList()
-                : result.Items;
-            int totalCount = ownedCampuses != null ? items.Count() : result.TotalCount;
+            if (!request.Status.HasValue && request.IsActive.HasValue)
+            {
+                request.Status = request.IsActive;
+            }
 
+            int pageNumber = request.PageNumber <= 0 ? 1 : request.PageNumber;
+            int pageSize = request.PageSize <= 0 ? 10 : request.PageSize;
+
+            if (ownedCampuses != null)
+            {
+                var allRequest = new AcademicYearSearchRequestDto
+                {
+                    CampusId = request.CampusId,
+                    BoardId = request.BoardId,
+                    Search = request.Search,
+                    Status = request.Status,
+                    PageNumber = 1,
+                    PageSize = int.MaxValue
+                };
+                var allResult = await _service.GetPagedAsync(allRequest);
+                var filtered = allResult.Items
+                    .Where(y => !y.CampusId.HasValue || ownedCampuses.Contains(y.CampusId.Value))
+                    .ToList();
+
+                int totalCount = filtered.Count;
+                var pagedItems = filtered
+                    .Skip((pageNumber - 1) * pageSize)
+                    .Take(pageSize)
+                    .ToList();
+
+                return Ok(new
+                {
+                    Status = true,
+                    Message = "Academic years retrieved successfully.",
+                    Data = pagedItems,
+                    Pagination = new
+                    {
+                        TotalCount = totalCount,
+                        PageNumber = pageNumber,
+                        PageSize = pageSize,
+                        TotalPages = pageSize > 0 ? (int)Math.Ceiling((double)totalCount / pageSize) : 1
+                    }
+                });
+            }
+
+            var result = await _service.GetPagedAsync(request);
             return Ok(new
             {
                 Status = true,
                 Message = "Academic years retrieved successfully.",
-                Data = items,
+                Data = result.Items,
                 Pagination = new
                 {
-                    TotalCount = totalCount,
+                    result.TotalCount,
                     result.PageNumber,
                     result.PageSize,
-                    TotalPages = request.PageSize > 0 ? (int)Math.Ceiling((double)totalCount / request.PageSize) : 1
+                    TotalPages = result.PageSize > 0 ? (int)Math.Ceiling((double)result.TotalCount / result.PageSize) : 1
                 }
             });
         }
