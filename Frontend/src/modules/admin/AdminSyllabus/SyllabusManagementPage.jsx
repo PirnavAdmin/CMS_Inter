@@ -144,6 +144,30 @@ export function applySyllabusReview(chapters) {
     topics: chapter.topics.map((topic) => ({ topicId: null, topicName: topic.topicName.trim(), description: topic.description ?? "", sequenceNo: topic.sequenceNo })),
   }));
 }
+export function isValidExtractedTopicName(value) {
+  if (typeof value !== "string") return false;
+  const title = value.trim().replace(/\s+/g, " ");
+  if (!title) return false;
+
+  const comparable = title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const tableHeadings = new Set([
+    "topic", "topics", "topic no", "topic number", "topic title", "topic name",
+    "topic no title", "topic number title", "topic no topic title", "topic number topic title",
+    "topic title topic no", "topic title topic number", "title", "number", "no",
+    "s no", "sno", "sl no", "slno", "serial no", "serial number", "no title", "number title",
+  ]);
+  if (tableHeadings.has(comparable)) return false;
+
+  // Standalone list/table numbering, period metadata, and common page furniture.
+  if (/^\d+(?:\.\d+)*[.)]?$/.test(title)) return false;
+  if (/^(?:estimated\s+)?(?:total\s+)?(?:teaching\s+)?periods?\s*[:=\-–—]?\s*\d+(?:\s*(?:periods?|hours?|hrs?))?$/i.test(title)) return false;
+  if (/^\d+\s*(?:estimated\s+)?periods?$/i.test(title)) return false;
+  if (/^(?:page\s*)?\d+\s*(?:of|\/|\|)\s*\d+$/i.test(title) || /^page\s*[:#-]?\s*\d+$/i.test(title)) return false;
+  if (/^(?:continued|contd\.?|continued from previous page|continued on next page)$/i.test(title)) return false;
+  if (/^(?:copyright\b|all rights reserved\b|confidential\b|https?:\/\/|www\.)/i.test(title)) return false;
+
+  return true;
+}
 export function normalizeExtractedSyllabus(result) {
   const chapters = result?.chapters;
   if (!Array.isArray(chapters) || chapters.length === 0) throw new Error("The extraction service returned no chapters. Check the PDF or try another file.");
@@ -154,10 +178,11 @@ export function normalizeExtractedSyllabus(result) {
       description: chapter.description ?? "",
       estimatedPeriods: chapter.estimatedPeriods ?? "",
       sequenceNo: Number.isFinite(Number(chapter.sequenceNo)) && Number(chapter.sequenceNo) > 0 ? Number(chapter.sequenceNo) : chapterIndex + 1,
-      topics: chapter.topics.map((topic, topicIndex) => {
-        if (typeof topic?.topicName !== "string" || !topic.topicName.trim()) throw new Error("The extraction service returned an invalid topic title.");
-        return { topicName: topic.topicName, description: topic.description ?? "", sequenceNo: Number.isFinite(Number(topic.sequenceNo)) && Number(topic.sequenceNo) > 0 ? Number(topic.sequenceNo) : topicIndex + 1 };
-      }),
+      topics: chapter.topics.filter((topic) => isValidExtractedTopicName(topic?.topicName)).map((topic, topicIndex) => ({
+        topicName: topic.topicName.trim().replace(/\s+/g, " "),
+        description: topic.description ?? "",
+        sequenceNo: Number.isFinite(Number(topic.sequenceNo)) && Number(topic.sequenceNo) > 0 ? Number(topic.sequenceNo) : topicIndex + 1,
+      })),
     };
   });
   return { chapters: normalized, extractionMode: result.extractionMode, fileName: result.fileName, fileSizeBytes: result.fileSizeBytes, pageCount: result.pageCount, warnings: Array.isArray(result.warnings) ? result.warnings.filter((warning) => typeof warning === "string" && warning.trim()) : [] };

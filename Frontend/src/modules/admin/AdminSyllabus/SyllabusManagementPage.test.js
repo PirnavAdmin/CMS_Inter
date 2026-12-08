@@ -60,7 +60,7 @@ test("extraction review supports title edits, add/delete, ordering, and existing
   const snippet = source.slice(source.indexOf("export const SYLLABUS_PDF_MAX_BYTES"), source.indexOf("function Workspace")).replace(/^export /gm, "");
   const output = await transformWithOxc(snippet, "pdf-review.js");
   const context = {};
-  vm.runInNewContext(output.code + "; globalThis.helpers = { normalizeExtractedSyllabus, updateSyllabusReviewChapter, updateSyllabusReviewTopic, addSyllabusReviewChapter, addSyllabusReviewTopic, removeSyllabusReviewChapter, removeSyllabusReviewTopic, moveSyllabusItem, applySyllabusReview, appendExtractedSyllabus, hasSyllabusDraftContent, extractionModeLabel };", context);
+  vm.runInNewContext(output.code + "; globalThis.helpers = { normalizeExtractedSyllabus, isValidExtractedTopicName, updateSyllabusReviewChapter, updateSyllabusReviewTopic, addSyllabusReviewChapter, addSyllabusReviewTopic, removeSyllabusReviewChapter, removeSyllabusReviewTopic, moveSyllabusItem, applySyllabusReview, appendExtractedSyllabus, hasSyllabusDraftContent, extractionModeLabel };", context);
   const h = context.helpers;
   let chapters = h.normalizeExtractedSyllabus({ chapters: [{ chapterName: "Unit A", description: "Unit detail", estimatedPeriods: 6, sequenceNo: 3, topics: [{ topicName: "Topic A", description: "Topic detail", sequenceNo: 2 }, { topicName: "Topic B" }] }] }).chapters;
   chapters = h.updateSyllabusReviewChapter(chapters, 0, (chapter) => ({ ...chapter, chapterName: "Renamed Unit" }));
@@ -93,6 +93,29 @@ test("extraction review supports title edits, add/delete, ordering, and existing
   assert.equal(h.hasSyllabusDraftContent([{ chapterName: "", topics: [] }]), false);
   assert.equal(h.hasSyllabusDraftContent([{ chapterName: "Current", topics: [] }]), true);
   assert.equal(h.extractionModeLabel("Ocr"), "Extracted via OCR");
+});
+test("normalization filters PDF metadata and table noise while retaining valid final and numbered topics", async () => {
+  const snippet = source.slice(source.indexOf("export const SYLLABUS_PDF_MAX_BYTES"), source.indexOf("function Workspace")).replace(/^export /gm, "");
+  const output = await transformWithOxc(snippet, "pdf-topic-validation.js");
+  const context = {};
+  vm.runInNewContext(output.code + "; globalThis.normalize = normalizeExtractedSyllabus;", context);
+  const extracted = context.normalize({ chapters: [{
+    chapterName: "Units and Measurements", estimatedPeriods: 6, sequenceNo: 1,
+    topics: [
+      { topicName: "Estimated periods: 6" }, { topicName: "Topic No." }, { topicName: "Topic Title" },
+      { topicName: "1" }, { topicName: "2." }, { topicName: "Page 1 of 2" }, { topicName: "continued on next page" },
+      { topicName: "Physical quantities and units", sequenceNo: 4 }, { topicName: "SI system of units" },
+      { topicName: "Accuracy and precision" }, { topicName: "Significant figures" },
+      { topicName: "Dimensional analysis", sequenceNo: 9 }, { topicName: "Topic 2: Applications of Functions" },
+      { topicName: "2D transformations" }, { topicName: "All rights reserved" }, { topicName: " Topic Title " },
+    ],
+  }] });
+  assert.equal(extracted.chapters[0].estimatedPeriods, 6);
+  assert.deepEqual(Array.from(extracted.chapters[0].topics, (topic) => topic.topicName), [
+    "Physical quantities and units", "SI system of units", "Accuracy and precision", "Significant figures",
+    "Dimensional analysis", "Topic 2: Applications of Functions", "2D transformations",
+  ]);
+  assert.equal(extracted.chapters[0].topics[4].sequenceNo, 9);
 });
 test("extraction state shows loading, success, error and retry transitions with mocked services", async () => {
   const snippet = source.slice(source.indexOf("export const SYLLABUS_PDF_MAX_BYTES"), source.indexOf("function Workspace")).replace(/^export /gm, "");
