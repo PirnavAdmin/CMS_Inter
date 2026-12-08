@@ -64,6 +64,7 @@ export default function AdminCanteenRoutes() {
       subtitle={headerMeta.subtitle}
       breadcrumb={[{ label: 'Campus Canteen' }, { label: headerMeta.title }]}
       profilePath={isCanteenAdmin ? "/admin-dashboard/canteen/profile" : "/admin-dashboard/settings/my-profile"}
+      showBoardSelector={!isCanteenAdmin}
       hidePageHeader={isCanteenAdmin}
     >
       <CanteenProviders embedded>
