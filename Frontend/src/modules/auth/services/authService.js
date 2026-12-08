@@ -747,12 +747,34 @@ function normalizeLoginResponse(payload = {}, enteredEmail, expectedAccountType 
     data.designation ||
     data.DesignationName ||
     data.designationName ||
+    data.user?.designation ||
+    data.user?.designationName ||
     payload.Designation ||
     payload.designation ||
+    payload.DesignationName ||
+    payload.designationName ||
+    payload.user?.designation ||
+    payload.user?.designationName ||
     jwtClaims.Designation ||
     jwtClaims.designation ||
     jwtClaims.DesignationName ||
     jwtClaims.designationName ||
+    "";
+  const department =
+    data.Department ||
+    data.department ||
+    data.DepartmentName ||
+    data.departmentName ||
+    data.user?.department ||
+    data.user?.departmentName ||
+    payload.Department ||
+    payload.department ||
+    payload.DepartmentName ||
+    payload.departmentName ||
+    payload.user?.department ||
+    payload.user?.departmentName ||
+    jwtClaims.Department ||
+    jwtClaims.department ||
     "";
 
   const isTransportManager =
@@ -766,6 +788,42 @@ function normalizeLoginResponse(payload = {}, enteredEmail, expectedAccountType 
     !isTransportManager &&
     (normalizedRole.includes("warden") ||
       String(designation || "").toLowerCase().includes("warden"));
+  const canteenCheckTokens = [...roleNames, designation]
+    .filter(Boolean)
+    .map((val) => String(val).trim().toLowerCase().replace(/[\s-]+/g, "_"));
+  const isCanteenAdmin =
+    !isTransportManager &&
+    !isWarden &&
+    canteenCheckTokens.some((tok) => tok === "canteen_admin" || tok === "canteenadmin" || tok.includes("canteen_admin"));
+  const isCashier =
+    !isAdmin &&
+    !isTransportManager &&
+    !isWarden &&
+    canteenCheckTokens.some((tok) => tok === "cashier" || tok.includes("cashier"));
+  const deptNorm = String(department || "").trim().toLowerCase();
+  const isCanteenStaff =
+    !isAdmin &&
+    !isCanteenAdmin &&
+    !isCashier &&
+    !isTransportManager &&
+    !isWarden &&
+    !isExamCell &&
+    !inventoryRole &&
+    (canteenCheckTokens.some((tok) => {
+      const compact = tok.replace(/_/g, "");
+      return (
+        compact === "canteenstaff" ||
+        compact.includes("canteenstaff") ||
+        tok.includes("canteen_staff") ||
+        tok.includes("kitchen") ||
+        tok.includes("chef") ||
+        tok === "cook" ||
+        tok.includes("canteen_cook")
+      );
+    }) ||
+      deptNorm === "canteen" ||
+      deptNorm === "kitchen" ||
+      deptNorm.includes("canteen"));
   const isFaculty =
     !isTransportManager &&
     !isWarden &&
@@ -852,10 +910,11 @@ function normalizeLoginResponse(payload = {}, enteredEmail, expectedAccountType 
     fullName: userName,
     email: userEmail,
     role: Array.isArray(role) ? role[0] : role,
+    roleType: isCanteenAdmin ? "canteen_admin" : isCashier ? "cashier" : isCanteenStaff ? "canteen_staff" : undefined,
     roles: [...new Set(roleNames)],
-    designation: data.Designation || data.designation || payload.Designation || payload.designation || designation,
+    designation: designation,
     designationId: data.DesignationId || data.designationId || payload.DesignationId || payload.designationId || null,
-    department: data.Department || data.department || payload.Department || payload.department || (isTransportManager ? "Transport" : ""),
+    department: department || (isTransportManager ? "Transport" : ""),
     departmentId: data.DepartmentId || data.departmentId || payload.DepartmentId || payload.departmentId || null,
     allocatedSubjects: Array.isArray(data.AllocatedSubjects || data.allocatedSubjects || payload.AllocatedSubjects || payload.allocatedSubjects) ? (data.AllocatedSubjects || data.allocatedSubjects || payload.AllocatedSubjects || payload.allocatedSubjects) : [],
     subjects: Array.isArray(data.AllocatedSubjects || data.allocatedSubjects || payload.AllocatedSubjects || payload.allocatedSubjects) ? (data.AllocatedSubjects || data.allocatedSubjects || payload.AllocatedSubjects || payload.allocatedSubjects) : [],
@@ -880,7 +939,25 @@ function normalizeLoginResponse(payload = {}, enteredEmail, expectedAccountType 
   return {
     token,
     user,
-    roleType: inventoryRole ? "inventory" : isWarden ? "warden" : isAdmin ? "admin" : isExamCell ? "examcell" : isFaculty ? "faculty" : isParent ? "parent" : "student",
+    roleType: isCanteenAdmin
+      ? "canteen_admin"
+      : isCashier
+      ? "cashier"
+      : isCanteenStaff
+      ? "canteen_staff"
+      : inventoryRole
+      ? "inventory"
+      : isWarden
+      ? "warden"
+      : isAdmin
+      ? "admin"
+      : isExamCell
+      ? "examcell"
+      : isFaculty
+      ? "faculty"
+      : isParent
+      ? "parent"
+      : "student",
     message: getMessage(payload, data, "Login successful."),
   };
 }

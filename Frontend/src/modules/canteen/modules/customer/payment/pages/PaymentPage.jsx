@@ -56,7 +56,7 @@ export const PaymentPage = () => {
     cardNetBankingEnabled: false,
     gatewayProvider: 'Razorpay',
     campusWalletEnabled: true,
-    campusWalletMaxBalance: 10000,
+    campusWalletMaxBalance: 1000,
     cashOnCounterEnabled: true
   });
   const [walletInfo, setWalletInfo] = useState(null);

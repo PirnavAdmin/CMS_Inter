@@ -7,8 +7,20 @@ const AuthContext = createContext(null);
 const mapCmsRole = (cmsUser, rawRole) => {
   const roleStr = String(rawRole || cmsUser?.role || cmsUser?.roleName || '').trim();
   const lower = roleStr.toLowerCase();
+  const combinedTokens = [
+    rawRole,
+    cmsUser?.role,
+    cmsUser?.roleCode,
+    cmsUser?.roleName,
+    cmsUser?.roleType,
+    cmsUser?.designation,
+    cmsUser?.designationName,
+  ]
+    .filter(Boolean)
+    .map((val) => String(val).trim().toLowerCase());
+  const departmentLower = String(cmsUser?.department || cmsUser?.departmentName || '').trim().toLowerCase();
 
-  if (lower.includes('cashier')) {
+  if (combinedTokens.some((tok) => tok.includes('cashier'))) {
     return { role: 'Cashier', roleCode: ROLES.CASHIER };
   }
   if (lower.includes('canteen') && (lower.includes('chef') || lower.includes('staff'))) {
@@ -23,11 +35,29 @@ const mapCmsRole = (cmsUser, rawRole) => {
   if (lower.includes('admin') || lower.includes('principal') || lower.includes('dean')) {
     return { role: 'Admin', roleCode: ROLES.INSTITUTION_ADMIN };
   }
+  if (
+    combinedTokens.some(
+      (tok) =>
+        tok === 'canteen_staff' ||
+        tok === 'canteenstaff' ||
+        tok.includes('canteen_staff') ||
+        (tok.includes('canteen') && tok.includes('staff')) ||
+        tok === 'staff' ||
+        tok.includes('kitchen') ||
+        tok.includes('chef') ||
+        tok === 'cook'
+    )
+  ) {
+    return { role: 'Staff', roleCode: ROLES.CANTEEN_STAFF };
+  }
   if (lower.includes('faculty') || lower.includes('teacher') || lower.includes('hod') || lower.includes('professor') || lower.includes('lecturer')) {
     return { role: 'Faculty', roleCode: ROLES.FACULTY };
   }
   if (lower.includes('student')) {
     return { role: 'Student', roleCode: ROLES.STUDENT };
+  }
+  if (departmentLower.includes('canteen') || departmentLower.includes('kitchen')) {
+    return { role: 'Staff', roleCode: ROLES.CANTEEN_STAFF };
   }
   return {
     role: roleStr || 'Student',

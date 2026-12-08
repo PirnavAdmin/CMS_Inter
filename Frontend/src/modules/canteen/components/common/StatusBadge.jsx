@@ -6,10 +6,43 @@ export const StatusBadge = ({ status, size = 'md' }) => {
   const isStatusInactive = status === 'Inactive' || status === false || status === 'false';
 
   const normalized = String(status || '').toLowerCase();
-  const isSuccess = isStatusActive || ['collected', 'completed', 'open', 'in stock', 'resolved', 'paid'].includes(normalized);
-  const isWarning = ['fast filling', 'expiring soon', 'paused', 'pending', 'under review', 'refunded'].includes(normalized);
-  const isDanger = ['full', 'low stock', 'out of stock', 'cancelled', 'dismissed'].includes(normalized);
-  const isMuted = isStatusInactive || normalized === 'closed';
+  const isSuccess = isStatusActive || [
+    'collected',
+    'completed',
+    'open',
+    'in stock',
+    'resolved',
+    'paid',
+    'present',
+    'approved',
+    'punched in',
+    'punched out',
+    'upcoming',
+    'ongoing',
+  ].includes(normalized);
+  const isWarning = [
+    'fast filling',
+    'expiring soon',
+    'paused',
+    'pending',
+    'under review',
+    'refunded',
+    'late',
+    'half day',
+    'half-day',
+    'on leave',
+  ].includes(normalized);
+  const isDanger = [
+    'full',
+    'low stock',
+    'out of stock',
+    'cancelled',
+    'dismissed',
+    'absent',
+    'rejected',
+    'missed checkout',
+  ].includes(normalized);
+  const isMuted = isStatusInactive || ['closed', 'past', 'not punched in', 'not punched'].includes(normalized);
 
   const style = {
     display: 'inline-flex',
