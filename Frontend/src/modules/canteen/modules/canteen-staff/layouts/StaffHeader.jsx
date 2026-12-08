@@ -15,7 +15,12 @@ import {
   ClipboardList,
   Flame,
   Boxes,
-  AlertTriangle
+  AlertTriangle,
+  CalendarCheck,
+  CalendarOff,
+  ReceiptIndianRupee,
+  CalendarDays,
+  Settings,
 } from 'lucide-react';
 import styles from '../../../styles/layout.module.css';
 import { useAuth } from '../../../app/providers/AuthProvider';
@@ -29,7 +34,13 @@ const ICON_MAP = {
   ClipboardList,
   Flame,
   Boxes,
-  AlertTriangle
+  AlertTriangle,
+  CalendarCheck,
+  CalendarOff,
+  ReceiptIndianRupee,
+  CalendarDays,
+  User,
+  Settings,
 };
 
 export const StaffHeader = ({ onOpenSidebar }) => {
@@ -592,6 +603,31 @@ export const StaffHeader = ({ onOpenSidebar }) => {
                   >
                     <User size={15} style={{ color: 'var(--color-accent)' }} />
                     <span>My Profile & Station</span>
+                  </Link>
+
+                  <Link
+                    to="/canteen-staff-dashboard/settings"
+                    onClick={() => setIsProfileOpen(false)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '8px 10px',
+                      fontSize: '13px',
+                      fontWeight: 500,
+                      color: 'var(--text-primary)',
+                      textDecoration: 'none',
+                      borderRadius: 'var(--border-radius-sm)'
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = 'var(--bg-muted)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = 'transparent';
+                    }}
+                  >
+                    <Settings size={15} style={{ color: 'var(--color-accent)' }} />
+                    <span>Settings</span>
                   </Link>
 
                   <button
