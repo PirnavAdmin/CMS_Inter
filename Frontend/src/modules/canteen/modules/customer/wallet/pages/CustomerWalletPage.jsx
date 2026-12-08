@@ -25,6 +25,7 @@ import { Modal } from '../../../../components/modals/Modal';
 import { DynamicQrCode } from '../../../../components/common/DynamicQrCode';
 import { buildUpiIntentUri } from '../../../../utils/upiHelpers';
 import { walletService } from '../../../../services/walletService';
+import { paymentService } from '../../../../services/paymentService';
 import notificationHubService from '@/services/notificationHubService.js';
 
 const CATEGORY_LABELS = {
@@ -51,6 +52,7 @@ const formatDateTime = (val) => {
 
 export const CustomerWalletPage = () => {
   const [wallet, setWallet] = useState(null);
+  const [paymentConfig, setPaymentConfig] = useState({ campusWalletMaxBalance: 1000, walletMinTopUpAmount: 50, walletMaxTopUpAmount: 500 });
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('transactions'); // 'transactions' | 'topups'
 
@@ -95,11 +97,13 @@ export const CustomerWalletPage = () => {
 
   const loadWalletOverview = useCallback(async () => {
     try {
-      const [walletData, topUpData] = await Promise.all([
+      const [walletData, topUpData, paymentData] = await Promise.all([
         walletService.getMyWallet(),
         walletService.getMyTopUpRequests(),
+        paymentService.getPublicConfig(),
       ]);
       setWallet(walletData);
+      if (paymentData) setPaymentConfig(prev => ({ ...prev, ...paymentData }));
       setTopUps(Array.isArray(topUpData) ? topUpData : []);
     } catch (err) {
       setBanner({ type: 'error', text: err?.message || 'Failed to load wallet details.' });
@@ -200,10 +204,15 @@ export const CustomerWalletPage = () => {
   const handleSubmitTopUp = async (e) => {
     e.preventDefault();
     setTopUpError('');
-    const minAmt = Number(wallet?.minTopUpAmount ?? 50);
-    const maxAmt = Number(wallet?.maxTopUpAmount ?? 5000);
+    const minAmt = Number(wallet?.minTopUpAmount ?? paymentConfig.walletMinTopUpAmount ?? 50);
+    const maxAmt = Number(wallet?.maxTopUpAmount ?? paymentConfig.walletMaxTopUpAmount ?? 500);
+    const maxBalance = Number(wallet?.maxBalance ?? paymentConfig.campusWalletMaxBalance ?? 1000);
     if (Number.isNaN(numericTopUp) || numericTopUp < minAmt || numericTopUp > maxAmt) {
       setTopUpError(`Amount must be between ₹${minAmt} and ₹${maxAmt}.`);
+      return;
+    }
+    if (Number(wallet?.balance ?? 0) + numericTopUp > maxBalance) {
+      setTopUpError(`This top-up would exceed the maximum wallet balance of ₹${maxBalance}.`);
       return;
     }
     if (!utrNumber.trim() || utrNumber.trim().length < 6) {
@@ -705,7 +714,7 @@ export const CustomerWalletPage = () => {
 
           <div>
             <label style={{ fontSize: '12.5px', fontWeight: 600, display: 'block', marginBottom: '6px' }}>
-              1. Select or Enter Amount (₹{Number(wallet?.minTopUpAmount ?? 50)} – ₹{Number(wallet?.maxTopUpAmount ?? 5000)})
+              1. Select or Enter Amount (₹{Number(wallet?.minTopUpAmount ?? paymentConfig.walletMinTopUpAmount ?? 50)} – ₹{Number(wallet?.maxTopUpAmount ?? paymentConfig.walletMaxTopUpAmount ?? 500)})
             </label>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
               {[100, 200, 500, 1000].map((amt) => (
@@ -730,8 +739,8 @@ export const CustomerWalletPage = () => {
             </div>
             <input
               type="number"
-              min={Number(wallet?.minTopUpAmount ?? 50)}
-              max={Number(wallet?.maxTopUpAmount ?? 5000)}
+              min={Number(wallet?.minTopUpAmount ?? paymentConfig.walletMinTopUpAmount ?? 50)}
+              max={Math.min(Number(wallet?.maxTopUpAmount ?? paymentConfig.walletMaxTopUpAmount ?? 500), Math.max(0, Number(wallet?.maxBalance ?? paymentConfig.campusWalletMaxBalance ?? 1000) - Number(wallet?.balance ?? 0)))}
               step="1"
               value={topUpAmount}
               onChange={(e) => setTopUpAmount(e.target.value)}
