@@ -15,17 +15,25 @@ namespace CollegeManagement.API.Repositories.Implementations
     {
         private readonly string _connectionString;
         private readonly ILogger<UserPreferencesRepository> _logger;
+        private readonly CollegeManagement.API.Services.Interfaces.ITenantContext? _tenantContext;
 
-        public UserPreferencesRepository(IConfiguration configuration, ILogger<UserPreferencesRepository> logger)
+        public UserPreferencesRepository(
+            IConfiguration configuration,
+            ILogger<UserPreferencesRepository> logger,
+            CollegeManagement.API.Services.Interfaces.ITenantContext? tenantContext = null)
         {
             _connectionString = configuration.GetConnectionString("DefaultConnection")
                 ?? throw new InvalidOperationException("DefaultConnection string is not configured.");
             _logger = logger;
+            _tenantContext = tenantContext;
         }
 
         private async Task<IDbConnection> CreateConnectionAsync(CancellationToken ct = default)
         {
-            var conn = new MySqlConnection(_connectionString);
+            var effectiveConnStr = !string.IsNullOrWhiteSpace(_tenantContext?.ConnectionString)
+                ? _tenantContext.ConnectionString!
+                : _connectionString;
+            var conn = new MySqlConnection(effectiveConnStr);
             await conn.OpenAsync(ct);
             return conn;
         }

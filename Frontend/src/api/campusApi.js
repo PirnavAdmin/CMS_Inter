@@ -28,7 +28,7 @@ export const normalizeCampus = (item) => {
   const code = item.campusCode ?? item.code ?? item.CampusCode ?? item.Code ?? "";
   const address = item.address ?? item.Address ?? "";
   const phone = item.contactPhone ?? item.phone ?? item.ContactPhone ?? item.Phone ?? "";
-  const email = item.email ?? item.Email ?? "";
+  const email = String(item.email ?? item.Email ?? "").trim().toLowerCase();
   const isHQ = Boolean(item.isHQ ?? item.IsHQ ?? item.isDefault ?? false);
   const isActive = item.isActive !== undefined 
     ? Boolean(item.isActive) 

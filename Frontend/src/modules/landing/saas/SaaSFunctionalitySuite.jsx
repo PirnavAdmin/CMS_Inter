@@ -202,7 +202,7 @@ export default function SaaSFunctionalitySuite({ modulesConfig = {} }) {
   const currentTab = capabilities[activeTab];
 
   return (
-    <section id="functionality" className="saas-functionality-section">
+    <section id="functionality" tabIndex={-1} className="saas-functionality-section">
       <div className="saas-container">
         <div className="section-header-center saas-reveal">
           <span className="section-eyebrow">What Our Application Does</span>
@@ -212,28 +212,39 @@ export default function SaaSFunctionalitySuite({ modulesConfig = {} }) {
           </p>
         </div>
 
-        <div className="workspace-tabs-bar saas-reveal" role="tablist" aria-label="Application capabilities">
-          {capabilities.map((tab, idx) => {
-            const isActive = activeTab === idx;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                className={`workspace-tab-btn ${isActive ? "is-active" : ""}`}
-                onClick={() => setActiveTab(idx)}
-              >
-                <img src={tab.img} alt="" aria-hidden="true" className="tab-3d-thumb" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
+        <div className="workspace-tabs-dock saas-reveal">
+          <div className="workspace-tabs-bar" role="tablist" aria-label="Application capabilities">
+            {capabilities.map((tab, idx) => {
+              const isActive = activeTab === idx;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  className={`workspace-tab-btn ${isActive ? "is-active" : ""}`}
+                  onClick={() => setActiveTab(idx)}
+                >
+                  <img src={tab.img} alt="" aria-hidden="true" className="tab-3d-thumb" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <div className="workspace-browser-frame saas-reveal" role="tabpanel">
+          <div className="workspace-frame-bar" aria-hidden="true">
+            <div className="workspace-frame-dots">
+              <span />
+              <span />
+              <span />
+            </div>
+            <div className="workspace-frame-pill">{currentTab.label} • Live Architecture</div>
+          </div>
+
           <div className="workspace-mock-body" key={currentTab.id}>
-            <div className="workspace-info-col">
+            <div className="workspace-info-col workspace-info-card">
               <h3>{currentTab.headline}</h3>
               <p className="workspace-summary">{currentTab.summary}</p>
               <div className="showcase-feature-list">

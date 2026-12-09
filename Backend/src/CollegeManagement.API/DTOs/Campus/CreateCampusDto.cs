@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json.Serialization;
+using CollegeManagement.API.Validators;
 
 namespace CollegeManagement.API.DTOs.Campus
 {
@@ -25,7 +26,7 @@ namespace CollegeManagement.API.DTOs.Campus
         public string? ContactPhone { get; set; }
 
         [MaxLength(150, ErrorMessage = "Email cannot exceed 150 characters.")]
-        [EmailAddress(ErrorMessage = "Invalid email address.")]
+        [StrictEmailAddress(ErrorMessage = "Please enter a valid email address.")]
         [JsonPropertyName("email")]
         public string? Email { get; set; }
 

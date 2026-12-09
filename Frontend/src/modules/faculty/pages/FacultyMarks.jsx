@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { useFacultySafe } from "../FacultyContext.jsx";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
+import { useCampusContext } from "@/context/CampusContext.jsx";
 import apiClient from "@/api/axios.js";
 import { getAuthUser } from "@/modules/auth/authStorage.js";
 import "../styles/FacultyMarks.css";
@@ -367,6 +368,9 @@ const validateSubjectExamInclusion = (examObj, subjectId, targetSubj, altAlloc, 
 export default function FacultyMarks() {
   const context = useFacultySafe();
   const academicCtx = useAcademicContext();
+  const campusCtx = useCampusContext?.() || {};
+  const activeCampusId = extractId(campusCtx.selectedCampusId || campusCtx.selectedCampus?.campusId || campusCtx.selectedCampus?.id || context?.profile?.campusId || context?.profileData?.campusId);
+  const activeAcademicYearId = extractId(academicCtx.selectedAcademicYearId || academicCtx.selectedAcademicYear?.academicYearId || academicCtx.selectedAcademicYear?.id);
 
   // Notification Toast State
   const [notification, setNotification] = useState(null);
@@ -579,9 +583,9 @@ export default function FacultyMarks() {
     const staffId = context?.profile?.staffId || context?.profileData?.staffId || authUser?.staffId || authUser?.id;
     if (!staffId) return;
 
-    const timetableParams = Number(academicCtx.selectedCampus) > 0
-      ? { campusId: Number(academicCtx.selectedCampus) }
-      : undefined;
+    const timetableParams = {};
+    if (Number(activeCampusId) > 0) timetableParams.campusId = Number(activeCampusId);
+    if (Number(activeAcademicYearId) > 0) timetableParams.academicYearId = Number(activeAcademicYearId);
 
     apiClient
       .get(`/api/v1/timetable/faculty/${staffId}`, { params: timetableParams })
@@ -607,7 +611,7 @@ export default function FacultyMarks() {
       .catch((err) => console.warn("Could not load faculty subject allocations:", err));
 
     return () => { isMounted = false; };
-  }, [context?.profile?.staffId, context?.profileData?.staffId, context?.profileData?.allocatedSubjects, academicCtx.selectedCampus]);
+  }, [context?.profile?.staffId, context?.profileData?.staffId, context?.profileData?.allocatedSubjects, activeCampusId, activeAcademicYearId]);
 
   // Load fallback academic levels and programs if needed
   useEffect(() => {
@@ -790,7 +794,7 @@ export default function FacultyMarks() {
   useEffect(() => {
     let isMounted = true;
     const authUser = getAuthUser();
-    const effectiveCampusId = context?.profile?.campusId || authUser?.campusId || academicCtx.selectedCampus || 1;
+    const effectiveCampusId = activeCampusId || context?.profile?.campusId || authUser?.campusId || 1;
     const cleanBoard = extractId(selectedBoard);
     const cleanYear = extractId(selectedYear);
     const params = {
@@ -850,7 +854,7 @@ export default function FacultyMarks() {
       .catch((err) => console.warn("Error fetching examinations:", err));
 
     return () => { isMounted = false; };
-  }, [selectedBoard, selectedYear, selectedLevel, selectedGroup, selectedProgram, timetableGroups, context?.profile?.campusId, academicCtx.selectedCampus]);
+  }, [selectedBoard, selectedYear, selectedLevel, selectedGroup, selectedProgram, timetableGroups, context?.profile?.campusId, activeCampusId]);
 
   // Group-Filtered examinations list ensuring the dropdown strictly shows only group examinations
   const filteredExaminationsList = useMemo(() => {

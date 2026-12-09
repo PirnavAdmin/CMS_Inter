@@ -118,6 +118,41 @@ const sameYear = (left, right) => {
   return Boolean(name) && name === normalize(right.code ?? right.name ?? right.label);
 };
 
+const pickDefaultAcademicYear = (years = []) => {
+  if (!Array.isArray(years) || years.length === 0) return null;
+  const now = new Date();
+  const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const toDateMs = (raw) => {
+    if (!raw) return null;
+    const datePart = String(raw).split("T")[0];
+    const parsed = new Date(`${datePart}T00:00:00`);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.getTime();
+  };
+
+  const currentSpanMatches = years.filter((y) => {
+    const startMs = toDateMs(y?.startDate ?? y?.StartDate);
+    const endMs = toDateMs(y?.endDate ?? y?.EndDate);
+    return startMs !== null && endMs !== null && startMs <= todayMs && todayMs <= endMs;
+  });
+  if (currentSpanMatches.length > 0) {
+    return [...currentSpanMatches].sort(
+      (a, b) => (toDateMs(b?.startDate ?? b?.StartDate) ?? 0) - (toDateMs(a?.startDate ?? a?.StartDate) ?? 0),
+    )[0];
+  }
+
+  const startedYears = years.filter((y) => {
+    const startMs = toDateMs(y?.startDate ?? y?.StartDate);
+    return startMs !== null && startMs <= todayMs;
+  });
+  if (startedYears.length > 0) {
+    return [...startedYears].sort(
+      (a, b) => (toDateMs(b?.startDate ?? b?.StartDate) ?? 0) - (toDateMs(a?.startDate ?? a?.StartDate) ?? 0),
+    )[0];
+  }
+
+  return years[0];
+};
+
 export function AcademicProvider({ children }) {
   useLocation();
   const isAuthenticated = Boolean(getAuthToken());
@@ -412,7 +447,7 @@ export function AcademicProvider({ children }) {
         const preferredMatch = preferredMapped
           ? availableYears.find((year) => sameYear(year, preferredMapped))
           : null;
-        const next = preferredMatch ?? availableYears.find((year) => sameYear(year, current)) ?? availableYears[0] ?? null;
+        const next = preferredMatch ?? availableYears.find((year) => sameYear(year, current)) ?? pickDefaultAcademicYear(availableYears) ?? null;
         persist(getTenantKey(YEAR_STORAGE_KEY), next);
         return next;
       });
@@ -426,7 +461,7 @@ export function AcademicProvider({ children }) {
         ? `Live Academic Year lookup failed; showing cached data. ${error?.message || ""}`.trim()
         : `Unable to load Academic Years for the selected campus and Board. ${error?.message || "No valid cached data is available."}`.trim());
       setSelectedAcademicYearState((current) => {
-        const next = fallbackYears.find((year) => sameYear(year, current)) ?? fallbackYears[0] ?? null;
+        const next = fallbackYears.find((year) => sameYear(year, current)) ?? pickDefaultAcademicYear(fallbackYears) ?? null;
         persist(getTenantKey(YEAR_STORAGE_KEY), next);
         return next;
       });

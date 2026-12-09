@@ -26,13 +26,15 @@ const SaaSFooter = ({
     <footer className="saas-footer-wrap">
       <div className="saas-footer-container">
         <div className="footer-main-grid">
-          <div className="footer-brand-col">
+          <div className="footer-brand-col footer-3d-panel">
             <div className="footer-logo">
-              <img
-                src={brandLogoUrl || brandCampus3d}
-                alt={brandName}
-                className="footer-3d-logo"
-              />
+              <div className="footer-icon-box">
+                <img
+                  src={brandLogoUrl || brandCampus3d}
+                  alt={brandName}
+                  className="footer-3d-logo"
+                />
+              </div>
               <span>{brandName}</span>
             </div>
             <p className="footer-tagline">
@@ -72,7 +74,7 @@ const SaaSFooter = ({
             )}
           </div>
 
-          <div className="footer-links-col">
+          <div className="footer-links-col footer-3d-panel">
             <h4>College Modules</h4>
             <ul>
               <li>
@@ -93,7 +95,7 @@ const SaaSFooter = ({
             </ul>
           </div>
 
-          <div className="footer-links-col">
+          <div className="footer-links-col footer-3d-panel">
             <h4>Our Specialties</h4>
             <ul>
               <li>
@@ -114,7 +116,7 @@ const SaaSFooter = ({
             </ul>
           </div>
 
-          <div className="footer-links-col">
+          <div className="footer-links-col footer-3d-panel">
             <h4>Access &amp; Privacy</h4>
             <ul>
               <li>

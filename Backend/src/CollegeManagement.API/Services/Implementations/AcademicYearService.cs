@@ -66,7 +66,21 @@ namespace CollegeManagement.API.Services.Implementations
             return await _cache.GetOrCreateAsync($"lookup:academicyears:active:c{col}:p{camp}", async () =>
             {
                 var years = await _repository.GetAllAsync();
-                return years.Where(y => y.IsActive).Select(MapToResponseDto).ToList();
+                var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(5.5));
+                return years
+                    .Where(y => y.IsActive)
+                    .OrderBy(y =>
+                    {
+                        var start = y.StartDate;
+                        var end = y.EndDate;
+                        if (start <= today && today <= end) return 0; // Active current academic year first
+                        if (start <= today) return 1;                 // Already-started year next
+                        return 2;                                     // Future academic years last
+                    })
+                    .ThenByDescending(y => y.StartDate <= today ? y.StartDate : DateOnly.MinValue)
+                    .ThenBy(y => y.StartDate)
+                    .Select(MapToResponseDto)
+                    .ToList();
             });
         }
 

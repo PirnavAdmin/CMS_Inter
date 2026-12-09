@@ -136,7 +136,9 @@ export default function FacultyNavbar() {
       if (match) return match;
     }
     try {
-      const storedCampusId = localStorage.getItem("cms_selected_campus_id");
+      const colId = getAuthUser()?.collegeId;
+      const cKey = colId ? `cms_selected_campus_id_c${colId}` : "cms_selected_campus_id";
+      const storedCampusId = localStorage.getItem(cKey);
       if (storedCampusId) {
         const match = availableCampuses.find((c) => String(c.id ?? c.campusId) === String(storedCampusId));
         if (match) return match;
@@ -206,7 +208,9 @@ export default function FacultyNavbar() {
       if (match) return match;
     }
     try {
-      const stored = localStorage.getItem("cms_selected_board");
+      const colId = getAuthUser()?.collegeId;
+      const bKey = colId ? `cms_selected_board_c${colId}` : "cms_selected_board";
+      const stored = localStorage.getItem(bKey);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (parsed?.name || parsed?.code) {
@@ -279,7 +283,9 @@ export default function FacultyNavbar() {
       if (match) return match;
     }
     try {
-      const stored = localStorage.getItem("cms_selected_academic_year");
+      const colId = getAuthUser()?.collegeId;
+      const yKey = colId ? `cms_selected_academic_year_c${colId}` : "cms_selected_academic_year";
+      const stored = localStorage.getItem(yKey);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (parsed?.name || parsed?.code) {
@@ -299,7 +305,9 @@ export default function FacultyNavbar() {
     if (activeCampus && String(selectedCampus?.id ?? selectedCampus?.campusId) !== String(activeCampus.id ?? activeCampus.campusId)) {
       if (setSelectedCampus) setSelectedCampus(activeCampus);
       try {
-        localStorage.setItem("cms_selected_campus_id", String(activeCampus.id ?? activeCampus.campusId));
+        const colId = getAuthUser()?.collegeId;
+        const cKey = colId ? `cms_selected_campus_id_c${colId}` : "cms_selected_campus_id";
+        localStorage.setItem(cKey, String(activeCampus.id ?? activeCampus.campusId));
       } catch {}
     }
   }, [activeCampus, selectedCampus, setSelectedCampus]);
@@ -309,7 +317,9 @@ export default function FacultyNavbar() {
       if (academicSetSelectedBoard) academicSetSelectedBoard(activeBoard);
       if (facultySetSelectedBoard) facultySetSelectedBoard(activeBoard);
       try {
-        localStorage.setItem("cms_selected_board", JSON.stringify(activeBoard));
+        const colId = getAuthUser()?.collegeId;
+        const bKey = colId ? `cms_selected_board_c${colId}` : "cms_selected_board";
+        localStorage.setItem(bKey, JSON.stringify(activeBoard));
       } catch {}
     }
   }, [activeBoard, selectedBoard, academicSetSelectedBoard, facultySetSelectedBoard]);
@@ -319,7 +329,9 @@ export default function FacultyNavbar() {
       if (academicSetSelectedAcademicYear) academicSetSelectedAcademicYear(activeAcademicYear);
       if (facultySetSelectedAcademicYear) facultySetSelectedAcademicYear(activeAcademicYear);
       try {
-        localStorage.setItem("cms_selected_academic_year", JSON.stringify(activeAcademicYear));
+        const colId = getAuthUser()?.collegeId;
+        const yKey = colId ? `cms_selected_academic_year_c${colId}` : "cms_selected_academic_year";
+        localStorage.setItem(yKey, JSON.stringify(activeAcademicYear));
       } catch {}
     }
   }, [activeAcademicYear, selectedAcademicYear, academicSetSelectedAcademicYear, facultySetSelectedAcademicYear]);
@@ -349,7 +361,9 @@ export default function FacultyNavbar() {
   const handleCampusSelect = (campus) => {
     if (setSelectedCampus) setSelectedCampus(campus);
     try {
-      localStorage.setItem("cms_selected_campus_id", String(campus.id ?? campus.campusId));
+      const colId = getAuthUser()?.collegeId;
+      const cKey = colId ? `cms_selected_campus_id_c${colId}` : "cms_selected_campus_id";
+      localStorage.setItem(cKey, String(campus.id ?? campus.campusId));
     } catch {}
     setCampusOpen(false);
     setResponsiveOpen(false);
@@ -359,7 +373,9 @@ export default function FacultyNavbar() {
     if (academicSetSelectedBoard) academicSetSelectedBoard(board);
     if (facultySetSelectedBoard) facultySetSelectedBoard(board);
     try {
-      localStorage.setItem("cms_selected_board", JSON.stringify(board));
+      const colId = getAuthUser()?.collegeId;
+      const bKey = colId ? `cms_selected_board_c${colId}` : "cms_selected_board";
+      localStorage.setItem(bKey, JSON.stringify(board));
     } catch {}
     setBoardOpen(false);
     setResponsiveOpen(false);
@@ -369,7 +385,9 @@ export default function FacultyNavbar() {
     if (academicSetSelectedAcademicYear) academicSetSelectedAcademicYear(year);
     if (facultySetSelectedAcademicYear) facultySetSelectedAcademicYear(year);
     try {
-      localStorage.setItem("cms_selected_academic_year", JSON.stringify(year));
+      const colId = getAuthUser()?.collegeId;
+      const yKey = colId ? `cms_selected_academic_year_c${colId}` : "cms_selected_academic_year";
+      localStorage.setItem(yKey, JSON.stringify(year));
     } catch {}
     setYearOpen(false);
     setResponsiveOpen(false);

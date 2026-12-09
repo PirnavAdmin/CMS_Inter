@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Menu, X, LogIn } from "lucide-react";
 import ThemeToggle from "@/shared/components/ThemeToggle.jsx";
 import brandCampus3d from "@/assets/sidebar-3d/board-academic-year.png";
+
+const SECTION_IDS = ["overview", "functionality", "specialties", "faq", "contact-demo"];
 
 export default function SaaSNavbar({
   brandName = "CMS Central",
@@ -12,6 +14,10 @@ export default function SaaSNavbar({
   demoButtonText = "Book a Demo",
 }) {
   const navigate = useNavigate();
+  const headerRef = useRef(null);
+  const navHeightRef = useRef(64);
+  const clickLockRef = useRef({ id: null, until: 0 });
+
   const [scrolled, setScrolled] = useState(false);
   const [activeSection, setActiveSection] = useState("overview");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -34,30 +40,115 @@ export default function SaaSNavbar({
       ? "Login"
       : portalButtonText.trim();
 
-  useEffect(() => {
-    const handleScroll = () => {
-      setScrolled(window.scrollY > 24);
-      if (
-        window.innerHeight + window.scrollY >=
-        document.documentElement.scrollHeight - 90
-      ) {
+  const syncHeaderMetrics = useCallback(() => {
+    const headerEl = headerRef.current;
+    if (!headerEl) return 64;
+    const h = Math.ceil(headerEl.getBoundingClientRect().height);
+    if (h > 0) {
+      navHeightRef.current = h;
+      document.documentElement.style.setProperty("--saas-nav-height", `${h}px`);
+      document.documentElement.style.setProperty("--saas-nav-offset", `${h + 12}px`);
+    }
+    return navHeightRef.current;
+  }, []);
+
+  const computeActiveSection = useCallback(() => {
+    const scrollY = window.scrollY || window.pageYOffset || 0;
+    setScrolled(scrollY > 20);
+
+    const now = performance.now();
+    if (clickLockRef.current.id && now < clickLockRef.current.until) {
+      return;
+    }
+    clickLockRef.current.id = null;
+
+    if (scrollY <= 14) {
+      setActiveSection("overview");
+      return;
+    }
+
+    const navHeight = navHeightRef.current || 64;
+    const readingLine = navHeight + Math.min(Math.max(window.innerHeight * 0.22, 32), 116);
+
+    const docEl = document.documentElement;
+    const atBottom = window.innerHeight + scrollY >= docEl.scrollHeight - 10;
+    if (atBottom) {
+      const lastEl = document.getElementById("contact-demo");
+      if (lastEl && lastEl.getBoundingClientRect().top <= window.innerHeight * 0.65) {
         setActiveSection("contact-demo");
         return;
       }
-      const scrollPos = window.scrollY + 130;
-      const sectionIds = ["overview", "functionality", "specialties", "faq", "contact-demo"];
-      for (let i = sectionIds.length - 1; i >= 0; i--) {
-        const sec = document.getElementById(sectionIds[i]);
-        if (sec && sec.offsetTop <= scrollPos) {
-          setActiveSection(sectionIds[i]);
-          break;
-        }
+    }
+
+    let currentId = SECTION_IDS[0];
+    for (let i = 0; i < SECTION_IDS.length; i++) {
+      const sec = document.getElementById(SECTION_IDS[i]);
+      if (!sec) continue;
+      const rect = sec.getBoundingClientRect();
+      if (rect.top <= readingLine && rect.bottom > navHeight + 16) {
+        currentId = SECTION_IDS[i];
+      }
+    }
+    setActiveSection(currentId);
+  }, []);
+
+  useEffect(() => {
+    syncHeaderMetrics();
+    computeActiveSection();
+
+    let ro;
+    if (typeof ResizeObserver !== "undefined" && headerRef.current) {
+      ro = new ResizeObserver(() => {
+        syncHeaderMetrics();
+        computeActiveSection();
+      });
+      ro.observe(headerRef.current);
+    }
+
+    let rafId = 0;
+    const onScrollOrResize = () => {
+      if (window.innerWidth > 1024) {
+        setMobileMenuOpen(false);
+      }
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        syncHeaderMetrics();
+        computeActiveSection();
+      });
+    };
+
+    const releaseClickLock = () => {
+      clickLockRef.current.until = 0;
+      clickLockRef.current.id = null;
+      computeActiveSection();
+    };
+
+    const onWheelOrTouch = () => {
+      if (clickLockRef.current.id) {
+        clickLockRef.current.until = 0;
+        clickLockRef.current.id = null;
       }
     };
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    handleScroll();
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+
+    window.addEventListener("scroll", onScrollOrResize, { passive: true });
+    window.addEventListener("resize", onScrollOrResize, { passive: true });
+    window.addEventListener("scrollend", releaseClickLock, { passive: true });
+    window.addEventListener("wheel", onWheelOrTouch, { passive: true });
+    window.addEventListener("touchstart", onWheelOrTouch, { passive: true });
+
+    return () => {
+      if (ro) ro.disconnect();
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScrollOrResize);
+      window.removeEventListener("resize", onScrollOrResize);
+      window.removeEventListener("scrollend", releaseClickLock);
+      window.removeEventListener("wheel", onWheelOrTouch);
+      window.removeEventListener("touchstart", onWheelOrTouch);
+      document.documentElement.style.removeProperty("--saas-nav-height");
+      document.documentElement.style.removeProperty("--saas-nav-offset");
+    };
+  }, [syncHeaderMetrics, computeActiveSection]);
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -69,25 +160,42 @@ export default function SaaSNavbar({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mobileMenuOpen]);
 
-  const scrollToSection = (id) => {
+  const scrollToSection = (id, e) => {
+    if (e) e.preventDefault();
     setMobileMenuOpen(false);
     const el = document.getElementById(id);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth" });
+    if (!el) return;
+
+    const navHeight = syncHeaderMetrics();
+    setActiveSection(id);
+    clickLockRef.current = { id, until: performance.now() + 900 };
+
+    const targetTop = Math.max(
+      0,
+      Math.round((window.scrollY || 0) + el.getBoundingClientRect().top - (navHeight + 10))
+    );
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+
+    window.scrollTo({
+      top: targetTop,
+      behavior: prefersReduced ? "auto" : "smooth",
+    });
+
+    if (typeof el.focus === "function") {
+      el.focus({ preventScroll: true });
     }
   };
 
   return (
     <>
-      <header className={`saas-navbar-wrap ${scrolled ? "is-scrolled" : ""}`}>
+      <header ref={headerRef} className={`saas-navbar-wrap ${scrolled ? "is-scrolled" : ""}`}>
         <div className="saas-nav-container">
           <div className="saas-nav-left">
             <a
               href="#overview"
-              onClick={(e) => {
-                e.preventDefault();
-                scrollToSection("overview");
-              }}
+              onClick={(e) => scrollToSection("overview", e)}
               className="saas-nav-brand"
             >
               <div className="brand-icon-box">
@@ -111,15 +219,15 @@ export default function SaaSNavbar({
               {navSections.map((item) => {
                 const isActive = activeSection === item.id;
                 return (
-                  <button
+                  <a
                     key={item.id}
-                    type="button"
-                    onClick={() => scrollToSection(item.id)}
-                    aria-current={isActive ? "location" : undefined}
+                    href={`#${item.id}`}
+                    onClick={(e) => scrollToSection(item.id, e)}
+                    aria-current={isActive ? "true" : "false"}
                     className={`nav-link-btn ${isActive ? "is-active" : ""}`}
                   >
                     {item.label}
-                  </button>
+                  </a>
                 );
               })}
             </nav>
@@ -157,14 +265,15 @@ export default function SaaSNavbar({
           {navSections.map((item) => {
             const isActive = activeSection === item.id;
             return (
-              <button
+              <a
                 key={item.id}
-                type="button"
-                onClick={() => scrollToSection(item.id)}
+                href={`#${item.id}`}
+                onClick={(e) => scrollToSection(item.id, e)}
+                aria-current={isActive ? "true" : "false"}
                 className={`mobile-link ${isActive ? "is-active" : ""}`}
               >
                 {item.label}
-              </button>
+              </a>
             );
           })}
           <div className="mobile-menu-actions">
