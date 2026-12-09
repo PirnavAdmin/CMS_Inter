@@ -245,29 +245,6 @@ export const StaffProfilePage = () => {
         }
       />
 
-      {error && (
-        <div
-          style={{
-            padding: '14px 16px',
-            borderRadius: 'var(--border-radius-md)',
-            backgroundColor: 'var(--color-danger-bg)',
-            border: '1px solid var(--color-danger-border)',
-            color: 'var(--color-danger-text)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-          }}
-        >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
-            <AlertCircle size={16} /> {error}
-          </span>
-          <Button size="sm" variant="secondary" onClick={loadProfile}>
-            Retry
-          </Button>
-        </div>
-      </header>
-
       {error && <div role="alert" className={styles.staffProfileError}><AlertCircle size={16} />{error}<Button size="sm" variant="secondary" onClick={loadProfile}>Retry</Button></div>}
 
       <Card className={styles.staffProfileSummary}>
