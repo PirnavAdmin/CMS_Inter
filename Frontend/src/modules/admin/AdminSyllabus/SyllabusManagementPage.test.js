@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { transformWithOxc } from "vite";
 
 const source = await readFile(new URL("./SyllabusManagementPage.jsx", import.meta.url), "utf8");
+const styles = await readFile(new URL("./SyllabusManagementPage.css", import.meta.url), "utf8");
 const helpers = source.slice(source.indexOf("function Bar"), source.indexOf("function useLookups"));
 const compiled = await transformWithOxc(helpers, "helpers.jsx", { jsx: { runtime: "classic" } });
 const fakeIcon = () => null;
@@ -36,8 +37,8 @@ test("PDF selection validates type and the documented 10 MB limit", async () => 
   const snippet = source.slice(source.indexOf("export const SYLLABUS_PDF_MAX_BYTES"), source.indexOf("function Workspace")).replace(/^export /gm, "");
   const output = await transformWithOxc(snippet, "pdf-workflow.js");
   const context = {};
-  vm.runInNewContext(output.code + "; globalThis.helpers = { SYLLABUS_PDF_MAX_BYTES, validateSyllabusPdf, formatSyllabusFileSize, withSelectedSyllabusPdf, withoutSelectedSyllabusPdf, withSelectedExtractionPdf, withoutSelectedExtractionPdf };", context);
-  const { SYLLABUS_PDF_MAX_BYTES, validateSyllabusPdf, formatSyllabusFileSize, withSelectedSyllabusPdf, withoutSelectedSyllabusPdf, withSelectedExtractionPdf, withoutSelectedExtractionPdf } = context.helpers;
+  vm.runInNewContext(output.code + "; globalThis.helpers = { SYLLABUS_PDF_MAX_BYTES, validateSyllabusPdf, formatSyllabusFileSize, withSelectedSyllabusPdf, withoutSelectedSyllabusPdf };", context);
+  const { SYLLABUS_PDF_MAX_BYTES, validateSyllabusPdf, formatSyllabusFileSize, withSelectedSyllabusPdf, withoutSelectedSyllabusPdf } = context.helpers;
   const firstFile = { name: "course.pdf", type: "application/pdf", size: 100 };
   const replacement = { name: "replacement.pdf", type: "application/pdf", size: 200 };
   assert.equal(validateSyllabusPdf(firstFile), "");
@@ -51,14 +52,30 @@ test("PDF selection validates type and the documented 10 MB limit", async () => 
   assert.equal(withoutSelectedSyllabusPdf(selected).hasPdf, true);
   assert.equal(withoutSelectedSyllabusPdf({ hasPdf: true, pdf: null }).removePdf, true);
   assert.equal(withoutSelectedSyllabusPdf({ hasPdf: false, pdf: firstFile }).removePdf, false);
-  const importForm = withSelectedExtractionPdf({ pdf: null }, firstFile);
-  assert.equal(importForm.extractionPdf, firstFile);
-  assert.equal(importForm.pdf, null);
-  assert.equal(withoutSelectedExtractionPdf(importForm).extractionPdf, null);
+  const singlePdfForm = withSelectedSyllabusPdf({ pdf: null }, firstFile);
+  assert.equal(singlePdfForm.pdf, firstFile);
   assert.equal(source.includes("Extract Chapters & Topics"), true);
   assert.equal(source.includes("Retry extraction"), true);
+  assert.equal(source.includes("Any selected PDF is attached when you save the syllabus."), true);
+  assert.equal(source.includes("enter chapters and topics manually"), true);
+  assert.equal(source.includes("/syllabus-format-sample.pdf"), true);
+  assert.equal(source.includes("View Sample PDF"), true);
+  assert.doesNotMatch(source, /Syllabus PDF \(Optional\)/);
+  assert.match(source, /className="cms-btn cms-btn-outline" disabled=\{!form\.pdf/);
+  assert.match(source, /className="cms-syllabus-dropzone" onClick=\{\(event\) => \{ if \(event\.target\.closest\("a, button"\)\) return;/);
+  assert.match(source, /ref=\{pdfInputRef\} className="cms-syllabus-file-input" type="file"/);
+  assert.doesNotMatch(source, /<header className="cms-syllabus-editor-header">[\s\S]*?<h1>/);
+  assert.doesNotMatch(source, /extractionPdf|selectOfficialPdf|Official Syllabus PDF/);
+  assert.equal((source.match(/type="file"/g) || []).length, 1);
   assert.equal(source.includes("Confirm &amp; Use Extracted Content"), true);
   assert.match(source, /syllabusApi\.extractFromPdf\(file\)/);
+});
+test("syllabus PDF actions have persistent outlines and aligned section heading", () => {
+  assert.match(source, /className="cms-btn cms-btn-outline" disabled=\{!form\.pdf/);
+  assert.match(source, /className="cms-btn cms-btn-outline cms-syllabus-sample-link"/);
+  assert.match(styles, /\.cms-syllabus-import-section \.cms-btn-outline\s*\{[^}]*border-color:\s*var\(--cms-primary-border, var\(--cms-border\)\)/);
+  assert.match(styles, /\.cms-syllabus-section-title\s*\{[^}]*align-items:\s*center/);
+  assert.match(styles, /\.cms-syllabus-section-title > svg\s*\{\s*flex:\s*0 0 21px; width:\s*21px; height:\s*21px/);
 });
 test("Add and Edit use the dedicated full-page route and chapter-first editor", () => {
   assert.match(source, /next\.set\("syllabusMode", "add"\)/);
@@ -73,8 +90,8 @@ test("Add and Edit use the dedicated full-page route and chapter-first editor", 
   assert.match(source, /document\.getElementById\(`syllabus-topic-name-/);
   assert.match(source, /Replace Existing Chapters/);
   assert.match(source, /Append Extracted Chapters/);
-  assert.match(source, /form\.extractionPdf/);
-  assert.match(source, /selectOfficialPdf/);
+  assert.match(source, /form\.pdf/);
+  assert.match(source, /selectPdf/);
   assert.match(source, /description: c\.description \|\| ""/);
   assert.match(source, /description: t\.description \|\| ""/);
 });
@@ -427,7 +444,7 @@ test("switching groups uses only the latest mapped programs without synthetic op
   values.groupId = "38";
   lookup = render();
   html = renderToStaticMarkup(React.createElement(context.helpers.Filters, { values, setValues() {}, lookup: lookup.data }));
-  assert.doesNotMatch(html, /Current Program|Program A/);
+  assert.doesNotMatch(html, /Current Program|Current Subject|Program A/);
   assert.equal(lookups.at(-1).groupId, 38); assert.equal(lookups.at(-1).programId, undefined);
   values.groupId = "37"; render();
   assert.equal(requests[1].signal.aborted, true);
@@ -438,7 +455,7 @@ test("switching groups uses only the latest mapped programs without synthetic op
   requests[1].resolve({ programs: [{ id: 1, name: "Stale" }], subjects: [] });
   await flush(); lookup = render();
   html = renderToStaticMarkup(React.createElement(context.helpers.Filters, { values, setValues() {}, lookup: lookup.data }));
-  assert.match(html, /Program B/); assert.doesNotMatch(html, /Current Program|Program A|Stale/);
+  assert.match(html, /Program B/); assert.doesNotMatch(html, /Current Program|Current Subject|Program A|Stale/);
 });
 
 test("missing program name reports the group mapping endpoint", async () => {

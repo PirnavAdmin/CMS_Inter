@@ -18,7 +18,7 @@ const message = (err) => err?.response?.data?.message || err?.message || "Someth
 const date = (value) => value ? String(value).slice(0, 10) : "";
 const ordered = (items) => [...(items || [])].sort((a, b) => (a.sequenceNo || 0) - (b.sequenceNo || 0));
 const newChapter = () => ({ chapterId: null, chapterName: "", description: "", estimatedPeriods: "", topics: [] });
-const newSyllabus = () => ({ ...blank(), title: "", version: "", description: "", textbookReference: "", chapters: [newChapter()], pdf: null, extractionPdf: null });
+const newSyllabus = () => ({ ...blank(), title: "", version: "", description: "", textbookReference: "", chapters: [newChapter()], pdf: null });
 function validateLookupRows(rows, collection, idKey, nameKey, problems) {
   if (rows == null) return rows;
   if (!Array.isArray(rows)) { problems.push(collection + " must be an array"); return []; }
@@ -47,9 +47,9 @@ function applyAcademicMappings(lookup, mappings, params) {
   result.publishedSyllabi = (lookup.publishedSyllabi || []).filter((row) => ["academicLevelId", "groupId", "programId", "subjectId"].every((key) => params[key] && String(row[key]) === String(params[key])));
   return result;
 }
-function Select({ label, value, onChange, rows = [], idKey, nameKey, disabled, all, mappedOnly = false }) {
+function Select({ label, value, onChange, rows = [], idKey, nameKey, disabled, all }) {
   const present = rows.some((r) => String(r[idKey]) === String(value));
-  return <label className="cms-field">{label}<select value={mappedOnly && !present ? "" : value ?? ""} disabled={disabled} onChange={(e) => onChange(e.target.value)}><option value="">{all ? "All " : "Select "}{label}</option>{!mappedOnly && value && !present ? <option value={value}>Current {label} ({value})</option> : null}{rows.map((r) => <option key={r[idKey]} value={r[idKey]}>{r[nameKey]}{idKey === "staffId" && r.isAllocatedToSubject ? " · Subject allocated" : ""}{idKey === "staffId" && r.isAssignedToSectionTimetable ? " · Timetable assigned" : ""}</option>)}</select></label>;
+  return <label className="cms-field">{label}<select value={present ? value ?? "" : ""} disabled={disabled} onChange={(e) => onChange(e.target.value)}><option value="">{all ? "All " : "Select "}{label}</option>{rows.map((r) => <option key={r[idKey]} value={r[idKey]}>{r[nameKey]}{idKey === "staffId" && r.isAllocatedToSubject ? " · Subject allocated" : ""}{idKey === "staffId" && r.isAssignedToSectionTimetable ? " · Timetable assigned" : ""}</option>)}</select></label>;
 }
 function Bar({ value }) { return <div className="cms-syllabus-bar-wrap"><div className="cms-syllabus-bar"><span style={{ width: Math.max(0, Math.min(100, Number(value) || 0)) + "%" }} /></div><span>{value ?? 0}%</span></div>; }
 function Cards({ items }) { const icons = [BookOpen, Layers, CheckCircle, Clock, ListChecks, AlertTriangle]; return <div className="cms-syllabus-stats">{items.map(([label, value], index) => { const Icon = icons[index % icons.length]; return <div className="cms-card cms-card-body" key={label}><Icon size={18} /><span>{label}</span><strong>{value ?? 0}</strong></div>; })}</div>; }
@@ -76,7 +76,7 @@ function useLookups(scope, values, revision, enabled = true) {
   return { data: applyAcademicMappings(lookupData, { ...baseData, ...dependentData }, JSON.parse(query)), error: (base.key === baseQuery && base.error) || (dependent.key === dependentQuery && dependent.error) || (state.key === query && state.error) || "", ready: enabled && base.key === baseQuery && dependent.key === dependentQuery && state.key === query };
 }
 function Filters({ values, setValues, lookup, plan, filter, locked }) {
-  return <div className="cms-syllabus-grid">{fields.slice(0, plan ? 5 : 4).map(([key, label, collection]) => <Select key={key} label={label} value={values[key]} rows={lookup[collection] || []} idKey="id" nameKey="name" mappedOnly={key === "programId"} all={filter} disabled={locked} onChange={(v) => setValues((old) => ({ ...old, [key]: v }))} />)}{plan && <Select label="Faculty" value={values.facultyStaffId} rows={lookup.faculty || []} idKey="staffId" nameKey="fullName" all={filter} onChange={(v) => setValues((old) => ({ ...old, facultyStaffId: v }))} />}{filter && <label className="cms-field">Status<select value={values.status} onChange={(e) => setValues((old) => ({ ...old, status: e.target.value }))}><option value="">All Status</option>{(plan ? ["Not Started", "In Progress", "Completed", "Delayed"] : ["Draft", "Published", "Inactive"]).map((s) => <option key={s}>{s}</option>)}</select></label>}</div>;
+  return <div className="cms-syllabus-grid">{fields.slice(0, plan ? 5 : 4).map(([key, label, collection]) => <Select key={key} label={label} value={values[key]} rows={lookup[collection] || []} idKey="id" nameKey="name" all={filter} disabled={locked} onChange={(v) => setValues((old) => ({ ...old, [key]: v }))} />)}{plan && <Select label="Faculty" value={values.facultyStaffId} rows={lookup.faculty || []} idKey="staffId" nameKey="fullName" all={filter} onChange={(v) => setValues((old) => ({ ...old, facultyStaffId: v }))} />}{filter && <label className="cms-field">Status<select value={values.status} onChange={(e) => setValues((old) => ({ ...old, status: e.target.value }))}><option value="">All Status</option>{(plan ? ["Not Started", "In Progress", "Completed", "Delayed"] : ["Draft", "Published", "Inactive"]).map((s) => <option key={s}>{s}</option>)}</select></label>}</div>;
 }
 function useReconcileSelections(values, setValues, lookup, plan, enabled) {
   useEffect(() => {
@@ -105,12 +105,6 @@ export function withSelectedSyllabusPdf(form, file) {
 }
 export function withoutSelectedSyllabusPdf(form) {
   return { ...form, pdf: null, removePdf: form.pdf ? false : Boolean(form.hasPdf) };
-}
-export function withSelectedExtractionPdf(form, file) {
-  return { ...form, extractionPdf: file };
-}
-export function withoutSelectedExtractionPdf(form) {
-  return { ...form, extractionPdf: null };
 }
 export function moveSyllabusItem(items, fromIndex, toIndex) {
   if (toIndex < 0 || toIndex >= items.length || fromIndex < 0 || fromIndex >= items.length) return items;
@@ -233,7 +227,7 @@ function Workspace({ scope, names }) {
   const editorMode = params.get("syllabusMode"); const editorId = id(params.get("syllabusId"));
   const [filters, setFilters] = useState(blank); const [search, setSearch] = useState(""); const [searchTerm, setSearchTerm] = useState(""); const [page, setPage] = useState(1); const [sectionPage, setSectionPage] = useState(1); const [delayPage, setDelayPage] = useState(1);
   const [loaded, setLoaded] = useState(null); const [loadError, setLoadError] = useState(""); const [loading, setLoading] = useState(false); const [revision, setRevision] = useState(0); const request = useRef(0); const inFlight = useRef(false); const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState(null); const [planForm, setPlanForm] = useState(null); const [tracking, setTracking] = useState(null); const [view, setView] = useState(null); const [error, setError] = useState(""); const [toast, setToast] = useState(""); const [editorLoading, setEditorLoading] = useState(false); const [editorLoadError, setEditorLoadError] = useState(""); const [expandedChapter, setExpandedChapter] = useState(null); const [expandedExtractionChapter, setExpandedExtractionChapter] = useState(null);
+  const [form, setForm] = useState(null); const [planForm, setPlanForm] = useState(null); const [tracking, setTracking] = useState(null); const [view, setView] = useState(null); const [error, setError] = useState(""); const [toast, setToast] = useState(""); const [editorLoading, setEditorLoading] = useState(false); const [editorLoadError, setEditorLoadError] = useState(""); const [expandedChapter, setExpandedChapter] = useState(null); const [expandedExtractionChapter, setExpandedExtractionChapter] = useState(null); const pdfInputRef = useRef(null);
   const editorLoadedId = useRef(null); const formRef = useRef(form); formRef.current = form;
   const [extraction, setExtraction] = useState({ status: "idle", chapters: [], error: "" });
   const extractionStructureLocked = Boolean(form?.syllabusId) && form?.isStructureLocked !== false;
@@ -252,7 +246,7 @@ function Workspace({ scope, names }) {
       if (controller.signal.aborted) return;
       setExtraction({ status: "idle", chapters: [], error: "", warnings: [], extractionMode: "", pageCount: null });
       setExpandedChapter(null); setExpandedExtractionChapter(null);
-      setForm({ ...row, chapters: ordered(row.chapters).map((chapter) => ({ ...chapter, topics: ordered(chapter.topics).map((topic, topicIndex) => ({ ...topic, topicName: stripRedundantTopicOrdinal(topic.topicName, topicIndex) })) })), pdf: null, extractionPdf: null });
+      setForm({ ...row, chapters: ordered(row.chapters).map((chapter) => ({ ...chapter, topics: ordered(chapter.topics).map((topic, topicIndex) => ({ ...topic, topicName: stripRedundantTopicOrdinal(topic.topicName, topicIndex) })) })), pdf: null });
       editorLoadedId.current = String(editorId);
     }).catch((err) => { if (!controller.signal.aborted && err?.code !== "ERR_CANCELED") setEditorLoadError(message(err)); }).finally(() => { if (!controller.signal.aborted) setEditorLoading(false); });
     return () => controller.abort();
@@ -302,34 +296,25 @@ function Workspace({ scope, names }) {
     const payload = { completedTopicIds: tracking.completedTopicIds, chapterCompleted: Boolean(tracking.chapterCompleted), actualPeriods: tracking.actualPeriods === "" ? null : Number(tracking.actualPeriods), actualCompletionDate: tracking.actualCompletionDate || null, teachingRemarks: tracking.teachingRemarks || "" };
     run(() => syllabusApi.updateProgress(tracking.teachingPlanId, payload), "Teaching progress updated. Refreshing the list.", () => setTracking(null));
   };
-  const selectExtractionPdf = (file) => {
+  const selectPdf = (file) => {
     if (!file) return;
     const validation = validateSyllabusPdf(file);
     if (validation) { setError(validation); return; }
     setError("");
     setExtraction({ status: "idle", chapters: [], error: "", warnings: [], extractionMode: "", pageCount: null });
-    setForm((old) => withSelectedExtractionPdf(old, file));
+    setForm((old) => withSelectedSyllabusPdf(old, file));
   };
-  const selectOfficialPdf = (file) => {
-    if (!file) return;
-    const validation = validateSyllabusPdf(file);
-    if (validation) { setError(validation); return; }
-    setError(""); setForm((old) => withSelectedSyllabusPdf(old, file));
-  };
-  const removeSelectedExtractionPdf = () => {
-    setForm((old) => withoutSelectedExtractionPdf(old));
+  const removeSelectedPdf = () => {
+    setForm((old) => withoutSelectedSyllabusPdf(old));
     setExtraction({ status: "idle", chapters: [], error: "", warnings: [], extractionMode: "", pageCount: null });
   };
-  const removeSelectedOfficialPdf = () => {
-    setForm((old) => withoutSelectedSyllabusPdf(old));
-  };
   const extractPdf = async () => {
-    if (!form?.extractionPdf || busy || inFlight.current || extraction.status === "loading") return;
-    const validation = validateSyllabusPdf(form.extractionPdf);
+    if (!form?.pdf || busy || inFlight.current || extraction.status === "loading") return;
+    const validation = validateSyllabusPdf(form.pdf);
     if (validation) { setError(validation); return; }
     setError("");
     inFlight.current = true; setBusy(true);
-    try { await runSyllabusExtraction(form.extractionPdf, requestSyllabusPdfExtraction, setExtraction); }
+    try { await runSyllabusExtraction(form.pdf, requestSyllabusPdfExtraction, setExtraction); }
     finally { inFlight.current = false; setBusy(false); }
   };
   const handleApplyExtraction = (mode) => {
@@ -358,7 +343,7 @@ function Workspace({ scope, names }) {
   if (editorMode) return <div className="cms-syllabus-editor">
     <header className="cms-syllabus-editor-header">
       <button type="button" className="cms-btn cms-btn-ghost" onClick={exitSyllabusEditor}><ChevronRight className="cms-syllabus-back-icon" size={17} /> Back to Syllabus Management</button>
-      <div><p className="cms-syllabus-editor-crumb">Syllabus Management <span>›</span> {editorMode === "edit" ? "Edit Syllabus" : "Add Syllabus"}</p><h1>{editorMode === "edit" ? "Edit Syllabus" : "Add Syllabus"}</h1><p className="cms-syllabus-editor-subtitle">Set the academic context, organize chapters, and review content before saving.</p></div>
+      <div><p className="cms-syllabus-editor-subtitle">Set the academic context, organize chapters, and review content before saving.</p></div>
       <div className="cms-syllabus-context-pills"><span>{names.campus}</span><span>{names.board}</span><span>{names.year}</span></div>
     </header>
     {editorLoading && <div className="cms-card cms-card-body" role="status">Loading syllabus details…</div>}
@@ -393,13 +378,15 @@ function Workspace({ scope, names }) {
       </section>
 
       <section className="cms-card cms-syllabus-editor-section cms-syllabus-import-section">
-        <div className="cms-syllabus-section-title"><FileText size={19} /><div><h2>Import Chapters from PDF</h2><p>Extract chapter and topic suggestions for review before using them.</p></div></div>
-        <div className="cms-syllabus-dropzone"><UploadCloud size={24} /><div><strong>{form.extractionPdf ? "Selected syllabus PDF" : "Select a syllabus PDF"}</strong><small>PDF only · Maximum file size 10 MB</small></div><label className="cms-btn cms-btn-outline">{form.extractionPdf ? "Replace PDF" : "Choose PDF"}<input type="file" accept="application/pdf,.pdf" disabled={busy || extraction.status === "loading" || Boolean(form.savedId) || extractionStructureLocked} onClick={(event) => { event.currentTarget.value = ""; }} onChange={(event) => { selectExtractionPdf(event.target.files?.[0]); event.target.value = ""; }} /></label></div>
-        {form.extractionPdf && <div className="cms-syllabus-pdf-file"><FileText size={17} /><span><strong>{form.extractionPdf.name}</strong><small>{formatSyllabusFileSize(form.extractionPdf.size)}</small></span><button type="button" className="cms-btn cms-btn-ghost" disabled={busy || extraction.status === "loading"} onClick={removeSelectedExtractionPdf}><X size={15} /> Remove</button></div>}
-        {!form.extractionPdf && <p className="cms-syllabus-helper">Choose a valid PDF to enable chapter and topic extraction. This file will not be attached as the official syllabus PDF.</p>}
+        <div className="cms-syllabus-section-title"><FileText size={19} /><div><h2>Syllabus PDF</h2><p>Upload the document and optionally extract chapters and topics from it.</p></div></div>
+        <p className="cms-syllabus-helper">You can skip extraction and enter chapters and topics manually. Any selected PDF is attached when you save the syllabus.</p>
+        <div className="cms-syllabus-dropzone" onClick={(event) => { if (event.target.closest("a, button")) return; if (!busy && extraction.status !== "loading" && !form.savedId) pdfInputRef.current?.click(); }}><UploadCloud size={24} /><div><strong>{form.pdf ? "Selected syllabus PDF" : form.hasPdf && !form.removePdf ? "Existing syllabus PDF attached" : "Select a syllabus PDF"}</strong><small>PDF only · Maximum file size 10 MB</small></div><button type="button" className="cms-btn cms-btn-outline" disabled={busy || extraction.status === "loading" || Boolean(form.savedId)} onClick={(event) => { event.stopPropagation(); pdfInputRef.current?.click(); }}>{form.pdf || form.hasPdf ? "Replace PDF" : "Choose PDF"}</button><input ref={pdfInputRef} className="cms-syllabus-file-input" type="file" accept="application/pdf,.pdf" disabled={busy || extraction.status === "loading" || Boolean(form.savedId)} onClick={(event) => { event.currentTarget.value = ""; }} onChange={(event) => { selectPdf(event.target.files?.[0]); event.target.value = ""; }} /><a className="cms-btn cms-btn-outline cms-syllabus-sample-link" href="/syllabus-format-sample.pdf" target="_blank" rel="noreferrer">View Sample PDF</a></div>
+        {form.pdf && <div className="cms-syllabus-pdf-file"><FileText size={17} /><span><strong>{form.pdf.name}</strong><small>{formatSyllabusFileSize(form.pdf.size)} · Uploaded with syllabus when you save</small></span><button type="button" className="cms-btn cms-btn-ghost" disabled={busy || extraction.status === "loading"} onClick={removeSelectedPdf}><X size={15} /> Remove</button></div>}
+        {!form.pdf && form.hasPdf && !form.removePdf && <div className="cms-syllabus-pdf-file"><FileText size={17} /><span><strong>{form.pdfFileName || "Existing syllabus PDF"}</strong><small>Attached document</small></span><button type="button" className="cms-btn cms-btn-ghost" onClick={() => pdfAction(form, true)}>Preview</button><button type="button" className="cms-btn cms-btn-ghost" onClick={() => pdfAction(form, false)}>Download</button><button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => { if (window.confirm("Remove this PDF after saving?")) removeSelectedPdf(); }}>Remove</button></div>}
+        {form.removePdf && <p className="cms-alert">The existing PDF will be removed after you save.</p>}
         {form.syllabusId && form.isStructureLocked === true && <p className="cms-alert">Chapters and topics cannot be replaced because teaching plans already exist. Use Duplicate to create a new syllabus structure.</p>}
         {form.syllabusId && form.isStructureLocked !== true && form.isStructureLocked !== false && <p className="cms-alert">The structure lock status is unavailable, so extraction is disabled to protect existing teaching plans. Refresh or use Duplicate to create a new structure.</p>}
-        <button type="button" className={`cms-btn ${form.extractionPdf ? "cms-btn-primary" : "cms-btn-outline"}`} disabled={!form.extractionPdf || busy || Boolean(form.savedId) || extractionStructureLocked} onClick={extractPdf}><RefreshCw size={15} className={extraction.status === "loading" ? "cms-syllabus-spin" : ""} /> {extraction.status === "loading" ? "Extracting Chapters & Topics…" : "Extract Chapters & Topics"}</button>
+        <button type="button" className="cms-btn cms-btn-outline" disabled={!form.pdf || busy || Boolean(form.savedId) || extractionStructureLocked} onClick={extractPdf}><RefreshCw size={15} className={extraction.status === "loading" ? "cms-syllabus-spin" : ""} /> {extraction.status === "loading" ? "Extracting Chapters & Topics…" : "Extract Chapters & Topics"}</button>
         {extraction.status === "error" && <div className="cms-alert cms-alert-error" role="alert"><span>{extraction.error}</span><button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={extractPdf}><RefreshCw size={14} /> Retry extraction</button></div>}
         {extraction.status === "success" && <div className="cms-syllabus-extraction-result"><div className="cms-syllabus-review-head"><div><h3>{extractionModeLabel(extraction.extractionMode)}</h3><p>{extraction.chapters.length} chapters · {extraction.chapters.reduce((total, chapter) => total + chapter.topics.length, 0)} topics{["Ocr", "Mixed"].includes(extraction.extractionMode) && extraction.pageCount != null ? ` · ${extraction.pageCount} pages` : ""}</p></div><button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => setExtraction({ status: "idle", chapters: [], error: "", warnings: [], extractionMode: "", pageCount: null })}>Discard results</button></div>
           {extraction.warnings.length > 0 && <div className="cms-alert" role="status"><strong>Extraction notes</strong><ul>{extraction.warnings.map((warning, index) => <li key={`extract-warning-${index}`}>{warning}</li>)}</ul></div>}{["Ocr", "Mixed"].includes(extraction.extractionMode) && <p className="cms-alert">Please verify extracted OCR content before using it.</p>}
@@ -412,13 +399,6 @@ function Workspace({ scope, names }) {
 
       <section className="cms-card cms-syllabus-summary"><div className="cms-syllabus-section-title"><ListChecks size={19} /><div><h2>Syllabus Summary</h2><p>Updates as you edit chapters and topics.</p></div></div><div className="cms-syllabus-summary-grid"><div><Layers size={18} /><span>Total Chapters</span><strong>{form.chapters.length}</strong></div><div><BookOpen size={18} /><span>Total Topics</span><strong>{topicCount}</strong></div><div><Clock size={18} /><span>Estimated Periods</span><strong>{estimatedPeriodTotal}</strong></div></div></section>
 
-      <section className="cms-card cms-syllabus-editor-section"><div className="cms-syllabus-section-title"><FileText size={19} /><div><h2>Official Syllabus PDF</h2><p>Attach the official document independently from the PDF extraction tool.</p></div></div>
-        <label className="cms-btn cms-btn-outline cms-syllabus-official-picker">{form.pdf ? "Replace official PDF" : form.hasPdf && !form.removePdf ? "Replace official PDF" : "Choose official PDF"}<input type="file" accept="application/pdf,.pdf" disabled={busy || Boolean(form.savedId)} onClick={(event) => { event.currentTarget.value = ""; }} onChange={(event) => { selectOfficialPdf(event.target.files?.[0]); event.target.value = ""; }} /></label>
-        {form.pdf && <div className="cms-syllabus-pdf-file"><FileText size={17} /><span><strong>{form.pdf.name}</strong><small>{formatSyllabusFileSize(form.pdf.size)} · Uploaded when you save</small></span><button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={removeSelectedOfficialPdf}><X size={15} /> Remove selection</button></div>}
-        {!form.pdf && form.hasPdf && !form.removePdf && <div className="cms-syllabus-pdf-file"><FileText size={17} /><span><strong>{form.pdfFileName || "Existing syllabus PDF"}</strong><small>Official attachment</small></span><button type="button" className="cms-btn cms-btn-ghost" onClick={() => pdfAction(form, true)}>Preview</button><button type="button" className="cms-btn cms-btn-ghost" onClick={() => pdfAction(form, false)}>Download</button><button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => { if (window.confirm("Remove this PDF after saving?")) removeSelectedOfficialPdf(); }}>Remove</button></div>}
-        {form.removePdf && <p className="cms-alert">The existing official PDF will be removed after you save.</p>}
-        {!form.hasPdf && !form.pdf && <p className="cms-syllabus-helper">No official PDF is selected. Importing a PDF above does not attach it here.</p>}
-      </section>
       <div className="cms-syllabus-save-bar"><span>{editorMode === "edit" ? "Changes are saved only when you choose an action." : "Review your syllabus before saving."}</span><div><button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={exitSyllabusEditor}>Cancel</button><button type="button" className="cms-btn cms-btn-outline" disabled={busy || form.savedWithoutId} onClick={() => saveSyllabus(false)}>{form.savedId ? "Retry PDF" : "Save Draft"}</button>{!form.savedId && <button type="button" className="cms-btn cms-btn-primary" disabled={busy} onClick={() => saveSyllabus(true)}>Publish Syllabus</button>}</div></div>
     </>}
   </div>;
