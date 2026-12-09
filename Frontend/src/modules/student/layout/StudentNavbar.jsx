@@ -67,6 +67,7 @@ export default function StudentNavbar({ onMenu, sidebarExpanded }) {
     if (page.to.endsWith("/hostel")) {
       return !facilityAccess.loading && facilityAccess.type === "hostel" && canView(page.moduleKey || "hostel-management");
     }
+    if (page.moduleKey === "syllabus") return true;
     if (!page.moduleKey || page.moduleKey === "dashboard") return true;
     return canView(page.moduleKey);
   });

@@ -18,7 +18,9 @@ export const STUDENT_SIDEBAR_NAVIGATION = Object.freeze(
       label,
       route: `/student-dashboard${path ? `/${path}` : ""}`,
       section,
-      availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE],
+      availableActions: moduleKey === "syllabus"
+        ? [ACTIONS.VIEW]
+        : [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE],
     })),
   ),
 );
