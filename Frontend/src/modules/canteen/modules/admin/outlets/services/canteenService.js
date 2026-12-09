@@ -130,6 +130,16 @@ const buildAdminContactJson = (data) => {
 };
 
 export const canteenService = {
+  getMyAssigned: async () => {
+    try {
+      const response = await apiClient.get(`${API_ENDPOINTS.OUTLETS.BASE}/my-assigned`);
+      const dto = response?.data !== undefined ? response.data : response;
+      return dto ? normalizeCanteen(dto) : null;
+    } catch (e) {
+      console.warn('GET /canteen-outlets/my-assigned failed:', e?.message);
+      return null;
+    }
+  },
   getAll: async (params = {}) => {
     let list = [];
     try {

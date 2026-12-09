@@ -15,7 +15,10 @@ export const useStaffInventory = (outletOverride = null) => {
     activeOutletName,
     activeCampusName,
     outletsLoading,
-    outletsError
+    outletsError,
+    isStaffRestricted,
+    hasAssignedOutlet,
+    isAssignedOutletLoaded
   } = useStaffOutlet();
 
   const outletId = cleanOutletId(outletOverride ?? activeOutletId);
@@ -37,7 +40,12 @@ export const useStaffInventory = (outletOverride = null) => {
       setKitchenLedger([]);
       setStockRequests([]);
       setIncomingTransfers([]);
-      setError(outletsError || 'No active canteen outlet available.');
+      setError(
+        outletsError ||
+        (isStaffRestricted && isAssignedOutletLoaded && !hasAssignedOutlet
+          ? 'You are not assigned to any canteen outlet. Please contact an administrator.'
+          : 'No active canteen outlet available.')
+      );
       setLoading(false);
       return;
     }

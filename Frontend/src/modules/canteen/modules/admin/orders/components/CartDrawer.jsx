@@ -536,8 +536,17 @@ export const CartDrawer = ({
                               {item.name}
                             </span>
                           </div>
-                          <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                            {formatCurrency(item.price)} each
+                          <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                            <span>{formatCurrency(item.price)} each</span>
+                            {(item.remainingCapacity !== undefined && item.remainingCapacity !== null) && (
+                              <span style={{
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                color: quantity >= Number(item.remainingCapacity) ? '#b45309' : '#059669'
+                              }}>
+                                • {Number(item.remainingCapacity)} left
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>

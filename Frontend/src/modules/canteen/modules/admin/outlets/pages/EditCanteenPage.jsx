@@ -16,7 +16,10 @@ export const EditCanteenPage = () => {
   const canteen = useMemo(() => getCanteen(id), [getCanteen, id]);
 
   const handleUpdate = async (formData) => {
-    await updateCanteen(id, formData);
+    await updateCanteen(id, {
+      ...canteen,
+      ...formData,
+    });
     navigate(adminCanteenPath('outlets'));
   };
 

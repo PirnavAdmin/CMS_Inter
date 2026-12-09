@@ -106,14 +106,19 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                     outletName = menuItem.Outlet.Name;
                 }
 
-                if (menuItem.Availability == "SoldOut" || menuItem.RemainingCapacity <= 0)
+                if (string.Equals(menuItem.Availability, "Unavailable", StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new InvalidOperationException($"Cannot order '{menuItem.Name}'. It is currently Sold Out.");
+                    throw new InvalidOperationException($"Cannot order '{menuItem.Name}'. It is currently Unavailable.");
+                }
+
+                if (menuItem.RemainingCapacity <= 0)
+                {
+                    throw new InvalidOperationException($"Cannot order '{menuItem.Name}'. It is currently Sold Out (0 left).");
                 }
 
                 if (menuItem.RemainingCapacity < itemDto.Quantity)
                 {
-                    throw new InvalidOperationException($"Cannot order {itemDto.Quantity} portions of '{menuItem.Name}'. Only {menuItem.RemainingCapacity} remaining for today.");
+                    throw new InvalidOperationException($"Only {menuItem.RemainingCapacity} of '{menuItem.Name}' left today. Please reduce quantity to {menuItem.RemainingCapacity} or less.");
                 }
 
                 decimal unitPrice = menuItem.Price;

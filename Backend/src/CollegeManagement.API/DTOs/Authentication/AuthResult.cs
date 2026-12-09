@@ -27,6 +27,10 @@ namespace CollegeManagement.API.DTOs.Authentication
         public bool IsOnboarded { get; set; } = true;
         public List<int> AssignedCampusIds { get; set; } = new();
         public List<int> AssignedBoardIds { get; set; } = new();
+        public int? OutletId { get; set; }
+        public int? AssignedOutletId { get; set; }
+        public string? OutletName { get; set; }
+        public string? AssignedOutletName { get; set; }
         public string? PhotoPath { get; set; }
         public string? PhotoUrl { get; set; }
         public string? Otp { get; set; }

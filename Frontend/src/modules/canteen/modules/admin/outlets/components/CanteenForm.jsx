@@ -132,7 +132,8 @@ export const CanteenForm = ({
         return { ...prev, campus: selectedCampus };
       });
     }
-  }, [initialValues, isEdit, selectedCampus, setSelectedCampus]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialValues, isEdit]);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;

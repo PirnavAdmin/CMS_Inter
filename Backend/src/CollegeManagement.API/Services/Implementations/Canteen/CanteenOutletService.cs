@@ -268,6 +268,16 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             return CanteenApiResponse<IEnumerable<CanteenStaffOptionDto>>.Ok(staffOptions);
         }
 
+        public async Task<CanteenApiResponse<CanteenOutletDto?>> GetMyAssignedOutletAsync(int userId, int campusId, string? userFullName = null, string? userEmail = null)
+        {
+            var outlet = await _repository.GetAssignedOutletForUserAsync(userId, campusId, userFullName, userEmail);
+            if (outlet == null)
+            {
+                return CanteenApiResponse<CanteenOutletDto?>.Ok(null, "User is not assigned to any canteen outlet.");
+            }
+            return CanteenApiResponse<CanteenOutletDto?>.Ok(MapToDto(outlet));
+        }
+
         private static CanteenOutletDto MapToDto(CanteenOutlet outlet)
         {
             return new CanteenOutletDto
