@@ -10,9 +10,9 @@ export const PaymentSettingsTab = ({ initialData = {}, onSave }) => {
     cardNetBankingEnabled: initialData.cardNetBankingEnabled ?? initialData.allowCards ?? false,
     gatewayProvider: initialData.gatewayProvider || 'Razorpay',
     campusWalletEnabled: initialData.campusWalletEnabled ?? initialData.allowWallet ?? true,
-    campusWalletMaxBalance: initialData.campusWalletMaxBalance || 10000,
-    walletMinTopUpAmount: initialData.walletMinTopUpAmount || 50,
-    walletMaxTopUpAmount: initialData.walletMaxTopUpAmount || 5000,
+    campusWalletMaxBalance: initialData.campusWalletMaxBalance ?? 1000,
+    walletMinTopUpAmount: initialData.walletMinTopUpAmount ?? 50,
+    walletMaxTopUpAmount: initialData.walletMaxTopUpAmount ?? 500,
     walletIsTransferable: initialData.walletIsTransferable ?? true,
     walletNonRefundableNotice:
       initialData.walletNonRefundableNotice ||
@@ -34,7 +34,9 @@ export const PaymentSettingsTab = ({ initialData = {}, onSave }) => {
         cardNetBankingEnabled: initialData.cardNetBankingEnabled ?? initialData.allowCards ?? prev.cardNetBankingEnabled,
         gatewayProvider: initialData.gatewayProvider || prev.gatewayProvider || 'Razorpay',
         campusWalletEnabled: initialData.campusWalletEnabled ?? initialData.allowWallet ?? prev.campusWalletEnabled,
-        campusWalletMaxBalance: initialData.campusWalletMaxBalance || prev.campusWalletMaxBalance || 2000,
+        campusWalletMaxBalance: initialData.campusWalletMaxBalance ?? prev.campusWalletMaxBalance ?? 1000,
+        walletMinTopUpAmount: initialData.walletMinTopUpAmount ?? prev.walletMinTopUpAmount ?? 50,
+        walletMaxTopUpAmount: initialData.walletMaxTopUpAmount ?? prev.walletMaxTopUpAmount ?? 500,
         cashOnCounterEnabled: initialData.cashOnCounterEnabled ?? initialData.allowCash ?? prev.cashOnCounterEnabled,
         ...initialData
       }));
@@ -51,8 +53,28 @@ export const PaymentSettingsTab = ({ initialData = {}, onSave }) => {
       return;
     }
 
-    if (formData.campusWalletEnabled && Number(formData.campusWalletMaxBalance) <= 0) {
-      setValidationError('Maximum per-order wallet limit must be greater than ₹0.');
+    if (formData.campusWalletEnabled && (!Number.isFinite(Number(formData.campusWalletMaxBalance)) || Number(formData.campusWalletMaxBalance) <= 0)) {
+      setValidationError('Maximum wallet balance must be greater than ₹0.');
+      return;
+    }
+
+    if (formData.campusWalletEnabled && (!Number.isFinite(Number(formData.walletMinTopUpAmount)) || Number(formData.walletMinTopUpAmount) < 50)) {
+      setValidationError('Minimum top-up amount cannot be less than ₹50.');
+      return;
+    }
+
+    if (formData.campusWalletEnabled && (!Number.isFinite(Number(formData.walletMaxTopUpAmount)) || Number(formData.walletMaxTopUpAmount) < 50)) {
+      setValidationError('Maximum single top-up cannot be less than ₹50.');
+      return;
+    }
+
+    if (formData.campusWalletEnabled && Number(formData.walletMaxTopUpAmount) < Number(formData.walletMinTopUpAmount)) {
+      setValidationError('Maximum single top-up must be at least the minimum top-up amount.');
+      return;
+    }
+
+    if (formData.campusWalletEnabled && Number(formData.campusWalletMaxBalance) <= Number(formData.walletMinTopUpAmount)) {
+      setValidationError('Maximum wallet balance must be greater than the minimum top-up amount.');
       return;
     }
 
@@ -237,8 +259,9 @@ export const PaymentSettingsTab = ({ initialData = {}, onSave }) => {
                 </label>
                 <input
                   type="number"
-                  value={formData.campusWalletMaxBalance || 10000}
-                  onChange={(e) => setFormData({ ...formData, campusWalletMaxBalance: Number(e.target.value) })}
+                  value={formData.campusWalletMaxBalance ?? 1000}
+                  min={Math.max(1, Number(formData.walletMinTopUpAmount || 50) + 1)}
+                  onChange={(e) => setFormData({ ...formData, campusWalletMaxBalance: e.target.value === '' ? '' : Number(e.target.value) })}
                   style={{ width: '100%', height: '34px', padding: '0 8px', fontSize: '12.5px', border: '1px solid var(--border-color)', borderRadius: '4px' }}
                 />
               </div>
@@ -248,8 +271,9 @@ export const PaymentSettingsTab = ({ initialData = {}, onSave }) => {
                 </label>
                 <input
                   type="number"
-                  value={formData.walletMinTopUpAmount || 50}
-                  onChange={(e) => setFormData({ ...formData, walletMinTopUpAmount: Number(e.target.value) })}
+                  value={formData.walletMinTopUpAmount ?? 50}
+                  min={50}
+                  onChange={(e) => setFormData({ ...formData, walletMinTopUpAmount: e.target.value === '' ? '' : Number(e.target.value) })}
                   style={{ width: '100%', height: '34px', padding: '0 8px', fontSize: '12.5px', border: '1px solid var(--border-color)', borderRadius: '4px' }}
                 />
               </div>
@@ -259,8 +283,9 @@ export const PaymentSettingsTab = ({ initialData = {}, onSave }) => {
                 </label>
                 <input
                   type="number"
-                  value={formData.walletMaxTopUpAmount || 5000}
-                  onChange={(e) => setFormData({ ...formData, walletMaxTopUpAmount: Number(e.target.value) })}
+                  value={formData.walletMaxTopUpAmount ?? 500}
+                  min={50}
+                  onChange={(e) => setFormData({ ...formData, walletMaxTopUpAmount: e.target.value === '' ? '' : Number(e.target.value) })}
                   style={{ width: '100%', height: '34px', padding: '0 8px', fontSize: '12.5px', border: '1px solid var(--border-color)', borderRadius: '4px' }}
                 />
               </div>

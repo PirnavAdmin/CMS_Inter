@@ -44,3 +44,73 @@
 .cms-syllabus-review-footer { justify-content: space-between; margin-top: 14px; }
 @media (max-width: 650px) { .cms-syllabus-pdf-file, .cms-syllabus-review-head, .cms-syllabus-review-row, .cms-syllabus-review-footer { align-items: stretch; flex-direction: column; } .cms-syllabus-review-topics { margin-left: 0; } .cms-syllabus-review-actions { justify-content: flex-start; } }
 .cms-syllabus-topic .cms-field { flex: 1; }
+.cms-syllabus-editor { display: grid; gap: 16px; width: 100%; max-width: 1480px; margin: 0 auto; padding-bottom: 12px; }
+.cms-syllabus-editor-header { display: grid; gap: 12px; }
+.cms-syllabus-editor-header > .cms-btn { justify-self: start; padding-left: 0; }
+.cms-syllabus-back-icon { transform: rotate(180deg); }
+.cms-syllabus-editor-crumb { margin: 0 0 4px; color: var(--cms-muted); font-size: 13px; }
+.cms-syllabus-editor-crumb span { padding: 0 5px; }
+.cms-syllabus-editor-header h1 { margin: 0; color: var(--cms-text); font-size: clamp(24px, 3vw, 32px); }
+.cms-syllabus-editor-subtitle { margin: 5px 0 0; color: var(--cms-muted); }
+.cms-syllabus-context-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.cms-syllabus-context-pills span { max-width: 100%; overflow-wrap: anywhere; border: 1px solid var(--cms-border); border-radius: 999px; padding: 5px 11px; color: var(--cms-muted); background: var(--cms-surface); font-size: 12px; }
+.cms-syllabus-editor-section { padding: 20px; }
+.cms-syllabus-section-title { display: flex; align-items: center; gap: 11px; margin-bottom: 18px; color: var(--cms-primary); }
+.cms-syllabus-section-title > svg { flex: 0 0 21px; width: 21px; height: 21px; }
+.cms-syllabus-section-title > div { flex: 1; min-width: 0; }
+.cms-syllabus-section-title h2 { margin: 0; color: var(--cms-text); font-size: 18px; }
+.cms-syllabus-section-title p { margin: 4px 0 0; color: var(--cms-muted); font-size: 13px; }
+.cms-syllabus-section-count { margin-left: auto; border-radius: 999px; padding: 5px 10px; background: var(--cms-primary-soft); color: var(--cms-primary); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.cms-syllabus-context-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.cms-syllabus-chapter-list { display: grid; gap: 10px; }
+.cms-syllabus-chapter-card { min-width: 0; overflow: hidden; border: 1px solid var(--cms-border); border-radius: 10px; background: var(--cms-surface); transition: border-color .15s ease, box-shadow .15s ease; }
+.cms-syllabus-chapter-card.is-expanded { border-color: var(--cms-primary); box-shadow: 0 4px 16px color-mix(in srgb, var(--cms-primary) 10%, transparent); }
+.cms-syllabus-chapter-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 76px; padding: 10px 14px; }
+.cms-syllabus-chapter-toggle { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--cms-primary); cursor: pointer; text-align: left; }
+.cms-syllabus-chapter-index { display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; background: var(--cms-primary-soft); color: var(--cms-primary); font-weight: 700; }
+.cms-syllabus-chapter-title { display: grid; gap: 4px; min-width: 0; }
+.cms-syllabus-chapter-title strong { color: var(--cms-text); overflow-wrap: anywhere; }
+.cms-syllabus-chapter-title small { color: var(--cms-muted); font-size: 12px; }
+.cms-syllabus-chapter-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 2px; }
+.cms-syllabus-chapter-actions .cms-btn, .cms-syllabus-topic-row .cms-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 34px; min-height: 34px; padding: 6px; }
+.cms-syllabus-delete-action { color: #b42335 !important; }
+.cms-syllabus-chapter-content { border-top: 1px solid var(--cms-border); padding: 18px; background: color-mix(in srgb, var(--cms-primary-soft) 25%, var(--cms-surface)); }
+.cms-syllabus-chapter-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(160px, 1fr); gap: 12px; margin-bottom: 18px; }
+.cms-syllabus-chapter-fields .cms-field { margin: 0; min-width: 0; }
+.cms-syllabus-topic-list { display: grid; gap: 8px; }
+.cms-syllabus-topic-list-head { display: flex; justify-content: space-between; align-items: center; color: var(--cms-text); margin-bottom: 2px; }
+.cms-syllabus-topic-list-head span { color: var(--cms-muted); font-size: 12px; }
+.cms-syllabus-topic-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto auto; align-items: center; gap: 7px; min-width: 0; }
+.cms-syllabus-topic-row input { width: 100%; min-width: 0; height: 40px; border: 1px solid var(--cms-border); border-radius: 7px; padding: 8px 11px; color: var(--cms-text); background: var(--cms-surface); }
+.cms-syllabus-topic-row input:focus { outline: 2px solid color-mix(in srgb, var(--cms-primary) 28%, transparent); border-color: var(--cms-primary); }
+.cms-syllabus-topic-number { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--cms-primary); background: var(--cms-primary-soft); font-size: 12px; font-weight: 700; }
+.cms-syllabus-empty-topics, .cms-syllabus-helper { margin: 0; color: var(--cms-muted); font-size: 13px; }
+.cms-syllabus-add-topic { justify-self: start; margin-top: 4px; }
+.cms-syllabus-add-chapter { justify-self: start; margin-top: 12px; }
+.cms-syllabus-import-section { display: grid; justify-items: start; gap: 12px; }
+.cms-syllabus-import-section .cms-syllabus-section-title { width: 100%; margin-bottom: 2px; }
+.cms-syllabus-import-section .cms-btn-outline { border-color: var(--cms-primary-border, var(--cms-border)); background: var(--cms-surface); color: var(--cms-primary); }
+.cms-syllabus-import-section .cms-btn-outline:hover:not(:disabled) { border-color: var(--cms-primary); background: var(--cms-primary-soft); color: var(--cms-primary); }
+.cms-syllabus-sample-link { display: inline-flex; align-items: center; justify-content: center; color: var(--cms-primary); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.cms-syllabus-dropzone { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 88px; border: 1px dashed var(--cms-border); border-radius: 10px; padding: 16px; color: var(--cms-primary); background: color-mix(in srgb, var(--cms-primary-soft) 35%, var(--cms-surface)); cursor: pointer; }
+.cms-syllabus-dropzone > div { display: grid; gap: 4px; flex: 1; min-width: 0; color: var(--cms-text); }
+.cms-syllabus-dropzone small { color: var(--cms-muted); }
+.cms-syllabus-file-input { display: none; }
+.cms-syllabus-extraction-result { display: grid; gap: 12px; width: 100%; border: 1px solid var(--cms-border); border-radius: 10px; padding: 14px; background: var(--cms-surface); }
+.cms-syllabus-extraction-result h3, .cms-syllabus-extraction-result p { margin: 0; }
+.cms-syllabus-extraction-result > .cms-alert { display: block; width: 100%; }
+.cms-syllabus-extraction-result .cms-alert ul { margin: 7px 0 0; padding-left: 20px; }
+.cms-syllabus-extracted-card { background: color-mix(in srgb, var(--cms-primary-soft) 20%, var(--cms-surface)); }
+.cms-syllabus-extraction-choices { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 8px; border-top: 1px solid var(--cms-border); }
+.cms-syllabus-extraction-choices p { flex: 1 0 100%; color: var(--cms-muted); font-size: 13px; }
+.cms-syllabus-summary { padding: 18px 20px; }
+.cms-syllabus-summary .cms-syllabus-section-title { margin-bottom: 14px; }
+.cms-syllabus-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cms-syllabus-summary-grid > div { display: grid; grid-template-columns: 24px 1fr; align-items: center; gap: 4px 8px; border: 1px solid var(--cms-border); border-radius: 9px; padding: 13px; color: var(--cms-primary); background: var(--cms-surface); }
+.cms-syllabus-summary-grid span { color: var(--cms-muted); font-size: 12px; }
+.cms-syllabus-summary-grid strong { grid-column: 2; color: var(--cms-text); font-size: 20px; }
+.cms-syllabus-save-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--cms-border); border-radius: 11px; padding: 11px 14px; background: var(--cms-surface); box-shadow: 0 -5px 18px rgb(30 20 60 / 8%); }
+.cms-syllabus-save-bar > span { color: var(--cms-muted); font-size: 13px; }
+.cms-syllabus-save-bar > div { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 800px) { .cms-syllabus-context-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cms-syllabus-summary-grid { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .cms-syllabus-editor-section { padding: 14px; } .cms-syllabus-context-grid, .cms-syllabus-chapter-fields { grid-template-columns: 1fr; } .cms-syllabus-chapter-heading { align-items: flex-start; flex-direction: column; } .cms-syllabus-chapter-actions { align-self: flex-end; } .cms-syllabus-chapter-content { padding: 13px; } .cms-syllabus-topic-row { grid-template-columns: 28px minmax(0, 1fr) auto; } .cms-syllabus-topic-row .cms-btn[title="Move topic up"], .cms-syllabus-topic-row .cms-btn[title="Move topic down"] { min-width: 30px; } .cms-syllabus-dropzone { align-items: flex-start; flex-wrap: wrap; } .cms-syllabus-dropzone > button, .cms-syllabus-dropzone > a { margin-left: 38px; } .cms-syllabus-save-bar { align-items: stretch; flex-direction: column; } .cms-syllabus-save-bar > div { display: grid; grid-template-columns: 1fr 1fr; } .cms-syllabus-save-bar > div .cms-btn-primary { grid-column: 1 / -1; } }

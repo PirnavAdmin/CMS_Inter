@@ -8,7 +8,7 @@
 /* Sidebar Styles */
 .sidebar {
   width: var(--sidebar-width);
-  background-color: var(--bg-sidebar);
+  background: var(--bg-sidebar);
   color: var(--text-sidebar);
   display: flex;
   flex-direction: column;
@@ -17,7 +17,7 @@
   left: 0;
   bottom: 0;
   z-index: 50;
-  transition: transform var(--transition-normal), width var(--transition-normal), background-color var(--transition-normal);
+  transition: transform var(--transition-normal), width var(--transition-normal), background var(--transition-normal);
   border-right: 1px solid var(--sidebar-border);
 }
 
@@ -104,10 +104,10 @@
 .navItem {
   display: flex;
   align-items: center;
-  gap: var(--spacing-sm);
+  gap: 10px;
   padding: 9px 12px;
   border-radius: var(--border-radius-md);
-  color: var(--text-sidebar-muted);
+  color: var(--text-sidebar);
   font-weight: 500;
   font-size: 13.5px;
   transition: all var(--transition-fast);
@@ -116,18 +116,18 @@
 }
 
 .navItem:hover {
-  background-color: var(--bg-sidebar-hover);
+  background: var(--bg-sidebar-hover);
   color: var(--text-sidebar-hover) !important;
   opacity: 1 !important;
 }
 
 .navItemActive,
 .navItemActive:hover {
-  background-color: var(--color-accent) !important;
+  background: var(--bg-sidebar-active) !important;
   color: #ffffff !important;
   font-weight: 600;
   opacity: 1 !important;
-  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
+  box-shadow: var(--cms-sidebar-active-glow, 0 2px 6px rgba(37, 99, 235, 0.25));
 }
 
 .navIcon {
@@ -185,7 +185,7 @@
 /* Header Styles */
 .header {
   height: var(--header-height);
-  background-color: var(--bg-surface);
+  background: var(--header-bg);
   border-bottom: 1px solid var(--border-color);
   position: sticky;
   top: 0;

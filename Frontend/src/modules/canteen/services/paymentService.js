@@ -23,7 +23,9 @@ export const paymentService = {
         cardNetBankingEnabled: false,
         gatewayProvider: 'Razorpay',
         campusWalletEnabled: true,
-        campusWalletMaxBalance: 2000,
+        campusWalletMaxBalance: 1000,
+        walletMinTopUpAmount: 50,
+        walletMaxTopUpAmount: 500,
         cashOnCounterEnabled: true,
         minOrderAmount: 10,
         gstPercent: 5

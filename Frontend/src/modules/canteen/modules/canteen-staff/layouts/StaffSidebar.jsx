@@ -7,11 +7,18 @@ import {
   ClipboardList,
   Flame,
   Boxes,
-  AlertTriangle
+  AlertTriangle,
+  CalendarCheck,
+  CalendarOff,
+  ReceiptIndianRupee,
+  CalendarDays,
+  User,
+  Settings,
 } from 'lucide-react';
 import styles from '../../../styles/layout.module.css';
 import { STAFF_NAV_CONFIG, STAFF_APP_CONFIG } from '../constants/staffNavigation';
 import { useStaffOutlet } from '../hooks/useStaffOutlet';
+import { useAuth } from '../../../app/providers/AuthProvider';
 
 const ICON_MAP = {
   LayoutDashboard,
@@ -19,11 +26,19 @@ const ICON_MAP = {
   Flame,
   Package: Boxes,
   Boxes,
-  AlertTriangle
+  AlertTriangle,
+  CalendarCheck,
+  CalendarOff,
+  ReceiptIndianRupee,
+  CalendarDays,
+  User,
+  Settings,
 };
 
 export const StaffSidebar = ({ isOpen, onClose }) => {
   const { activeOutletName, selectedOutletObj, outletsLoading } = useStaffOutlet();
+  const { user } = useAuth();
+  const brandTitle = user?.collegeName || STAFF_APP_CONFIG.institutionName;
   const outletStatus = selectedOutletObj?.status || (outletsLoading ? 'Connecting...' : 'Online');
 
   return (
@@ -37,8 +52,8 @@ export const StaffSidebar = ({ isOpen, onClose }) => {
             <Utensils size={18} />
           </div>
           <div className={styles.brandInfo}>
-            <span className={styles.brandTitle} title={STAFF_APP_CONFIG.institutionName}>
-              {STAFF_APP_CONFIG.institutionName}
+            <span className={styles.brandTitle} title={brandTitle}>
+              {brandTitle}
             </span>
           </div>
           <button

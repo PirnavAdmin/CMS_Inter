@@ -167,36 +167,89 @@ export function isDeanRole(role, user) {
   });
 }
 
+function collectRoleValues(role, user) {
+  const values = [role];
+  if (user && typeof user === "object") {
+    values.push(
+      user.role,
+      user.roleCode,
+      user.roleName,
+      user.roleType,
+      user.designation,
+      user.Designation,
+      user.designationName,
+    );
+    const roleCodes = Array.isArray(user.roleCodes) ? user.roleCodes : [user.roleCodes];
+    values.push(...roleCodes);
+    const roles = Array.isArray(user.roles) ? user.roles : [user.roles];
+    roles.forEach((r) => {
+      if (typeof r === "string") values.push(r);
+      else if (r && typeof r === "object") {
+        values.push(r.code, r.name, r.role, r.roleName);
+      }
+    });
+  }
+  return values.filter((v) => typeof v === "string" && v.trim());
+}
+
 export function isCashierRole(role, user) {
   if (user?.roleType === "cashier") return true;
-  return [role, user?.role, user?.roleCode, user?.roleName].some((val) => {
+  return collectRoleValues(role, user).some((val) => {
     const norm = normalizeRoleToken(val);
     return norm === "cashier" || norm.includes("cashier");
   });
 }
 
-export function isCanteenStaffRole(role, user) {
-  if (user?.roleType === "canteen_staff" || user?.roleType === "canteen_chef") return true;
-  return [role, user?.role, user?.roleCode, user?.roleName].some((val) => {
-    const norm = normalizeRoleToken(val);
-    return (
-      norm === "canteen_staff" ||
-      norm === "canteenstaff" ||
-      norm.includes("canteen_staff") ||
-      norm === "canteen_chef" ||
-      norm === "canteenchef" ||
-      norm.includes("canteen_chef") ||
-      norm.includes("kitchen")
-    );
-  });
-}
-
 export function isCanteenAdminRole(role, user) {
   if (user?.roleType === "canteen_admin") return true;
-  return [role, user?.role, user?.roleCode, user?.roleName].some((val) => {
+  return collectRoleValues(role, user).some((val) => {
     const norm = normalizeRoleToken(val);
     return norm === "canteen_admin" || norm === "canteenadmin" || norm.includes("canteen_admin");
   });
+}
+
+export function isCanteenStaffRole(role, user) {
+  if (isCanteenAdminRole(role, user) || isCashierRole(role, user)) return false;
+  if (
+    user?.isAdmin ||
+    isAdminRole(role) ||
+    (user && isAdminRole(user.role)) ||
+    isPrincipalRole(role) ||
+    isAccountantRole(role) ||
+    isExamCellRole(role) ||
+    isWardenRole(role, user) ||
+    isTransportManagerRole(role, user) ||
+    isInventoryRole(role, user) ||
+    isDriverRole(role, user) ||
+    isDeanRole(role, user) ||
+    isParentRole(role) ||
+    isStudentRole(role) ||
+    user?.roleType === "parent" ||
+    user?.roleType === "student"
+  ) {
+    return false;
+  }
+  if (user?.roleType === "canteen_staff") return true;
+
+  const hasCanteenStaffToken = collectRoleValues(role, user).some((val) => {
+    const norm = normalizeRoleToken(val);
+    const compact = norm.replace(/_/g, "");
+    return (
+      compact === "canteenstaff" ||
+      compact.includes("canteenstaff") ||
+      norm.includes("canteen_staff") ||
+      norm.includes("kitchen") ||
+      norm.includes("chef") ||
+      norm === "cook" ||
+      norm.includes("canteen_cook")
+    );
+  });
+  if (hasCanteenStaffToken) return true;
+
+  const dept = normalizeRoleToken(
+    user?.department || user?.Department || user?.departmentName
+  );
+  return dept === "canteen" || dept === "kitchen" || dept.includes("canteen");
 }
 
 export function isGeneralStaffDashboardRole(role, user) {
