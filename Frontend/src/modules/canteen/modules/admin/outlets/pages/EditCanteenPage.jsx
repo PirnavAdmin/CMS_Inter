@@ -16,7 +16,7 @@ export const EditCanteenPage = () => {
 
   const handleUpdate = async (formData) => {
     await updateCanteen(id, formData);
-    navigate(`/admin-dashboard/canteen/outlets/${id}`);
+    navigate('/admin-dashboard/canteen/outlets', { replace: true });
   };
 
   const handleBack = () => {

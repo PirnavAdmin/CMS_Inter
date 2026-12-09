@@ -48,9 +48,9 @@ export const validateCanteenForm = (formData, existingCanteens = [], currentId =
   if (!formData.contactPhone || !formData.contactPhone.trim()) {
     errors.contactPhone = 'Contact phone number is required.';
   } else {
-    const phonePattern = /^[0-9+() -]{7,20}$/;
+    const phonePattern = /^\d{10}$/;
     if (!phonePattern.test(formData.contactPhone.trim())) {
-      errors.contactPhone = 'Please provide a valid contact phone number.';
+      errors.contactPhone = 'Contact number must contain exactly 10 digits.';
     }
   }
 

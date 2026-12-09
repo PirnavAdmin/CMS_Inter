@@ -4,12 +4,13 @@ import { Wallet } from 'lucide-react';
 import { walletService } from '../../services/walletService';
 import notificationHubService from '@/services/notificationHubService.js';
 
-export const WalletBalanceBadge = ({ to = '/student-dashboard/canteen/wallet', compact = false }) => {
+export const WalletBalanceBadge = ({ to = '/student-dashboard/canteen/wallet', compact = false, enabled = true }) => {
   const navigate = useNavigate();
   const [wallet, setWallet] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const loadWallet = useCallback(async () => {
+    if (!enabled) return;
     try {
       const data = await walletService.getMyWallet();
       if (data && typeof data.balance !== 'undefined') {
@@ -20,9 +21,10 @@ export const WalletBalanceBadge = ({ to = '/student-dashboard/canteen/wallet', c
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
+    if (!enabled) return undefined;
     loadWallet();
     const unsubSignalR = notificationHubService.subscribeCanteenWalletUpdates(() => loadWallet());
     const handleEvent = () => loadWallet();
@@ -35,7 +37,7 @@ export const WalletBalanceBadge = ({ to = '/student-dashboard/canteen/wallet', c
       window.removeEventListener('cms:order_created', handleEvent);
       window.removeEventListener('cms:order_status_updated', handleEvent);
     };
-  }, [loadWallet]);
+  }, [enabled, loadWallet]);
 
   if (!loading && wallet && wallet.campusWalletEnabled === false) {
     return null;

@@ -17,7 +17,9 @@ import {
   Eye,
   RefreshCw,
   Search,
+  ArrowLeft,
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { Card } from '../../../../components/common/Card';
 import { Button } from '../../../../components/common/Button';
@@ -26,6 +28,7 @@ import { DynamicQrCode } from '../../../../components/common/DynamicQrCode';
 import { buildUpiIntentUri } from '../../../../utils/upiHelpers';
 import { walletService } from '../../../../services/walletService';
 import { paymentService } from '../../../../services/paymentService';
+import { customerCanteenPath } from '../../../../utils/canteenPortalPaths';
 import notificationHubService from '@/services/notificationHubService.js';
 
 const CATEGORY_LABELS = {
@@ -51,6 +54,7 @@ const formatDateTime = (val) => {
 };
 
 export const CustomerWalletPage = () => {
+  const navigate = useNavigate();
   const [wallet, setWallet] = useState(null);
   const [paymentConfig, setPaymentConfig] = useState({ campusWalletMaxBalance: 1000, walletMinTopUpAmount: 50, walletMaxTopUpAmount: 500 });
   const [loading, setLoading] = useState(true);
@@ -454,7 +458,8 @@ export const CustomerWalletPage = () => {
       </Card>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: '8px', borderBottom: '1px solid var(--border-color)' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', borderBottom: '1px solid var(--border-color)' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
         <button
           type="button"
           onClick={() => setActiveTab('transactions')}
@@ -486,6 +491,30 @@ export const CustomerWalletPage = () => {
           }}
         >
           Top-Up Requests ({topUps.length})
+        </button>
+        </div>
+        <button
+          type="button"
+          onClick={() => navigate(customerCanteenPath('dashboard'))}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            minHeight: '32px',
+            marginLeft: 'auto',
+            padding: '0 10px',
+            border: '1px solid var(--border-color)',
+            borderRadius: '8px',
+            backgroundColor: 'var(--bg-surface)',
+            color: 'var(--text-secondary)',
+            fontSize: '12px',
+            fontWeight: 600,
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <ArrowLeft size={15} />
+          Back to Canteen
         </button>
       </div>
 

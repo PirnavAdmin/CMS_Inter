@@ -28,12 +28,20 @@ import {
 export const CanteenDetailsPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { getCanteen, toggleCanteenStatus, assignStaff, removeStaff, loading } = useCanteens();
+  const { canteens, getCanteen, toggleCanteenStatus, assignStaff, removeStaff, loading } = useCanteens();
 
   const [isToggleModalOpen, setIsToggleModalOpen] = useState(false);
   const [isToggling, setIsToggling] = useState(false);
 
   const canteen = useMemo(() => getCanteen(id), [getCanteen, id]);
+  const assignedStaffIds = useMemo(() => canteens.flatMap((outlet) =>
+    (outlet.assignedStaff || []).map((staff) => String(staff.staffId ?? staff.id)).filter(Boolean)
+  ), [canteens]);
+
+  const handleAssignStaff = async (outletId, staffData) => {
+    await assignStaff(outletId, staffData);
+    navigate('/admin-dashboard/canteen/outlets', { replace: true });
+  };
 
   if (loading) {
     return (
@@ -315,7 +323,8 @@ export const CanteenDetailsPage = () => {
       {/* Staff and Administration Assignment Section (SRS Section 3.1 & 74) */}
       <CanteenStaffCard
         canteen={canteen}
-        onAssignStaff={assignStaff}
+        assignedStaffIds={assignedStaffIds}
+        onAssignStaff={handleAssignStaff}
         onRemoveStaff={removeStaff}
       />
 

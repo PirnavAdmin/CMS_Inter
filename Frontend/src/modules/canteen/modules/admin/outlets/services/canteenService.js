@@ -30,13 +30,8 @@ const normalizeCanteen = (dto) => {
   const assignedChef = dto.assignedChef || admin?.assignedChef || admin?.chef || '';
   const assignedCashier = dto.assignedCashier || admin?.assignedCashier || admin?.cashier || '';
 
-  const baseStaff = Array.isArray(dto.assignedStaff) ? [...dto.assignedStaff] : [];
-  if (assignedChef && !baseStaff.some(s => s.name === assignedChef || /chef|cook/i.test(s.role))) {
-    baseStaff.push({ id: 'STF-CHEF', name: assignedChef, role: 'Lead Chef', status: 'Active' });
-  }
-  if (assignedCashier && !baseStaff.some(s => s.name === assignedCashier || /cashier|billing/i.test(s.role))) {
-    baseStaff.push({ id: 'STF-CASH', name: assignedCashier, role: 'Billing Cashier', status: 'Active' });
-  }
+  const rawAssignedStaff = dto.assignedStaff ?? admin?.assignedStaff;
+  const baseStaff = Array.isArray(rawAssignedStaff) ? [...rawAssignedStaff] : [];
 
   let workingDays = dto.workingDays;
   if (typeof workingDays === 'string') {
@@ -66,12 +61,7 @@ const normalizeCanteen = (dto) => {
     status: dto.status || 'Active',
     isOrderAcceptanceEnabled: dto.isOrderAcceptanceEnabled !== false,
     workingDays: workingDays,
-    assignedAdministrator: admin || {
-      name: 'Mrs. Sunitha',
-      role: 'Outlet Administrator',
-      email: 'admin@canteen.edu',
-      phone: '+91 98765 43210'
-    },
+    assignedAdministrator: admin,
     assignedStaff: baseStaff,
     createdAt: dto.createdAt || new Date().toISOString(),
     updatedAt: dto.updatedAt || new Date().toISOString()
@@ -138,15 +128,17 @@ export const canteenService = {
       workingDays: Array.isArray(data.workingDays) ? data.workingDays.join(',') : (data.workingDays || 'Monday,Tuesday,Wednesday,Thursday,Friday,Saturday'),
       adminContactJson: JSON.stringify({
         ...(typeof data.assignedAdministrator === 'object' ? data.assignedAdministrator : {}),
-        name: data.assignedAdministrator?.name || 'Mrs. Sunitha',
+        name: data.assignedAdministrator?.name || '',
         role: data.assignedAdministrator?.role || 'Outlet Administrator',
-        email: data.contactEmail || data.assignedAdministrator?.email || 'admin@canteen.edu',
-        phone: data.contactPhone || data.assignedAdministrator?.phone || '+91 98765 43210',
+        email: data.contactEmail || data.assignedAdministrator?.email || '',
+        phone: data.contactPhone || data.assignedAdministrator?.phone || '',
         assignedChef: data.assignedChef || '',
         assignedCashier: data.assignedCashier || '',
         chef: data.assignedChef || '',
-        cashier: data.assignedCashier || ''
-      })
+        cashier: data.assignedCashier || '',
+        assignedStaff: Array.isArray(data.assignedStaff) ? data.assignedStaff : []
+      }),
+      assignedStaff: Array.isArray(data.assignedStaff) ? data.assignedStaff : []
     };
 
     const response = await apiClient.post(API_ENDPOINTS.OUTLETS.BASE, payload);
@@ -169,15 +161,17 @@ export const canteenService = {
       workingDays: Array.isArray(data.workingDays) ? data.workingDays.join(',') : data.workingDays,
       adminContactJson: JSON.stringify({
         ...(typeof data.assignedAdministrator === 'object' ? data.assignedAdministrator : {}),
-        name: data.assignedAdministrator?.name || 'Mrs. Sunitha',
+        name: data.assignedAdministrator?.name || '',
         role: data.assignedAdministrator?.role || 'Outlet Administrator',
-        email: data.contactEmail || data.assignedAdministrator?.email || 'admin@canteen.edu',
-        phone: data.contactPhone || data.assignedAdministrator?.phone || '+91 98765 43210',
+        email: data.contactEmail || data.assignedAdministrator?.email || '',
+        phone: data.contactPhone || data.assignedAdministrator?.phone || '',
         assignedChef: data.assignedChef || '',
         assignedCashier: data.assignedCashier || '',
         chef: data.assignedChef || '',
-        cashier: data.assignedCashier || ''
-      })
+        cashier: data.assignedCashier || '',
+        assignedStaff: Array.isArray(data.assignedStaff) ? data.assignedStaff : []
+      }),
+      assignedStaff: Array.isArray(data.assignedStaff) ? data.assignedStaff : []
     };
 
     const response = await apiClient.put(API_ENDPOINTS.OUTLETS.BY_ID(numericId), payload);
@@ -219,6 +213,109 @@ export const canteenService = {
     const numericId = parseInt(String(id).replace(/\D/g, ''), 10) || id;
     const response = await apiClient.put(API_ENDPOINTS.OUTLETS.SETTINGS(numericId), settingsData);
     return response?.data ?? response;
+  },
+
+  assignStaffMember: async (outletId, staffData) => {
+    const staffId = staffData.staffId ?? staffData.id;
+    if (!staffId) throw new Error('A valid staff profile ID is required.');
+
+    const [outlet, staffResponse] = await Promise.all([
+      canteenService.getById(outletId),
+      apiClient.get(`/staff/${encodeURIComponent(staffId)}`)
+    ]);
+    const staffProfile = staffResponse?.data ?? staffResponse;
+    if (!staffProfile || typeof staffProfile !== 'object') throw new Error('Staff profile could not be loaded.');
+
+    const existingAssignments = Array.isArray(outlet.assignedStaff) ? outlet.assignedStaff : [];
+    const assignment = {
+      ...staffData,
+      id: staffId,
+      staffId,
+      employeeId: staffProfile.employeeId ?? staffData.employeeId,
+      name: staffProfile.fullName || staffData.name,
+      role: staffProfile.designation || staffProfile.roleName || staffData.role,
+      phone: staffProfile.mobile || staffProfile.phone || staffData.phone,
+      status: staffProfile.status
+    };
+    const assignedStaff = [
+      ...existingAssignments.filter((item) => String(item.staffId ?? item.id) !== String(staffId)),
+      assignment
+    ];
+    const outletIdValue = Number(outlet.outletId ?? outlet.id);
+    const updatedProfile = {
+      ...staffProfile,
+      assignedOutletId: outletIdValue,
+      outletId: outletIdValue,
+      canteenId: outletIdValue,
+      assignedOutletName: outlet.name,
+      assignedOutlet: { id: outletIdValue, outletId: outletIdValue, name: outlet.name }
+    };
+    const isChef = /chef|cook/i.test(`${staffProfile.designation || ''} ${staffProfile.roleName || ''} ${staffProfile.role || ''}`);
+    const assignedChef = isChef ? assignment.name : outlet.assignedChef;
+    const assignedCashier = isChef ? outlet.assignedCashier : assignment.name;
+
+    try {
+      await canteenService.update(outletId, { ...outlet, assignedChef, assignedCashier, assignedStaff });
+      await apiClient.put(`/staff/${encodeURIComponent(staffId)}`, updatedProfile);
+      const [savedOutlet, savedProfileResponse] = await Promise.all([
+        canteenService.getById(outletId),
+        apiClient.get(`/staff/${encodeURIComponent(staffId)}`)
+      ]);
+      const savedProfile = savedProfileResponse?.data ?? savedProfileResponse;
+      const outletHasAssignment = savedOutlet.assignedStaff.some(
+        (item) => String(item.staffId ?? item.id) === String(staffId)
+      ) || String(isChef ? savedOutlet.assignedChef : savedOutlet.assignedCashier) === String(assignment.name);
+      const profileHasAssignment = Number(savedProfile.assignedOutletId ?? savedProfile.outletId ?? savedProfile.canteenId) === outletIdValue;
+      if (!outletHasAssignment || !profileHasAssignment) {
+        throw new Error('The outlet and staff profile did not both confirm the assignment. Please try again.');
+      }
+      return savedOutlet;
+    } catch (error) {
+      try {
+        await canteenService.update(outletId, { ...outlet, assignedStaff: existingAssignments });
+      } catch (rollbackError) {
+        console.error('Failed to roll back outlet staff assignment after profile update failed:', rollbackError);
+      }
+      try {
+        await apiClient.put(`/staff/${encodeURIComponent(staffId)}`, staffProfile);
+      } catch (rollbackError) {
+        console.error('Failed to roll back staff profile after assignment confirmation failed:', rollbackError);
+      }
+      throw error;
+    }
+  },
+
+  removeStaffMember: async (outletId, staffId) => {
+    const [outlet, staffResponse] = await Promise.all([
+      canteenService.getById(outletId),
+      apiClient.get(`/staff/${encodeURIComponent(staffId)}`)
+    ]);
+    const staffProfile = staffResponse?.data ?? staffResponse;
+    const existingAssignments = Array.isArray(outlet.assignedStaff) ? outlet.assignedStaff : [];
+    const assignedStaff = existingAssignments.filter(
+      (item) => String(item.staffId ?? item.id) !== String(staffId)
+    );
+    const updatedProfile = {
+      ...staffProfile,
+      assignedOutletId: null,
+      outletId: null,
+      canteenId: null,
+      assignedOutletName: null,
+      assignedOutlet: null
+    };
+
+    const updatedOutlet = await canteenService.update(outletId, { ...outlet, assignedStaff });
+    try {
+      await apiClient.put(`/staff/${encodeURIComponent(staffId)}`, updatedProfile);
+    } catch (error) {
+      try {
+        await canteenService.update(outletId, { ...outlet, assignedStaff: existingAssignments });
+      } catch (rollbackError) {
+        console.error('Failed to roll back outlet staff removal after profile update failed:', rollbackError);
+      }
+      throw error;
+    }
+    return updatedOutlet;
   },
 
   getStaffOptions: async () => {
