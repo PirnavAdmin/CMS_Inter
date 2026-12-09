@@ -126,7 +126,7 @@ test("normalization filters PDF metadata and table noise while retaining valid f
     topics: [
       { topicName: "Estimated periods: 6" }, { topicName: "Topic No." }, { topicName: "Topic Title" },
       { topicName: "1" }, { topicName: "2." }, { topicName: "Page 1 of 2" }, { topicName: "continued on next page" },
-      { topicName: "Physical quantities and units", sequenceNo: 4 }, { topicName: "SI system of units" },
+      { topicName: "1 Physical quantities and units", sequenceNo: 4 }, { topicName: "2 SI system of units" },
       { topicName: "Accuracy and precision" }, { topicName: "Significant figures" },
       { topicName: "Dimensional analysis", sequenceNo: 9 }, { topicName: "Topic 2: Applications of Functions" },
       { topicName: "2D transformations" }, { topicName: "All rights reserved" }, { topicName: " Topic Title " },
