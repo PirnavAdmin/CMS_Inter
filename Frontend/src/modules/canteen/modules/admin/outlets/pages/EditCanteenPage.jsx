@@ -20,7 +20,7 @@ export const EditCanteenPage = () => {
       ...canteen,
       ...formData,
     });
-    navigate(adminCanteenPath('outlets'));
+    navigate(adminCanteenPath('outlets'), { replace: true });
   };
 
   const handleBack = () => {

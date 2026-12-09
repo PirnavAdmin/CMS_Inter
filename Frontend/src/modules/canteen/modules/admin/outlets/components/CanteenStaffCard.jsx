@@ -1,44 +1,96 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Card } from '../../../../components/common/Card';
 import { Button } from '../../../../components/common/Button';
 import { Modal } from '../../../../components/modals/Modal';
 import { FormInput } from '../../../../components/forms/FormInput';
 import { FormSelect } from '../../../../components/forms/FormSelect';
 import { Users, UserCheck, UserPlus, Trash2, Mail, Phone, Shield } from 'lucide-react';
+import { canteenService } from '../services/canteenService';
+
+const getStaffRole = (staff) => {
+  const roleText = [staff?.staffCategory, staff?.role, staff?.roleName, staff?.designation, staff?.designationName]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
+  if (roleText.includes('chef') || roleText.includes('cook')) return 'Kitchen Head / Lead Chef';
+  if (roleText.includes('cashier')) return 'Billing Cashier';
+  return '';
+};
+
+const getStaffName = (staff) => staff?.fullName || staff?.name || staff?.displayName || '';
+const getStaffId = (staff) => staff?.staffId ?? staff?.employeeId ?? staff?.id;
+const getStaffPhone = (staff) => staff?.phone ?? staff?.phoneNumber ?? staff?.contactNumber ?? staff?.mobileNumber ?? staff?.mobile ?? '';
+
+const isEligibleCanteenStaff = (staff) => {
+  const staffType = String(staff?.staffType ?? staff?.employeeType ?? staff?.facultyType ?? staff?.type ?? '').toLowerCase().replace(/[-_\s]/g, '');
+  if (!staffType.includes('nonteaching')) return false;
+  if (staff?.assignedOutletId != null || staff?.outletId != null || staff?.canteenId != null || staff?.assignedOutlet) return false;
+  return Boolean(getStaffRole(staff) && getStaffName(staff) && getStaffId(staff) != null);
+};
 
 export const CanteenStaffCard = ({
   canteen,
+  assignedStaffIds = [],
   onAssignStaff,
   onRemoveStaff
 }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newStaff, setNewStaff] = useState({
     name: '',
-    role: 'Billing Cashier',
-    phone: ''
+    role: '',
+    phone: '',
+    staffId: ''
   });
   const [staffError, setStaffError] = useState('');
+  const [staffOptions, setStaffOptions] = useState([]);
+  const [staffLoading, setStaffLoading] = useState(false);
 
-  const admin = canteen.assignedAdministrator || {
-    name: 'Not Assigned',
-    role: 'Outlet Administrator',
-    id: 'EMP-TBD',
-    email: 'admin@apexinstitute.edu',
-    phone: '--'
-  };
+  useEffect(() => {
+    if (!isModalOpen) return undefined;
+    let active = true;
+    setStaffLoading(true);
+    setStaffError('');
+    canteenService.getStaffOptions()
+      .then((staff) => {
+        if (active) {
+          const assignedIds = new Set(assignedStaffIds);
+          setStaffOptions(staff.filter((person) =>
+            isEligibleCanteenStaff(person) && !assignedIds.has(String(getStaffId(person)))
+          ));
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setStaffOptions([]);
+          setStaffError(error?.message || 'Unable to load canteen staff from the staff directory.');
+        }
+      })
+      .finally(() => {
+        if (active) setStaffLoading(false);
+      });
+    return () => { active = false; };
+  }, [isModalOpen, assignedStaffIds]);
+
+  const staffSelectOptions = useMemo(() => staffOptions.map((staff) => ({
+    value: String(getStaffId(staff)),
+    label: staff.displayLabel || getStaffName(staff),
+  })), [staffOptions]);
+
+  const admin = canteen.assignedAdministrator || {};
 
   const staffList = canteen.assignedStaff || [];
 
   const handleOpenModal = () => {
-    setNewStaff({ name: '', role: 'Billing Cashier', phone: '' });
+    setNewStaff({ name: '', role: '', phone: '', staffId: '' });
     setStaffError('');
     setIsModalOpen(true);
   };
 
   const handleSaveStaff = async (e) => {
     e.preventDefault();
-    if (!newStaff.name.trim()) {
-      setStaffError('Staff member name is required.');
+    if (!newStaff.staffId) {
+      setStaffError('Select a staff member from the staff directory.');
       return;
     }
     try {
@@ -53,7 +105,7 @@ export const CanteenStaffCard = ({
   return (
     <>
       <Card
-        title="Outlet Administration & Staff Assignment (SRS §3.1)"
+        title="Outlet Administration & Staff Assignment"
         subtitle="Manage assigned administrative lead and operations personnel for this dining outlet."
         actions={
           <Button
@@ -96,7 +148,7 @@ export const CanteenStaffCard = ({
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                  {admin.name}
+                  {admin.name || 'Not Assigned'}
                 </span>
                 <span style={{
                   fontSize: '11px',
@@ -106,11 +158,11 @@ export const CanteenStaffCard = ({
                   borderRadius: 'var(--border-radius-full)',
                   fontWeight: 600
                 }}>
-                  {admin.role}
+                  {admin.role || 'Outlet Administrator'}
                 </span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '14px', marginTop: '4px', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                <span>ID: {admin.id}</span>
+                {admin.id && <span>ID: {admin.id}</span>}
                 {admin.email && (
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                     <Mail size={12} style={{ color: 'var(--text-muted)' }} />
@@ -126,9 +178,9 @@ export const CanteenStaffCard = ({
               </div>
             </div>
           </div>
-          <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-            Configured via Institutional SMS Master
-          </span>
+          {admin.name && <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
+            Outlet administrator
+          </span>}
         </div>
 
         {/* Assigned Staff Members List */}
@@ -226,15 +278,24 @@ export const CanteenStaffCard = ({
         subtitle={`Assign operational staff to ${canteen.name}`}
       >
         <form onSubmit={handleSaveStaff}>
-          <FormInput
+          <FormSelect
             label="Staff Member Full Name"
             name="name"
-            value={newStaff.name}
+            value={newStaff.staffId}
             onChange={(e) => {
-              setNewStaff(prev => ({ ...prev, name: e.target.value }));
+              const selected = staffOptions.find((staff) => String(getStaffId(staff)) === e.target.value);
+              if (!selected) return;
+              setNewStaff({
+                staffId: e.target.value,
+                name: getStaffName(selected),
+                role: getStaffRole(selected),
+                phone: getStaffPhone(selected),
+              });
               if (staffError) setStaffError('');
             }}
-            placeholder="e.g. Ramesh Chandra"
+            options={staffSelectOptions}
+            placeholder={staffLoading ? 'Loading staff directory...' : staffOptions.length ? 'Select a staff member...' : 'No eligible canteen staff found'}
+            disabled={staffLoading || staffOptions.length === 0}
             required
             error={staffError}
           />
@@ -244,13 +305,8 @@ export const CanteenStaffCard = ({
             name="role"
             value={newStaff.role}
             onChange={(e) => setNewStaff(prev => ({ ...prev, role: e.target.value }))}
-            options={[
-              'Billing Cashier',
-              'Kitchen Head / Lead Chef',
-              'Counter Dispenser',
-              'Kitchen Assistant',
-              'Inventory Dispatcher'
-            ]}
+            options={['Billing Cashier', 'Kitchen Head / Lead Chef']}
+            disabled
             required
           />
 
@@ -258,8 +314,8 @@ export const CanteenStaffCard = ({
             label="Contact Phone"
             name="phone"
             value={newStaff.phone}
-            onChange={(e) => setNewStaff(prev => ({ ...prev, phone: e.target.value }))}
-            placeholder="+1 (555) 000-0000"
+            readOnly
+            placeholder="Contact number from staff profile"
             helperText="Internal extension or mobile number for duty scheduling."
           />
 

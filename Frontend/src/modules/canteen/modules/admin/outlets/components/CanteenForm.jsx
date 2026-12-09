@@ -295,11 +295,19 @@ export const CanteenForm = ({
             gap: '10px 14px'
           }}>
             <FormInput
-              label="Contact Phone"
+              label="Contact Number"
               name="contactPhone"
               value={formData.contactPhone}
-              onChange={handleChange}
-              placeholder="+1 (555) 000-0000"
+              onChange={(e) => {
+                const contactNumber = e.target.value.replace(/\D/g, '').slice(0, 10);
+                setFormData(prev => ({ ...prev, contactPhone: contactNumber }));
+                if (errors.contactPhone) setErrors(prev => ({ ...prev, contactPhone: '' }));
+              }}
+              placeholder="10-digit contact number"
+              type="tel"
+              inputMode="numeric"
+              pattern="[0-9]{10}"
+              maxLength={10}
               required
               prefixIcon={Phone}
               error={errors.contactPhone}

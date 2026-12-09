@@ -181,14 +181,14 @@ export const staffInventoryService = {
    * Retrieve all live inventory ingredient items from backend.
    * Propagates errors instead of returning empty fallback arrays.
    */
-  getAllInventory: async (outletId = null, params = {}) => {
+  getAllInventory: async (outletId = null, params = {}, config = {}) => {
     const queryParams = { ...params };
     const validOutletId = cleanOutletId(outletId);
     if (validOutletId) {
       queryParams.outletId = validOutletId;
     }
 
-    const response = await apiClient.get(API_ENDPOINTS.INVENTORY.ITEMS, queryParams);
+    const response = await apiClient.get(API_ENDPOINTS.INVENTORY.ITEMS, queryParams, config);
     const raw = response?.data ?? response;
     const list = Array.isArray(raw)
       ? raw
@@ -266,7 +266,7 @@ export const staffInventoryService = {
    * GET /api/v1/canteen-inventory/batches
    * Retrieve all live ingredient batch lots from backend
    */
-  getInventoryBatches: async (params = {}) => {
+  getInventoryBatches: async (params = {}, config = {}) => {
     try {
       const queryParams = { ...params };
       if (queryParams.outletId) {
@@ -274,14 +274,18 @@ export const staffInventoryService = {
         if (cleaned) queryParams.outletId = cleaned;
         else delete queryParams.outletId;
       }
-      const response = await apiClient.get(API_ENDPOINTS.INVENTORY.BATCHES, queryParams);
+      const response = await apiClient.get(API_ENDPOINTS.INVENTORY.BATCHES, queryParams, config);
       const raw = response?.data ?? response;
       const list = Array.isArray(raw)
         ? raw
         : (Array.isArray(raw?.batches) ? raw.batches : (Array.isArray(raw?.items) ? raw.items : []));
       return list.map(normalizeBatch);
-    } catch {
-      return [];
+    } catch (err) {
+      const status = Number(err?.status ?? err?.response?.status ?? err?.raw?.response?.status);
+      if (status === 404 || status === 403) {
+        return [];
+      }
+      throw err;
     }
   },
 
@@ -355,14 +359,14 @@ export const staffInventoryService = {
    * GET /api/v1/canteen-inventory/ledger
    * Retrieve stock movements audit ledger
    */
-  getInventoryLedger: async (params = {}) => {
+  getInventoryLedger: async (params = {}, config = {}) => {
     const queryParams = { ...params };
     if (queryParams.outletId) {
       const cleaned = cleanOutletId(queryParams.outletId);
       if (cleaned) queryParams.outletId = cleaned;
       else delete queryParams.outletId;
     }
-    const response = await apiClient.get(API_ENDPOINTS.INVENTORY.LEDGER, queryParams);
+    const response = await apiClient.get(API_ENDPOINTS.INVENTORY.LEDGER, queryParams, config);
     const raw = response?.data ?? response;
     const list = Array.isArray(raw)
       ? raw
@@ -490,14 +494,14 @@ export const staffInventoryService = {
    * GET /api/v1/canteen-inventory/stock-requests
    * Retrieve all raw material stock requisitions from backend
    */
-  getStockRequests: async (outletId = null, params = {}) => {
+  getStockRequests: async (outletId = null, params = {}, config = {}) => {
     const queryParams = { ...params };
     const validOutletId = cleanOutletId(outletId);
     if (validOutletId) {
       queryParams.outletId = validOutletId;
     }
 
-    const response = await apiClient.get(API_ENDPOINTS.INVENTORY.STOCK_REQUESTS, queryParams);
+    const response = await apiClient.get(API_ENDPOINTS.INVENTORY.STOCK_REQUESTS, queryParams, config);
     const raw = response?.data ?? response;
     const list = Array.isArray(raw)
       ? raw

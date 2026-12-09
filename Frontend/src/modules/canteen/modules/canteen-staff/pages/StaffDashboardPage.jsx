@@ -1,902 +1,889 @@
-import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Clock,
+  BellRing,
   CheckCircle2,
   ChefHat,
-  BellRing,
-  CheckCheck,
-  Send,
+  Clock,
+  RefreshCw,
   Store,
   AlertTriangle,
-  RefreshCw,
+  AlertCircle,
   Sparkles,
   ArrowRight,
-  AlertCircle
+  PackagePlus,
+  CalendarDays,
+  CalendarOff,
+  CheckCheck,
+  Flame
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../../../app/providers/AuthProvider';
 import { useStaffOrders } from '../hooks/useStaffOrders';
 import { useStaffInventory } from '../hooks/useStaffInventory';
-import { useToast } from '../../../app/providers/ToastProvider';
 import {
   isStatusPlaced,
   isStatusAccepted,
   isStatusPreparing,
   isStatusReady,
   isStatusCompleted,
-  isStatusCancelled,
-  isOrderCompletedToday
+  isStatusCancelled
 } from '../services/staffOrderService';
-import { PageHeader } from '../../../components/common/PageHeader';
+import {
+  formatCurrency,
+  formatDate,
+  formatNumber,
+  isSameIstDate,
+  parseUtcDate
+} from '../../../utils/formatters';
 import { Button } from '../../../components/common/Button';
 import { StatusBadge } from '../../../components/common/StatusBadge';
-import { formatDate, formatNumber, isSameIstDate } from '../../../utils/formatters';
+import { staffHrService } from '../services/staffHrService';
+import useLiveModuleSync from '@/hooks/useLiveModuleSync.js';
+import notificationHubService from '@/services/notificationHubService.js';
 import styles from '../styles/staff.module.css';
 
+const MAX_CARD_ITEMS = 4;
+
+const orderDate = (order) => order.createdAt || order.orderDate;
+
+const toMillis = (val) => {
+  if (!val) return 0;
+  const parsed = parseUtcDate(val);
+  if (parsed) return parsed.getTime();
+  const ms = new Date(val).getTime();
+  return Number.isNaN(ms) ? 0 : ms;
+};
+
+const getLeaveTypeLabel = (leave) => {
+  if (leave?.leaveCategoryName) return leave.leaveCategoryName;
+  const raw = String(leave?.leaveType || '').trim();
+  if (!raw) return 'Leave';
+  return /leave$/i.test(raw) ? raw : `${raw} Leave`;
+};
+
+const formatOrderItemsSummary = (order) => {
+  const items = Array.isArray(order?.items) ? order.items : [];
+  if (items.length > 0) {
+    return items.map((i) => `${i.name || i.itemName || 'Item'} (x${i.qty || i.quantity || 1})`).join(', ');
+  }
+  return order?.itemCount ? `${order.itemCount} items` : 'Standard Order';
+};
+
 export const StaffDashboardPage = () => {
-  const { success, error: toastError } = useToast();
+  const { user } = useAuth();
   const {
     orders,
     loading: ordersLoading,
     error: ordersError,
-    startPreparation,
-    markReadyForPickup,
     refreshOrders,
     activeOutletName
   } = useStaffOrders();
-
   const {
-    inventory,
-    expiringItems,
     stockRequests,
+    lowStockItems,
+    outOfStockItems,
+    expiringItems,
     loading: inventoryLoading,
     error: inventoryError,
+    inventoryRestricted,
     refreshInventory
   } = useStaffInventory();
 
-  const [actionLoadingId, setActionLoadingId] = useState(null);
+  const [todayAttendance, setTodayAttendance] = useState(null);
+  const [attendanceLogs, setAttendanceLogs] = useState([]);
+  const [leaveHistory, setLeaveHistory] = useState([]);
+  const [hrLoading, setHrLoading] = useState(true);
+  const [hrErrors, setHrErrors] = useState({ attendance: null, leave: null });
 
-  const handleRefresh = async () => {
-    await Promise.all([refreshOrders(), refreshInventory()]);
-  };
+  const userIdentityKey = `${user?.userId ?? ''}:${user?.id ?? ''}:${user?.staffId ?? ''}:${user?.email ?? ''}`;
 
-  const handleStartPreparation = async (order) => {
-    try {
-      setActionLoadingId(order.id);
-      await startPreparation(order.id);
-      success('Cooking Started', `Order ${order.token || order.id} moved to Preparing.`);
-    } catch (err) {
-      toastError('Action Failed', err.message || 'Unable to start preparation.');
-    } finally {
-      setActionLoadingId(null);
+  const loadHrSummary = useCallback(async () => {
+    setHrLoading(true);
+    const [todayRes, historyRes, leaveRes] = await Promise.allSettled([
+      staffHrService.getMyTodayAttendance(),
+      staffHrService.getMyAttendanceHistory('month'),
+      staffHrService.getMyLeaveHistory()
+    ]);
+
+    const nextErrors = { attendance: null, leave: null };
+
+    if (todayRes.status === 'fulfilled') {
+      setTodayAttendance(todayRes.value || {});
+    } else {
+      setTodayAttendance(null);
+      nextErrors.attendance = staffHrService.getErrorMessage(
+        todayRes.reason,
+        'Unable to load attendance summary.'
+      );
     }
-  };
 
-  const handleMarkReady = async (order) => {
-    try {
-      setActionLoadingId(order.id);
-      await markReadyForPickup(order.id);
-      success('Ready for Pickup', `Order ${order.token || order.id} moved to pickup counter.`);
-    } catch (err) {
-      toastError('Action Failed', err.message || 'Unable to mark order ready.');
-    } finally {
-      setActionLoadingId(null);
+    if (historyRes.status === 'fulfilled') {
+      const logs = Array.isArray(historyRes.value?.logs) ? historyRes.value.logs : [];
+      const sortedLogs = [...logs].sort((a, b) => {
+        const msA = toMillis(a.rawDate || a.RawDate || a.date || a.Date);
+        const msB = toMillis(b.rawDate || b.RawDate || b.date || b.Date);
+        return msB - msA;
+      });
+      setAttendanceLogs(sortedLogs);
+    } else {
+      setAttendanceLogs([]);
+      if (!nextErrors.attendance) {
+        nextErrors.attendance = staffHrService.getErrorMessage(
+          historyRes.reason,
+          'Unable to load attendance logs.'
+        );
+      }
     }
-  };
 
-  // Exact Order Status Counts
-  const newOrdersCount = useMemo(() => orders.filter((o) => isStatusPlaced(o.status)).length, [orders]);
-  const acceptedOrdersCount = useMemo(() => orders.filter((o) => isStatusAccepted(o.status)).length, [orders]);
-  const preparingOrdersCount = useMemo(() => orders.filter((o) => isStatusPreparing(o.status)).length, [orders]);
-  const readyOrdersCount = useMemo(() => orders.filter((o) => isStatusReady(o.status)).length, [orders]);
-  const completedOrdersCount = useMemo(() => orders.filter((o) => isOrderCompletedToday(o)).length, [orders]);
+    if (leaveRes.status === 'fulfilled') {
+      const history = Array.isArray(leaveRes.value?.history) ? leaveRes.value.history : [];
+      const sortedLeaves = [...history].sort((a, b) => {
+        const msA = toMillis(a.updatedAt || a.createdAt || a.startDate);
+        const msB = toMillis(b.updatedAt || b.createdAt || b.startDate);
+        return msB - msA;
+      });
+      setLeaveHistory(sortedLeaves);
+    } else {
+      setLeaveHistory([]);
+      nextErrors.leave = staffHrService.getErrorMessage(
+        leaveRes.reason,
+        'Unable to load leave records.'
+      );
+    }
 
-  // Inventory Alerts (Low stock, critical stock, out of stock, expiring)
-  const inventoryAlerts = useMemo(() => {
-    const alerts = [];
+    setHrErrors(nextErrors);
+    setHrLoading(false);
+  }, []);
 
-    inventory.forEach((item) => {
-      const qty = Number(item.availableQuantity) || 0;
-      const reorder = Number(item.reorderLevel) || 0;
+  useEffect(() => {
+    setTodayAttendance(null);
+    setAttendanceLogs([]);
+    setLeaveHistory([]);
+    loadHrSummary();
+  }, [loadHrSummary, userIdentityKey]);
 
-      if (qty === 0) {
-        alerts.push({
-          id: `oos-${item.id}`,
-          itemId: item.id,
-          ingredientName: item.ingredientName,
-          itemCode: item.itemCode,
-          availableQuantity: qty,
-          unit: item.unit,
-          reorderLevel: reorder,
-          expiryDate: item.expiryDate,
-          statusLabel: 'Out of Stock',
-          badgeColor: 'var(--color-danger-text)',
-          badgeBg: 'var(--color-danger-bg)',
-          badgeBorder: 'var(--color-danger-border)',
-          priority: 1
-        });
-      } else if (qty <= reorder * 0.5) {
-        alerts.push({
-          id: `crit-${item.id}`,
-          itemId: item.id,
-          ingredientName: item.ingredientName,
-          itemCode: item.itemCode,
-          availableQuantity: qty,
-          unit: item.unit,
-          reorderLevel: reorder,
-          expiryDate: item.expiryDate,
-          statusLabel: 'Critical Stock',
-          badgeColor: 'var(--color-danger-text)',
-          badgeBg: 'var(--color-danger-bg)',
-          badgeBorder: 'var(--color-danger-border)',
-          priority: 2
-        });
-      } else if (qty <= reorder) {
-        alerts.push({
-          id: `low-${item.id}`,
-          itemId: item.id,
-          ingredientName: item.ingredientName,
-          itemCode: item.itemCode,
-          availableQuantity: qty,
-          unit: item.unit,
-          reorderLevel: reorder,
-          expiryDate: item.expiryDate,
-          statusLabel: 'Low Stock',
-          badgeColor: 'var(--color-warning-text)',
-          badgeBg: 'var(--color-warning-bg)',
-          badgeBorder: 'var(--color-warning-border)',
-          priority: 3
-        });
+  useLiveModuleSync({
+    moduleName: ['Leave', 'StaffAttendance', 'Attendance'],
+    debounceMs: 300,
+    onRefresh: loadHrSummary
+  });
+
+  useEffect(() => {
+    const refreshOnVisible = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        loadHrSummary();
+      }
+    };
+    const unsubNotif = notificationHubService.subscribe((notif) => {
+      const cat = String(notif?.category || notif?.entityType || '').toLowerCase();
+      const text = `${notif?.title || ''} ${notif?.message || ''}`.toLowerCase();
+      if (cat.includes('leave') || cat.includes('attendance') || text.includes('leave')) {
+        loadHrSummary();
       }
     });
+    window.addEventListener('focus', refreshOnVisible);
+    document.addEventListener('visibilitychange', refreshOnVisible);
+    return () => {
+      unsubNotif?.();
+      window.removeEventListener('focus', refreshOnVisible);
+      document.removeEventListener('visibilitychange', refreshOnVisible);
+    };
+  }, [loadHrSummary]);
 
-    expiringItems.forEach((item) => {
-      const existing = alerts.find((a) => a.itemId === item.id);
-      if (!existing) {
-        const days = item.daysToExpiry;
-        const label = days < 0 ? 'Expired' : days === 0 ? 'Expires Today' : `Expires in ${days}d`;
-        alerts.push({
-          id: `exp-${item.id}`,
-          itemId: item.id,
-          ingredientName: item.ingredientName,
-          itemCode: item.itemCode,
-          availableQuantity: item.availableQuantity,
-          unit: item.unit,
-          reorderLevel: item.reorderLevel,
-          expiryDate: item.expiryDate,
-          statusLabel: label,
-          badgeColor: days <= 1 ? 'var(--color-danger-text)' : 'var(--color-warning-text)',
-          badgeBg: days <= 1 ? 'var(--color-danger-bg)' : 'var(--color-warning-bg)',
-          badgeBorder: days <= 1 ? 'var(--color-danger-border)' : 'var(--color-warning-border)',
-          priority: days < 0 ? 1 : 4
+  const todayOrders = useMemo(
+    () => orders.filter((order) => !orderDate(order) || isSameIstDate(orderDate(order))),
+    [orders]
+  );
+
+  // 1. Inventory Alerts (latest/highest-priority deduplicated items)
+  const allInventoryAlerts = useMemo(() => {
+    const byKey = new Map();
+    const pushAlert = (item, kind, priority) => {
+      const key = String(item.id ?? item.ingredientId ?? item.itemCode ?? item.ingredientName ?? '');
+      if (!key) return;
+      const prev = byKey.get(key);
+      if (!prev || priority > prev.priority) {
+        byKey.set(key, {
+          key,
+          item,
+          kind,
+          priority,
+          ts: toMillis(item.updatedAt || item.lastRestockedAt || item.createdAt || item.expiryDate)
         });
       }
+    };
+
+    outOfStockItems.forEach((item) => pushAlert(item, 'Out of Stock', 3));
+    lowStockItems.forEach((item) => pushAlert(item, 'Low Stock', 2));
+    expiringItems.forEach((item) => pushAlert(item, item.urgencyTag === 'expired' ? 'Expired' : 'Expiring Soon', 1));
+
+    return Array.from(byKey.values()).sort((a, b) => {
+      if (b.ts !== a.ts) return b.ts - a.ts;
+      return b.priority - a.priority;
     });
+  }, [outOfStockItems, lowStockItems, expiringItems]);
 
-    alerts.sort((a, b) => a.priority - b.priority);
-    return alerts.slice(0, 5);
-  }, [inventory, expiringItems]);
+  const latestInventoryAlerts = useMemo(
+    () => allInventoryAlerts.slice(0, MAX_CARD_ITEMS),
+    [allInventoryAlerts]
+  );
 
-  // Live Order Activity Stream (Today IST)
-  const activeOrders = useMemo(() => {
-    return orders
-      .filter((o) => {
-        if (isStatusCompleted(o.status) || isStatusCancelled(o.status)) return false;
-        const orderTimestamp = o.createdAt || o.orderDate;
-        return orderTimestamp ? isSameIstDate(orderTimestamp) : true;
-      })
-      .sort((a, b) => new Date(b.orderDate || b.createdAt || 0) - new Date(a.orderDate || a.createdAt || 0))
-      .slice(0, 5);
+  // 2. Live Order Kitchen Queue (latest active orders consistent with Kitchen Display)
+  const activeKitchenQueue = useMemo(() => {
+    return [...orders]
+      .filter((order) => !isStatusCompleted(order.status) && !isStatusCancelled(order.status))
+      .sort((a, b) => {
+        const tsA = toMillis(a.updatedAt || a.prepStartedAt || a.acceptedAt || a.orderDate || a.createdAt);
+        const tsB = toMillis(b.updatedAt || b.prepStartedAt || b.acceptedAt || b.orderDate || b.createdAt);
+        return tsB - tsA;
+      });
   }, [orders]);
 
-  const formatOrderTime = (dateString) => {
-    if (!dateString) return '—';
-    const orderDate = new Date(dateString);
-    if (isNaN(orderDate.getTime())) return '—';
+  const latestKitchenQueue = useMemo(
+    () => activeKitchenQueue.slice(0, MAX_CARD_ITEMS),
+    [activeKitchenQueue]
+  );
 
-    const now = new Date();
-    const diffMs = now.getTime() - orderDate.getTime();
-    const diffMins = Math.floor(diffMs / 60000);
+  // 3. Admin Requisitions (latest stock requests matching Stock Requests module)
+  const sortedRequisitions = useMemo(() => {
+    return [...stockRequests].sort((a, b) => {
+      const tsA = toMillis(a.updatedAt || a.createdAt || a.requestDate);
+      const tsB = toMillis(b.updatedAt || b.createdAt || b.requestDate);
+      if (tsB !== tsA) return tsB - tsA;
+      return Number(b.id || b.requestId || 0) - Number(a.id || a.requestId || 0);
+    });
+  }, [stockRequests]);
 
-    if (diffMins < 1) return 'Just now';
-    if (diffMins < 60) return `${diffMins}m ago`;
-    const hours = Math.floor(diffMins / 60);
-    if (hours < 24) return `${hours}h ago`;
-    return orderDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  };
+  const latestRequisitions = useMemo(
+    () => sortedRequisitions.slice(0, MAX_CARD_ITEMS),
+    [sortedRequisitions]
+  );
 
-  const kpiCards = [
+  // 4. Expiry Tracking (urgent & latest batches matching StaffExpiryTrackingPage)
+  const expirySummaryCounts = useMemo(
+    () => ({
+      expired: expiringItems.filter((item) => item.urgencyTag === 'expired').length,
+      today: expiringItems.filter((item) => item.urgencyTag === 'today').length,
+      sevenDays: expiringItems.filter((item) => ['critical', 'soon'].includes(item.urgencyTag)).length
+    }),
+    [expiringItems]
+  );
+
+  const latestExpiringItems = useMemo(() => expiringItems.slice(0, 3), [expiringItems]);
+
+  // 5. Attendance (consistent today status + latest history logs matching StaffAttendancePage)
+  const todayAttendanceStatus = useMemo(() => {
+    const raw = todayAttendance || {};
+    const inTime = raw.inTime || raw.InTime || null;
+    const isLate = Boolean(raw.isLate ?? raw.IsLate);
+    return (
+      raw.todayStatus ||
+      raw.TodayStatus ||
+      (inTime ? (isLate ? 'Late' : 'Present') : 'Not Punched In')
+    );
+  }, [todayAttendance]);
+
+  const latestAttendanceLogs = useMemo(() => attendanceLogs.slice(0, 3), [attendanceLogs]);
+
+  // 6. Leave Management (pending count + latest leave applications matching StaffLeavePage)
+  const pendingLeaveCount = useMemo(
+    () => leaveHistory.filter((leave) => String(leave.status || '').toLowerCase() === 'pending').length,
+    [leaveHistory]
+  );
+
+  const latestLeaveRecords = useMemo(() => leaveHistory.slice(0, MAX_CARD_ITEMS), [leaveHistory]);
+
+  const refresh = () => Promise.all([refreshOrders(), refreshInventory(), loadHrSummary()]);
+  const name = user?.fullName || user?.name || user?.username || 'Staff';
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
+
+  const cards = [
     {
-      to: '/canteen-staff-dashboard/board',
       label: 'New Orders',
-      value: formatNumber(newOrdersCount),
-      subtext: 'Awaiting acceptance →',
+      value: todayOrders.filter((order) => isStatusPlaced(order.status)).length,
+      note: 'Awaiting acceptance',
       icon: Clock,
-      color: 'var(--color-warning)',
-      bg: 'var(--color-warning-bg)',
-      highlight: newOrdersCount > 0,
-      badge: newOrdersCount > 0 ? 'Action Req' : null
+      color: '#d97706',
+      bg: '#fffbeb'
     },
     {
-      to: '/canteen-staff-dashboard/board',
       label: 'Accepted Orders',
-      value: formatNumber(acceptedOrdersCount),
-      subtext: 'Queued to start cooking →',
+      value: todayOrders.filter((order) => isStatusAccepted(order.status)).length,
+      note: 'Queued to start cooking',
       icon: CheckCircle2,
-      color: 'var(--color-info)',
-      bg: 'var(--color-info-bg)'
+      color: '#0284c7',
+      bg: '#f0f9ff'
     },
     {
-      to: '/canteen-staff-dashboard/kitchen',
       label: 'Preparing',
-      value: formatNumber(preparingOrdersCount),
-      subtext: 'Cooking at kitchen stations →',
+      value: todayOrders.filter((order) => isStatusPreparing(order.status)).length,
+      note: 'Cooking at kitchen stations',
       icon: ChefHat,
-      color: 'var(--color-primary)',
-      bg: 'var(--color-primary-light)'
+      color: '#7c3aed',
+      bg: '#f5f3ff'
     },
     {
-      to: '/canteen-staff-dashboard/verify',
       label: 'Ready for Pickup',
-      value: formatNumber(readyOrdersCount),
-      subtext: 'Waiting at pickup counter →',
+      value: todayOrders.filter((order) => isStatusReady(order.status)).length,
+      note: 'Waiting at pickup counter',
       icon: BellRing,
-      color: 'var(--color-success)',
-      bg: 'var(--color-success-bg)'
+      color: '#059669',
+      bg: '#ecfdf5'
     }
   ];
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      {/* Page Header matching Admin */}
-      <PageHeader
-        title="Canteen Chef Dashboard"
-        description="Daily operational queue, kitchen preparation stages, and inventory alerts."
-        badge={
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {activeOutletName && (
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '5px',
-                  padding: '3px 10px',
-                  borderRadius: 'var(--border-radius-full)',
-                  backgroundColor: 'var(--color-primary-light)',
-                  color: 'var(--color-primary)',
-                  fontSize: '11.5px',
-                  fontWeight: 600,
-                  border: '1px solid var(--color-primary-border)'
-                }}
-              >
-                <Store size={12} />
-                {activeOutletName}
-              </span>
-            )}
+  const todayInTime = todayAttendance?.inTime || todayAttendance?.InTime || '';
+  const todayOutTime = todayAttendance?.outTime || todayAttendance?.OutTime || '';
 
-            <span
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '5px',
-                padding: '3px 10px',
-                borderRadius: 'var(--border-radius-full)',
-                backgroundColor: 'var(--color-success-bg)',
-                color: 'var(--color-success-text)',
-                fontSize: '11.5px',
-                fontWeight: 600,
-                border: '1px solid var(--color-success-border)'
-              }}
-              title="Orders collected by customers today"
-            >
-              <CheckCheck size={13} />
-              {formatNumber(completedOrdersCount)} Collected Today
+  return (
+    <div className="staff-admin-dashboard">
+      <header className="staff-dashboard-header">
+        <div className="staff-dashboard-title">
+          <h1>
+            <span aria-hidden="true">{String.fromCodePoint(0x2600, 0xFE0F)}</span> {greeting}, {name}!
+          </h1>
+          {activeOutletName && (
+            <span className="staff-outlet-badge">
+              <Store size={13} />
+              {activeOutletName}
             </span>
-          </div>
-        }
-        actions={
+          )}
+        </div>
+        <div className="staff-dashboard-actions">
+          <span className="staff-updated">
+            <Clock size={13} /> Live kitchen data
+          </span>
           <Button
             variant="secondary"
             icon={RefreshCw}
-            onClick={handleRefresh}
-            loading={ordersLoading || inventoryLoading}
+            onClick={refresh}
+            loading={ordersLoading || inventoryLoading || hrLoading}
           >
-            Refresh
+            Refresh Dashboard
           </Button>
-        }
-      />
+        </div>
+      </header>
 
-      {/* API Error Banner */}
       {(ordersError || inventoryError) && (
-        <div className={styles.errorBanner} role="alert">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <AlertCircle size={16} />
-            <span>{ordersError || inventoryError}</span>
-          </div>
-          <Button variant="secondary" size="sm" icon={RefreshCw} onClick={handleRefresh}>
-            Retry
-          </Button>
+        <div role="alert" className="staff-dashboard-error">
+          {ordersError || inventoryError}
         </div>
       )}
 
-      {/* 4 KPI Status Cards matching Admin DashboardKPICards */}
-      {ordersLoading && orders.length === 0 ? (
-        <div className={styles.kpiRow}>
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div
-              key={i}
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                border: '1px solid var(--border-color)',
-                borderRadius: 'var(--border-radius-md)',
-                padding: '12px 14px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                minHeight: '72px'
-              }}
-            >
-              <div className="skeleton-box" style={{ width: '36px', height: '36px', borderRadius: 'var(--border-radius-md)', flexShrink: 0 }} />
-              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <div className="skeleton-box" style={{ width: '55%', height: '10px' }} />
-                <div className="skeleton-box" style={{ width: '35%', height: '18px' }} />
-                <div className="skeleton-box" style={{ width: '75%', height: '9px' }} />
+      <section className="staff-dashboard-kpis" aria-label="Canteen dashboard summary">
+        {cards.map((card) => {
+          const Icon = card.icon;
+          return (
+            <article className="staff-dashboard-kpi" key={card.label}>
+              <span className="staff-kpi-icon" style={{ color: card.color, background: card.bg }}>
+                <Icon size={17} />
+              </span>
+              <div className="staff-kpi-copy">
+                <span className="staff-kpi-label">{card.label}</span>
+                <div className="staff-kpi-value">{formatNumber(card.value)}</div>
+                <span className="staff-kpi-note">{card.note}</span>
+              </div>
+            </article>
+          );
+        })}
+      </section>
+
+      <section className={styles.dashCardsGrid} aria-label="Kitchen dashboard details">
+        {/* 1. Inventory Alerts -> Inventory Management */}
+        <article className={styles.dashCard}>
+          <div className={styles.dashCardHeader}>
+            <div className={styles.dashCardTitleGroup}>
+              <span className={styles.dashCardIcon}>
+                <AlertTriangle size={15} />
+              </span>
+              <div className={styles.dashCardTitleCopy}>
+                <strong>Inventory Alerts</strong>
+                <small>Items requiring kitchen attention</small>
               </div>
             </div>
-          ))}
-        </div>
-      ) : (
-        <div className={styles.kpiRow}>
-          {kpiCards.map((card) => {
-            const IconComp = card.icon;
-            return (
-              <Link
-                key={card.label}
-                to={card.to}
-                style={{
-                  textDecoration: 'none',
-                  color: 'inherit',
-                  backgroundColor: 'var(--bg-surface)',
-                  border: card.highlight ? '1.5px solid var(--color-warning)' : '1px solid var(--border-color)',
-                  borderRadius: 'var(--border-radius-md)',
-                  padding: '12px 14px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  boxShadow: 'var(--shadow-xs)',
-                  minHeight: '72px',
-                  transition: 'box-shadow var(--transition-fast)'
-                }}
-              >
-                <div style={{
-                  width: '36px',
-                  height: '36px',
-                  borderRadius: 'var(--border-radius-md)',
-                  backgroundColor: card.bg,
-                  color: card.color,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  flexShrink: 0
-                }}>
-                  <IconComp size={18} />
-                </div>
-
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{
-                      fontSize: '10.5px',
-                      fontWeight: 600,
-                      color: 'var(--text-muted)',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.04em'
-                    }}>
-                      {card.label}
-                    </span>
-                    {card.badge && (
-                      <span style={{
-                        fontSize: '9px',
-                        fontWeight: 700,
-                        backgroundColor: 'var(--color-danger-bg)',
-                        color: 'var(--color-danger-text)',
-                        border: '1px solid var(--color-danger-border)',
-                        padding: '1px 5px',
-                        borderRadius: '4px'
-                      }}>
-                        {card.badge}
-                      </span>
-                    )}
-                  </div>
-                  <div style={{
-                    fontSize: '20px',
-                    fontWeight: 700,
-                    color: card.color,
-                    lineHeight: 1.2,
-                    marginTop: '2px'
-                  }}>
-                    {card.value}
-                  </div>
-                  <div style={{
-                    fontSize: '11px',
-                    color: 'var(--text-secondary)',
-                    marginTop: '2px',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis'
-                  }}>
-                    {card.subtext}
-                  </div>
-                </div>
+            <div className={styles.dashCardHeaderRight}>
+              <span className={styles.dashCardCountPill}>{allInventoryAlerts.length} alerts</span>
+              <Link className={styles.dashViewAllLink} to="/canteen-staff-dashboard/inventory">
+                View All <ArrowRight size={12} />
               </Link>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Operational Triad: Inventory Alerts | Live Order Activity | Admin Requisitions */}
-      <div className={styles.operationsGrid}>
-        {/* SECTION 1: INVENTORY ALERTS */}
-        <section className={styles.panelCard} style={{ minHeight: '380px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-              <AlertTriangle size={16} style={{ color: 'var(--color-danger)', flexShrink: 0 }} />
-              <div style={{ minWidth: 0 }}>
-                <h2 style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-                  Inventory Alerts
-                </h2>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                  Items requiring kitchen attention
-                </div>
-              </div>
             </div>
-
-            <span style={{
-              fontSize: '11px',
-              fontWeight: 600,
-              padding: '2px 8px',
-              borderRadius: 'var(--border-radius-full)',
-              backgroundColor: inventoryAlerts.length > 0 ? 'var(--color-danger-bg)' : 'var(--color-success-bg)',
-              color: inventoryAlerts.length > 0 ? 'var(--color-danger-text)' : 'var(--color-success-text)',
-              border: `1px solid ${inventoryAlerts.length > 0 ? 'var(--color-danger-border)' : 'var(--color-success-border)'}`,
-              flexShrink: 0
-            }}>
-              {inventoryAlerts.length} {inventoryAlerts.length === 1 ? 'alert' : 'alerts'}
-            </span>
           </div>
 
-          {inventoryLoading && inventory.length === 0 ? (
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {[1, 2, 3].map((n) => (
-                <div key={n} className="skeleton-box" style={{ height: '52px', borderRadius: 'var(--border-radius-sm)' }} />
-              ))}
-            </div>
-          ) : inventoryError ? (
-            <div style={{
-              flex: 1,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              textAlign: 'center',
-              padding: '24px',
-              color: 'var(--color-danger-text)',
-              fontSize: '12.5px',
-              gap: '8px'
-            }}>
-              <AlertCircle size={24} />
-              <span>{inventoryError}</span>
-            </div>
-          ) : inventoryAlerts.length === 0 ? (
-            <div style={{
-              padding: '30px 16px',
-              textAlign: 'center',
-              backgroundColor: 'var(--bg-app)',
-              borderRadius: 'var(--border-radius-md)',
-              border: '1px dashed var(--border-color)',
-              flex: 1,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              <Sparkles size={26} style={{ color: 'var(--color-success)', marginBottom: '8px' }} />
-              <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                All ingredients are well-stocked
+          <div className={styles.dashCardBody}>
+            {inventoryLoading && allInventoryAlerts.length === 0 ? (
+              <div className={styles.dashCardState}>
+                <span>Loading inventory alerts...</span>
               </div>
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px' }}>
-                No low stock, out of stock, or expiring items detected{activeOutletName ? ` in ${activeOutletName}` : ''}.
+            ) : inventoryRestricted ? (
+              <div className={styles.dashCardState}>
+                <AlertCircle size={18} />
+                <strong>Inventory access not enabled</strong>
+                <span>Contact Canteen Admin to enable kitchen inventory access.</span>
               </div>
-            </div>
-          ) : (
-            <div className="thin-scrollbar" style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1, maxHeight: '260px', overflowY: 'auto' }}>
-              {inventoryAlerts.map((alert) => (
-                <div
-                  key={alert.id}
-                  style={{
-                    border: '1px solid var(--border-color-subtle)',
-                    borderRadius: 'var(--border-radius-sm)',
-                    padding: '9px 11px',
-                    backgroundColor: 'var(--bg-app)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '8px'
-                  }}
-                >
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {alert.ingredientName}
-                    </div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {alert.itemCode}
-                      {alert.reorderLevel > 0 && ` • Min: ${alert.reorderLevel} ${alert.unit}`}
-                      {alert.expiryDate && ` • Exp: ${formatDate(alert.expiryDate)}`}
-                    </div>
-                  </div>
-
-                  <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                    <div style={{ fontSize: '12px', fontWeight: 700, color: alert.badgeColor }}>
-                      {alert.availableQuantity} {alert.unit}
-                    </div>
-                    <span style={{
-                      display: 'inline-block',
-                      marginTop: '2px',
-                      fontSize: '10px',
-                      fontWeight: 600,
-                      padding: '1px 6px',
-                      borderRadius: '4px',
-                      backgroundColor: alert.badgeBg,
-                      color: alert.badgeColor,
-                      border: `1px solid ${alert.badgeBorder}`
-                    }}>
-                      {alert.statusLabel}
-                    </span>
-                  </div>
-
-                  <Link
-                    to={`/canteen-staff-dashboard/stock-requests?item=${encodeURIComponent(alert.ingredientName)}&unit=${alert.unit}`}
-                    style={{
-                      padding: '5px 9px',
-                      borderRadius: 'var(--border-radius-sm)',
-                      backgroundColor: 'var(--color-primary)',
-                      color: '#ffffff',
-                      textDecoration: 'none',
-                      fontSize: '11px',
-                      fontWeight: 600,
-                      flexShrink: 0
-                    }}
-                  >
-                    Reorder
-                  </Link>
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div style={{
-            marginTop: 'auto',
-            paddingTop: '10px',
-            borderTop: '1px solid var(--border-color)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '8px'
-          }}>
-            <Link to="/canteen-staff-dashboard/inventory" style={{ fontSize: '11.5px', fontWeight: 600 }}>
-              View Inventory →
-            </Link>
-            <Link to="/canteen-staff-dashboard/inventory/expiry" style={{ fontSize: '11.5px', fontWeight: 600 }}>
-              Expiry Tracking →
-            </Link>
-            <Link to="/canteen-staff-dashboard/stock-requests" style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--color-primary)' }}>
-              Request Stock →
-            </Link>
-          </div>
-        </section>
-
-        {/* SECTION 2: LIVE ORDER ACTIVITY */}
-        <section className={styles.panelCard} style={{ minHeight: '380px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-              <span style={{
-                width: '8px',
-                height: '8px',
-                borderRadius: '50%',
-                backgroundColor: 'var(--color-success)',
-                boxShadow: '0 0 0 3px rgba(16, 185, 129, 0.2)',
-                flexShrink: 0
-              }} />
-              <div style={{ minWidth: 0 }}>
-                <h2 style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-                  Live Order Activity
-                </h2>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                  Active queue requiring kitchen &amp; counter actions
-                </div>
+            ) : inventoryError ? (
+              <div className={`${styles.dashCardState} ${styles.dashCardStateError}`}>
+                <AlertCircle size={18} />
+                <strong>Unable to load alerts</strong>
+                <span>{inventoryError}</span>
               </div>
-            </div>
-
-            <Link
-              to="/canteen-staff-dashboard/board"
-              style={{ fontSize: '11.5px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0 }}
-            >
-              <span>View All</span>
-              <ArrowRight size={12} />
-            </Link>
-          </div>
-
-          {ordersLoading && orders.length === 0 ? (
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {[1, 2, 3].map((n) => (
-                <div key={n} className="skeleton-box" style={{ height: '54px', borderRadius: 'var(--border-radius-sm)' }} />
-              ))}
-            </div>
-          ) : ordersError ? (
-            <div style={{
-              flex: 1,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              textAlign: 'center',
-              padding: '24px',
-              color: 'var(--color-danger-text)',
-              fontSize: '12.5px',
-              gap: '8px'
-            }}>
-              <AlertCircle size={24} />
-              <span>{ordersError}</span>
-            </div>
-          ) : activeOrders.length === 0 ? (
-            <div style={{
-              padding: '30px 16px',
-              textAlign: 'center',
-              backgroundColor: 'var(--bg-app)',
-              borderRadius: 'var(--border-radius-md)',
-              border: '1px dashed var(--border-color)',
-              color: 'var(--text-muted)',
-              fontSize: '12.5px',
-              flex: 1,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              No active orders in live queue right now.
-            </div>
-          ) : (
-            <div className="thin-scrollbar" style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1, maxHeight: '260px', overflowY: 'auto' }}>
-              {activeOrders.map((order) => {
-                const isReady = isStatusReady(order.status);
-                const isPrep = isStatusPreparing(order.status);
-                const isPlaced = isStatusPlaced(order.status);
-                const isAccepted = isStatusAccepted(order.status);
-                const isBusy = actionLoadingId === order.id;
-
-                return (
-                  <div
-                    key={order.id}
-                    style={{
-                      border: '1px solid var(--border-color-subtle)',
-                      borderRadius: 'var(--border-radius-sm)',
-                      padding: '8px 11px',
-                      backgroundColor: 'var(--bg-app)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '8px'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
-                      <span className={styles.tokenBadge} style={{ flexShrink: 0 }}>
-                        {order.token || `#${order.id}`}
-                      </span>
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {order.customer?.name || 'Customer'}
-                          {order.customer?.role && (
-                            <span style={{ marginLeft: '5px', fontSize: '10.5px', color: 'var(--text-muted)', fontWeight: 500 }}>
-                              • {order.customer.role}
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {Array.isArray(order.items) && order.items.length > 0
-                            ? order.items.map((i) => `${i.quantity}x ${i.name}`).join(', ')
-                            : 'Order items'}
-                          <span> • {formatOrderTime(order.orderDate || order.createdAt)}</span>
-                        </div>
+            ) : latestInventoryAlerts.length === 0 ? (
+              <div className={styles.dashCardState}>
+                <Sparkles size={18} style={{ color: '#059669' }} />
+                <strong>All ingredients are well-stocked</strong>
+                <span>No low stock, out of stock, or expiring items detected.</span>
+              </div>
+            ) : (
+              <div className={styles.dashPreviewList}>
+                {latestInventoryAlerts.map(({ key, item, kind }) => (
+                  <div className={styles.dashPreviewRow} key={key}>
+                    <div className={styles.dashPreviewMain}>
+                      <div className={styles.dashPreviewTitle}>
+                        {item.ingredientName || item.itemName || item.name || 'Ingredient'}
+                      </div>
+                      <div className={styles.dashPreviewSub}>
+                        Available: {item.availableQuantity ?? 0} {item.unit || 'units'}
+                        {item.reorderLevel ? ` • Min: ${item.reorderLevel}` : ''}
                       </div>
                     </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                      <StatusBadge status={order.status} size="sm" />
-
-                      {isAccepted && (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          loading={isBusy}
-                          onClick={() => handleStartPreparation(order)}
-                          style={{ padding: '4px 9px', fontSize: '11px' }}
-                        >
-                          Start
-                        </Button>
-                      )}
-
-                      {isPrep && (
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          loading={isBusy}
-                          onClick={() => handleMarkReady(order)}
-                          style={{ padding: '4px 9px', fontSize: '11px', backgroundColor: 'var(--color-success)', borderColor: 'var(--color-success)' }}
-                        >
-                          Ready
-                        </Button>
-                      )}
-
-                      {isPlaced && (
-                        <span style={{ fontSize: '10.5px', color: 'var(--color-warning-text)', fontWeight: 600 }}>
-                          Cashier
-                        </span>
-                      )}
-
-                      {isReady && (
-                        <span style={{ fontSize: '10.5px', color: 'var(--color-info-text)', fontWeight: 600 }}>
-                          Counter
-                        </span>
-                      )}
-                    </div>
+                    <span
+                      className={`${styles.dashTag} ${
+                        kind === 'Out of Stock' || kind === 'Expired'
+                          ? styles.dashTagDanger
+                          : styles.dashTagWarning
+                      }`}
+                    >
+                      {kind}
+                    </span>
                   </div>
-                );
-              })}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
+          </div>
 
-          <div style={{ marginTop: 'auto', paddingTop: '10px' }}>
-            <Link
-              to="/canteen-staff-dashboard/board"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                width: '100%',
-                padding: '8px 14px',
-                borderRadius: 'var(--border-radius-md)',
-                backgroundColor: 'var(--bg-app)',
-                border: '1px solid var(--border-color)',
-                color: 'var(--color-primary)',
-                fontSize: '12px',
-                fontWeight: 600,
-                textDecoration: 'none'
-              }}
-            >
-              <span>View All in Order Management</span>
-              <ArrowRight size={13} />
+          <div className={styles.dashCardFooter}>
+            <span>
+              {allInventoryAlerts.length > MAX_CARD_ITEMS
+                ? `Showing latest ${MAX_CARD_ITEMS} of ${allInventoryAlerts.length}`
+                : `${allInventoryAlerts.length} active alert${allInventoryAlerts.length === 1 ? '' : 's'}`}
+            </span>
+            <Link className={styles.dashCardFooterLink} to="/canteen-staff-dashboard/inventory">
+              Open Inventory Management <ArrowRight size={11} />
             </Link>
           </div>
-        </section>
+        </article>
 
-        {/* SECTION 3: ADMIN REQUISITIONS */}
-        <section className={styles.panelCard} style={{ minHeight: '380px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-              <Send size={16} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />
-              <div style={{ minWidth: 0 }}>
-                <h2 style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-                  Admin Requisitions
-                </h2>
-                <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                  Recent stock requests sent to Admin
-                </div>
+        {/* 2. Live Order Kitchen Queue -> Kitchen Display (KDS) */}
+        <article className={styles.dashCard}>
+          <div className={styles.dashCardHeader}>
+            <div className={styles.dashCardTitleGroup}>
+              <span className={styles.dashCardIcon}>
+                <Flame size={15} />
+              </span>
+              <div className={styles.dashCardTitleCopy}>
+                <strong>Live Order Kitchen Queue</strong>
+                <small>Latest active orders for preparation</small>
               </div>
             </div>
-
-            <Link
-              to="/canteen-staff-dashboard/inventory?view=history"
-              style={{ fontSize: '11.5px', fontWeight: 600, flexShrink: 0 }}
-            >
-              View All →
-            </Link>
+            <div className={styles.dashCardHeaderRight}>
+              <Link className={styles.dashViewAllLink} to="/canteen-staff-dashboard/kitchen">
+                View All <ArrowRight size={12} />
+              </Link>
+            </div>
           </div>
 
-          {inventoryLoading && stockRequests.length === 0 ? (
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {[1, 2, 3].map((n) => (
-                <div key={n} className="skeleton-box" style={{ height: '52px', borderRadius: 'var(--border-radius-sm)' }} />
-              ))}
-            </div>
-          ) : inventoryError ? (
-            <div style={{
-              flex: 1,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              textAlign: 'center',
-              padding: '24px',
-              color: 'var(--color-danger-text)',
-              fontSize: '12.5px',
-              gap: '8px'
-            }}>
-              <AlertCircle size={24} />
-              <span>{inventoryError}</span>
-            </div>
-          ) : stockRequests.length === 0 ? (
-            <div style={{
-              padding: '30px 16px',
-              textAlign: 'center',
-              backgroundColor: 'var(--bg-app)',
-              borderRadius: 'var(--border-radius-md)',
-              border: '1px dashed var(--border-color)',
-              color: 'var(--text-muted)',
-              fontSize: '12.5px',
-              flex: 1,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              No active stock requests at this time.
-            </div>
-          ) : (
-            <div className="thin-scrollbar" style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1, maxHeight: '260px', overflowY: 'auto' }}>
-              {stockRequests.slice(0, 6).map((req) => (
-                <Link
-                  key={req.id}
-                  to="/canteen-staff-dashboard/inventory?view=history"
-                  style={{
-                    border: '1px solid var(--border-color-subtle)',
-                    borderRadius: 'var(--border-radius-sm)',
-                    padding: '9px 11px',
-                    backgroundColor: 'var(--bg-app)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '8px',
-                    textDecoration: 'none',
-                    color: 'inherit'
-                  }}
-                >
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {req.itemName}
+          <div className={styles.dashCardBody}>
+            {ordersLoading && orders.length === 0 ? (
+              <div className={styles.dashCardState}>
+                <span>Loading live kitchen queue...</span>
+              </div>
+            ) : ordersError ? (
+              <div className={`${styles.dashCardState} ${styles.dashCardStateError}`}>
+                <AlertCircle size={18} />
+                <strong>Unable to load kitchen orders</strong>
+                <span>{ordersError}</span>
+              </div>
+            ) : latestKitchenQueue.length === 0 ? (
+              <div className={styles.dashCardState}>
+                <ChefHat size={18} />
+                <strong>No active orders in live queue</strong>
+                <span>New incoming orders will appear here automatically.</span>
+              </div>
+            ) : (
+              <div className={styles.dashPreviewList}>
+                {latestKitchenQueue.map((ord) => (
+                  <div className={styles.dashPreviewRow} key={ord.id || ord.token}>
+                    <div className={styles.dashPreviewMain}>
+                      <div className={styles.dashPreviewTitleRow}>
+                        <span className={styles.dashPreviewToken}>{ord.token || 'T-ORD'}</span>
+                        <span className={styles.dashPreviewTitle}>
+                          {ord.customer?.name || ord.customerName || 'Customer'}
+                        </span>
+                      </div>
+                      <div className={styles.dashPreviewSub}>
+                        {formatOrderItemsSummary(ord)} • {formatCurrency(ord.totalAmount ?? 0)}
+                      </div>
                     </div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      Requested: <strong>{req.requestedQuantity} {req.unit}</strong> • REQ-{req.id}
+                    <div className={styles.dashPreviewMeta}>
+                      <StatusBadge status={ord.status} size="sm" />
                     </div>
                   </div>
+                ))}
+              </div>
+            )}
+          </div>
 
-                  <StatusBadge status={req.status} size="sm" />
-                </Link>
-              ))}
-            </div>
-          )}
-
-          <div style={{ marginTop: 'auto', paddingTop: '10px' }}>
-            <Link
-              to="/canteen-staff-dashboard/inventory?view=request"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                width: '100%',
-                padding: '8px 14px',
-                borderRadius: 'var(--border-radius-md)',
-                backgroundColor: 'var(--bg-app)',
-                border: '1px solid var(--border-color)',
-                color: 'var(--color-primary)',
-                fontSize: '12px',
-                fontWeight: 600,
-                textDecoration: 'none'
-              }}
-            >
-              + Submit New Stock Requisition
+          <div className={styles.dashCardFooter}>
+            <span>
+              {activeKitchenQueue.length > MAX_CARD_ITEMS
+                ? `Showing latest ${MAX_CARD_ITEMS} of ${activeKitchenQueue.length}`
+                : `${activeKitchenQueue.length} active ticket${activeKitchenQueue.length === 1 ? '' : 's'}`}
+            </span>
+            <Link className={styles.dashCardFooterLink} to="/canteen-staff-dashboard/kitchen">
+              Open Kitchen Display (KDS) <ArrowRight size={11} />
             </Link>
           </div>
-        </section>
-      </div>
+        </article>
+
+        {/* 3. Admin Requisitions -> Admin Requisitions / Stock Requests */}
+        <article className={styles.dashCard}>
+          <div className={styles.dashCardHeader}>
+            <div className={styles.dashCardTitleGroup}>
+              <span className={styles.dashCardIcon}>
+                <PackagePlus size={15} />
+              </span>
+              <div className={styles.dashCardTitleCopy}>
+                <strong>Admin Requisitions</strong>
+                <small>Recent stock requests sent to Admin</small>
+              </div>
+            </div>
+            <div className={styles.dashCardHeaderRight}>
+              <Link className={styles.dashViewAllLink} to="/canteen-staff-dashboard/stock-requests">
+                View All <ArrowRight size={12} />
+              </Link>
+            </div>
+          </div>
+
+          <div className={styles.dashCardBody}>
+            {inventoryLoading && sortedRequisitions.length === 0 ? (
+              <div className={styles.dashCardState}>
+                <span>Loading stock requests...</span>
+              </div>
+            ) : inventoryRestricted ? (
+              <div className={styles.dashCardState}>
+                <AlertCircle size={18} />
+                <strong>Stock requisitions unavailable</strong>
+                <span>Inventory permissions are not enabled for your role.</span>
+              </div>
+            ) : inventoryError ? (
+              <div className={`${styles.dashCardState} ${styles.dashCardStateError}`}>
+                <AlertCircle size={18} />
+                <strong>Unable to load requisitions</strong>
+                <span>{inventoryError}</span>
+              </div>
+            ) : latestRequisitions.length === 0 ? (
+              <div className={styles.dashCardState}>
+                <PackagePlus size={18} />
+                <strong>No stock requests yet</strong>
+                <span>Submit an ingredient requisition to Canteen Admin.</span>
+              </div>
+            ) : (
+              <div className={styles.dashPreviewList}>
+                {latestRequisitions.map((request, index) => (
+                  <div className={styles.dashPreviewRow} key={request.id || request.requestId || index}>
+                    <div className={styles.dashPreviewMain}>
+                      <div className={styles.dashPreviewTitle}>
+                        {request.ingredientName || request.itemName || request.name || 'Stock request'}
+                      </div>
+                      <div className={styles.dashPreviewSub}>
+                        Qty: {request.quantity ?? request.requestedQuantity ?? '—'} {request.unit || ''}
+                        {request.createdAt || request.requestDate
+                          ? ` • ${formatDate(request.createdAt || request.requestDate)}`
+                          : ''}
+                      </div>
+                    </div>
+                    <div className={styles.dashPreviewMeta}>
+                      <StatusBadge status={request.status || 'Pending'} size="sm" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className={styles.dashCardFooter}>
+            <span>
+              {sortedRequisitions.length > MAX_CARD_ITEMS
+                ? `Showing latest ${MAX_CARD_ITEMS} of ${sortedRequisitions.length}`
+                : `${sortedRequisitions.length} request${sortedRequisitions.length === 1 ? '' : 's'}`}
+            </span>
+            <Link className={styles.dashCardFooterLink} to="/canteen-staff-dashboard/stock-requests">
+              + Submit Stock Requisition <ArrowRight size={11} />
+            </Link>
+          </div>
+        </article>
+
+        {/* 4. Expiry Tracking -> Expiry Tracking */}
+        <article className={styles.dashCard}>
+          <div className={styles.dashCardHeader}>
+            <div className={styles.dashCardTitleGroup}>
+              <span className={styles.dashCardIcon}>
+                <CalendarDays size={15} />
+              </span>
+              <div className={styles.dashCardTitleCopy}>
+                <strong>Expiry Tracking</strong>
+                <small>Monitor ingredients nearing expiry</small>
+              </div>
+            </div>
+            <div className={styles.dashCardHeaderRight}>
+              <Link className={styles.dashViewAllLink} to="/canteen-staff-dashboard/inventory/expiry">
+                View All <ArrowRight size={12} />
+              </Link>
+            </div>
+          </div>
+
+          <div className={styles.dashCardBody}>
+            {inventoryLoading && expiringItems.length === 0 ? (
+              <div className={styles.dashCardState}>
+                <span>Loading expiry tracking...</span>
+              </div>
+            ) : inventoryRestricted ? (
+              <div className={styles.dashCardState}>
+                <AlertCircle size={18} />
+                <strong>Expiry tracking unavailable</strong>
+                <span>Inventory permissions are not enabled for your role.</span>
+              </div>
+            ) : inventoryError ? (
+              <div className={`${styles.dashCardState} ${styles.dashCardStateError}`}>
+                <AlertCircle size={18} />
+                <strong>Unable to load expiry records</strong>
+                <span>{inventoryError}</span>
+              </div>
+            ) : (
+              <>
+                <div className={styles.dashSummaryPills}>
+                  <div className={`${styles.dashSummaryPill} ${styles.dashSummaryPillDanger}`}>
+                    <span>Expired</span>
+                    <strong>{expirySummaryCounts.expired}</strong>
+                  </div>
+                  <div className={styles.dashSummaryPill}>
+                    <span>Today</span>
+                    <strong>{expirySummaryCounts.today}</strong>
+                  </div>
+                  <div className={styles.dashSummaryPill}>
+                    <span>&le; 7 Days</span>
+                    <strong>{expirySummaryCounts.sevenDays}</strong>
+                  </div>
+                </div>
+
+                {latestExpiringItems.length === 0 ? (
+                  <div className={styles.dashCardState}>
+                    <CheckCircle2 size={18} style={{ color: '#059669' }} />
+                    <strong>No batches nearing expiry</strong>
+                    <span>All stocked ingredients are valid beyond 7 days.</span>
+                  </div>
+                ) : (
+                  <div className={styles.dashPreviewList}>
+                    {latestExpiringItems.map((item, idx) => (
+                      <div className={styles.dashPreviewRow} key={item.id || item.itemCode || idx}>
+                        <div className={styles.dashPreviewMain}>
+                          <div className={styles.dashPreviewTitle}>{item.ingredientName}</div>
+                          <div className={styles.dashPreviewSub}>
+                            {item.batchNumber ? `Batch ${item.batchNumber} • ` : ''}
+                            {item.expiryDate ? formatDate(item.expiryDate) : '—'}
+                          </div>
+                        </div>
+                        <span
+                          className={`${styles.dashTag} ${
+                            item.urgencyTag === 'expired' || item.urgencyTag === 'today'
+                              ? styles.dashTagDanger
+                              : styles.dashTagWarning
+                          }`}
+                        >
+                          {item.urgencyTag === 'expired'
+                            ? 'Expired'
+                            : item.urgencyTag === 'today'
+                              ? 'Expires Today'
+                              : `${item.daysToExpiry}d left`}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className={styles.dashCardFooter}>
+            <span>
+              {expiringItems.length > 3
+                ? `Showing top 3 of ${expiringItems.length} batches`
+                : `${expiringItems.length} tracked batch${expiringItems.length === 1 ? '' : 'es'}`}
+            </span>
+            <Link className={styles.dashCardFooterLink} to="/canteen-staff-dashboard/inventory/expiry">
+              Open Expiry Tracking <ArrowRight size={11} />
+            </Link>
+          </div>
+        </article>
+
+        {/* 5. Attendance -> Attendance */}
+        <article className={styles.dashCard}>
+          <div className={styles.dashCardHeader}>
+            <div className={styles.dashCardTitleGroup}>
+              <span className={styles.dashCardIcon}>
+                <CheckCheck size={15} />
+              </span>
+              <div className={styles.dashCardTitleCopy}>
+                <strong>Attendance</strong>
+                <small>Today&apos;s status &amp; recent logs</small>
+              </div>
+            </div>
+            <div className={styles.dashCardHeaderRight}>
+              <Link className={styles.dashViewAllLink} to="/canteen-staff-dashboard/attendance">
+                View All <ArrowRight size={12} />
+              </Link>
+            </div>
+          </div>
+
+          <div className={styles.dashCardBody}>
+            {hrLoading && !todayAttendance && attendanceLogs.length === 0 ? (
+              <div className={styles.dashCardState}>
+                <span>Loading attendance records...</span>
+              </div>
+            ) : hrErrors.attendance ? (
+              <div className={`${styles.dashCardState} ${styles.dashCardStateError}`}>
+                <AlertCircle size={18} />
+                <strong>Unable to load attendance</strong>
+                <span>{hrErrors.attendance}</span>
+              </div>
+            ) : (
+              <>
+                <div className={styles.dashPreviewRow}>
+                  <div className={styles.dashPreviewMain}>
+                    <div className={styles.dashPreviewTitle}>Today&apos;s Status</div>
+                    <div className={styles.dashPreviewSub}>
+                      {todayInTime
+                        ? `In: ${todayInTime}${todayOutTime ? ` • Out: ${todayOutTime}` : ''}`
+                        : 'Not punched in yet today'}
+                    </div>
+                  </div>
+                  <StatusBadge status={todayAttendanceStatus} size="sm" />
+                </div>
+
+                {latestAttendanceLogs.length === 0 ? (
+                  <div className={styles.dashCardState}>
+                    <CalendarDays size={18} />
+                    <strong>No recent attendance logs</strong>
+                    <span>Check in and review your shift details in Attendance.</span>
+                  </div>
+                ) : (
+                  <div className={styles.dashPreviewList}>
+                    {latestAttendanceLogs.map((row, idx) => (
+                      <div
+                        className={styles.dashPreviewRow}
+                        key={row.id || row.Id || `${row.rawDate || row.date || idx}`}
+                      >
+                        <div className={styles.dashPreviewMain}>
+                          <div className={styles.dashPreviewTitle}>{row.date || row.Date || '—'}</div>
+                          <div className={styles.dashPreviewSub}>
+                            In: {row.inTime || row.InTime || '--'} • Out: {row.outTime || row.OutTime || '--'}
+                          </div>
+                        </div>
+                        <StatusBadge status={row.status || row.Status || '--'} size="sm" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className={styles.dashCardFooter}>
+            <span>
+              {attendanceLogs.length > 0
+                ? `Latest ${Math.min(3, attendanceLogs.length)} of ${attendanceLogs.length} logs`
+                : 'Current month logs'}
+            </span>
+            <Link className={styles.dashCardFooterLink} to="/canteen-staff-dashboard/attendance">
+              Open Attendance <ArrowRight size={11} />
+            </Link>
+          </div>
+        </article>
+
+        {/* 6. Leave Management -> Leave Management */}
+        <article className={styles.dashCard}>
+          <div className={styles.dashCardHeader}>
+            <div className={styles.dashCardTitleGroup}>
+              <span className={styles.dashCardIcon}>
+                <CalendarOff size={15} />
+              </span>
+              <div className={styles.dashCardTitleCopy}>
+                <strong>Leave Management</strong>
+                <small>Recent leave applications &amp; status</small>
+              </div>
+            </div>
+            <div className={styles.dashCardHeaderRight}>
+              {pendingLeaveCount > 0 && (
+                <span className={styles.dashCardCountPill}>{pendingLeaveCount} pending</span>
+              )}
+              <Link className={styles.dashViewAllLink} to="/canteen-staff-dashboard/leave">
+                View All <ArrowRight size={12} />
+              </Link>
+            </div>
+          </div>
+
+          <div className={styles.dashCardBody}>
+            {hrLoading && leaveHistory.length === 0 ? (
+              <div className={styles.dashCardState}>
+                <span>Loading leave records...</span>
+              </div>
+            ) : hrErrors.leave ? (
+              <div className={`${styles.dashCardState} ${styles.dashCardStateError}`}>
+                <AlertCircle size={18} />
+                <strong>Unable to load leave records</strong>
+                <span>{hrErrors.leave}</span>
+              </div>
+            ) : latestLeaveRecords.length === 0 ? (
+              <div className={styles.dashCardState}>
+                <CalendarOff size={18} />
+                <strong>No leave applications yet</strong>
+                <span>Apply for leave and track approvals in Leave Management.</span>
+              </div>
+            ) : (
+              <div className={styles.dashPreviewList}>
+                {latestLeaveRecords.map((leave, idx) => (
+                  <div
+                    className={styles.dashPreviewRow}
+                    key={leave.id || leave.leaveRequestId || leave.Id || idx}
+                  >
+                    <div className={styles.dashPreviewMain}>
+                      <div className={styles.dashPreviewTitle}>{getLeaveTypeLabel(leave)}</div>
+                      <div className={styles.dashPreviewSub}>
+                        {formatDate(leave.startDate)}
+                        {leave.endDate && leave.endDate !== leave.startDate
+                          ? ` – ${formatDate(leave.endDate)}`
+                          : ''}
+                      </div>
+                    </div>
+                    <StatusBadge status={leave.status || 'Pending'} size="sm" />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className={styles.dashCardFooter}>
+            <span>
+              {leaveHistory.length > MAX_CARD_ITEMS
+                ? `Showing latest ${MAX_CARD_ITEMS} of ${leaveHistory.length}`
+                : `${pendingLeaveCount} pending • ${leaveHistory.length} total`}
+            </span>
+            <Link className={styles.dashCardFooterLink} to="/canteen-staff-dashboard/leave">
+              Open Leave Management <ArrowRight size={11} />
+            </Link>
+          </div>
+        </article>
+      </section>
     </div>
   );
 };

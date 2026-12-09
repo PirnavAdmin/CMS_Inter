@@ -4,9 +4,9 @@ import { useStaffOrderNotifications } from '../hooks/useStaffOrderNotifications'
 import styles from '../styles/staff.module.css';
 
 /**
- * Floating top-center order alert card scoped strictly to the Canteen Staff portal.
- * Displays unconditionally above headers/sidebars/pages whenever Cashier accepts an order,
- * staying visible for 30 seconds without stealing focus or disrupting staff workflows.
+ * Floating bottom-right single order alert card scoped strictly to the Canteen Staff portal.
+ * Always displays only the latest new order notification without queuing multiple popups,
+ * preserving the existing bottom-right placement, animation, and styling.
  */
 export const StaffOrderNotificationCard = () => {
   const {
@@ -21,7 +21,7 @@ export const StaffOrderNotificationCard = () => {
       {/* Screen-reader live region without stealing user focus */}
       <div className={styles.srOnly} aria-live="polite" aria-atomic="true">
         {activeNotification
-          ? `New Order Received! ${activeNotification.orderName}, Token: ${activeNotification.token}`
+          ? `New Order Received! ${activeNotification.orderName}, Customer: ${activeNotification.customerName}, Token: ${activeNotification.token}`
           : ''}
       </div>
 
@@ -41,7 +41,10 @@ export const StaffOrderNotificationCard = () => {
                 <div className={styles.orderNotifHeader}>
                   <span className={styles.orderNotifHeading}>New Order Received!</span>
                   <div className={styles.orderNotifActions}>
-                    <span className={styles.orderNotifCountdown} aria-label={`${secondsLeft} seconds remaining`}>
+                    <span
+                      className={styles.orderNotifCountdown}
+                      aria-label={`${secondsLeft} seconds remaining`}
+                    >
                       <Clock size={11} aria-hidden="true" />
                       {secondsLeft}s
                     </span>
@@ -49,7 +52,7 @@ export const StaffOrderNotificationCard = () => {
                       type="button"
                       onClick={dismissNotification}
                       className={styles.orderNotifClose}
-                      aria-label="Close order notification"
+                      aria-label={`Close order notification for token ${activeNotification.token}`}
                     >
                       <X size={14} aria-hidden="true" />
                     </button>
@@ -57,16 +60,31 @@ export const StaffOrderNotificationCard = () => {
                 </div>
 
                 <div className={styles.orderNotifDetails}>
-                  <div className={styles.orderNotifName}>{activeNotification.orderName}</div>
+                  <div className={styles.orderNotifName} title={activeNotification.itemsSummary}>
+                    {activeNotification.orderName}
+                  </div>
                   <span className={styles.orderNotifToken}>
                     Token: {activeNotification.token}
                   </span>
+                </div>
+
+                <div
+                  style={{
+                    fontSize: '11.5px',
+                    color: 'var(--text-secondary, #475569)',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis'
+                  }}
+                  title={`${activeNotification.customerName} • ${activeNotification.orderDetails} — ${activeNotification.message}`}
+                >
+                  {activeNotification.customerName} • {activeNotification.orderDetails}
                 </div>
               </div>
             </div>
 
             <div className={styles.orderNotifProgressTrack} aria-hidden="true">
-              <div className={styles.orderNotifProgressBar} />
+              <div key={`bar-${activeNotification.key}`} className={styles.orderNotifProgressBar} />
             </div>
           </div>
         </div>

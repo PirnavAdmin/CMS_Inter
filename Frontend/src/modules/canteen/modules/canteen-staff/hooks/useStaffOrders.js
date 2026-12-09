@@ -2,7 +2,9 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   staffOrderService,
   cleanOutletId,
-  normalizeOrder
+  normalizeOrder,
+  isStatusPreparing,
+  isStatusReady
 } from '../services/staffOrderService';
 import { subscribeToOrderSync } from '../../../utils/orderSync';
 import { useAuth } from '../../../app/providers/AuthProvider';
@@ -51,6 +53,8 @@ export const useStaffOrders = (outletOverride = null) => {
   const isFetchingRef = useRef(false);
   const isFirstMountRef = useRef(true);
   const debounceTimerRef = useRef(null);
+  const hydratedPrepStartRef = useRef(new Map());
+  const hydratingOrderIdsRef = useRef(new Set());
 
   const loadOrders = useCallback(async (isManualRefresh = false) => {
     if (isStaffRestricted && !activeOutletId) {
@@ -77,13 +81,67 @@ export const useStaffOrders = (outletOverride = null) => {
       const data = await staffOrderService.getAllOrders(params);
       const freshList = Array.isArray(data) ? data : [];
 
-      const outletFilteredList = freshList.filter(isOrderInCurrentOutlet);
+      const outletFilteredList = freshList.filter(isOrderInCurrentOutlet).map((order) => {
+        const oid = String(order.id || '');
+        if (!oid) return order;
+        if (order.prepStartedAt) {
+          hydratedPrepStartRef.current.set(oid, order.prepStartedAt);
+          return order;
+        }
+        const cachedStart = hydratedPrepStartRef.current.get(oid);
+        if (cachedStart && (isStatusPreparing(order.status) || isStatusReady(order.status))) {
+          return {
+            ...order,
+            prepStartedAt: cachedStart,
+            preparationStartedAt: cachedStart
+          };
+        }
+        return order;
+      });
 
       setOrders((prevOrders) => {
         if (areOrdersEqual(prevOrders, outletFilteredList)) {
           return prevOrders;
         }
         return outletFilteredList;
+      });
+
+      // Hydrate exact backend preparationStartedAt from detail endpoint for any active Preparing
+      // order whose summary list payload omitted timeline/timestamp fields (e.g. after browser refresh).
+      const missingPrepOrders = outletFilteredList.filter(
+        (order) =>
+          order?.id &&
+          isStatusPreparing(order.status) &&
+          !order.prepStartedAt &&
+          !hydratingOrderIdsRef.current.has(String(order.id))
+      );
+
+      missingPrepOrders.forEach((order) => {
+        const oid = String(order.id);
+        hydratingOrderIdsRef.current.add(oid);
+        staffOrderService
+          .getOrderById(order.id)
+          .then((detailed) => {
+            if (detailed?.prepStartedAt) {
+              hydratedPrepStartRef.current.set(oid, detailed.prepStartedAt);
+              setOrders((prev) =>
+                prev.map((o) =>
+                  String(o.id) === oid
+                    ? {
+                        ...o,
+                        ...detailed,
+                        prepStartedAt: detailed.prepStartedAt,
+                        preparationStartedAt: detailed.prepStartedAt
+                      }
+                    : o
+                )
+              );
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            hydratingOrderIdsRef.current.delete(oid);
+          });
       });
     } catch (err) {
       console.error('Failed to load staff orders:', err);
@@ -116,10 +174,20 @@ export const useStaffOrders = (outletOverride = null) => {
       if (candidate && typeof candidate === 'object' && candidate.id) {
         const normalized = normalizeOrder(candidate);
         if (isOrderInCurrentOutlet(normalized)) {
+          const oid = String(normalized.id);
+          if (normalized.prepStartedAt) {
+            hydratedPrepStartRef.current.set(oid, normalized.prepStartedAt);
+          } else {
+            const cachedStart = hydratedPrepStartRef.current.get(oid);
+            if (cachedStart && (isStatusPreparing(normalized.status) || isStatusReady(normalized.status))) {
+              normalized.prepStartedAt = cachedStart;
+              normalized.preparationStartedAt = cachedStart;
+            }
+          }
           setOrders((prev) => {
-            const exists = prev.some((o) => String(o.id) === String(normalized.id));
+            const exists = prev.some((o) => String(o.id) === oid);
             if (exists) {
-              return prev.map((o) => (String(o.id) === String(normalized.id) ? { ...o, ...normalized } : o));
+              return prev.map((o) => (String(o.id) === oid ? { ...o, ...normalized } : o));
             }
             return [normalized, ...prev];
           });
@@ -186,14 +254,22 @@ export const useStaffOrders = (outletOverride = null) => {
     return updated;
   }, [operatorName]);
 
+  const ordersRef = useRef(orders);
+  ordersRef.current = orders;
+
   const startPreparation = useCallback(async (orderId) => {
-    const updated = await staffOrderService.startPreparation(orderId, operatorName);
+    const existing = ordersRef.current.find((o) => String(o.id) === String(orderId)) || null;
+    const updated = await staffOrderService.startPreparation(orderId, operatorName, existing);
+    if (updated?.prepStartedAt) {
+      hydratedPrepStartRef.current.set(String(orderId), updated.prepStartedAt);
+    }
     setOrders((prev) => prev.map((o) => String(o.id) === String(orderId) ? updated : o));
     return updated;
   }, [operatorName]);
 
   const markReadyForPickup = useCallback(async (orderId) => {
-    const updated = await staffOrderService.markReadyForPickup(orderId, operatorName);
+    const existing = ordersRef.current.find((o) => String(o.id) === String(orderId)) || null;
+    const updated = await staffOrderService.markReadyForPickup(orderId, operatorName, existing);
     setOrders((prev) => prev.map((o) => String(o.id) === String(orderId) ? updated : o));
     return updated;
   }, [operatorName]);

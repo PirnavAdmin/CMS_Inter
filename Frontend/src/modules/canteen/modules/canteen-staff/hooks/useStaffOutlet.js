@@ -96,8 +96,16 @@ export const useStaffOutlet = () => {
     return null;
   }, [outlets, selectedOutlet, isStaffRestricted, hasAssignedOutlet, myAssignedOutlet]);
 
+  const availableCampuses = useMemo(() => {
+    const seen = new Set();
+    outlets.forEach((o) => {
+      if (o.campus) seen.add(o.campus);
+    });
+    return Array.from(seen);
+  }, [outlets]);
+
   const activeOutletName = selectedOutletObj?.name || '';
-  const activeCampusName = selectedOutletObj?.campus || canteensContext?.selectedCampus || '';
+  const activeCampusName = selectedOutletObj?.campus || outlets[0]?.campus || '';
 
   const changeOutlet = useCallback(
     (outletId) => {
@@ -152,8 +160,8 @@ export const useStaffOutlet = () => {
     selectedOutletObj,
     activeOutletName,
     activeCampusName,
-    availableCampuses: canteensContext?.availableCampuses ?? [],
-    selectedCampus: canteensContext?.selectedCampus ?? '',
+    availableCampuses,
+    selectedCampus: activeCampusName,
     setSelectedCampus: canteensContext?.setSelectedCampus,
     outletsLoading: canteensContext?.loading ?? false,
     outletsError: canteensContext?.error ?? null,

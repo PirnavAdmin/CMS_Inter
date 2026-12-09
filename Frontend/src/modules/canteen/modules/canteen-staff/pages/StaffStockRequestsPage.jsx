@@ -19,7 +19,7 @@ export const StaffStockRequestsPage = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { success, error: toastError } = useToast();
-  const { inventory, outletId, activeOutletName, loading, error, createRequest } = useStaffInventory();
+  const { inventory, outletId, activeOutletName, loading, error, inventoryRestricted, createRequest } = useStaffInventory();
 
   const [itemName, setItemName] = useState(searchParams.get('item') || '');
   const [quantity, setQuantity] = useState(searchParams.get('qty') || '');
@@ -113,6 +113,13 @@ export const StaffStockRequestsPage = () => {
           </Link>
         }
       />
+
+      {inventoryRestricted && !error && (
+        <div className={styles.infoBanner} role="status">
+          <AlertCircle size={16} />
+          <span>Inventory catalog &amp; requisitions are restricted for your current role. Contact Canteen Admin if stock request access is required.</span>
+        </div>
+      )}
 
       {error && (
         <div className={styles.errorBanner} role="alert">
