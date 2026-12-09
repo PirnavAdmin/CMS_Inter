@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using CollegeManagement.API.Data;
 using CollegeManagement.API.Models.Canteen;
 using CollegeManagement.API.Models.Canteen;
@@ -158,11 +158,41 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                     new { p_OutletId = outletId, p_OrderDate = date.Date },
                     commandType: CommandType.StoredProcedure);
 
-                return token ?? "T-101";
+                if (!string.IsNullOrWhiteSpace(token))
+                {
+                    return token;
+                }
             }
             catch
             {
-                return "T-101";
+                // Fall back to EF Core token calculation below
+            }
+
+            try
+            {
+                var istStartUtc = date.Date.AddHours(-5).AddMinutes(-30);
+                var activeStatuses = new[] { "Placed", "Accepted", "Preparing", "Ready for Pickup", "Ready" };
+                var tokens = await _dbContext.CanteenOrders
+                    .AsNoTracking()
+                    .Where(o => o.OutletId == outletId && (o.OrderDate >= istStartUtc || activeStatuses.Contains(o.Status)))
+                    .Select(o => o.Token)
+                    .ToListAsync();
+
+                int maxNum = 100;
+                foreach (var t in tokens)
+                {
+                    if (string.IsNullOrWhiteSpace(t)) continue;
+                    var tail = t.Split('-').LastOrDefault();
+                    if (int.TryParse(tail, out var num) && num > maxNum)
+                    {
+                        maxNum = num;
+                    }
+                }
+                return $"T-{maxNum + 1}";
+            }
+            catch
+            {
+                return $"T-{DateTimeOffset.UtcNow.ToUnixTimeSeconds() % 10000}";
             }
         }
 

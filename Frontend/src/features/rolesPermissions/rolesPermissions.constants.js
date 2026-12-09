@@ -316,10 +316,10 @@ export const ROLE_SEEDS = Object.freeze([
     icon: ReceiptIndianRupee,
   },
   {
-    id: "canteen-admin",
+    id: "canteen-manager",
     roleId: 26,
-    code: "CANTEEN_ADMIN",
-    name: "Canteen Admin",
+    code: "CANTEEN_MANAGER",
+    name: "Canteen Manager",
     description: "Full access to campus canteen outlets, menus, orders, inventory, reports, and settings.",
     isSystemRole: false,
     isProtected: false,

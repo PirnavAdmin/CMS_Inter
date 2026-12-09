@@ -25,6 +25,18 @@ export const useSettings = () => {
 
   useEffect(() => {
     loadSettings();
+
+    const handleScopeChange = () => {
+      loadSettings();
+    };
+    window.addEventListener('campus-changed', handleScopeChange);
+    window.addEventListener('academic-year-changed', handleScopeChange);
+    window.addEventListener('cms-auth-login', handleScopeChange);
+    return () => {
+      window.removeEventListener('campus-changed', handleScopeChange);
+      window.removeEventListener('academic-year-changed', handleScopeChange);
+      window.removeEventListener('cms-auth-login', handleScopeChange);
+    };
   }, [loadSettings]);
 
   const updatePayments = useCallback(async (data) => {

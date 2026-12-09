@@ -1,193 +1,239 @@
-import ThemeSettingsCard from "@/shared/components/ThemeSettingsCard.jsx";
-import React, { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Award,
-  FileText,
-  Save,
-  RotateCcw,
   ArrowRight,
+  Lock,
+  User,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  CheckCircle2,
+  ShieldCheck,
+  X,
 } from "lucide-react";
+import generalSettingsIcon from "@/assets/sidebar-3d/general-settings.svg";
+import ThemeSettingsCard from "@/shared/components/ThemeSettingsCard.jsx";
 import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
 import { Toast } from "@/shared/components/Ui.jsx";
-import { useCampusContext } from "@/context/CampusContext.jsx";
-import { useExamCellTab } from "../statePersistence.js";
-import { getExaminationSettings, updateExaminationSettings } from "@/services/examinationService.js";
-import attendanceTimingImg from "@/assets/settings-3d/attendance-timing.png";
-import templatesImg from "@/assets/settings-3d/templates.png";
-import boardYearImg from "@/assets/settings-3d/board-academic-year.png";
-import { SHOW_HALL_TICKETS } from "../hallTicketsConfig.js";
-import "./ExamCellSettingsPage.css";
-
-const DEFAULT_SETTINGS = {
-  // Grading & Evaluation (Backend /api/v1/examinations/settings)
-  minPassPercentage: 35,
-  maxGraceMarks: 5,
-  gradeScale: "10-Point CGPA (UGC / AICTE Standard)",
-  reevaluationWindowDays: 15,
-  allowNegativeMarking: false,
-  doubleEvaluationTheory: false,
-
-  // Hall Tickets & Attendance
-  minAttendancePercent: 75,
-  condonationThreshold: 65,
-  includePrincipalSign: true,
-  autoLockSeatingHours: 24,
-  allowManualHallTicketRelease: true,
-};
+import apiClient, { getApiErrorMessage } from "@/api/axios.js";
+import { apiEndpoints } from "@/api/apiEndpoints.js";
+import { getAuthUser } from "@/modules/auth/authStorage.js";
+import {
+  passwordRequirementResults,
+  passwordStrength,
+  validateStrongPassword,
+} from "@/modules/auth/passwordPolicy.js";
+import "@/modules/faculty/styles/FacultySettings.css";
 
 export default function ExamCellSettingsPage() {
   const navigate = useNavigate();
-  const campusCtx = useCampusContext();
-  const campusId = campusCtx?.selectedCampusId || campusCtx?.selectedCampus?.campusId || campusCtx?.selectedCampus?.id;
+  const authUser = getAuthUser() || {};
 
-  const [activeTab, setActiveTab] = useExamCellTab({
-    moduleKey: "settings",
-    defaultTab: "grading",
-    tabAliases: {
-      "grading": "grading",
-      "grading-evaluation": "grading",
-      "evaluation": "grading",
-      "results": "grading",
-      "publishing": "grading",
-      "publishing-notifications": "grading",
-      "notifications": "grading",
-      "halltickets": "halltickets",
-      "hall-ticket": "halltickets",
-      "attendance": "halltickets",
-    },
-  });
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState("password"); // "password" | "profile"
 
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [oldPassword, setOldPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showOldPassword, setShowOldPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [passwordSuccess, setPasswordSuccess] = useState(false);
   const [toast, setToast] = useState(null);
-  const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
 
-  const showToast = (message, type = "success") => {
-    setToast({ message, type });
-    setTimeout(() => setToast(null), 3500);
+  const [staffProfile, setStaffProfile] = useState(() => ({
+    fullName:
+      authUser.fullName ||
+      authUser.name ||
+      [authUser.firstName, authUser.lastName].filter(Boolean).join(" ") ||
+      "",
+    employeeId: authUser.employeeId || authUser.empId || "",
+    designation: authUser.designation || authUser.role || "",
+    department: authUser.department || "",
+    email: authUser.email || "",
+    mobile: authUser.mobile || authUser.phone || "",
+  }));
+
+  useEffect(() => {
+    let active = true;
+    apiClient
+      .get("/api/v1/staff/me", { skipErrorLog: true })
+      .then((res) => {
+        if (!active) return;
+        const d = res?.data?.data || res?.data || null;
+        if (!d || typeof d !== "object") return;
+        const fullName =
+          [d.firstName, d.middleName, d.lastName].filter(Boolean).join(" ").trim() ||
+          d.fullName ||
+          d.name ||
+          "";
+        setStaffProfile((prev) => ({
+          fullName: fullName || prev.fullName,
+          employeeId: d.employeeId || prev.employeeId,
+          designation: d.designationName || d.designation || prev.designation,
+          department: d.departmentName || d.department || prev.department,
+          email: d.email || d.personalEmail || prev.email,
+          mobile: d.mobile || d.phone || prev.mobile,
+        }));
+      })
+      .catch(() => {
+        // Keep authenticated session details when /staff/me is restricted
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const policyResults = passwordRequirementResults(newPassword);
+  const strengthLabel = newPassword ? passwordStrength(newPassword) : "";
+  const satisfiedCount = policyResults.filter((r) => r.satisfied).length;
+  const strengthColor =
+    satisfiedCount <= 2 ? "#ef4444" : satisfiedCount < policyResults.length ? "#f59e0b" : "#16a34a";
+  const strengthPercent = (satisfiedCount / policyResults.length) * 100;
+  const isConfirmEntered = Boolean(confirmPassword);
+  const isPasswordsMatch = isConfirmEntered && newPassword === confirmPassword;
+
+  const resetPasswordState = () => {
+    setOldPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+    setShowOldPassword(false);
+    setShowNewPassword(false);
+    setShowConfirmPassword(false);
+    setFormError("");
+    setPasswordSuccess(false);
   };
 
-  // Fetch live examination cell settings from backend
+  const openGeneralModal = (tab = "password") => {
+    resetPasswordState();
+    setActiveTab(tab);
+    setModalOpen(true);
+  };
+
+  const closeGeneralModal = () => {
+    if (isSubmitting) return;
+    resetPasswordState();
+    setModalOpen(false);
+  };
+
   useEffect(() => {
-    let isMounted = true;
-    async function loadBackendSettings() {
-      try {
-        setLoading(true);
-        const data = await getExaminationSettings(campusId);
-        if (data && isMounted) {
-          setSettings((prev) => ({
-            ...prev,
-            minPassPercentage: data.minimumPassingPercentage ?? prev.minPassPercentage,
-            maxGraceMarks: data.maximumGraceMarksLimit ?? prev.maxGraceMarks,
-            gradeScale: data.gradeScaleStandard || prev.gradeScale,
-            reevaluationWindowDays: data.reEvaluationWindowDays ?? prev.reevaluationWindowDays,
-            doubleEvaluationTheory: Boolean(data.enableDoubleEvaluation ?? prev.doubleEvaluationTheory),
-            allowNegativeMarking: Boolean(data.allowNegativeMarking ?? prev.allowNegativeMarking),
-          }));
-          if (data.updatedAt) {
-            setLastUpdatedAt(data.updatedAt);
-          }
-        }
-      } catch (err) {
-        if (isMounted) {
-          showToast("Failed to load examination settings: " + (err?.response?.data?.message || err.message || "Server error"), "error");
-        }
-      } finally {
-        if (isMounted) setLoading(false);
+    if (!modalOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape" && !isSubmitting) {
+        setModalOpen(false);
       }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [modalOpen, isSubmitting]);
+
+  const handleChangePassword = async (e) => {
+    if (e) e.preventDefault();
+    if (isSubmitting) return;
+
+    setFormError("");
+    setPasswordSuccess(false);
+
+    if (!oldPassword.trim() || !newPassword || !confirmPassword) {
+      setFormError("Please fill in all password fields.");
+      return;
+    }
+    if (newPassword !== newPassword.trim()) {
+      setFormError("New password cannot start or end with spaces.");
+      return;
     }
 
-    loadBackendSettings();
-    return () => {
-      isMounted = false;
-    };
-  }, [campusId]);
+    const policyError = validateStrongPassword(newPassword);
+    if (policyError) {
+      setFormError(policyError);
+      return;
+    }
+    if (newPassword === oldPassword) {
+      setFormError("New password cannot be the same as current password.");
+      return;
+    }
+    if (confirmPassword !== newPassword) {
+      setFormError("New password and confirmation password do not match.");
+      return;
+    }
 
-  const handleSave = async (e) => {
-    if (e) e.preventDefault();
-    setSaving(true);
+    setIsSubmitting(true);
     try {
       const payload = {
-        minimumPassingPercentage: Number(settings.minPassPercentage) || 35,
-        maximumGraceMarksLimit: Number(settings.maxGraceMarks) || 0,
-        gradeScaleStandard: settings.gradeScale || "10-Point CGPA (UGC / AICTE Standard)",
-        reEvaluationWindowDays: Number(settings.reevaluationWindowDays) || 15,
-        enableDoubleEvaluation: Boolean(settings.doubleEvaluationTheory),
-        allowNegativeMarking: Boolean(settings.allowNegativeMarking),
+        oldPassword,
+        currentPassword: oldPassword,
+        newPassword,
+        confirmNewPassword: confirmPassword,
+        confirmPassword,
       };
 
-      const result = await updateExaminationSettings(campusId, payload);
-      if (result?.updatedAt) setLastUpdatedAt(result.updatedAt);
+      const response = await apiClient.post(apiEndpoints.auth.changePassword, payload, {
+        timeout: 10000,
+      });
 
-      showToast("Exam Cell settings saved and applied to database successfully!", "success");
-    } catch (err) {
-      console.error("Failed to save examination settings:", err);
-      showToast("Failed to save settings: " + (err?.response?.data?.message || err.message || "Server error"), "error");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleReset = async () => {
-    if (window.confirm("Are you sure you want to restore default Exam Cell settings?")) {
-      setSettings(DEFAULT_SETTINGS);
-      try {
-        setSaving(true);
-        const defaultPayload = {
-          minimumPassingPercentage: 35,
-          maximumGraceMarksLimit: 5,
-          gradeScaleStandard: "10-Point CGPA (UGC / AICTE Standard)",
-          reEvaluationWindowDays: 15,
-          enableDoubleEvaluation: false,
-          allowNegativeMarking: false,
-        };
-        const result = await updateExaminationSettings(campusId, defaultPayload);
-        if (result?.updatedAt) setLastUpdatedAt(result.updatedAt);
-        showToast("Restored system default Exam Cell settings in database.", "info");
-      } catch (err) {
-        console.error("Failed to reset examination settings:", err);
-        showToast("Failed to restore default settings: " + (err?.response?.data?.message || err.message || "Server error"), "error");
-      } finally {
-        setSaving(false);
+      const body = response?.data;
+      if (
+        body &&
+        (body.success === false ||
+          body.Success === false ||
+          body.status === false ||
+          body.Status === false)
+      ) {
+        setFormError(
+          body.message ||
+            body.Message ||
+            "Failed to update password. Please check your current password."
+        );
+        return;
       }
+
+      const successMsg =
+        (typeof body === "string" && body.trim()) ||
+        body?.message ||
+        body?.Message ||
+        "Password changed successfully.";
+
+      try {
+        window.localStorage.removeItem("pirnav-remember-credentials");
+      } catch {
+        /* ignore storage cleanup errors */
+      }
+
+      resetPasswordState();
+      setPasswordSuccess(true);
+      setToast({ message: successMsg, type: "success" });
+      setTimeout(() => {
+        setModalOpen(false);
+        setPasswordSuccess(false);
+      }, 900);
+    } catch (err) {
+      const status = err?.response?.status;
+      const apiMsg = getApiErrorMessage(err);
+      if (status === 401) {
+        setFormError(
+          apiMsg && !/session has expired/i.test(apiMsg)
+            ? apiMsg
+            : "Current password is incorrect or your session has expired."
+        );
+      } else {
+        setFormError(
+          apiMsg ||
+            err?.response?.data?.title ||
+            "Failed to change password. Please check your current password and try again."
+        );
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
-
-  const updateSetting = (key, value) => {
-    setSettings((prev) => ({ ...prev, [key]: value }));
-  };
-
-  const quickLinks = [
-    {
-      title: "Attendance Timing",
-      desc: "Work shifts, check-in thresholds and late rules for staff and biometric terminals.",
-      to: "/exam-cell-dashboard/attendance-timing",
-      image: attendanceTimingImg,
-      btn: "Configure Timings",
-    },
-    {
-      title: "Certificate Templates",
-      desc: "Customize marksheet, transfer and bona fide certificate layouts.",
-      to: "/exam-cell-dashboard/certificates",
-      image: templatesImg,
-      btn: "Manage Templates",
-    },
-    {
-      title: "Board & Academic Year",
-      desc: "Configure educational boards, active academic calendars, and date intervals.",
-      to: "/dashboard/board-academic-year",
-      image: boardYearImg,
-      btn: "Manage Board",
-    },
-  ];
 
   return (
     <DashboardLayout
-      title="Exam Cell Settings"
-      subtitle="Manage examination policies, grading thresholds, and publication options."
-      breadcrumb={["Home", "Exam Cell", "Settings"]}
+      title="Settings"
+      subtitle="Manage your exam cell account, profile settings, password, and appearance preferences."
+      breadcrumb={["Exam Cell", "Settings"]}
     >
       {toast && (
         <Toast
@@ -197,270 +243,313 @@ export default function ExamCellSettingsPage() {
         />
       )}
 
-      {/* QUICK SYSTEM MODULES CARDS */}
-      <div style={{ marginBottom: "20px" }}>
-        <ThemeSettingsCard />
-      </div>
-      <section className="ec-settings-quick-grid">
-        {quickLinks.map((item) => (
-          <article key={item.title} className="ec-settings-quick-card">
-            <div className="ec-settings-quick-icon">
-              <img src={item.image} alt="" aria-hidden="true" />
+      {/* Two-card Settings Grid matching Parent Settings layout */}
+      <div
+        className="faculty-settings-grid"
+        style={{
+          gridTemplateColumns: "repeat(auto-fill, minmax(320px, 380px))",
+          gap: "20px",
+          marginTop: "6px",
+        }}
+      >
+        <article className="faculty-settings-card is-featured">
+          <div className="faculty-settings-card-body">
+            <div className="faculty-settings-card-header">
+              <div className="faculty-settings-card-icon">
+                <img
+                  className="faculty-settings-card-image"
+                  src={generalSettingsIcon}
+                  alt=""
+                  aria-hidden="true"
+                />
+              </div>
+              <h3>General Settings</h3>
             </div>
-            <div className="ec-settings-quick-content">
-              <h4>{item.title}</h4>
-              <p>{item.desc}</p>
-              <button
-                type="button"
-                className="cms-btn cms-btn-outline"
-                onClick={() => navigate(item.to)}
-              >
-                {item.btn} <ArrowRight size={13} />
-              </button>
-            </div>
-          </article>
-        ))}
-      </section>
-
-      {/* MAIN SETTINGS PANEL */}
-      <div className="cms-card ec-settings-container">
-        {/* NAV TABS */}
-        <div className="ec-settings-tabs">
-          <button
-            type="button"
-            className={`ec-settings-tab ${activeTab === "grading" ? "is-active" : ""}`}
-            onClick={() => setActiveTab("grading")}
-          >
-            <Award size={16} />
-            <span>Grading &amp; Evaluation</span>
-          </button>
-          {SHOW_HALL_TICKETS && (
+            <p>
+              Manage personal profile details, contact information, update account password, and security preferences.
+            </p>
+          </div>
+          <div className="faculty-settings-card-footer">
             <button
               type="button"
-              className={`ec-settings-tab ${activeTab === "halltickets" ? "is-active" : ""}`}
-              onClick={() => setActiveTab("halltickets")}
-            >
-              <FileText size={16} />
-              <span>Hall Ticket &amp; Attendance</span>
-            </button>
-          )}
-        </div>
-
-        {/* SETTINGS CONTENT FORM */}
-        <form onSubmit={handleSave} className="ec-settings-form">
-          {(!SHOW_HALL_TICKETS || activeTab !== "halltickets") && (
-            <div className="ec-settings-section">
-              <div className="ec-settings-section-head">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "8px" }}>
-                  <h3>Grading Criteria &amp; Moderation Rules</h3>
-                  {lastUpdatedAt && (
-                    <span style={{ fontSize: "12px", color: "var(--text-muted, #64748b)" }}>
-                      Live Synced • Updated: {new Date(lastUpdatedAt).toLocaleString()}
-                    </span>
-                  )}
-                </div>
-                <p>Define standard academic pass parameters, grace allowances, and scoring systems.</p>
-              </div>
-
-              <div className="ec-form-grid-2">
-                <div className="cms-field">
-                  <label>
-                    Minimum Passing Percentage (%)
-                    <span className="ec-field-hint">Percentage required in each subject to qualify as PASS</span>
-                  </label>
-                  <input
-                    type="number"
-                    min="20"
-                    max="60"
-                    className="cms-input"
-                    value={settings.minPassPercentage}
-                    onChange={(e) => updateSetting("minPassPercentage", Number(e.target.value))}
-                  />
-                </div>
-
-                <div className="cms-field">
-                  <label>
-                    Maximum Grace Marks Limit
-                    <span className="ec-field-hint">Marks that can be moderated by Exam Controller</span>
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="15"
-                    className="cms-input"
-                    value={settings.maxGraceMarks}
-                    onChange={(e) => updateSetting("maxGraceMarks", Number(e.target.value))}
-                  />
-                </div>
-
-                <div className="cms-field">
-                  <label>
-                    Grade Scale Standard
-                    <span className="ec-field-hint">Calculation convention used on report cards</span>
-                  </label>
-                  <select
-                    className="cms-input"
-                    value={
-                      /percentage/i.test(settings.gradeScale)
-                        ? "Percentage & Divisions (1st, 2nd, 3rd)"
-                        : /letter/i.test(settings.gradeScale)
-                        ? "Letter Grades (A+, A, B, C, D, F)"
-                        : "10-Point CGPA (UGC / AICTE Standard)"
-                    }
-                    onChange={(e) => updateSetting("gradeScale", e.target.value)}
-                  >
-                    <option value="10-Point CGPA (UGC / AICTE Standard)">10-Point CGPA (UGC / AICTE Standard)</option>
-                    <option value="Percentage & Divisions (1st, 2nd, 3rd)">Percentage &amp; Divisions (1st, 2nd, 3rd)</option>
-                    <option value="Letter Grades (A+, A, B, C, D, F)">Letter Grades (A+, A, B, C, D, F)</option>
-                  </select>
-                </div>
-
-                <div className="cms-field">
-                  <label>
-                    Re-Evaluation Application Window (Days)
-                    <span className="ec-field-hint">Days after result publication student can apply</span>
-                  </label>
-                  <input
-                    type="number"
-                    min="3"
-                    max="45"
-                    className="cms-input"
-                    value={settings.reevaluationWindowDays}
-                    onChange={(e) => updateSetting("reevaluationWindowDays", Number(e.target.value))}
-                  />
-                </div>
-              </div>
-
-              <div className="ec-toggle-group">
-                <label className="ec-toggle-label">
-                  <input
-                    type="checkbox"
-                    checked={settings.doubleEvaluationTheory}
-                    onChange={(e) => updateSetting("doubleEvaluationTheory", e.target.checked)}
-                  />
-                  <div className="ec-toggle-text">
-                    <strong>Enable Double Evaluation for Major Theory Papers</strong>
-                    <span>Requires marks entry verification by two independent faculty evaluators before finalizing.</span>
-                  </div>
-                </label>
-
-                <label className="ec-toggle-label">
-                  <input
-                    type="checkbox"
-                    checked={settings.allowNegativeMarking}
-                    onChange={(e) => updateSetting("allowNegativeMarking", e.target.checked)}
-                  />
-                  <div className="ec-toggle-text">
-                    <strong>Allow Negative Marking for MCQ / Competitive Practice Tests</strong>
-                    <span>Enables deduction of fractional marks for incorrect answers where configured.</span>
-                  </div>
-                </label>
-              </div>
-            </div>
-          )}
-
-          {SHOW_HALL_TICKETS && activeTab === "halltickets" && (
-            <div className="ec-settings-section">
-              <div className="ec-settings-section-head">
-                <h3>Hall Ticket Issuance &amp; Eligibility Parameters</h3>
-                <p>Enforce minimum biometric attendance rules and seating allocation guidelines.</p>
-              </div>
-
-              <div className="ec-form-grid-2">
-                <div className="cms-field">
-                  <label>
-                    Minimum Attendance Threshold for Hall Ticket (%)
-                    <span className="ec-field-hint">Mandatory overall attendance needed to download admit card</span>
-                  </label>
-                  <input
-                    type="number"
-                    min="50"
-                    max="90"
-                    className="cms-input"
-                    value={settings.minAttendancePercent}
-                    onChange={(e) => updateSetting("minAttendancePercent", Number(e.target.value))}
-                  />
-                </div>
-
-                <div className="cms-field">
-                  <label>
-                    Attendance Condonation Threshold (%)
-                    <span className="ec-field-hint">Medical exemption / special permission approval floor</span>
-                  </label>
-                  <input
-                    type="number"
-                    min="40"
-                    max="75"
-                    className="cms-input"
-                    value={settings.condonationThreshold}
-                    onChange={(e) => updateSetting("condonationThreshold", Number(e.target.value))}
-                  />
-                </div>
-
-                <div className="cms-field">
-                  <label>
-                    Auto-Lock Hall Allocation Before Exam (Hours)
-                    <span className="ec-field-hint">Freezes room and bench re-allocation prior to exam start</span>
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="72"
-                    className="cms-input"
-                    value={settings.autoLockSeatingHours}
-                    onChange={(e) => updateSetting("autoLockSeatingHours", Number(e.target.value))}
-                  />
-                </div>
-              </div>
-
-              <div className="ec-toggle-group">
-                <label className="ec-toggle-label">
-                  <input
-                    type="checkbox"
-                    checked={settings.includePrincipalSign}
-                    onChange={(e) => updateSetting("includePrincipalSign", e.target.checked)}
-                  />
-                  <div className="ec-toggle-text">
-                    <strong>Include Controller / Principal Digital Signature on Hall Tickets</strong>
-                    <span>Embeds the verified institution seal and signature on generated PDF hall tickets.</span>
-                  </div>
-                </label>
-
-                <label className="ec-toggle-label">
-                  <input
-                    type="checkbox"
-                    checked={settings.allowManualHallTicketRelease}
-                    onChange={(e) => updateSetting("allowManualHallTicketRelease", e.target.checked)}
-                  />
-                  <div className="ec-toggle-text">
-                    <strong>Permit Exam Cell Manual Admit Card Overrides</strong>
-                    <span>Allows Exam Incharge to manually generate Hall Ticket for eligible special cases.</span>
-                  </div>
-                </label>
-              </div>
-            </div>
-          )}
-
-          {/* ACTIONS FOOTER */}
-          <div className="ec-settings-actions">
-            <button
-              type="button"
-              className="cms-btn cms-btn-ghost"
-              onClick={handleReset}
-              disabled={saving}
-            >
-              <RotateCcw size={15} /> Reset to Defaults
-            </button>
-            <button
-              type="submit"
               className="cms-btn cms-btn-primary"
-              disabled={saving}
+              onClick={() => openGeneralModal("password")}
             >
-              <Save size={15} /> {saving ? "Saving Changes..." : "Save Settings"}
+              Manage General Settings <ArrowRight size={14} />
             </button>
           </div>
-        </form>
+        </article>
+
+        <ThemeSettingsCard />
       </div>
+
+      {/* General Settings Management Modal */}
+      {modalOpen && (
+        <div className="faculty-settings-modal-overlay" onClick={closeGeneralModal}>
+          <div className="faculty-settings-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="faculty-settings-modal-head">
+              <h2>
+                <ShieldCheck size={20} className="faculty-settings-shield-icon" />
+                General Settings Management
+              </h2>
+              <button
+                type="button"
+                className="faculty-settings-modal-close"
+                onClick={closeGeneralModal}
+                aria-label="Close"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="faculty-settings-tabs" role="tablist" aria-label="General settings">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "password"}
+                className={`faculty-settings-tab-btn ${activeTab === "password" ? "is-active" : ""}`}
+                onClick={() => {
+                  setActiveTab("password");
+                  setFormError("");
+                  setPasswordSuccess(false);
+                }}
+              >
+                <Lock size={15} /> Reset / Change Password
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "profile"}
+                className={`faculty-settings-tab-btn ${activeTab === "profile" ? "is-active" : ""}`}
+                onClick={() => setActiveTab("profile")}
+              >
+                <User size={15} /> Profile Details
+              </button>
+            </div>
+
+            {activeTab === "password" && (
+              <form onSubmit={handleChangePassword} noValidate>
+                <div className="faculty-settings-modal-body">
+                  {formError && (
+                    <div className="faculty-settings-alert error" role="alert">
+                      <AlertCircle size={16} style={{ flexShrink: 0 }} />
+                      <span>{formError}</span>
+                    </div>
+                  )}
+                  {passwordSuccess && (
+                    <div className="faculty-settings-alert success">
+                      <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
+                      <span>Password changed successfully!</span>
+                    </div>
+                  )}
+
+                  <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                    <div className="faculty-settings-field">
+                      <label htmlFor="ec-old-pass">Current Password</label>
+                      <div className="faculty-settings-password-wrap">
+                        <input
+                          id="ec-old-pass"
+                          type={showOldPassword ? "text" : "password"}
+                          placeholder="Enter current password"
+                          value={oldPassword}
+                          onChange={(e) => {
+                            setOldPassword(e.target.value);
+                            if (formError) setFormError("");
+                          }}
+                          autoComplete="current-password"
+                          disabled={isSubmitting}
+                          required
+                        />
+                        <button
+                          type="button"
+                          className="faculty-settings-password-toggle"
+                          onClick={() => setShowOldPassword((v) => !v)}
+                          aria-label={showOldPassword ? "Hide current password" : "Show current password"}
+                          tabIndex={-1}
+                          disabled={isSubmitting}
+                        >
+                          {showOldPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="faculty-settings-field">
+                      <label htmlFor="ec-new-pass">New Password</label>
+                      <div className="faculty-settings-password-wrap">
+                        <input
+                          id="ec-new-pass"
+                          type={showNewPassword ? "text" : "password"}
+                          placeholder="Enter new password (min 8 characters)"
+                          value={newPassword}
+                          onChange={(e) => {
+                            setNewPassword(e.target.value);
+                            if (formError) setFormError("");
+                          }}
+                          autoComplete="new-password"
+                          disabled={isSubmitting}
+                          required
+                        />
+                        <button
+                          type="button"
+                          className="faculty-settings-password-toggle"
+                          onClick={() => setShowNewPassword((v) => !v)}
+                          aria-label={showNewPassword ? "Hide new password" : "Show new password"}
+                          tabIndex={-1}
+                          disabled={isSubmitting}
+                        >
+                          {showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                      {newPassword.length > 0 ? (
+                        <div className="faculty-password-strength-box">
+                          <div className="faculty-password-strength-label">
+                            <span>Password Strength</span>
+                            <span style={{ color: strengthColor, fontWeight: 700 }}>
+                              {strengthLabel}
+                            </span>
+                          </div>
+                          <div className="faculty-password-strength-bar-bg">
+                            <div
+                              className="faculty-password-strength-bar-fill"
+                              style={{ width: `${strengthPercent}%`, backgroundColor: strengthColor }}
+                            />
+                          </div>
+                          <div className="faculty-password-criteria-list">
+                            {policyResults.map((req) => (
+                              <span
+                                key={req.key}
+                                className={`faculty-password-criteria-item ${req.satisfied ? "met" : ""}`}
+                              >
+                                {req.satisfied ? "✓" : "○"} {req.label}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="faculty-settings-hint">
+                          Include 8+ characters, uppercase, lowercase, number, and symbol.
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="faculty-settings-field">
+                      <label htmlFor="ec-conf-pass">Confirm New Password</label>
+                      <div className="faculty-settings-password-wrap">
+                        <input
+                          id="ec-conf-pass"
+                          type={showConfirmPassword ? "text" : "password"}
+                          placeholder="Re-enter new password"
+                          value={confirmPassword}
+                          onChange={(e) => {
+                            setConfirmPassword(e.target.value);
+                            if (formError) setFormError("");
+                          }}
+                          autoComplete="new-password"
+                          disabled={isSubmitting}
+                          required
+                        />
+                        <button
+                          type="button"
+                          className="faculty-settings-password-toggle"
+                          onClick={() => setShowConfirmPassword((v) => !v)}
+                          aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                          tabIndex={-1}
+                          disabled={isSubmitting}
+                        >
+                          {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                      {isConfirmEntered && (
+                        <div style={{ marginTop: 4 }}>
+                          {isPasswordsMatch ? (
+                            <span style={{ fontSize: 11, color: "#16a34a", fontWeight: 600 }}>
+                              ✓ Passwords match
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: 11, color: "#dc2626", fontWeight: 600 }}>
+                              ✕ Passwords do not match
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="faculty-settings-modal-foot">
+                  <button
+                    type="button"
+                    className="cms-btn cms-btn-ghost"
+                    onClick={closeGeneralModal}
+                    disabled={isSubmitting}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="cms-btn cms-btn-primary"
+                    disabled={isSubmitting}
+                  >
+                    {isSubmitting ? "Changing Password..." : "Change Password"}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {activeTab === "profile" && (
+              <div>
+                <div className="faculty-settings-modal-body">
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                    <div className="faculty-settings-field">
+                      <label>Full Name</label>
+                      <input type="text" value={staffProfile.fullName || "—"} disabled />
+                    </div>
+                    <div className="faculty-settings-field">
+                      <label>Employee ID</label>
+                      <input type="text" value={staffProfile.employeeId || "—"} disabled />
+                    </div>
+                    <div className="faculty-settings-field">
+                      <label>Designation</label>
+                      <input type="text" value={staffProfile.designation || "—"} disabled />
+                    </div>
+                    <div className="faculty-settings-field">
+                      <label>Department</label>
+                      <input type="text" value={staffProfile.department || "—"} disabled />
+                    </div>
+                    <div className="faculty-settings-field">
+                      <label>Email</label>
+                      <input type="text" value={staffProfile.email || "—"} disabled />
+                    </div>
+                    <div className="faculty-settings-field">
+                      <label>Mobile</label>
+                      <input type="text" value={staffProfile.mobile || "—"} disabled />
+                    </div>
+                  </div>
+                </div>
+                <div className="faculty-settings-modal-foot">
+                  <button
+                    type="button"
+                    className="cms-btn cms-btn-ghost"
+                    onClick={closeGeneralModal}
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    className="cms-btn cms-btn-primary"
+                    onClick={() => {
+                      closeGeneralModal();
+                      navigate("/exam-cell-dashboard/profile");
+                    }}
+                  >
+                    Open My Profile <ArrowRight size={14} />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </DashboardLayout>
   );
 }

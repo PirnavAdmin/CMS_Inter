@@ -25,6 +25,18 @@ export const useMenuItems = () => {
 
   useEffect(() => {
     loadMenuItems();
+
+    const handleScopeChange = () => {
+      loadMenuItems();
+    };
+    window.addEventListener('campus-changed', handleScopeChange);
+    window.addEventListener('academic-year-changed', handleScopeChange);
+    window.addEventListener('cms-auth-login', handleScopeChange);
+    return () => {
+      window.removeEventListener('campus-changed', handleScopeChange);
+      window.removeEventListener('academic-year-changed', handleScopeChange);
+      window.removeEventListener('cms-auth-login', handleScopeChange);
+    };
   }, [loadMenuItems]);
 
   const createMenuItem = useCallback(async (data) => {

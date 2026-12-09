@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChefHat, ArrowRight, Clock, CheckCircle2, AlertCircle, XCircle } from 'lucide-react';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 
 export const KitchenRequestsCard = ({ requests = [], loading = false, selectedOutletName = 'All Campus Outlets' }) => {
   const navigate = useNavigate();
@@ -63,7 +64,7 @@ export const KitchenRequestsCard = ({ requests = [], loading = false, selectedOu
   const itemsList = Array.isArray(requests) ? requests : [];
 
   const handleNavigate = () => {
-    navigate('/admin-dashboard/canteen/inventory', { state: { tab: 'kitchen-requests' } });
+    navigate(adminCanteenPath('inventory'), { state: { tab: 'kitchen-requests' } });
   };
 
   return (

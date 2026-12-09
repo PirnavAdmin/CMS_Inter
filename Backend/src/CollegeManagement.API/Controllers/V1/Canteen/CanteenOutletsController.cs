@@ -80,10 +80,10 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         }
 
         /// <summary>
-        /// Creates a new canteen outlet (Admin role required)
+        /// Creates a new canteen outlet (Admin / Canteen Manager role required)
         /// </summary>
         [HttpPost]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Policy = "RequireCanteenAdmin")]
         [ProducesResponseType(typeof(CanteenApiResponse<CanteenOutletDto>), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(CanteenApiResponse<CanteenOutletDto>), StatusCodes.Status400BadRequest)]
         public async Task<IActionResult> Create([FromBody] CreateCanteenOutletDto dto)
@@ -108,10 +108,10 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         }
 
         /// <summary>
-        /// Updates an existing canteen outlet's details (Admin role required)
+        /// Updates an existing canteen outlet's details (Admin / Canteen Manager role required)
         /// </summary>
         [HttpPut("{id:int}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Policy = "RequireCanteenAdmin")]
         [ProducesResponseType(typeof(CanteenApiResponse<CanteenOutletDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(CanteenApiResponse<CanteenOutletDto>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(CanteenApiResponse<CanteenOutletDto>), StatusCodes.Status404NotFound)]
@@ -137,10 +137,10 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         }
 
         /// <summary>
-        /// Toggles active/inactive status of an outlet (Admin role required)
+        /// Toggles active/inactive status of an outlet (Admin / Canteen Manager role required)
         /// </summary>
         [HttpPatch("{id:int}/status")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Policy = "RequireCanteenAdmin")]
         [ProducesResponseType(typeof(CanteenApiResponse<CanteenOutletDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(CanteenApiResponse<CanteenOutletDto>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(CanteenApiResponse<CanteenOutletDto>), StatusCodes.Status404NotFound)]
@@ -160,10 +160,10 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         }
 
         /// <summary>
-        /// Deletes an outlet (Admin role required)
+        /// Deletes an outlet (Admin / Canteen Manager role required)
         /// </summary>
         [HttpDelete("{id:int}")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Policy = "RequireCanteenAdmin")]
         [ProducesResponseType(typeof(CanteenApiResponse<bool>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(CanteenApiResponse<bool>), StatusCodes.Status404NotFound)]
         public async Task<IActionResult> Delete([FromRoute] int id)
@@ -200,10 +200,10 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         }
 
         /// <summary>
-        /// Updates operational settings for an outlet (Admin role required)
+        /// Updates operational settings for an outlet (Admin / Canteen Manager role required)
         /// </summary>
         [HttpPut("{id:int}/settings")]
-        [Authorize(Roles = "Admin")]
+        [Authorize(Policy = "RequireCanteenAdmin")]
         [ProducesResponseType(typeof(CanteenApiResponse<CanteenOutletSettingDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(CanteenApiResponse<CanteenOutletSettingDto>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(CanteenApiResponse<CanteenOutletSettingDto>), StatusCodes.Status404NotFound)]

@@ -22,6 +22,8 @@
 .cashier-shell .canteen-cards-grid-3 .donut:before{inset:16px}
 .cashier-shell .canteen-cards-grid-3 .breakdown p{font-size:12px;margin:3px 0;white-space:nowrap}
 .cashier-shell .canteen-cards-grid-3 .table-wrap{max-height:200px;overflow:auto}
+.cashier-shell .canteen-cards-grid-3 .table-wrap table{font-size:12px}
+.cashier-shell .canteen-cards-grid-3 .table-wrap th,.cashier-shell .canteen-cards-grid-3 .table-wrap td{padding:7px 8px}
 .cashier-shell .cashier-page-title{gap:12px;margin-bottom:10px}
 .cashier-shell .dashboard-only-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;margin-bottom:12px}
 .cashier-shell .dashboard-only-grid>section{min-width:0}

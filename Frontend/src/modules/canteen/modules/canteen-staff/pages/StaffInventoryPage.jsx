@@ -65,6 +65,7 @@ export const StaffInventoryPage = () => {
     stockRequests,
     loading,
     error,
+    inventoryRestricted,
     refreshInventory,
     createRequest,
     confirmReceipt,
@@ -883,6 +884,13 @@ export const StaffInventoryPage = () => {
         }
       />
 
+      {inventoryRestricted && !error && (
+        <div className={styles.infoBanner} role="status">
+          <AlertCircle size={16} />
+          <span>Kitchen inventory endpoints are restricted for your current role. Contact Canteen Admin to enable inventory permissions.</span>
+        </div>
+      )}
+
       {error && (
         <div className={styles.errorBanner} role="alert">
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -1372,8 +1380,26 @@ export const StaffInventoryPage = () => {
         title="Request Stock from Central Admin"
         subtitle={activeOutletName ? `${activeOutletName} • Requisition will be reviewed and dispatched by Admin` : undefined}
         maxWidth="560px"
+        respectNavbar
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setIsRequestModalOpen(false)} disabled={isSubmittingRequest}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="staff-stock-request-form"
+              variant="primary"
+              icon={Send}
+              loading={isSubmittingRequest}
+              disabled={!requestItemName}
+            >
+              Submit Request to Admin
+            </Button>
+          </>
+        }
       >
-        <form onSubmit={handleSubmitStockRequest} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form id="staff-stock-request-form" onSubmit={handleSubmitStockRequest} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
               <label style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)' }}>
@@ -1464,7 +1490,7 @@ export const StaffInventoryPage = () => {
             </div>
           ) : null}
 
-          <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '12px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
                 Requested Quantity <span style={{ color: 'var(--color-danger)' }}>*</span>
@@ -1503,7 +1529,7 @@ export const StaffInventoryPage = () => {
             </div>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
                 Priority Level
@@ -1571,21 +1597,6 @@ export const StaffInventoryPage = () => {
               onChange={(e) => setRequestReason(e.target.value)}
               className={styles.formTextarea}
             />
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', paddingTop: '8px', borderTop: '1px solid var(--border-color)' }}>
-            <Button variant="secondary" onClick={() => setIsRequestModalOpen(false)} disabled={isSubmittingRequest}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              icon={Send}
-              loading={isSubmittingRequest}
-              disabled={!requestItemName}
-            >
-              Submit Request to Admin
-            </Button>
           </div>
         </form>
       </Modal>

@@ -663,6 +663,12 @@ export default function AppRoutes() {
         <Route path="/inventory-dashboard/*" element={<InventoryDashboard />} />
       </Route>
 
+      {/* Canteen Manager Dedicated Portal */}
+      <Route element={<ProtectedRoute requireCanteenManager />}>
+        <Route path="/canteen-manager/*" element={<Suspense fallback={<SettingsFallback />}><AdminCanteenRoutes managerPortal /></Suspense>} />
+        <Route path="/canteen-admin/*" element={<Navigate to="/canteen-manager" replace />} />
+      </Route>
+
       {/* Canteen Cashier POS Portal */}
       <Route element={<ProtectedRoute requireCashier />}>
         <Route path="/cashier-dashboard/*" element={<Suspense fallback={<SettingsFallback />}><CashierPortalRoutes /></Suspense>} />

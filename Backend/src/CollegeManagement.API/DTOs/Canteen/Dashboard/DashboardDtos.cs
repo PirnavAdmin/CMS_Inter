@@ -1,4 +1,4 @@
-﻿namespace CollegeManagement.API.DTOs.Canteen.Dashboard
+namespace CollegeManagement.API.DTOs.Canteen.Dashboard
 {
     public class DashboardSummaryDto
     {
@@ -6,6 +6,7 @@
         public decimal TotalSales { get; set; }
         public int ActiveOrders { get; set; }
         public int TotalOrders { get; set; }
+        public int TodayOrders { get; set; }
         public int PendingOrders { get; set; }
         public int AcceptedOrders { get; set; }
         public int PreparingOrders { get; set; }
@@ -48,6 +49,9 @@
         public decimal Total { get; set; }
         public decimal TotalAmount { get; set; }
         public string Status { get; set; } = "Preparing";
+        public string PaymentStatus { get; set; } = string.Empty;
+        public string PaymentMethod { get; set; } = string.Empty;
+        public DateTime OrderDate { get; set; }
         public string ElapsedTime { get; set; } = "5m";
         public string OrderTime { get; set; } = string.Empty;
     }

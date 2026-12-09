@@ -1,8 +1,8 @@
-import React, { lazy, Suspense } from 'react';
+import React, { lazy, Suspense, useMemo } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import DashboardLayout from '@/shared/layouts/DashboardLayout/DashboardLayout.jsx';
 import { getAuthUser } from '@/modules/auth/authStorage.js';
-import { isCanteenAdminRole } from '@/routes/ProtectedRoute.jsx';
+import { isCanteenManagerRole } from '@/routes/ProtectedRoute.jsx';
 import { CanteenProviders } from '../app/providers/CanteenProviders';
 import { FacultyProvider } from '@/modules/faculty/FacultyContext.jsx';
 import './AdminCanteenRoutes.css';
@@ -30,32 +30,38 @@ const FacultyReimbursement = lazy(() => import('@/modules/faculty/pages/FacultyR
 const FacultyHolidays = lazy(() => import('@/modules/faculty/pages/FacultyHolidays.jsx'));
 const FacultyProfile = lazy(() => import('@/modules/faculty/pages/FacultyProfile.jsx'));
 
-const ROUTE_HEADERS = [
-  { prefix: '/admin-dashboard/canteen/my-attendance', title: 'My Attendance', subtitle: 'Daily check-in, check-out, attendance history and regularization' },
-  { prefix: '/admin-dashboard/canteen/leave', title: 'Staff Leave', subtitle: 'Apply for leave, check balances and track approvals' },
-  { prefix: '/admin-dashboard/canteen/reimbursements', title: 'Reimbursements', subtitle: 'Submit expense claims and track reimbursement payouts' },
-  { prefix: '/admin-dashboard/canteen/holidays', title: 'Holidays', subtitle: 'View published academic and institutional holidays' },
-  { prefix: '/admin-dashboard/canteen/profile', title: 'My Profile', subtitle: 'View and manage your staff profile and documents' },
+const buildRouteHeaders = (basePath) => [
+  { prefix: `${basePath}/my-attendance`, title: 'My Attendance', subtitle: 'Daily check-in, check-out, attendance history and regularization' },
+  { prefix: `${basePath}/leave`, title: 'Staff Leave', subtitle: 'Apply for leave, check balances and track approvals' },
+  { prefix: `${basePath}/reimbursements`, title: 'Reimbursements', subtitle: 'Submit expense claims and track reimbursement payouts' },
+  { prefix: `${basePath}/holidays`, title: 'Holidays', subtitle: 'View published academic and institutional holidays' },
+  { prefix: `${basePath}/profile`, title: 'My Profile', subtitle: 'View and manage your staff profile and documents' },
 ];
 
-const CANTEEN_MANAGEMENT_TABS = [
-  { to: '/admin-dashboard/canteen', label: 'Dashboard', end: true },
-  { to: '/admin-dashboard/canteen/menu', label: 'Menu' },
-  { to: '/admin-dashboard/canteen/orders', label: 'Orders' },
-  { to: '/admin-dashboard/canteen/inventory', label: 'Inventory' },
-  { to: '/admin-dashboard/canteen/outlets', label: 'Outlets' },
-  { to: '/admin-dashboard/canteen/categories', label: 'Categories' },
-  { to: '/admin-dashboard/canteen/reports', label: 'Reports' },
-  { to: '/admin-dashboard/canteen/feedback', label: 'Feedback' },
-  { to: '/admin-dashboard/canteen/wallets', label: 'Wallets' },
-  { to: '/admin-dashboard/canteen/settings', label: 'Settings' },
+const buildManagementTabs = (basePath) => [
+  { to: basePath, label: 'Dashboard', end: true },
+  { to: `${basePath}/menu`, label: 'Menu' },
+  { to: `${basePath}/orders`, label: 'Orders' },
+  { to: `${basePath}/inventory`, label: 'Inventory' },
+  { to: `${basePath}/outlets`, label: 'Outlets' },
+  { to: `${basePath}/categories`, label: 'Categories' },
+  { to: `${basePath}/reports`, label: 'Reports' },
+  { to: `${basePath}/feedback`, label: 'Feedback' },
+  { to: `${basePath}/wallets`, label: 'Wallets' },
+  { to: `${basePath}/settings`, label: 'Settings' },
 ];
 
-export default function AdminCanteenRoutes() {
+export default function AdminCanteenRoutes({ managerPortal = false }) {
   const { pathname } = useLocation();
   const user = getAuthUser();
-  const isCanteenAdmin = isCanteenAdminRole(user?.role, user);
-  const headerMeta = ROUTE_HEADERS.find((item) => pathname.startsWith(item.prefix)) || {
+  const isCanteenManager = isCanteenManagerRole(user?.role, user);
+  const isManagerRoute = managerPortal || pathname.startsWith('/canteen-manager') || isCanteenManager;
+  const basePath = isManagerRoute ? '/canteen-manager' : '/admin-dashboard/canteen';
+
+  const routeHeaders = useMemo(() => buildRouteHeaders(basePath), [basePath]);
+  const managementTabs = useMemo(() => buildManagementTabs(basePath), [basePath]);
+
+  const headerMeta = routeHeaders.find((item) => pathname.startsWith(item.prefix)) || {
     title: 'Canteen Management',
     subtitle: 'Outlets, Menus, Orders, Inventory & Reports',
   };
@@ -65,15 +71,15 @@ export default function AdminCanteenRoutes() {
       title={headerMeta.title}
       subtitle={headerMeta.subtitle}
       breadcrumb={[{ label: 'Campus Canteen' }, { label: headerMeta.title }]}
-      profilePath={isCanteenAdmin ? "/admin-dashboard/canteen/profile" : "/admin-dashboard/settings/my-profile"}
-      showBoardSelector={!isCanteenAdmin}
-      hidePageHeader={isCanteenAdmin}
+      profilePath={isManagerRoute ? '/canteen-manager/profile' : '/admin-dashboard/settings/my-profile'}
+      showBoardSelector={!isManagerRoute}
+      hidePageHeader={isManagerRoute}
     >
       <CanteenProviders embedded>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
-          {!isCanteenAdmin && (
+          {!isManagerRoute && (
             <nav className="canteen-admin-tabs" aria-label="Canteen Management navigation">
-              {CANTEEN_MANAGEMENT_TABS.map((tab) => (
+              {managementTabs.map((tab) => (
                 <NavLink
                   key={tab.to}
                   to={tab.to}
@@ -90,7 +96,7 @@ export default function AdminCanteenRoutes() {
           <Suspense fallback={<div style={{ padding: '24px' }}>Loading Canteen module...</div>}>
             <Routes>
               <Route index element={<DashboardPage />} />
-              <Route path="dashboard" element={<Navigate to="/admin-dashboard/canteen" replace />} />
+              <Route path="dashboard" element={<Navigate to={basePath} replace />} />
               <Route path="menu" element={<MenuListPage />} />
               <Route path="orders" element={<OrderListPage />} />
               <Route path="inventory" element={<InventoryPage />} />
@@ -146,7 +152,7 @@ export default function AdminCanteenRoutes() {
                   </FacultyProvider>
                 }
               />
-              <Route path="*" element={<Navigate to="/admin-dashboard/canteen" replace />} />
+              <Route path="*" element={<Navigate to={basePath} replace />} />
             </Routes>
           </Suspense>
         </div>

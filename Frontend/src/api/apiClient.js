@@ -205,9 +205,19 @@ apiClient.interceptors.request.use(
       const u = getAuthUser();
       const suffix = u?.collegeId ? `_c${u.collegeId}` : "";
 
-      const selectedCampusId = suffix
+      const storedSelectedCampusId = suffix
         ? (window.localStorage.getItem(`cms_selected_campus_id${suffix}`) || (u?.campusId ? String(u.campusId) : ""))
         : (window.localStorage.getItem("cms_selected_campus_id") || (u?.campusId ? String(u.campusId) : ""));
+
+      // Canteen staff accounts are scoped to their authenticated campus. Do not let
+      // a campus selection left by another login override that tenant context.
+      const isCanteenRequest = /\/api\/v\d+\/canteen(?:-|\/)/i.test(String(config.url || ""));
+      const roleName = String(u?.roleName ?? u?.role ?? u?.RoleName ?? "").trim().toLowerCase();
+      const isPlatformAdmin = ["admin", "principal", "super admin", "superadmin"].includes(roleName);
+      const authenticatedCampusId = u?.campusId ?? u?.CampusId;
+      const selectedCampusId = isCanteenRequest && !isPlatformAdmin
+        ? (authenticatedCampusId && Number(authenticatedCampusId) > 0 ? String(authenticatedCampusId) : "")
+        : storedSelectedCampusId;
 
       const collegeId = u?.collegeId ?? u?.CollegeId;
 

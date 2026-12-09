@@ -7,6 +7,7 @@ import { StatusBadge } from '../../../../components/common/StatusBadge';
 import { Card } from '../../../../components/common/Card';
 import { ConfirmationModal } from '../../../../components/common/ConfirmationModal';
 import { formatDate } from '../utils/categoryFormatters';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 import {
   Edit,
   ArrowLeft,
@@ -44,7 +45,7 @@ export const CategoryDetailsPage = () => {
         <PageHeader
           title="Category Details"
           breadcrumbItems={[
-            { label: 'Food Categories', path: '/admin-dashboard/canteen/categories' },
+            { label: 'Food Categories', path: adminCanteenPath('categories') },
             { label: 'Details' }
           ]}
         />
@@ -53,7 +54,7 @@ export const CategoryDetailsPage = () => {
             <p style={{ color: 'var(--text-secondary)', marginBottom: '16px' }}>
               The requested food category does not exist or may have been deleted.
             </p>
-            <Button variant="primary" onClick={() => navigate('/admin-dashboard/canteen/categories')}>
+            <Button variant="primary" onClick={() => navigate(adminCanteenPath('categories'))}>
               Return to Category List
             </Button>
           </div>
@@ -81,7 +82,7 @@ export const CategoryDetailsPage = () => {
         description={`Display Order Rank: #${category.displayOrder} • Category ID: ${category.id}`}
         badge={<StatusBadge status={category.status} />}
         breadcrumbItems={[
-          { label: 'Food Categories', path: '/admin-dashboard/canteen/categories' },
+          { label: 'Food Categories', path: adminCanteenPath('categories') },
           { label: category.name }
         ]}
         actions={
@@ -89,7 +90,7 @@ export const CategoryDetailsPage = () => {
             <Button
               variant="secondary"
               icon={ArrowLeft}
-              onClick={() => navigate('/admin-dashboard/canteen/categories')}
+              onClick={() => navigate(adminCanteenPath('categories'))}
             >
               Back to List
             </Button>
@@ -107,7 +108,7 @@ export const CategoryDetailsPage = () => {
             <Button
               variant="primary"
               icon={Edit}
-              onClick={() => navigate(`/admin-dashboard/canteen/categories/${id}/edit`)}
+              onClick={() => navigate(adminCanteenPath(`categories/${id}/edit`))}
             >
               Edit Category
             </Button>

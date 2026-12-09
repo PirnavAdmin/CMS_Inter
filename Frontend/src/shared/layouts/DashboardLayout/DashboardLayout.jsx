@@ -22,7 +22,7 @@ import CampusContext from "@/context/CampusContext.jsx";
 import { clearAuthSession, getAuthUser, getAuthToken } from "@/modules/auth/authStorage.js";
 import { env } from "@/config/env.js";
 import notificationHubService from "@/services/notificationHubService.js";
-import { isWardenRole, isNonTeachingRole, isCanteenAdminRole } from "@/routes/ProtectedRoute.jsx";
+import { isWardenRole, isNonTeachingRole, isCanteenManagerRole } from "@/routes/ProtectedRoute.jsx";
 import { isExamCellRole } from "@/modules/exam-cell/navigation.js";
 import { getHostelWardenNavigationItem, getParentNavigationItem } from "@/navigation/roleSidebarRegistry.js";
 import { SHOW_HALL_TICKETS } from "@/modules/exam-cell/hallTicketsConfig.js";
@@ -444,16 +444,33 @@ const createSearchIndex = (items) => items.flatMap((g) =>
   ]),
 );
 
-const CANTEEN_ADMIN_USER_SECTION = {
-  section: "HR & Self Service",
-  items: [
-    { to: "/admin-dashboard/canteen/profile", label: "My Profile", icon: staffIcon, moduleKey: "profile" },
-    { to: "/admin-dashboard/canteen/my-attendance", label: "My Attendance", icon: generatedSidebarIcons.staffAttendance, moduleKey: "staff-attendance" },
-    { to: "/admin-dashboard/canteen/leave", label: "Staff Leave", icon: generatedSidebarIcons.staffLeave, moduleKey: "staff-leave-management" },
-    { to: "/admin-dashboard/canteen/reimbursements", label: "Reimbursements", icon: reimbursementIcon, moduleKey: "reimbursement" },
-    { to: "/admin-dashboard/canteen/holidays", label: "Holidays", icon: holidayManagementIcon, moduleKey: "holiday-management" },
-  ],
-};
+const canteenManagerMenu = [
+  {
+    section: "Campus Canteen",
+    items: [
+      { to: "/canteen-manager", label: "Dashboard", icon: dashboardIcon, moduleKey: "canteen-dashboard", legacyModuleKey: "canteen-management" },
+      { to: "/canteen-manager/menu", label: "Menu", icon: subjectsIcon, moduleKey: "canteen-menu", legacyModuleKey: "canteen-management" },
+      { to: "/canteen-manager/orders", label: "Orders", icon: attendanceIcon, moduleKey: "canteen-orders", legacyModuleKey: "canteen-management" },
+      { to: "/canteen-manager/inventory", label: "Inventory", icon: Boxes, moduleKey: "canteen-inventory", legacyModuleKey: "canteen-management" },
+      { to: "/canteen-manager/outlets", label: "Outlets", icon: sectionsIcon, moduleKey: "canteen-outlets", legacyModuleKey: "canteen-management" },
+      { to: "/canteen-manager/categories", label: "Categories", icon: generatedSidebarIcons.groups, moduleKey: "canteen-categories", legacyModuleKey: "canteen-management" },
+      { to: "/canteen-manager/reports", label: "Reports", icon: reportsAnalyticsIcon, moduleKey: "canteen-reports", legacyModuleKey: "canteen-management" },
+      { to: "/canteen-manager/feedback", label: "Feedback", icon: settingsTemplatesIcon, moduleKey: "canteen-feedback", legacyModuleKey: "canteen-management" },
+      { to: "/canteen-manager/wallets", label: "Wallets", icon: feeManagementIcon, moduleKey: "canteen-wallets", legacyModuleKey: "canteen-management" },
+      { to: "/canteen-manager/settings", label: "Settings", icon: boardAcademicYearIcon, moduleKey: "canteen-settings", legacyModuleKey: "canteen-management" },
+    ],
+  },
+  {
+    section: "HR & Self Service",
+    items: [
+      { to: "/canteen-manager/profile", label: "My Profile", icon: staffIcon, moduleKey: "profile", legacyModuleKey: "my-profile" },
+      { to: "/canteen-manager/my-attendance", label: "My Attendance", icon: generatedSidebarIcons.staffAttendance, moduleKey: "staff-attendance" },
+      { to: "/canteen-manager/leave", label: "Staff Leave", icon: generatedSidebarIcons.staffLeave, moduleKey: "staff-leave-management" },
+      { to: "/canteen-manager/reimbursements", label: "Reimbursements", icon: reimbursementIcon, moduleKey: "reimbursement" },
+      { to: "/canteen-manager/holidays", label: "Holidays", icon: holidayManagementIcon, moduleKey: "holiday-management" },
+    ],
+  },
+];
 
 const cashierMenu = [
   {
@@ -818,14 +835,14 @@ export default function DashboardLayout({
     : null;
   const isPrincipal = !isWarden && (isPrincipalRole(user?.role) || pathname.startsWith("/principal-dashboard"));
   const isExamCell = !isWarden && (isExamCellRole(user?.role) || pathname.startsWith("/exam-cell-dashboard"));
-  const isCanteenAdmin = !isWarden && isCanteenAdminRole(user?.role, user);
-  const isCashier = !isWarden && !isCanteenAdmin && (String(user?.role || "").toLowerCase() === "cashier" || pathname.startsWith("/cashier-dashboard"));
+  const isCanteenManager = !isWarden && (isCanteenManagerRole(user?.role, user) || pathname.startsWith("/canteen-manager"));
+  const isCashier = !isWarden && !isCanteenManager && (String(user?.role || "").toLowerCase() === "cashier" || pathname.startsWith("/cashier-dashboard"));
   const isAdminPortalUser =
     !isWarden &&
     !isParent &&
     !isPrincipal &&
     !isExamCell &&
-    !isCanteenAdmin &&
+    !isCanteenManager &&
     !isCashier &&
     (!user || hasRole("ADMIN", user) || hasRole("SUPER_ADMIN", user));
   const activeMenu = useMemo(() => {
@@ -835,6 +852,7 @@ export default function DashboardLayout({
       else if (isParent) base = parentMenu;
       else if (isPrincipal) base = principalMenu;
       else if (isExamCell) base = examCellMenu;
+      else if (isCanteenManager) base = canteenManagerMenu;
       else if (isCashier) base = cashierMenu;
       else base = menu;
     }
@@ -859,20 +877,10 @@ export default function DashboardLayout({
           .filter((group) => group.items.length > 0);
       }
     }
-    if (isCanteenAdmin && !menuOverride) {
-      const userSectionItems = Array.isArray(resolvedPerms)
-        ? CANTEEN_ADMIN_USER_SECTION.items.filter(
-            (item) => !item.moduleKey || can(item.moduleKey, ACTIONS.VIEW, resolvedPerms, user, item.screenKey)
-          )
-        : CANTEEN_ADMIN_USER_SECTION.items;
-      return userSectionItems.length > 0
-        ? [...filtered, { ...CANTEEN_ADMIN_USER_SECTION, items: userSectionItems }]
-        : filtered;
-    }
     // Admin and Principal sidebars expose one Canteen Management entry. The
     // individual canteen areas are available from the Canteen Management page,
     // keeping the main sidebar concise for both roles.
-    if (!isCanteenAdmin && !isWarden && !isParent && !isExamCell && !isCashier && !menuOverride) {
+    if (!isCanteenManager && !isWarden && !isParent && !isExamCell && !isCashier && !menuOverride) {
       return filtered.map((group) =>
         group.section === "Campus Canteen"
           ? {
@@ -890,7 +898,7 @@ export default function DashboardLayout({
       );
     }
     return filtered;
-  }, [isWarden, isParent, isPrincipal, isExamCell, isCanteenAdmin, isCashier, menuOverride, user, effectivePermissions, permsHasFetched]);
+  }, [isWarden, isParent, isPrincipal, isExamCell, isCanteenManager, isCashier, menuOverride, user, effectivePermissions, permsHasFetched]);
   const currentSearchIndex = useMemo(() => {
     if (searchIndexOverride) return searchIndexOverride;
     if (user && !hasRole("SUPER_ADMIN", user) && !hasRole("ADMIN", user)) {
@@ -898,8 +906,8 @@ export default function DashboardLayout({
     }
     return menuOverride ? createSearchIndex(activeMenu) : isWarden ? wardenSearchIndex : isParent ? parentSearchIndex : isPrincipal ? createSearchIndex(activeMenu) : isExamCell ? examCellSearchIndex : createSearchIndex(activeMenu);
   }, [searchIndexOverride, user, menuOverride, activeMenu, isWarden, isParent, isPrincipal, isExamCell]);
-  const resolvedProfilePath = profilePath || (isWarden ? "/warden-dashboard/profile" : isParent ? "/parent-dashboard/profile" : isExamCell ? "/exam-cell-dashboard/profile" : isCanteenAdmin ? "/admin-dashboard/canteen/profile" : isCashier ? "/cashier-dashboard/profile" : "/admin-dashboard/settings/my-profile");
-  const resolvedSettingsPath = settingsPath === undefined ? (isWarden ? "/warden-dashboard/settings" : isParent ? "/parent-dashboard/settings" : isExamCell ? "/exam-cell-dashboard/settings" : "/dashboard/settings") : settingsPath;
+  const resolvedProfilePath = profilePath || (isWarden ? "/warden-dashboard/profile" : isParent ? "/parent-dashboard/profile" : isExamCell ? "/exam-cell-dashboard/profile" : isCanteenManager ? "/canteen-manager/profile" : isCashier ? "/cashier-dashboard/profile" : "/admin-dashboard/settings/my-profile");
+  const resolvedSettingsPath = settingsPath === undefined ? (isWarden ? "/warden-dashboard/settings" : isParent ? "/parent-dashboard/settings" : isExamCell ? "/exam-cell-dashboard/settings" : isCanteenManager ? "/canteen-manager/settings" : isCashier ? "/cashier-dashboard/settings" : "/dashboard/settings") : settingsPath;
   const canManageAcademicContext = !isParent && !isWarden && !isExamCell && !isCashier && !menuOverride;
   const pageMenuItem = useMemo(() => menuBreadcrumbForPath(pathname, activeMenu), [pathname, activeMenu]);
   const pageIcon = PAGE_TITLE_ICON_OVERRIDES[breadcrumbKey(title)] ?? pageIconForPathAlias(pathname) ?? menuIconForTitle(title, activeMenu) ?? pageMenuItem?.icon;
@@ -1074,12 +1082,24 @@ export default function DashboardLayout({
     const [basePath, searchStr] = to.split("?");
     if (basePath === "/admin-dashboard" || basePath === "/dashboard") return pathname === "/admin-dashboard" || pathname === "/dashboard";
     if (basePath === "/admin-dashboard/canteen") return pathname === "/admin-dashboard/canteen" || pathname === "/admin-dashboard/canteen/";
+    if (basePath === "/canteen-manager") return pathname === "/canteen-manager" || pathname === "/canteen-manager/";
     if (basePath === "/cashier-dashboard") return pathname === "/cashier-dashboard" || pathname === "/cashier-dashboard/";
     if (basePath === "/accountant-dashboard") return pathname === "/accountant-dashboard";
     if (basePath === "/accountant-dashboard/payroll") return pathname === basePath || pathname === `${basePath}/`;
     if (basePath === "/parent-dashboard") return pathname === "/parent-dashboard";
     if (basePath === "/exam-cell-dashboard") return pathname === "/exam-cell-dashboard";
     if (basePath === "/non-teaching-dashboard") return pathname === "/non-teaching-dashboard" || pathname === "/non-teaching-dashboard/";
+    if (basePath === "/canteen-staff-dashboard") {
+      const cleanPath = pathname.replace(/\/+$/, "") || "/";
+      return cleanPath === "/canteen-staff-dashboard" || cleanPath === "/canteen-staff-dashboard/dashboard";
+    }
+    if (basePath === "/canteen-staff-dashboard/inventory") {
+      const cleanPath = pathname.replace(/\/+$/, "") || "/";
+      if (cleanPath === "/canteen-staff-dashboard/inventory/expiry" || cleanPath.startsWith("/canteen-staff-dashboard/inventory/expiry/")) {
+        return false;
+      }
+      return cleanPath === "/canteen-staff-dashboard/inventory" || cleanPath.startsWith("/canteen-staff-dashboard/inventory/");
+    }
     if (basePath === "/admin-dashboard/settings" || basePath === "/dashboard/settings") {
       return (pathname === "/admin-dashboard/settings" || pathname === "/dashboard/settings") || (pathname === "/admin-dashboard/settings/general" || pathname === "/dashboard/settings/general");
     }

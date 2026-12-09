@@ -243,6 +243,194 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                 .OrderBy(r => r.FullName)
                 .ToList();
         }
+
+        public async Task<string?> ValidateChefAssignmentAsync(int campusId, string? adminContactJson, int? excludeOutletId = null)
+        {
+            var (chefLabels, _) = ExtractStaffLabelsFromJson(adminContactJson);
+            if (chefLabels.Count == 0) return null;
+
+            var staffOptions = (await GetCanteenStaffOptionsAsync(campusId)).ToList();
+            var otherOutlets = await _context.CanteenOutlets
+                .AsNoTracking()
+                .Where(o => o.CampusId == campusId
+                         && o.Code != "WH-01"
+                         && (!excludeOutletId.HasValue || o.OutletId != excludeOutletId.Value))
+                .ToListAsync();
+
+            var activeDbChefAssignments = await (
+                from a in _context.CanteenStaffAssignments.AsNoTracking()
+                join o in _context.CanteenOutlets.AsNoTracking() on a.OutletId equals o.OutletId
+                where a.CampusId == campusId
+                   && a.IsActive
+                   && o.Code != "WH-01"
+                   && (!excludeOutletId.HasValue || a.OutletId != excludeOutletId.Value)
+                   && a.Role != null
+                   && (a.Role.ToLower().Contains("chef") || a.Role.ToLower().Contains("cook") || a.Role.ToLower().Contains("kitchen"))
+                select new { a.UserId, o.OutletId, o.Name }
+            ).ToListAsync();
+
+            foreach (var rawChef in chefLabels)
+            {
+                var chefKey = NormalizeStaffNameKey(rawChef);
+                if (string.IsNullOrEmpty(chefKey)) continue;
+
+                var matchedOption = FindMatchingStaffOption(staffOptions, rawChef);
+                if (matchedOption?.UserId > 0)
+                {
+                    var dbConflict = activeDbChefAssignments.FirstOrDefault(a => a.UserId == matchedOption.UserId.Value);
+                    if (dbConflict != null)
+                    {
+                        return $"Chef '{matchedOption.FullName}' is already assigned to outlet '{dbConflict.Name}'. One chef cannot be assigned to two outlets.";
+                    }
+                }
+
+                foreach (var other in otherOutlets)
+                {
+                    var (otherChefs, _) = ExtractStaffLabelsFromJson(other.AdminContactJson);
+                    if (otherChefs.Any(oc => NormalizeStaffNameKey(oc) == chefKey))
+                    {
+                        var displayChef = matchedOption?.FullName ?? StripRoleSuffix(rawChef);
+                        return $"Chef '{displayChef}' is already assigned to outlet '{other.Name}'. One chef cannot be assigned to two outlets.";
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        public async Task SyncOutletStaffAssignmentsAsync(int campusId, int collegeId, int outletId, string? adminContactJson)
+        {
+            if (outletId <= 0) return;
+
+            var (chefLabels, cashierLabels) = ExtractStaffLabelsFromJson(adminContactJson);
+            var staffOptions = (await GetCanteenStaffOptionsAsync(campusId)).ToList();
+
+            var chefUserId = chefLabels
+                .Select(lbl => FindMatchingStaffOption(staffOptions, lbl)?.UserId)
+                .FirstOrDefault(uid => uid.HasValue && uid.Value > 0);
+            var cashierUserId = cashierLabels
+                .Select(lbl => FindMatchingStaffOption(staffOptions, lbl)?.UserId)
+                .FirstOrDefault(uid => uid.HasValue && uid.Value > 0);
+
+            var existingAssignments = await _context.CanteenStaffAssignments
+                .Where(a => a.OutletId == outletId)
+                .ToListAsync();
+
+            void SyncRole(string roleName, int? targetUserId)
+            {
+                foreach (var row in existingAssignments.Where(a => string.Equals(a.Role, roleName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    if (!targetUserId.HasValue || row.UserId != targetUserId.Value)
+                    {
+                        row.IsActive = false;
+                        row.UpdatedAt = DateTime.UtcNow;
+                    }
+                    else
+                    {
+                        row.IsActive = true;
+                        row.UpdatedAt = DateTime.UtcNow;
+                    }
+                }
+
+                if (targetUserId.HasValue && targetUserId.Value > 0 &&
+                    !existingAssignments.Any(a => a.UserId == targetUserId.Value && string.Equals(a.Role, roleName, StringComparison.OrdinalIgnoreCase)))
+                {
+                    _context.CanteenStaffAssignments.Add(new CanteenStaffAssignment
+                    {
+                        CollegeId = collegeId > 0 ? collegeId : 1,
+                        CampusId = campusId > 0 ? campusId : 1,
+                        OutletId = outletId,
+                        UserId = targetUserId.Value,
+                        Role = roleName,
+                        IsActive = true,
+                        AssignedAt = DateTime.UtcNow
+                    });
+                }
+            }
+
+            SyncRole("Chef", chefUserId);
+            SyncRole("Cashier", cashierUserId);
+
+            await _context.SaveChangesAsync();
+        }
+
+        private static string StripRoleSuffix(string? raw)
+        {
+            var s = (raw ?? string.Empty).Trim();
+            var parenIdx = s.IndexOf('(');
+            if (parenIdx > 0) s = s.Substring(0, parenIdx).Trim();
+            return string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        }
+
+        private static string NormalizeStaffNameKey(string? raw) => StripRoleSuffix(raw).ToLowerInvariant();
+
+        private static CanteenStaffOptionDto? FindMatchingStaffOption(IEnumerable<CanteenStaffOptionDto> options, string rawLabel)
+        {
+            var exact = rawLabel.Trim();
+            var key = NormalizeStaffNameKey(rawLabel);
+            return options.FirstOrDefault(o =>
+                string.Equals(o.DisplayLabel?.Trim(), exact, StringComparison.OrdinalIgnoreCase) ||
+                NormalizeStaffNameKey(o.FullName) == key);
+        }
+
+        private static (List<string> Chefs, List<string> Cashiers) ExtractStaffLabelsFromJson(string? adminContactJson)
+        {
+            var chefs = new List<string>();
+            var cashiers = new List<string>();
+            if (string.IsNullOrWhiteSpace(adminContactJson)) return (chefs, cashiers);
+
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(adminContactJson);
+                var root = doc.RootElement;
+                if (root.ValueKind != System.Text.Json.JsonValueKind.Object) return (chefs, cashiers);
+
+                void TryAdd(List<string> list, string propName)
+                {
+                    if (root.TryGetProperty(propName, out var el) && el.ValueKind == System.Text.Json.JsonValueKind.String)
+                    {
+                        var val = el.GetString()?.Trim();
+                        if (!string.IsNullOrWhiteSpace(val) && !list.Contains(val, StringComparer.OrdinalIgnoreCase))
+                            list.Add(val);
+                    }
+                }
+
+                TryAdd(chefs, "assignedChef");
+                TryAdd(chefs, "chef");
+                TryAdd(cashiers, "assignedCashier");
+                TryAdd(cashiers, "cashier");
+
+                if (root.TryGetProperty("assignedStaff", out var staffArr) && staffArr.ValueKind == System.Text.Json.JsonValueKind.Array)
+                {
+                    foreach (var item in staffArr.EnumerateArray())
+                    {
+                        if (item.ValueKind != System.Text.Json.JsonValueKind.Object) continue;
+                        var name = item.TryGetProperty("name", out var nEl) && nEl.ValueKind == System.Text.Json.JsonValueKind.String
+                            ? nEl.GetString()?.Trim()
+                            : null;
+                        var role = item.TryGetProperty("role", out var rEl) && rEl.ValueKind == System.Text.Json.JsonValueKind.String
+                            ? (rEl.GetString() ?? string.Empty).ToLowerInvariant()
+                            : string.Empty;
+                        if (string.IsNullOrWhiteSpace(name)) continue;
+
+                        if (role.Contains("chef") || role.Contains("cook") || role.Contains("kitchen"))
+                        {
+                            if (!chefs.Contains(name, StringComparer.OrdinalIgnoreCase)) chefs.Add(name);
+                        }
+                        else if (role.Contains("cashier") || role.Contains("billing"))
+                        {
+                            if (!cashiers.Contains(name, StringComparer.OrdinalIgnoreCase)) cashiers.Add(name);
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore malformed JSON
+            }
+
+            return (chefs, cashiers);
+        }
     }
 }
 

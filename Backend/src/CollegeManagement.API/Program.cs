@@ -647,15 +647,15 @@ builder.Services.AddAuthentication(options =>
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("RequireCanteenAdmin", policy =>
-        policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Admin"));
+        policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Manager", "Canteen Admin"));
     options.AddPolicy("RequireStrictCanteenAdmin", policy =>
-        policy.RequireRole("Canteen Admin"));
+        policy.RequireRole("Canteen Manager", "Canteen Admin"));
     options.AddPolicy("RequireCanteenStaffOrAdmin", policy =>
-        policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Admin", "Canteen Chef", "Canteen Staff", "Cashier", "Staff"));
+        policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Manager", "Canteen Admin", "Canteen Chef", "Canteen Staff", "Cashier", "Staff"));
     options.AddPolicy("RequireCanteenCashierOrAdmin", policy =>
-        policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Admin", "Cashier"));
+        policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Manager", "Canteen Admin", "Cashier"));
     options.AddPolicy("RequireCanteenReportsAccess", policy =>
-        policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Admin", "Cashier", "Accountant"));
+        policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Manager", "Canteen Admin", "Cashier", "Accountant"));
 });
 #endregion
 
@@ -1092,6 +1092,54 @@ if (args.Contains("--rename-canteen-chef"))
     return;
 }
 
+if (args.Contains("--rename-canteen-manager"))
+{
+    using var scope = app.Services.CreateScope();
+    var sp = scope.ServiceProvider;
+    var defaultDb = sp.GetRequiredService<CollegeManagement.API.Data.AppDbContext>();
+    var masterDb = sp.GetRequiredService<CollegeManagement.API.Data.MasterDbContext>();
+    var jobRunner = sp.GetRequiredService<ITenantJobRunner>();
+
+    const string renameManagerSql = @"
+        UPDATE `Roles`
+        SET `RoleName` = 'Canteen Manager',
+            `RoleCode` = 'CANTEEN_MANAGER',
+            `StaffType` = 'Non-Teaching'
+        WHERE `RoleName` = 'Canteen Admin'
+          AND NOT EXISTS (
+              SELECT 1 FROM (SELECT `RoleId` FROM `Roles` WHERE `RoleName` = 'Canteen Manager') AS existing_mgr
+          );";
+
+    static async Task PrintCanteenMgrRolesAsync(string label, CollegeManagement.API.Data.AppDbContext dbCtx, CancellationToken ct = default)
+    {
+        var conn = dbCtx.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open)
+            await conn.OpenAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT DATABASE() AS DbName, `RoleId`, `RoleCode`, `RoleName`, COALESCE(`StaffType`, '') AS StaffType FROM `Roles` WHERE `RoleName` LIKE '%Canteen%';";
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            Console.WriteLine($"[{label}] db={reader["DbName"]}, RoleId={reader["RoleId"]}, Code={reader["RoleCode"]}, RoleName={reader["RoleName"]}, StaffType={reader["StaffType"]}");
+        }
+    }
+
+    int defaultAffected = await defaultDb.Database.ExecuteSqlRawAsync(renameManagerSql);
+    int masterAffected = await masterDb.Database.ExecuteSqlRawAsync(
+        "UPDATE `UserTenantDirectory` SET `RoleName` = 'Canteen Manager' WHERE `RoleName` = 'Canteen Admin';");
+    Console.WriteLine($"Default DB Roles updated: {defaultAffected}; Master UserTenantDirectory updated: {masterAffected}");
+    await PrintCanteenMgrRolesAsync("Default", defaultDb);
+
+    await jobRunner.RunForAllTenantsAsync("RenameCanteenManager", async (tenantSp, collegeId, ct) =>
+    {
+        var tenantDb = tenantSp.GetRequiredService<CollegeManagement.API.Data.AppDbContext>();
+        int affected = await tenantDb.Database.ExecuteSqlRawAsync(renameManagerSql, ct);
+        Console.WriteLine($"Tenant CollegeId={collegeId} Roles updated: {affected}");
+        await PrintCanteenMgrRolesAsync($"Tenant:{collegeId}", tenantDb, ct);
+    });
+    return;
+}
+
 if (args.Contains("--sync-wallet-schema"))
 {
     const string walletSchemaSql = @"
@@ -1184,6 +1232,105 @@ if (args.Contains("--sync-wallet-schema"))
         var tenantDb = tenantSp.GetRequiredService<CollegeManagement.API.Data.AppDbContext>();
         await tenantDb.Database.ExecuteSqlRawAsync(walletSchemaSql, ct);
         Console.WriteLine($"Tenant CollegeId={collegeId} Canteen Wallet tables ensured.");
+    });
+    return;
+}
+
+if (args.Contains("--sync-canteen-sps"))
+{
+    var scriptPath = Path.Combine(app.Environment.ContentRootPath, "Database", "Canteen", "01_Canteen_Schema_And_SPs.sql");
+    if (!File.Exists(scriptPath))
+    {
+        throw new FileNotFoundException($"Canteen SQL script not found at {scriptPath}");
+    }
+
+    var targetProcs = new[]
+    {
+        "sp_Canteen_GetDashboardSummary",
+        "sp_Canteen_GetLiveOrders",
+        "sp_Canteen_GenerateNextDailyToken"
+    };
+
+    var fullSql = await File.ReadAllTextAsync(scriptPath);
+    var statements = new List<string>();
+    var delimiter = ";";
+    var sb = new System.Text.StringBuilder();
+
+    foreach (var rawLine in fullSql.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.None))
+    {
+        var trimmed = rawLine.Trim();
+        if (trimmed.StartsWith("--") ||
+            (trimmed.StartsWith("/*") && trimmed.EndsWith("*/")) ||
+            trimmed.StartsWith("USE ", StringComparison.OrdinalIgnoreCase))
+        {
+            continue;
+        }
+
+        if (trimmed.StartsWith("DELIMITER", StringComparison.OrdinalIgnoreCase))
+        {
+            delimiter = trimmed.Substring(9).Trim();
+            continue;
+        }
+
+        var activeDelim = string.IsNullOrEmpty(delimiter) ? ";" : delimiter;
+        if (trimmed.EndsWith(activeDelim))
+        {
+            sb.AppendLine(rawLine.Substring(0, rawLine.LastIndexOf(activeDelim, StringComparison.Ordinal)));
+            var stmt = sb.ToString().Trim();
+            sb.Clear();
+            if (!string.IsNullOrWhiteSpace(stmt) &&
+                targetProcs.Any(p => stmt.Contains(p, StringComparison.OrdinalIgnoreCase)))
+            {
+                statements.Add(stmt);
+            }
+        }
+        else
+        {
+            sb.AppendLine(rawLine);
+        }
+    }
+
+    static async Task DeployCanteenProcsAsync(string label, CollegeManagement.API.Data.AppDbContext dbCtx, List<string> stmts, CancellationToken ct)
+    {
+        var conn = dbCtx.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open)
+            await conn.OpenAsync(ct);
+
+        var recentOrders = await Dapper.SqlMapper.QueryAsync<dynamic>(conn, new Dapper.CommandDefinition(
+            @"SELECT o.OrderId, o.Token, o.Status,
+                     COALESCE((SELECT pt.Status FROM CanteenPaymentTransactions pt WHERE pt.OrderId = o.OrderId ORDER BY pt.PaidAt DESC LIMIT 1), 'Pending') AS PayStatus,
+                     COALESCE((SELECT pt.Method FROM CanteenPaymentTransactions pt WHERE pt.OrderId = o.OrderId ORDER BY pt.PaidAt DESC LIMIT 1), '') AS PayMethod,
+                     o.TotalAmount, o.OrderDate, o.CustomerName, o.OutletId, o.CampusId
+              FROM CanteenOrders o
+              ORDER BY o.OrderDate DESC, o.OrderId DESC
+              LIMIT 15;", cancellationToken: ct));
+
+        Console.WriteLine($"\n[{label}] db={conn.Database} Recent CanteenOrders:");
+        foreach (var o in recentOrders)
+        {
+            Console.WriteLine($"  OrderId={o.OrderId} Token={o.Token} Customer={o.CustomerName} Amount={o.TotalAmount} Status={o.Status} PayStatus={o.PayStatus} PayMethod={o.PayMethod} Date={o.OrderDate:yyyy-MM-dd HH:mm:ss} Outlet={o.OutletId} Campus={o.CampusId}");
+        }
+
+        foreach (var stmt in stmts)
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = stmt;
+            await cmd.ExecuteNonQueryAsync(ct);
+        }
+        Console.WriteLine($"[{label}] Deployed {stmts.Count} Canteen SP statements.");
+    }
+
+    using var scope = app.Services.CreateScope();
+    var sp = scope.ServiceProvider;
+    var defaultDb = sp.GetRequiredService<CollegeManagement.API.Data.AppDbContext>();
+    var jobRunner = sp.GetRequiredService<ITenantJobRunner>();
+
+    await DeployCanteenProcsAsync("DefaultDB", defaultDb, statements, CancellationToken.None);
+
+    await jobRunner.RunForAllTenantsAsync("SyncCanteenSPs", async (tenantSp, collegeId, ct) =>
+    {
+        var tenantDb = tenantSp.GetRequiredService<CollegeManagement.API.Data.AppDbContext>();
+        await DeployCanteenProcsAsync($"Tenant:{collegeId}", tenantDb, statements, ct);
     });
     return;
 }

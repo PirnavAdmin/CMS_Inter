@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   Utensils,
   X,
@@ -36,10 +36,19 @@ const ICON_MAP = {
 };
 
 export const StaffSidebar = ({ isOpen, onClose }) => {
+  const { pathname } = useLocation();
   const { activeOutletName, selectedOutletObj, outletsLoading } = useStaffOutlet();
   const { user } = useAuth();
   const brandTitle = user?.collegeName || STAFF_APP_CONFIG.institutionName;
   const outletStatus = selectedOutletObj?.status || (outletsLoading ? 'Connecting...' : 'Online');
+  const normalizedPathname = pathname.replace(/\/+$/, '') || '/';
+  const activeItem = STAFF_NAV_CONFIG
+    .flatMap((group) => group.items || [])
+    .filter((item) => {
+      const itemPath = item.path.replace(/\/+$/, '') || '/';
+      return normalizedPathname === itemPath || normalizedPathname.startsWith(`${itemPath}/`);
+    })
+    .sort((first, second) => second.path.length - first.path.length)[0];
 
   return (
     <>
@@ -81,9 +90,7 @@ export const StaffSidebar = ({ isOpen, onClose }) => {
                     to={item.path}
                     end
                     onClick={onClose}
-                    className={({ isActive }) =>
-                      `${styles.navItem} ${isActive ? styles.navItemActive : ''}`
-                    }
+                    className={`${styles.navItem} ${activeItem?.id === item.id ? styles.navItemActive : ''}`}
                     title={item.description}
                   >
                     <IconComponent className={styles.navIcon} />

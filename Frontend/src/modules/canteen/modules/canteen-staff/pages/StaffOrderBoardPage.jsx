@@ -168,10 +168,15 @@ export const StaffOrderBoardPage = () => {
   );
 
   const handleStartCooking = async (orderId) => {
+    if (!orderId || actionLoadingId === orderId) return;
     try {
       setActionLoadingId(orderId);
+      const existing = orders.find((o) => String(o.id) === String(orderId));
+      const wasAlreadyPreparing = Boolean(existing && isStatusPreparing(existing.status));
       const updated = await startPreparation(orderId);
-      success('Cooking Started', `Order #${updated.token || orderId} moved to Preparing.`);
+      if (!wasAlreadyPreparing) {
+        success('Cooking Started', `Order #${updated.token || orderId} moved to Preparing.`);
+      }
       if (selectedOrderForView && String(selectedOrderForView.id) === String(orderId)) {
         setSelectedOrderForView(updated);
       }

@@ -13,8 +13,9 @@ import {
 import { DataTable } from '../../../components/tables/DataTable';
 import { StatusBadge } from '../../../components/common/StatusBadge';
 import { EmptyState } from '../../../components/common/EmptyState';
-import { formatDate, formatTimeIST, isSameIstDate } from '../../../utils/formatters';
+import { formatDate, formatTimeIST, isSameIstDate, parseUtcDate } from '../../../utils/formatters';
 import {
+  staffOrderService,
   isStatusPlaced,
   isStatusAccepted,
   isStatusPreparing,
@@ -22,6 +23,17 @@ import {
   isStatusCompleted,
   isStatusCancelled
 } from '../services/staffOrderService';
+
+const formatDurationHMS = (totalSeconds) => {
+  if (typeof staffOrderService.formatDurationHMS === 'function') {
+    return staffOrderService.formatDurationHMS(totalSeconds);
+  }
+  const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+};
 import styles from '../styles/staff.module.css';
 
 export const StaffOrderTable = ({
@@ -35,21 +47,20 @@ export const StaffOrderTable = ({
   onMarkReady,
   footer
 }) => {
-  const [currentTime, setCurrentTime] = useState(new Date());
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(new Date()), 1000);
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
 
   const getElapsedPrep = (prepStartedAt) => {
     if (!prepStartedAt) return null;
-    const startMs = new Date(prepStartedAt).getTime();
+    const startDate = parseUtcDate(prepStartedAt);
+    const startMs = startDate ? startDate.getTime() : NaN;
     if (isNaN(startMs)) return null;
-    const diffSecs = Math.max(0, Math.floor((currentTime.getTime() - startMs) / 1000));
-    const m = Math.floor(diffSecs / 60);
-    const s = diffSecs % 60;
-    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    const diffSecs = Math.max(0, Math.floor((nowMs - startMs) / 1000));
+    return formatDurationHMS(diffSecs);
   };
 
   const columns = [

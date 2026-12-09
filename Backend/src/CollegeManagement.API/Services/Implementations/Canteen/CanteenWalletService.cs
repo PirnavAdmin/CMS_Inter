@@ -167,7 +167,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             var wallet = await EnsureWalletExistsAsync(userId, campusId, collegeId, ct);
             if (!string.Equals(wallet.Status, "Active", StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("Your wallet is currently frozen. Please contact the Canteen Admin.");
+                throw new InvalidOperationException("Your wallet is currently frozen. Please contact the Canteen Manager.");
             }
 
             var projectedBalance = wallet.Balance + dto.Amount;
@@ -236,7 +236,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                     $"Submitted wallet top-up request {entity.RequestCode} for ₹{entity.Amount:F2} with UTR {cleanUtr}."
                 );
 
-                // Notify Admin, Canteen Admin, and Cashier for verification
+                // Notify Admin, Canteen Manager, and Cashier for verification
                 await _notificationService.NotifyOutletAsync(
                     outletId: 0,
                     targetRole: "Cashier",
@@ -424,7 +424,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 _dbContext.ChangeTracker.Clear();
                 try
                 {
-                    // Lock top-up request row so Admin / Canteen Admin / Cashier cannot double-approve concurrently
+                    // Lock top-up request row so Admin / Canteen Manager / Cashier cannot double-approve concurrently
                     var request = await _dbContext.CanteenWalletTopUpRequests
                         .FromSqlInterpolated(
                             $@"SELECT * FROM `CanteenWalletTopUpRequests`
@@ -607,7 +607,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                         amount: amount,
                         balanceBefore: before,
                         balanceAfter: after,
-                        usedFor: $"Canteen Admin {(isCredit ? "Credit" : "Debit")} Adjustment: {cleanReason}",
+                        usedFor: $"Canteen Manager {(isCredit ? "Credit" : "Debit")} Adjustment: {cleanReason}",
                         referenceType: "AdminAdjustment",
                         referenceId: $"ADJ-{Guid.NewGuid().ToString("N")[..12].ToUpperInvariant()}",
                         utrNumber: null,
@@ -635,12 +635,12 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 "WALLET_BALANCE_ADJUSTED",
                 "CanteenWallet",
                 walletId.ToString(),
-                $"Canteen Admin {adminName} {(isCredit ? "credited" : "debited")} ₹{amount:F2} on Wallet #{walletId} ({owner?.FullName ?? $"User #{ownerUserId}"}). Balance: ₹{createdTxn!.BalanceBefore:F2} -> ₹{newBalance:F2}. Reason: {cleanReason}"
+                $"Canteen Manager {adminName} {(isCredit ? "credited" : "debited")} ₹{amount:F2} on Wallet #{walletId} ({owner?.FullName ?? $"User #{ownerUserId}"}). Balance: ₹{createdTxn!.BalanceBefore:F2} -> ₹{newBalance:F2}. Reason: {cleanReason}"
             );
 
             await _notificationService.NotifyUserAsync(
                 ownerUserId,
-                isCredit ? "Wallet Balance Credited by Canteen Admin" : "Wallet Balance Adjusted by Canteen Admin",
+                isCredit ? "Wallet Balance Credited by Canteen Manager" : "Wallet Balance Adjusted by Canteen Manager",
                 $"₹{amount:F2} was {(isCredit ? "added to" : "deducted from")} your Campus Wallet by {adminName}. Reason: {cleanReason}. Current balance: ₹{newBalance:F2}.",
                 category: "Wallet",
                 type: isCredit ? "Success" : "Warning",
