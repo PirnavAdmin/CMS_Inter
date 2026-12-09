@@ -1,5 +1,7 @@
 using System.Security.Claims;
+using CollegeManagement.API.Data;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 
 namespace CollegeManagement.API.Helpers.Canteen
 {
@@ -50,6 +52,50 @@ namespace CollegeManagement.API.Helpers.Canteen
                         ?? user?.FindFirst("Outlet")?.Value;
 
             return int.TryParse(claim, out var outletId) && outletId > 0 ? outletId : null;
+        }
+
+        public static int? ResolveAcademicYearId(this ClaimsPrincipal? user, HttpRequest? request = null)
+        {
+            if (request?.Headers.TryGetValue("X-AcademicYear-Id", out var headerVal) == true &&
+                int.TryParse(headerVal.FirstOrDefault(), out var headerAyId) && headerAyId > 0)
+            {
+                return headerAyId;
+            }
+
+            if (request?.Query.TryGetValue("academicYearId", out var queryVal) == true &&
+                int.TryParse(queryVal.FirstOrDefault(), out var queryAyId) && queryAyId > 0)
+            {
+                return queryAyId;
+            }
+
+            var claim = user?.FindFirst("AcademicYearId")?.Value
+                        ?? user?.FindFirst("academic_year_id")?.Value;
+            return int.TryParse(claim, out var claimAyId) && claimAyId > 0 ? claimAyId : null;
+        }
+
+        public static async Task<(DateTime Start, DateTime End)?> ResolveAcademicYearWindowAsync(
+            AppDbContext dbContext,
+            ClaimsPrincipal? user,
+            HttpRequest? request = null)
+        {
+            var academicYearId = user.ResolveAcademicYearId(request);
+            if (!academicYearId.HasValue || academicYearId.Value <= 0)
+            {
+                return null;
+            }
+
+            var ay = await dbContext.AcademicYears
+                .AsNoTracking()
+                .Where(a => a.AcademicYearId == academicYearId.Value)
+                .Select(a => new { a.StartDate, a.EndDate })
+                .FirstOrDefaultAsync();
+
+            if (ay == null)
+            {
+                return null;
+            }
+
+            return (ay.StartDate.ToDateTime(TimeOnly.MinValue), ay.EndDate.ToDateTime(TimeOnly.MaxValue));
         }
     }
 }

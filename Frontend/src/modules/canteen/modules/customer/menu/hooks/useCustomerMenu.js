@@ -63,8 +63,18 @@ export const useCustomerMenu = (initialCanteenId = null) => {
 
     loadData();
 
+    const handleScopeChange = () => {
+      loadData();
+    };
+    window.addEventListener('campus-changed', handleScopeChange);
+    window.addEventListener('academic-year-changed', handleScopeChange);
+    window.addEventListener('cms-auth-login', handleScopeChange);
+
     return () => {
       isMounted = false;
+      window.removeEventListener('campus-changed', handleScopeChange);
+      window.removeEventListener('academic-year-changed', handleScopeChange);
+      window.removeEventListener('cms-auth-login', handleScopeChange);
     };
   }, [initialCanteenId, setSelectedOutlet]);
 

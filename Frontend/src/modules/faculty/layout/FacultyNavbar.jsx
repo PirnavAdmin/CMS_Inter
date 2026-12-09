@@ -33,6 +33,7 @@ export const STAFF_SEARCH_INDEX = [
   { id: "profile-preview", label: "Profile Preview & Submit", group: "MY PROFILE", moduleId: "profile", step: 6, keywords: "preview review submit final submission verification summary review employee details" },
   { id: "timetable", label: "My Timetable", group: "ACADEMICS", moduleId: "timetable", keywords: "schedule classes routine periods lecture room slot monday tuesday wednesday thursday friday saturday weekly timetable" },
   { id: "classes", label: "My Classes", group: "ACADEMICS", moduleId: "classes", keywords: "classes sections workload teaching hours allocated subjects weekly schedule" },
+  { id: "syllabus", label: "Syllabus Management", group: "ACADEMICS", moduleId: "syllabus", keywords: "syllabus chapters topics teaching plan curriculum progress" },
   { id: "attendance", label: "Student Attendance", group: "ACADEMICS", moduleId: "attendance", keywords: "roll call mark attendance students present absent morning afternoon daily register student attendance student management" },
   { id: "monthly-report", label: "Attendance Monthly Report", group: "ACADEMICS", moduleId: "monthly-report", keywords: "monthly report attendance defaulters percentage export matrix shortage" },
   { id: "marks", label: "Marks Entry", group: "ACADEMICS", moduleId: "marks", keywords: "marks evaluation exam marks entry evaluation score grades examination results test student marks subject test" },

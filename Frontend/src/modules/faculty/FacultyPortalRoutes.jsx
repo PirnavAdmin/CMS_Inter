@@ -21,6 +21,7 @@ import FacultyPayslips from "./pages/FacultyPayslips.jsx";
 import FacultyHolidays from "./pages/FacultyHolidays.jsx";
 import FacultySettings from "./pages/FacultySettings.jsx";
 import FacultyReimbursement from "./pages/FacultyReimbursement.jsx";
+import SyllabusManagementPage from "@/modules/admin/AdminSyllabus/SyllabusManagementPage.jsx";
 import CustomerCanteenRoutes from "@/modules/canteen/portals/CustomerCanteenRoutes.jsx";
 
 const routePermissions = {
@@ -28,6 +29,7 @@ const routePermissions = {
   profile: "VIEW_PROFILE",
   timetable: "VIEW_TIMETABLE",
   classes: "VIEW_CLASSES",
+  syllabus: "VIEW_CLASSES",
   attendance: "MARK_ATTENDANCE",
   "monthly-report": "VIEW_ATTENDANCE",
   marks: "ENTER_MARKS",
@@ -124,6 +126,7 @@ export function FacultyPortalContent() {
           <Route path="profile" element={<PermissionRoute permission={routePermissions["profile"]} moduleName="My Profile"><FacultyProfile /></PermissionRoute>} />
           <Route path="timetable" element={<OnboardingRoute><PermissionRoute permission={routePermissions["timetable"]} moduleName="Timetable"><FacultyTimetable /></PermissionRoute></OnboardingRoute>} />
           <Route path="classes" element={<OnboardingRoute><PermissionRoute permission={routePermissions["classes"]} moduleName="My Classes"><FacultyClasses /></PermissionRoute></OnboardingRoute>} />
+          <Route path="syllabus" element={<OnboardingRoute><PermissionRoute permission={routePermissions["syllabus"]} moduleName="Syllabus Management"><SyllabusManagementPage embedded /></PermissionRoute></OnboardingRoute>} />
           <Route path="attendance" element={<OnboardingRoute><PermissionRoute permission={routePermissions["attendance"]} moduleName="Student Attendance"><FacultyStudentAttendance /></PermissionRoute></OnboardingRoute>} />
           <Route path="monthly-report" element={<OnboardingRoute><PermissionRoute permission={routePermissions["monthly-report"]} moduleName="Attendance Monthly Report"><FacultyStudentAttendance initialView="monthly" /></PermissionRoute></OnboardingRoute>} />
           <Route path="marks" element={<OnboardingRoute><PermissionRoute permission={routePermissions["marks"]} moduleName="Marks Entry"><FacultyMarks /></PermissionRoute></OnboardingRoute>} />

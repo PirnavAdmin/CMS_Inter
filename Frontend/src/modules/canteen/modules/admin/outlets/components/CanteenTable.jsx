@@ -6,6 +6,7 @@ import { StatusBadge } from '../../../../components/common/StatusBadge';
 import { Button } from '../../../../components/common/Button';
 import { Modal } from '../../../../components/modals/Modal';
 import { formatTime12Hour, formatWorkingDays } from '../utils/canteenFormatters';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 
 const getAssignedStaff = (outlet) => {
   if (Array.isArray(outlet.assignedStaff) && outlet.assignedStaff.length) return outlet.assignedStaff;
@@ -248,7 +249,7 @@ export const CanteenTable = ({
 
             <button
               type="button"
-              onClick={() => navigate(`/admin-dashboard/canteen/outlets/${row.id}/edit`)}
+              onClick={() => navigate(adminCanteenPath(`outlets/${row.id}/edit`))}
               style={{
                 background: 'none',
                 border: '1px solid var(--border-color)',
@@ -342,7 +343,7 @@ export const CanteenTable = ({
                 onClick={() => {
                   const outletId = previewCanteen.id;
                   setPreviewCanteen(null);
-                  navigate(`/admin-dashboard/canteen/outlets/${outletId}/edit`);
+              navigate(adminCanteenPath(`outlets/${outletId}/edit`));
                 }}
               >
                 Edit Outlet

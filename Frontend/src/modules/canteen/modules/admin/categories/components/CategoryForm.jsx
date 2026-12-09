@@ -6,6 +6,7 @@ import { FormTextarea } from '../../../../components/forms/FormTextarea';
 import { Button } from '../../../../components/common/Button';
 import { validateCategoryForm } from '../utils/categoryValidators';
 import { Save, X, LayoutGrid, ListOrdered, ShieldAlert, ArrowLeft } from 'lucide-react';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 
 export const CategoryForm = ({
   initialValues = {},
@@ -75,7 +76,7 @@ export const CategoryForm = ({
     if (window.history.length > 1) {
       navigate(-1);
     } else {
-      navigate('/admin-dashboard/canteen/categories');
+      navigate(adminCanteenPath('categories'));
     }
   };
 

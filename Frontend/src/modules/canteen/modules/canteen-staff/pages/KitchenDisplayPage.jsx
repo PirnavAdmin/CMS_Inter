@@ -21,6 +21,7 @@ import {
   X
 } from 'lucide-react';
 import { useStaffOrders } from '../hooks/useStaffOrders';
+import { useStaffOutlet } from '../hooks/useStaffOutlet';
 import { useToast } from '../../../app/providers/ToastProvider';
 import { ORDER_STATUS } from '../../../constants/appConstants';
 import {
@@ -54,6 +55,7 @@ export const KitchenDisplayPage = () => {
     activeOutletName,
     selectedOutlet
   } = useStaffOrders();
+  const { isStaffRestricted } = useStaffOutlet();
 
   const [activeTab, setActiveTab] = useState('queue');
   const [stations, setStations] = useState([{ id: 'all', name: 'All Kitchen Stations' }]);
@@ -73,6 +75,12 @@ export const KitchenDisplayPage = () => {
 
   // Load kitchen stations from live backend categories & outlet menu
   const loadStations = useCallback(async () => {
+    if (isStaffRestricted && !selectedOutlet) {
+      setStationsError(null);
+      setStations([{ id: 'all', name: 'All Kitchen Stations' }]);
+      setItemStationMap({ byMenuItemId: {}, byItemName: {} });
+      return;
+    }
     try {
       setStationsError(null);
       const params = selectedOutlet && selectedOutlet !== 'ALL' ? { outletId: selectedOutlet } : {};
@@ -90,7 +98,7 @@ export const KitchenDisplayPage = () => {
       setStations([{ id: 'all', name: 'All Kitchen Stations' }]);
       setItemStationMap({ byMenuItemId: {}, byItemName: {} });
     }
-  }, [selectedOutlet]);
+  }, [isStaffRestricted, selectedOutlet]);
 
   useEffect(() => {
     loadStations();

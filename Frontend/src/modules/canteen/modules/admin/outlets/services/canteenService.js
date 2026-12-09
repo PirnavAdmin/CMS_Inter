@@ -5,6 +5,12 @@
  */
 
 import { apiClient, API_ENDPOINTS } from '../../../../services/api';
+import { getAuthUser } from '@/modules/auth/authStorage.js';
+
+const resolveCurrentManagerName = () => {
+  const auth = typeof getAuthUser === 'function' ? getAuthUser() : null;
+  return (auth?.fullName || auth?.name || auth?.username || '').trim() || 'Canteen Manager';
+};
 
 const normalizeCanteen = (dto) => {
   if (!dto) return null;
@@ -61,11 +67,43 @@ const normalizeCanteen = (dto) => {
     status: dto.status || 'Active',
     isOrderAcceptanceEnabled: dto.isOrderAcceptanceEnabled !== false,
     workingDays: workingDays,
-    assignedAdministrator: admin,
+    assignedAdministrator: {
+      ...(admin || {}),
+      name: (admin?.name && admin.name !== 'Mrs. Sunitha' ? admin.name : '') || resolveCurrentManagerName(),
+      role: admin?.role || 'Canteen Manager',
+      email: admin?.email || dto.contactEmail || '',
+      phone: admin?.phone || dto.contactNumber || ''
+    },
     assignedStaff: baseStaff,
     createdAt: dto.createdAt || new Date().toISOString(),
     updatedAt: dto.updatedAt || new Date().toISOString()
   };
+};
+
+const buildAssignedStaffPayload = (data) => {
+  const existing = Array.isArray(data.assignedStaff) ? data.assignedStaff : [];
+  return existing.filter((staff) =>
+    staff && staff.id !== 'STF-CHEF' && staff.id !== 'STF-CASH' && staff.staffId !== 'STF-CHEF' && staff.staffId !== 'STF-CASH'
+  );
+};
+
+const buildAdminContactJson = (data) => {
+  const assignedStaff = buildAssignedStaffPayload(data);
+  const existingAdminName = data.assignedAdministrator?.name && data.assignedAdministrator.name !== 'Mrs. Sunitha'
+    ? data.assignedAdministrator.name
+    : '';
+  return JSON.stringify({
+    ...(typeof data.assignedAdministrator === 'object' ? data.assignedAdministrator : {}),
+    name: existingAdminName || resolveCurrentManagerName(),
+    role: data.assignedAdministrator?.role || 'Canteen Manager',
+    email: data.contactEmail || data.assignedAdministrator?.email || '',
+    phone: data.contactPhone || data.assignedAdministrator?.phone || '',
+    assignedChef: data.assignedChef || '',
+    assignedCashier: data.assignedCashier || '',
+    chef: data.assignedChef || '',
+    cashier: data.assignedCashier || '',
+    assignedStaff,
+  });
 };
 
 export const canteenService = {
@@ -126,19 +164,7 @@ export const canteenService = {
       status: data.status || 'Active',
       isOrderAcceptanceEnabled: data.isOrderAcceptanceEnabled !== false,
       workingDays: Array.isArray(data.workingDays) ? data.workingDays.join(',') : (data.workingDays || 'Monday,Tuesday,Wednesday,Thursday,Friday,Saturday'),
-      adminContactJson: JSON.stringify({
-        ...(typeof data.assignedAdministrator === 'object' ? data.assignedAdministrator : {}),
-        name: data.assignedAdministrator?.name || '',
-        role: data.assignedAdministrator?.role || 'Outlet Administrator',
-        email: data.contactEmail || data.assignedAdministrator?.email || '',
-        phone: data.contactPhone || data.assignedAdministrator?.phone || '',
-        assignedChef: data.assignedChef || '',
-        assignedCashier: data.assignedCashier || '',
-        chef: data.assignedChef || '',
-        cashier: data.assignedCashier || '',
-        assignedStaff: Array.isArray(data.assignedStaff) ? data.assignedStaff : []
-      }),
-      assignedStaff: Array.isArray(data.assignedStaff) ? data.assignedStaff : []
+      adminContactJson: buildAdminContactJson(data)
     };
 
     const response = await apiClient.post(API_ENDPOINTS.OUTLETS.BASE, payload);
@@ -159,19 +185,7 @@ export const canteenService = {
       status: data.status || 'Active',
       isOrderAcceptanceEnabled: data.isOrderAcceptanceEnabled !== false,
       workingDays: Array.isArray(data.workingDays) ? data.workingDays.join(',') : data.workingDays,
-      adminContactJson: JSON.stringify({
-        ...(typeof data.assignedAdministrator === 'object' ? data.assignedAdministrator : {}),
-        name: data.assignedAdministrator?.name || '',
-        role: data.assignedAdministrator?.role || 'Outlet Administrator',
-        email: data.contactEmail || data.assignedAdministrator?.email || '',
-        phone: data.contactPhone || data.assignedAdministrator?.phone || '',
-        assignedChef: data.assignedChef || '',
-        assignedCashier: data.assignedCashier || '',
-        chef: data.assignedChef || '',
-        cashier: data.assignedCashier || '',
-        assignedStaff: Array.isArray(data.assignedStaff) ? data.assignedStaff : []
-      }),
-      assignedStaff: Array.isArray(data.assignedStaff) ? data.assignedStaff : []
+      adminContactJson: buildAdminContactJson(data)
     };
 
     const response = await apiClient.put(API_ENDPOINTS.OUTLETS.BY_ID(numericId), payload);
@@ -322,6 +336,58 @@ export const canteenService = {
     const response = await apiClient.get(API_ENDPOINTS.OUTLETS.STAFF_OPTIONS);
     const data = response?.data ?? response;
     return Array.isArray(data) ? data : [];
+  },
+
+  assignStaffMember: async (id, staffData) => {
+    const existing = await canteenService.getById(id);
+    if (!existing) throw new Error('Canteen outlet not found.');
+
+    const roleStr = String(staffData?.role || '').trim();
+    const nameStr = String(staffData?.name || '').trim();
+    const currentStaff = Array.isArray(existing.assignedStaff) ? [...existing.assignedStaff] : [];
+
+    const isChefRole = /chef|cook|kitchen/i.test(roleStr);
+    const isCashierRole = /cashier|billing/i.test(roleStr);
+
+    const nextStaff = currentStaff.filter((s) => {
+      if (isChefRole && (s.id === 'STF-CHEF' || /chef|cook|kitchen/i.test(s.role || ''))) return false;
+      if (isCashierRole && (s.id === 'STF-CASH' || /cashier|billing/i.test(s.role || ''))) return false;
+      return true;
+    });
+
+    nextStaff.push({
+      id: isChefRole ? 'STF-CHEF' : isCashierRole ? 'STF-CASH' : `STF-${Date.now()}`,
+      name: nameStr,
+      role: roleStr,
+      phone: staffData?.phone || '',
+      status: 'Active',
+    });
+
+    return canteenService.update(id, {
+      ...existing,
+      assignedChef: isChefRole ? nameStr : existing.assignedChef,
+      assignedCashier: isCashierRole ? nameStr : existing.assignedCashier,
+      assignedStaff: nextStaff,
+    });
+  },
+
+  removeStaffMember: async (id, staffId) => {
+    const existing = await canteenService.getById(id);
+    if (!existing) throw new Error('Canteen outlet not found.');
+
+    const currentStaff = Array.isArray(existing.assignedStaff) ? existing.assignedStaff : [];
+    const target = currentStaff.find((s) => String(s.id) === String(staffId));
+    const nextStaff = currentStaff.filter((s) => String(s.id) !== String(staffId));
+
+    const clearChef = target && (target.id === 'STF-CHEF' || /chef|cook|kitchen/i.test(target.role || ''));
+    const clearCashier = target && (target.id === 'STF-CASH' || /cashier|billing/i.test(target.role || ''));
+
+    return canteenService.update(id, {
+      ...existing,
+      assignedChef: clearChef ? '' : existing.assignedChef,
+      assignedCashier: clearCashier ? '' : existing.assignedCashier,
+      assignedStaff: nextStaff,
+    });
   }
 };
 

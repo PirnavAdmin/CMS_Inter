@@ -27,7 +27,7 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
 
   const fetchDashboardData = useCallback(async () => {
     const roleStr = String(role || '').toUpperCase();
-    if (roleStr && !roleStr.includes('ADMIN')) {
+    if (roleStr && !roleStr.includes('ADMIN') && !roleStr.includes('CANTEEN MANAGER') && !roleStr.includes('CANTEEN_MANAGER')) {
       setLoading(false);
       return;
     }
@@ -819,10 +819,16 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
       fetchDashboardData();
     };
     window.addEventListener('cms:feedback_created', handleFeedbackUpdate);
+    window.addEventListener('campus-changed', handleFeedbackUpdate);
+    window.addEventListener('academic-year-changed', handleFeedbackUpdate);
+    window.addEventListener('cms-auth-login', handleFeedbackUpdate);
 
     return () => {
       clearInterval(timer);
       window.removeEventListener('cms:feedback_created', handleFeedbackUpdate);
+      window.removeEventListener('campus-changed', handleFeedbackUpdate);
+      window.removeEventListener('academic-year-changed', handleFeedbackUpdate);
+      window.removeEventListener('cms-auth-login', handleFeedbackUpdate);
     };
   }, [fetchDashboardData]);
 

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { ArrowRight, Lock, Bell, CheckCircle2, AlertCircle, X, ShieldCheck, Eye, EyeOff, Palette, Sun, Moon, Check } from "lucide-react";
 import { useTheme, VALID_PALETTES } from "@/hooks/useTheme.js";
-import { THEME_OPTIONS } from "@/shared/components/ThemePalettePicker.jsx";
+import ThemePalettePicker, { THEME_OPTIONS } from "@/shared/components/ThemePalettePicker.jsx";
 import generalSettingsIcon from "@/assets/sidebar-3d/general-settings.svg";
 import { useFaculty } from "../FacultyContext.jsx";
 import apiClient, { getApiErrorMessage } from "@/api/apiClient.js";
@@ -21,6 +21,7 @@ export default function FacultySettings() {
     isThemeLocked
   } = useTheme();
   const [modalOpen, setModalOpen] = useState(false);
+  const [themePickerOpen, setThemePickerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("password"); // "password" | "preferences"
 
   // Password Form State
@@ -133,6 +134,10 @@ export default function FacultySettings() {
   }, [modalOpen, savingPassword, savingPreferences]);
 
   const handleOpenModal = (tab = "password") => {
+    if (tab === "themes") {
+      setThemePickerOpen(true);
+      return;
+    }
     setActiveTab(tab);
     setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
     setShowCurrentPassword(false);
@@ -353,20 +358,6 @@ export default function FacultySettings() {
                 }}
               >
                 <Bell size={15} /> General Preferences
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "themes"}
-                className={`faculty-settings-tab-btn ${activeTab === "themes" ? "is-active" : ""}`}
-                onClick={() => {
-                  setActiveTab("themes");
-                  setShowCurrentPassword(false);
-                  setShowNewPassword(false);
-                  setShowConfirmPassword(false);
-                }}
-              >
-                <Palette size={15} /> Themes &amp; Appearance
               </button>
             </div>
 
@@ -721,6 +712,12 @@ export default function FacultySettings() {
           </div>
         </div>
       )}
+
+      <ThemePalettePicker
+        open={themePickerOpen}
+        onOpenChange={setThemePickerOpen}
+        hideTrigger={true}
+      />
     </div>
   );
 }

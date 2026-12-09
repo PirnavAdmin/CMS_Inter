@@ -65,6 +65,7 @@ export const academicLevelGroupSubjectMap = {
   firstYear: {
     MPC: ["MATH1A", "MATH1B", "PHY1", "CHE1"],
     BIPC: ["BOT1", "ZOO1", "PHY1", "CHE1"],
+    MBIPC: ["MATH1A", "MATH1B", "BOT1", "ZOO1", "PHY1", "CHE1"],
     MEC: ["MATH1A", "MATH1B", "ECO1", "COM1"],
     CEC: ["CIV1", "ECO1", "COM1"],
     HEC: ["HIS1", "ECO1", "CIV1"],
@@ -72,6 +73,7 @@ export const academicLevelGroupSubjectMap = {
   secondYear: {
     MPC: ["MATH2A", "MATH2B", "PHY1", "CHE1"],
     BIPC: ["BOT1", "ZOO1", "PHY1", "CHE1"],
+    MBIPC: ["MATH2A", "MATH2B", "BOT1", "ZOO1", "PHY1", "CHE1"],
     MEC: ["MATH2A", "MATH2B", "ECO1", "COM1"],
     CEC: ["CIV1", "ECO1", "COM1"],
     HEC: ["HIS1", "ECO1", "CIV1"],
@@ -88,7 +90,7 @@ export const groupNameOf = (group) => String(
 
 export const normalizeGroupName = (value = "") => String(value ?? "")
   .trim()
-  .replace(/\s+/g, "")
+  .replace(/[^a-zA-Z0-9]+/g, "")
   .toUpperCase();
 
 export const academicLevelYear = (level) => {
@@ -103,15 +105,16 @@ export const academicLevelYear = (level) => {
     if (!normalized) return "";
     if (/^(?:2|ii)$/.test(normalized)) return "secondYear";
     if (/^(?:1|i)$/.test(normalized)) return "firstYear";
-    if (/(\bsecond\b|\b2nd\b|\bclass\s*12\b|\byear\s*2\b|\binter(?:mediate)?\s*(?:2|ii)\b)/.test(normalized)) return "secondYear";
-    if (/(\bfirst\b|\b1st\b|\bclass\s*11\b|\byear\s*1\b|\binter(?:mediate)?\s*(?:1|i)\b)/.test(normalized)) return "firstYear";
+    if (/(\bsecond\b|\b2nd\b|\bclass\s*(?:12|xii)\b|\byear\s*2\b|\binter(?:mediate)?\s*(?:2|ii)\b)/.test(normalized)) return "secondYear";
+    if (/(\bfirst\b|\b1st\b|\bclass\s*(?:11|xi)\b|\byear\s*1\b|\binter(?:mediate)?\s*(?:1|i)\b)/.test(normalized)) return "firstYear";
     return "";
   };
   return classify(code) || classify(label);
 };
 
 export const getCurriculumSubjectCodes = (levelYear, groupName, curriculumMap = academicLevelGroupSubjectMap) => {
-  const levelMap = levelYear ? curriculumMap?.[levelYear] : null;
+  const effectiveYear = levelYear && curriculumMap?.[levelYear] ? levelYear : "firstYear";
+  const levelMap = curriculumMap?.[effectiveYear];
   const normalizedTarget = normalizeGroupName(groupName);
   if (!levelMap || typeof levelMap !== "object" || !normalizedTarget) return [];
   const matchedEntry = Object.entries(levelMap).find(

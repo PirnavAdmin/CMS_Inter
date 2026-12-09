@@ -48,6 +48,12 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 return CanteenApiResponse<CanteenOutletDto>.Fail($"Outlet Code '{dto.Code}' already exists. Please choose a unique code.", statusCode: 400);
             }
 
+            var chefConflict = await _repository.ValidateChefAssignmentAsync(campusId, dto.AdminContactJson);
+            if (!string.IsNullOrEmpty(chefConflict))
+            {
+                return CanteenApiResponse<CanteenOutletDto>.Fail(chefConflict, statusCode: 400);
+            }
+
             var outlet = new CanteenOutlet
             {
                 CampusId = campusId,
@@ -78,6 +84,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             };
 
             var created = await _repository.CreateAsync(outlet);
+            await _repository.SyncOutletStaffAssignmentsAsync(campusId, created.CollegeId, created.OutletId, created.AdminContactJson);
 
             // Audit log creation
             await _auditLogger.LogAsync(
@@ -100,6 +107,12 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 return CanteenApiResponse<CanteenOutletDto>.Fail("Canteen outlet not found.", statusCode: 404);
             }
 
+            var chefConflict = await _repository.ValidateChefAssignmentAsync(campusId, dto.AdminContactJson, outletId);
+            if (!string.IsNullOrEmpty(chefConflict))
+            {
+                return CanteenApiResponse<CanteenOutletDto>.Fail(chefConflict, statusCode: 400);
+            }
+
             existing.Name = dto.Name.Trim();
             existing.Location = dto.Location?.Trim();
             existing.OpenTime = dto.OpenTime;
@@ -114,6 +127,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             existing.UpdatedAt = DateTime.UtcNow;
 
             await _repository.UpdateAsync(existing);
+            await _repository.SyncOutletStaffAssignmentsAsync(campusId, existing.CollegeId, existing.OutletId, existing.AdminContactJson);
 
             // Audit log update
             await _auditLogger.LogAsync(

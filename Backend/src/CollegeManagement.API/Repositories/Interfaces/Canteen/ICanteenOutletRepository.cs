@@ -16,6 +16,8 @@ namespace CollegeManagement.API.Repositories.Interfaces.Canteen
         Task<CanteenOutletSetting?> GetSettingsAsync(int outletId);
         Task<bool> UpdateSettingsAsync(CanteenOutletSetting settings);
         Task<IEnumerable<CanteenStaffOptionDto>> GetCanteenStaffOptionsAsync(int campusId);
+        Task<string?> ValidateChefAssignmentAsync(int campusId, string? adminContactJson, int? excludeOutletId = null);
+        Task SyncOutletStaffAssignmentsAsync(int campusId, int collegeId, int outletId, string? adminContactJson);
     }
 }
 

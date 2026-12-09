@@ -93,8 +93,13 @@ export const CanteenStaffCard = ({
       setStaffError('Select a staff member from the staff directory.');
       return;
     }
-    await onAssignStaff(canteen.id, newStaff);
-    setIsModalOpen(false);
+    try {
+      setStaffError('');
+      await onAssignStaff(canteen.id, newStaff);
+      setIsModalOpen(false);
+    } catch (err) {
+      setStaffError(err?.message || 'Failed to assign staff member.');
+    }
   };
 
   return (

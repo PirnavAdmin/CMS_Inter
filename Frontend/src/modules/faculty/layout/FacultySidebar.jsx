@@ -5,6 +5,7 @@ import pirnavCollegesLogo from "@/assets/pirnav-colleges-logo.png";
 import dashboardIcon from "@/assets/sidebar-3d/dashboard.png";
 import staffIcon from "@/assets/dashboard-3d/teaching-staff.png";
 import timetableIcon from "@/assets/sidebar-3d/timetable.png";
+import subjectsIcon from "@/assets/sidebar-3d/subjects.png";
 import attendanceIcon from "@/assets/dashboard-3d/mark-attendance.png";
 import marksEvaluationIcon from "@/assets/sidebar-3d/marks-evaluation.png";
 import examinationIcon from "@/assets/dashboard-3d/create-exam.png";
@@ -39,6 +40,7 @@ export const NAV_ITEMS = [
   { id: "profile", label: "My Profile", icon: staffIcon, group: "MAIN" },
   { id: "timetable", label: "My Timetable", icon: timetableIcon, group: "ACADEMICS" },
   { id: "classes", label: "My Classes", icon: staffIcon, group: "ACADEMICS" },
+  { id: "syllabus", label: "Syllabus Management", icon: subjectsIcon, group: "ACADEMICS" },
   { id: "attendance", label: "Student Attendance", icon: attendanceIcon, group: "ACADEMICS" },
   { id: "marks", label: "Marks Entry", icon: marksEvaluationIcon, group: "ACADEMICS" },
   { id: "examduties", label: "Exam Duties", icon: examinationIcon, group: "ACADEMICS" },
@@ -63,6 +65,7 @@ export const permissionByModule = {
   salary: "VIEW_PAYSLIPS",
   holidays: "VIEW_HOLIDAYS",
   classes: "VIEW_CLASSES",
+  syllabus: "VIEW_CLASSES",
   reimbursements: "VIEW_REIMBURSEMENTS",
   canteen: "VIEW_CANTEEN",
   settings: "VIEW_SETTINGS",

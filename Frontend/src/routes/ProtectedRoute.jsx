@@ -200,13 +200,22 @@ export function isCashierRole(role, user) {
   });
 }
 
-export function isCanteenAdminRole(role, user) {
-  if (user?.roleType === "canteen_admin") return true;
+export function isCanteenManagerRole(role, user) {
+  if (user?.roleType === "canteen_manager" || user?.roleType === "canteen_admin") return true;
   return collectRoleValues(role, user).some((val) => {
     const norm = normalizeRoleToken(val);
-    return norm === "canteen_admin" || norm === "canteenadmin" || norm.includes("canteen_admin");
+    return (
+      norm === "canteen_manager" ||
+      norm === "canteenmanager" ||
+      norm.includes("canteen_manager") ||
+      norm === "canteen_admin" ||
+      norm === "canteenadmin" ||
+      norm.includes("canteen_admin")
+    );
   });
 }
+
+export const isCanteenAdminRole = isCanteenManagerRole;
 
 export function isCanteenStaffRole(role, user) {
   if (isCanteenAdminRole(role, user) || isCashierRole(role, user)) return false;
@@ -394,12 +403,13 @@ export function resolveHomePortalPath(role, user, permissionsOverride = null) {
 
   const isAdmin =
     (user?.isAdmin || user?.roleType === "admin" || isAdminRole(effectiveRole)) &&
+    !isCanteenManagerRole(effectiveRole, user) &&
     !isWardenRole(effectiveRole, user) &&
     !isTransportManagerRole(effectiveRole, user) &&
     !isInventoryRole(effectiveRole, user) &&
     !isDriverRole(effectiveRole, user);
 
-  if (isCanteenAdminRole(effectiveRole, user)) return "/admin-dashboard/canteen";
+  if (isCanteenManagerRole(effectiveRole, user)) return "/canteen-manager";
   if (isAdmin) return "/admin-dashboard";
   if (isCashierRole(effectiveRole, user)) return "/cashier-dashboard";
   if (isCanteenStaffRole(effectiveRole, user)) return "/canteen-staff-dashboard";
@@ -520,6 +530,7 @@ export default function ProtectedRoute({
   requireInventory = false,
   requireCashier = false,
   requireCanteenStaff = false,
+  requireCanteenManager = false,
   requiredModule = null,
   requiredScreen = null,
   requiredAction = ACTIONS.VIEW,
@@ -560,26 +571,28 @@ export default function ProtectedRoute({
   }
 
   const isSuperAdmin = hasRole("SUPER_ADMIN", user);
+  const isCanteenManager = isCanteenManagerRole(role, user);
   const isAdmin =
     (isSuperAdmin || user?.isAdmin || isAdminRole(role)) &&
+    !isCanteenManager &&
     !isWardenRole(role, user) &&
     !isTransportManagerRole(role, user) &&
     !isInventoryRole(role, user) &&
     !isDriverRole(role, user);
-  const isTransportManager = !isAdmin && isTransportManagerRole(role, user);
-  const isCashier = !isAdmin && isCashierRole(role, user);
-  const isCanteenStaff = !isAdmin && !isCashier && isCanteenStaffRole(role, user);
-  const isWarden = !isAdmin && !isTransportManager && isWardenRole(role, user);
-  const isInventory = !isAdmin && !isTransportManager && !isWarden && isInventoryRole(role, user);
-  const isDriver = !isAdmin && !isTransportManager && !isWarden && !isInventory && isDriverRole(role, user);
-  const isPrincipal = !isAdmin && !isWarden && !isTransportManager && !isInventory && !isDriver && !isCashier && !isCanteenStaff && isPrincipalRole(role);
-  const isAccountant = !isAdmin && !isWarden && !isTransportManager && !isInventory && !isDriver && !isCashier && !isCanteenStaff && isAccountantRole(role);
-  const isExamCell = !isAdmin && !isWarden && !isTransportManager && !isInventory && !isDriver && !isCashier && !isCanteenStaff && isExamCellRole(role);
-  const isDean = !isAdmin && !isWarden && !isTransportManager && !isInventory && !isDriver && !isCashier && !isCanteenStaff && !isPrincipal && !isAccountant && !isExamCell && isDeanRole(role, user);
-  const isNonTeaching = !isAdmin && !isWarden && !isTransportManager && !isInventory && !isDriver && !isCashier && !isCanteenStaff && !isPrincipal && !isAccountant && !isExamCell && !isDean && isNonTeachingRole(role, user);
-  const isFaculty = !isAdmin && !isWarden && !isTransportManager && !isInventory && !isDriver && !isCashier && !isCanteenStaff && !isPrincipal && !isAccountant && !isExamCell && !isDean && !isNonTeaching && isFacultyOrStaffRole(role, user);
-  const isParent = !isAdmin && !isWarden && !isTransportManager && !isInventory && !isDriver && !isCashier && !isCanteenStaff && isParentRole(role);
-  const isStudent = !isAdmin && !isWarden && !isTransportManager && !isInventory && !isDriver && !isCashier && !isCanteenStaff && isStudentRole(role);
+  const isTransportManager = !isAdmin && !isCanteenManager && isTransportManagerRole(role, user);
+  const isCashier = !isAdmin && !isCanteenManager && isCashierRole(role, user);
+  const isCanteenStaff = !isAdmin && !isCanteenManager && !isCashier && isCanteenStaffRole(role, user);
+  const isWarden = !isAdmin && !isCanteenManager && !isTransportManager && isWardenRole(role, user);
+  const isInventory = !isAdmin && !isCanteenManager && !isTransportManager && !isWarden && isInventoryRole(role, user);
+  const isDriver = !isAdmin && !isCanteenManager && !isTransportManager && !isWarden && !isInventory && isDriverRole(role, user);
+  const isPrincipal = !isAdmin && !isCanteenManager && !isWarden && !isTransportManager && !isInventory && !isDriver && !isCashier && !isCanteenStaff && isPrincipalRole(role);
+  const isAccountant = !isAdmin && !isCanteenManager && !isWarden && !isTransportManager && !isInventory && !isDriver && !isCashier && !isCanteenStaff && isAccountantRole(role);
+  const isExamCell = !isAdmin && !isCanteenManager && !isWarden && !isTransportManager && !isInventory && !isDriver && !isCashier && !isCanteenStaff && isExamCellRole(role);
+  const isDean = !isAdmin && !isCanteenManager && !isWarden && !isTransportManager && !isInventory && !isDriver && !isCashier && !isCanteenStaff && !isPrincipal && !isAccountant && !isExamCell && isDeanRole(role, user);
+  const isNonTeaching = !isAdmin && !isCanteenManager && !isWarden && !isTransportManager && !isInventory && !isDriver && !isCashier && !isCanteenStaff && !isPrincipal && !isAccountant && !isExamCell && !isDean && isNonTeachingRole(role, user);
+  const isFaculty = !isAdmin && !isCanteenManager && !isWarden && !isTransportManager && !isInventory && !isDriver && !isCashier && !isCanteenStaff && !isPrincipal && !isAccountant && !isExamCell && !isDean && !isNonTeaching && isFacultyOrStaffRole(role, user);
+  const isParent = !isAdmin && !isCanteenManager && !isWarden && !isTransportManager && !isInventory && !isDriver && !isCashier && !isCanteenStaff && isParentRole(role);
+  const isStudent = !isAdmin && !isCanteenManager && !isWarden && !isTransportManager && !isInventory && !isDriver && !isCashier && !isCanteenStaff && isStudentRole(role);
 
   const livePermissions = permsHasFetched
     ? effectivePermissions
@@ -645,6 +658,22 @@ export default function ProtectedRoute({
     (requireAdmin || requireFaculty || requireStudent || requireParent || requireAccountant || requirePrincipal || requireExamCell || requireWarden || requireNonTeaching || requireTransportManager || requireInventory)
   ) {
     return <Navigate to="/driver" replace />;
+  }
+
+  // Canteen Manager Portal check
+  if (requireCanteenManager && !isCanteenManager && !isAdmin) {
+    return redirectToHomeOrDeny("canteen-management");
+  }
+  if (
+    isCanteenManager &&
+    !location.pathname.startsWith("/canteen-manager") &&
+    (requireAdmin || requireFaculty || requireStudent || requireParent || requireAccountant || requirePrincipal || requireExamCell || requireWarden || requireNonTeaching || requireTransportManager || requireDriver || requireInventory || requireCashier || requireCanteenStaff)
+  ) {
+    if (location.pathname.startsWith("/admin-dashboard/canteen")) {
+      const subPath = location.pathname.replace(/^\/admin-dashboard\/canteen\/?/, "");
+      return <Navigate to={`${subPath ? `/canteen-manager/${subPath}` : "/canteen-manager"}${location.search}${location.hash}`} replace />;
+    }
+    return <Navigate to="/canteen-manager" replace />;
   }
 
   // Cashier POS check

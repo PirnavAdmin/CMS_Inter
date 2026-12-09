@@ -86,23 +86,37 @@ export const NotificationDropdown = ({ align = 'right' }) => {
   }, [notifications, activeTab]);
 
   const handleNotificationClick = (notif) => {
-    if (!notif.isRead) {
-      markAsRead(notif.id);
+    const notifId = notif.id ?? notif.notificationId;
+    if (notifId && !notif.isRead) {
+      markAsRead(notifId);
     }
     setIsOpen(false);
 
     // Resolve target path based on user role and notification payload
-    const role = (user?.role || '').toLowerCase();
+    const role = (user?.cmsRole || user?.role || '').toLowerCase();
     const cat = (notif.category || '').toLowerCase();
     const type = (notif.entityType || '').toLowerCase();
+    const titleLower = (notif.title || '').toLowerCase();
+    const msgLower = (notif.message || '').toLowerCase();
     const rawUrl = notif.actionUrl || '';
+    const combinedText = `${cat} ${type} ${titleLower} ${msgLower} ${rawUrl}`.toLowerCase();
+
+    const isAttendanceNotif = /attendance|punch|late arrival|early departure|shift/.test(combinedText);
+    const isLeaveNotif = /leave/.test(combinedText);
+    const isReimbursementNotif = /reimburse|expense|claim/.test(combinedText);
+    const isHolidayNotif = /holiday/.test(combinedText);
+    const isWalletNotif = cat === 'wallet' || type.includes('wallet') || rawUrl.includes('/wallet');
+    const isOrderNotif = cat === 'order' || type === 'order' || rawUrl.includes('/orders') || /order accepted|new order|ready for pickup|order placed|order prepared/.test(titleLower);
+    const isInventoryNotif = cat === 'inventory' || cat === 'stock' || type === 'stockrequest' || type === 'inventoryitem' || /stock|inventory|requisition|expiry/.test(titleLower);
 
     let targetUrl = rawUrl;
 
-    if (cat === 'wallet' || type.includes('wallet') || rawUrl.includes('/wallet')) {
+    if (isWalletNotif) {
       if (role === 'cashier') {
         targetUrl = '/cashier-dashboard/wallets';
-      } else if (role === 'admin' || role.includes('canteen admin') || role === 'principal') {
+      } else if (role.includes('canteen manager') || role.includes('canteen admin')) {
+        targetUrl = '/canteen-manager/wallets';
+      } else if (role === 'admin' || role === 'principal') {
         targetUrl = '/admin-dashboard/canteen/wallets';
       } else if (role.includes('non-teaching') || role.includes('nonteaching') || role.includes('reception')) {
         targetUrl = '/non-teaching-dashboard/canteen/wallet';
@@ -116,14 +130,21 @@ export const NotificationDropdown = ({ align = 'right' }) => {
     }
 
     if (role === 'student' || role === 'faculty' || role === 'customer') {
-      if (cat === 'order' || type === 'order' || rawUrl.includes('/orders')) {
+      if (isOrderNotif) {
         targetUrl = customerCanteenPath('orders');
       } else if (!targetUrl) {
         targetUrl = customerCanteenPath('dashboard');
       }
-    } else if (role === 'staff') {
-      if (cat === 'order' || type === 'order') {
-        const titleLower = (notif.title || '').toLowerCase();
+    } else if (role === 'staff' || role.includes('chef') || role.includes('canteen staff')) {
+      if (isAttendanceNotif) {
+        targetUrl = '/canteen-staff-dashboard/attendance';
+      } else if (isLeaveNotif) {
+        targetUrl = '/canteen-staff-dashboard/leave';
+      } else if (isReimbursementNotif) {
+        targetUrl = '/canteen-staff-dashboard/reimbursements';
+      } else if (isHolidayNotif) {
+        targetUrl = '/canteen-staff-dashboard/holidays';
+      } else if (isOrderNotif) {
         if (titleLower.includes('accepted') || titleLower.includes('start preparation') || titleLower.includes('preparing')) {
           targetUrl = '/canteen-staff-dashboard/kitchen';
         } else if (titleLower.includes('ready') || titleLower.includes('pickup')) {
@@ -131,21 +152,45 @@ export const NotificationDropdown = ({ align = 'right' }) => {
         } else {
           targetUrl = '/canteen-staff-dashboard/board';
         }
-      } else if (cat === 'inventory' || cat === 'stock' || type === 'stockrequest') {
+      } else if (isInventoryNotif) {
         targetUrl = '/canteen-staff-dashboard/inventory?view=request';
-      } else if (!targetUrl) {
+      } else if (!targetUrl || !targetUrl.startsWith('/canteen-staff-dashboard')) {
         targetUrl = '/canteen-staff-dashboard';
       }
     } else if (role === 'cashier') {
-      if (cat === 'order' || type === 'order') {
+      if (isAttendanceNotif) {
+        targetUrl = '/cashier-dashboard/my-attendance';
+      } else if (isLeaveNotif) {
+        targetUrl = '/cashier-dashboard/leave';
+      } else if (isReimbursementNotif) {
+        targetUrl = '/cashier-dashboard/reimbursements';
+      } else if (isHolidayNotif) {
+        targetUrl = '/cashier-dashboard/holidays';
+      } else if (isOrderNotif) {
         targetUrl = '/cashier-dashboard/orders';
-      } else if (!targetUrl) {
+      } else if (!targetUrl || !targetUrl.startsWith('/cashier-dashboard')) {
         targetUrl = '/cashier-dashboard';
       }
+    } else if (role.includes('canteen manager') || role.includes('canteen admin')) {
+      if (isAttendanceNotif) {
+        targetUrl = '/canteen-manager/my-attendance';
+      } else if (isLeaveNotif) {
+        targetUrl = '/canteen-manager/leave';
+      } else if (isReimbursementNotif) {
+        targetUrl = '/canteen-manager/reimbursements';
+      } else if (isHolidayNotif) {
+        targetUrl = '/canteen-manager/holidays';
+      } else if (isOrderNotif) {
+        targetUrl = '/canteen-manager/orders';
+      } else if (isInventoryNotif) {
+        targetUrl = '/canteen-manager/inventory';
+      } else if (!targetUrl || !targetUrl.startsWith('/canteen-manager')) {
+        targetUrl = '/canteen-manager';
+      }
     } else if (role === 'admin') {
-      if (cat === 'order' || type === 'order') {
+      if (isOrderNotif) {
         targetUrl = '/admin-dashboard/canteen/orders';
-      } else if (cat === 'inventory' || cat === 'stock' || type === 'stockrequest' || type === 'inventoryitem') {
+      } else if (isInventoryNotif) {
         targetUrl = '/admin-dashboard/canteen/inventory';
       } else if (!targetUrl) {
         targetUrl = '/admin-dashboard/canteen';
@@ -524,22 +569,29 @@ export const NotificationDropdown = ({ align = 'right' }) => {
                           {notif.message}
                         </p>
 
-                        {notif.actionUrl && (
-                          <div style={{ marginTop: '4px' }}>
-                            <span
-                              style={{
-                                fontSize: '11px',
-                                fontWeight: 600,
-                                color: 'var(--color-primary, #2563eb)',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '3px'
-                              }}
-                            >
-                              View details <ExternalLink size={11} />
-                            </span>
-                          </div>
-                        )}
+                        <div style={{ marginTop: '4px' }}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleNotificationClick(notif);
+                            }}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              padding: 0,
+                              cursor: 'pointer',
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              color: 'var(--color-primary, #2563eb)',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '3px'
+                            }}
+                          >
+                            View details <ExternalLink size={11} />
+                          </button>
+                        </div>
                       </div>
 
                       {/* Delete / Dismiss Button */}

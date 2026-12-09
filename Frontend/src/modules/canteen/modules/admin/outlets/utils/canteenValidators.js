@@ -2,6 +2,34 @@
  * Canteen form validation rules
  */
 
+export const normalizeStaffNameKey = (raw = '') =>
+  String(raw || '')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+export const findChefConflictOutlet = (chefValue, existingCanteens = [], currentId = null) => {
+  const targetKey = normalizeStaffNameKey(chefValue);
+  if (!targetKey) return null;
+
+  return (existingCanteens || []).find((c) => {
+    if (!c) return false;
+    const cid = String(c.id ?? c.outletId ?? '');
+    if (currentId != null && cid === String(currentId)) return false;
+    if (c.code === 'WH-01' || (c.name || '').toLowerCase().includes('warehouse')) return false;
+
+    const candidates = [
+      c.assignedChef,
+      c.chef,
+      ...(Array.isArray(c.assignedStaff)
+        ? c.assignedStaff.filter((s) => /chef|cook|kitchen/i.test(s?.role || '')).map((s) => s?.name)
+        : []),
+    ];
+    return candidates.some((cand) => normalizeStaffNameKey(cand) === targetKey);
+  }) || null;
+};
+
 export const validateCanteenForm = (formData, existingCanteens = [], currentId = null) => {
   const errors = {};
 
@@ -85,6 +113,15 @@ export const validateCanteenForm = (formData, existingCanteens = [], currentId =
   // Status
   if (!formData.status) {
     errors.status = 'Status is required.';
+  }
+
+  // Chef uniqueness: One chef cannot be assigned to two outlets
+  if (formData.assignedChef && formData.assignedChef.trim()) {
+    const conflictOutlet = findChefConflictOutlet(formData.assignedChef, existingCanteens, currentId);
+    if (conflictOutlet) {
+      const displayChef = String(formData.assignedChef).replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+      errors.assignedChef = `Chef "${displayChef}" is already assigned to "${conflictOutlet.name}". One chef cannot be assigned to two outlets.`;
+    }
   }
 
   return {

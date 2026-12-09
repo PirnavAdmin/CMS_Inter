@@ -147,9 +147,15 @@ export const CustomerWalletPage = () => {
     };
     const unsub = notificationHubService.subscribeCanteenWalletUpdates(refresh);
     window.addEventListener('cms:wallet_updated', refresh);
+    window.addEventListener('campus-changed', refresh);
+    window.addEventListener('academic-year-changed', refresh);
+    window.addEventListener('cms-auth-login', refresh);
     return () => {
       unsub();
       window.removeEventListener('cms:wallet_updated', refresh);
+      window.removeEventListener('campus-changed', refresh);
+      window.removeEventListener('academic-year-changed', refresh);
+      window.removeEventListener('cms-auth-login', refresh);
     };
   }, [loadWalletOverview, loadTransactions]);
 

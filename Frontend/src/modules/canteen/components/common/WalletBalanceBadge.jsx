@@ -31,11 +31,17 @@ export const WalletBalanceBadge = ({ to = '/student-dashboard/canteen/wallet', c
     window.addEventListener('cms:wallet_updated', handleEvent);
     window.addEventListener('cms:order_created', handleEvent);
     window.addEventListener('cms:order_status_updated', handleEvent);
+    window.addEventListener('campus-changed', handleEvent);
+    window.addEventListener('academic-year-changed', handleEvent);
+    window.addEventListener('cms-auth-login', handleEvent);
     return () => {
       unsubSignalR();
       window.removeEventListener('cms:wallet_updated', handleEvent);
       window.removeEventListener('cms:order_created', handleEvent);
       window.removeEventListener('cms:order_status_updated', handleEvent);
+      window.removeEventListener('campus-changed', handleEvent);
+      window.removeEventListener('academic-year-changed', handleEvent);
+      window.removeEventListener('cms-auth-login', handleEvent);
     };
   }, [enabled, loadWallet]);
 
