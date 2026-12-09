@@ -247,6 +247,20 @@ const nameOf = (items = [], id, fallback = "—") => {
   );
 };
 
+const getExamCodeSeries = async (campusId, board, academicYear) => {
+  const params = {
+    campusId,
+    ...(board ? { board } : {}),
+    ...(academicYear ? { academicYear } : {}),
+  };
+  const response = await apiClient.get("/api/v1/settings/number-series/EXAM_CODE", { params });
+  const body = response?.data?.data ?? response?.data;
+  if (Array.isArray(body)) return body.find((item) => item?.seriesCode === "EXAM_CODE" || item?.slug === "exam-code") || null;
+  return body?.seriesCode === "EXAM_CODE" || body?.slug === "exam-code" ? body : body?.data ?? null;
+};
+
+const getExamCodePreview = (series) => series?.livePreview ?? series?.nextCode ?? series?.preview ?? "";
+
 const codeOf = (items = [], id, fallback = "—") => {
   const safeItems = ensureArray(items);
   if (!safeItems.length) return fallback;
@@ -7509,33 +7523,15 @@ function ExamForm({
     const targetCampus = Number(campusId) || 1;
     const bName = nameOf(boards, form.boardId, "");
     const ayName = nameOf(academicYears, form.yearId, "");
-    const bQuery = bName && bName !== "—" ? `&board=${encodeURIComponent(bName)}` : "";
-    const ayQuery = ayName && ayName !== "—" ? `&academicYear=${encodeURIComponent(ayName)}` : "";
 
     // Clear the previous campus' cached code before requesting the new preview.
     setExamCodePreview("");
     setForm((prev) => ({ ...prev, code: "" }));
     const loadPreview = async () => {
       try {
-        let res;
-        try {
-          res = await apiClient.get(`/api/v1/settings/number-series/EXAM_CODE?campusId=${targetCampus}${bQuery}${ayQuery}`);
-        } catch {
-          res = await apiClient.get(`/api/v1/number-series/EXAM_CODE?campusId=${targetCampus}${bQuery}${ayQuery}`);
-        }
+        const seriesData = await getExamCodeSeries(targetCampus, bName !== "—" ? bName : "", ayName !== "—" ? ayName : "");
         if (!active) return;
-        const body = res?.data?.data ?? res?.data;
-        const seriesData = body?.data ?? body;
-        let preview = seriesData?.livePreview ?? seriesData?.nextCode ?? seriesData?.preview;
-        if (!preview && (seriesData?.currentSequence != null || seriesData?.startNumber != null) && seriesData?.formatPattern) {
-          const sequence = Number(seriesData.currentSequence ?? seriesData.startNumber) + 1;
-          const length = Number(seriesData.numberLength) || 4;
-          const year = new Date().getFullYear();
-          preview = String(seriesData.formatPattern)
-            .replace(/{YEAR}/g, String(year))
-            .replace(/{YYYY}/g, String(year))
-            .replace(/{SEQ}/g, String(sequence).padStart(length, "0"));
-        }
+        const preview = getExamCodePreview(seriesData);
         if (preview && String(preview) !== "0000") {
           const code = String(preview);
           setExamCodePreview(code);
@@ -8708,40 +8704,22 @@ function ExamForm({
       if (!existing) {
         try {
           const targetCampus = Number(campusId) || 1;
-          let previewRes;
-          try {
-            const bName = nameOf(boards, form.boardId, "");
-            const ayName = nameOf(academicYears, form.yearId, "");
-            const bQuery = bName && bName !== "—" ? `&board=${encodeURIComponent(bName)}` : "";
-            const ayQuery = ayName && ayName !== "—" ? `&academicYear=${encodeURIComponent(ayName)}` : "";
-            previewRes = await apiClient.get(`/api/v1/settings/number-series/EXAM_CODE?campusId=${targetCampus}${bQuery}${ayQuery}&_=${Date.now()}`);
-          } catch {
-            const bName = nameOf(boards, form.boardId, "");
-            const ayName = nameOf(academicYears, form.yearId, "");
-            const bQuery = bName && bName !== "—" ? `&board=${encodeURIComponent(bName)}` : "";
-            const ayQuery = ayName && ayName !== "—" ? `&academicYear=${encodeURIComponent(ayName)}` : "";
-            previewRes = await apiClient.get(`/api/v1/number-series/EXAM_CODE?campusId=${targetCampus}${bQuery}${ayQuery}&_=${Date.now()}`);
-          }
-          const body = previewRes?.data?.data ?? previewRes?.data;
-          const seriesData = body?.data ?? body;
-          let preview = seriesData?.livePreview ?? seriesData?.nextCode ?? seriesData?.preview;
-          if (!preview && (seriesData?.currentSequence != null || seriesData?.startNumber != null) && seriesData?.formatPattern) {
-            const nextSeq = Number(seriesData.currentSequence ?? seriesData.startNumber) + 1;
-            const pattern = seriesData.formatPattern;
-            const numLen = Number(seriesData.numberLength) || 4;
-            const nowYear = new Date().getFullYear();
-            preview = String(pattern)
-              .replace(/{YEAR}/g, String(nowYear))
-              .replace(/{YYYY}/g, String(nowYear))
-              .replace(/{SEQ}/g, String(nextSeq).padStart(numLen, "0"));
-          }
+          const bName = nameOf(boards, form.boardId, "");
+          const ayName = nameOf(academicYears, form.yearId, "");
+          const seriesData = await getExamCodeSeries(
+            targetCampus,
+            bName !== "—" ? bName : "",
+            ayName !== "—" ? ayName : "",
+          );
+          const preview = getExamCodePreview(seriesData);
           if (preview && preview !== "0000") {
             finalExamCode = String(preview);
             setExamCodePreview(String(preview));
             setForm((prev) => ({ ...prev, code: String(preview) }));
           }
-        } catch {
-          // fallback
+        } catch (error) {
+          showToast(error?.message || "Unable to load the next examination code from number-series settings.", "error");
+          return;
         }
 
         if (!finalExamCode && examCodePreview && examCodePreview !== "0000") {
@@ -8750,10 +8728,8 @@ function ExamForm({
       }
 
       if (!existing && !finalExamCode) {
-        const yearPart = form.yearId
-          ? (formYears.find((y) => normalizeId(y.id) === normalizeId(form.yearId))?.name || "").split("-")[0]
-          : new Date().getFullYear();
-        finalExamCode = `EXAM-${yearPart || new Date().getFullYear()}-${Date.now().toString().slice(-4)}`;
+        showToast("Unable to generate an examination code. Check the EXAM_CODE number-series configuration and try again.", "error");
+        return;
       }
 
       const payload = {
