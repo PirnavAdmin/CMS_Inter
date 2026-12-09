@@ -354,6 +354,13 @@ builder.Services.AddScoped<ISyllabusRepository, SyllabusRepository>();
 #endregion
 
 #region Services
+builder.Services.Configure<ChatbotSettings>(builder.Configuration.GetSection(ChatbotSettings.SectionName));
+builder.Services.AddHttpClient("GeminiChatbot", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(30);
+});
+builder.Services.AddScoped<IChatbotService, ChatbotService>();
+
 builder.Services.AddScoped<IJwtTokenHelper, JwtTokenHelper>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IRoleManagementService, RoleManagementService>();
