@@ -420,7 +420,7 @@ function Workspace({ scope, names }) {
   </Modal>}
   <Toast message={toast} onClose={() => setToast("")} /></>;
 }
-export default function SyllabusManagementPage() {
+export default function SyllabusManagementPage({ embedded = false }) {
   const [searchParams] = useSearchParams();
   const { selectedCampus, selectedCampusId } = useCampusContext();
   const { selectedBoard, selectedBoardId, selectedAcademicYear, selectedAcademicYearId } = useAcademicContext();
@@ -430,5 +430,7 @@ export default function SyllabusManagementPage() {
   const syllabusMode = searchParams.get("syllabusMode");
   const pageTitle = syllabusMode === "add" ? "Add Syllabus" : syllabusMode === "edit" ? "Edit Syllabus" : "Syllabus Management";
   const breadcrumb = syllabusMode ? ["Administration", "Syllabus Management", pageTitle] : ["Administration"];
-  return <DashboardLayout title={pageTitle} subtitle={syllabusMode ? "Build and review the syllabus structure before saving." : "Manage academic syllabus, chapter planning and teaching progress."} breadcrumb={breadcrumb}>{campusId && boardId && academicYearId ? <Workspace key={JSON.stringify(scope)} scope={scope} names={names} /> : <div className="cms-alert cms-alert-error">Select a campus, board and academic year in the navbar.</div>}</DashboardLayout>;
+  const content = campusId && boardId && academicYearId ? <Workspace key={JSON.stringify(scope)} scope={scope} names={names} /> : <div className="cms-alert cms-alert-error">Select a campus, board and academic year in the navbar.</div>;
+  if (embedded) return <div className="cms-page-content"><header className="cms-syllabus-portal-header"><h1>{pageTitle}</h1><p>{syllabusMode ? "Build and review the syllabus structure before saving." : "Manage academic syllabus, chapter planning and teaching progress."}</p></header>{content}</div>;
+  return <DashboardLayout title={pageTitle} subtitle={syllabusMode ? "Build and review the syllabus structure before saving." : "Manage academic syllabus, chapter planning and teaching progress."} breadcrumb={breadcrumb}>{content}</DashboardLayout>;
 }

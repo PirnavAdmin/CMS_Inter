@@ -45,6 +45,9 @@
 @media (max-width: 650px) { .cms-syllabus-pdf-file, .cms-syllabus-review-head, .cms-syllabus-review-row, .cms-syllabus-review-footer { align-items: stretch; flex-direction: column; } .cms-syllabus-review-topics { margin-left: 0; } .cms-syllabus-review-actions { justify-content: flex-start; } }
 .cms-syllabus-topic .cms-field { flex: 1; }
 .cms-syllabus-editor { display: grid; gap: 16px; width: 100%; max-width: 1480px; margin: 0 auto; padding-bottom: 12px; }
+.cms-syllabus-portal-header { margin: 0 0 18px; }
+.cms-syllabus-portal-header h1 { margin: 0; color: var(--cms-text); font-size: clamp(24px, 3vw, 32px); }
+.cms-syllabus-portal-header p { margin: 5px 0 0; color: var(--cms-muted); }
 .cms-syllabus-editor-header { display: grid; gap: 12px; }
 .cms-syllabus-editor-header > .cms-btn { justify-self: start; padding-left: 0; }
 .cms-syllabus-back-icon { transform: rotate(180deg); }

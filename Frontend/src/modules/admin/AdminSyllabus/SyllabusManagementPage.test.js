@@ -64,7 +64,9 @@ test("PDF selection validates type and the documented 10 MB limit", async () => 
   assert.match(source, /className="cms-btn cms-btn-outline" disabled=\{!form\.pdf/);
   assert.match(source, /className="cms-syllabus-dropzone" onClick=\{\(event\) => \{ if \(event\.target\.closest\("a, button"\)\) return;/);
   assert.match(source, /ref=\{pdfInputRef\} className="cms-syllabus-file-input" type="file"/);
-  assert.doesNotMatch(source, /<header className="cms-syllabus-editor-header">[\s\S]*?<h1>/);
+  const editorHeaderStart = source.indexOf('<header className="cms-syllabus-editor-header">');
+  const editorHeaderEnd = source.indexOf("</header>", editorHeaderStart);
+  assert.doesNotMatch(source.slice(editorHeaderStart, editorHeaderEnd), /<h1>/);
   assert.doesNotMatch(source, /extractionPdf|selectOfficialPdf|Official Syllabus PDF/);
   assert.equal((source.match(/type="file"/g) || []).length, 1);
   assert.equal(source.includes("Confirm &amp; Use Extracted Content"), true);
