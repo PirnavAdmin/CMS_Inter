@@ -8,6 +8,7 @@ import CashierReportsPage from '../modules/cashier/pages/CashierReportsPage';
 import '../modules/cashier/styles/cashier.css';
 
 const OrderListPage = lazy(() => import('../modules/admin/orders/pages/OrderListPage'));
+const WalletManagementPage = lazy(() => import('../modules/admin/wallets/pages/WalletManagementPage'));
 const FacultyProfile = lazy(() => import('@/modules/faculty/pages/FacultyProfile.jsx'));
 const FacultyMyAttendance = lazy(() => import('@/modules/faculty/pages/FacultyMyAttendance.jsx'));
 const FacultyLeave = lazy(() => import('@/modules/faculty/pages/FacultyLeave.jsx'));
@@ -17,6 +18,7 @@ const FacultySettings = lazy(() => import('@/modules/faculty/pages/FacultySettin
 
 const ROUTE_HEADERS = [
   { prefix: '/cashier-dashboard/orders', title: 'Order Management', subtitle: 'Manage counter orders, billing, and kitchen fulfillment' },
+  { prefix: '/cashier-dashboard/wallets', title: 'Campus Wallets', subtitle: 'Verify student & staff top-ups and inspect campus wallet balances' },
   { prefix: '/cashier-dashboard/reports', title: 'Reports', subtitle: 'View daily cashier sales and transaction reports' },
   { prefix: '/cashier-dashboard/my-attendance', title: 'My Attendance', subtitle: 'Daily check-in, check-out, attendance history and regularization' },
   { prefix: '/cashier-dashboard/leave', title: 'Staff Leave', subtitle: 'Apply for leave, check balances and track approvals' },
@@ -62,6 +64,14 @@ export default function CashierPortalRoutes() {
                 element={
                   <div className="cashier-shell cashier-embedded-shell">
                     <OrderListPage cashierMode />
+                  </div>
+                }
+              />
+              <Route
+                path="wallets"
+                element={
+                  <div className="cashier-shell cashier-embedded-shell">
+                    <WalletManagementPage cashierMode />
                   </div>
                 }
               />

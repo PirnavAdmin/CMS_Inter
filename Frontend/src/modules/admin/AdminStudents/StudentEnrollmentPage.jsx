@@ -400,12 +400,12 @@ export default function StudentEnrollmentPage({ id, embedded = false, onCancel, 
       return value == null || value === "" ? null : { value: String(value), label: code ? `${name || code} (${code})` : name || String(value) };
     })
     .filter(Boolean), [campuses]);
-  useAcademicLookup("boards", apiEndpoints.boards.list, { Status: true, PageSize: 1000 }, true, setLookups, setAcademicLookupState);
-  useAcademicLookup("years", apiEndpoints.academicYears.list, { CampusId: form.campusId, BoardId: form.boardId, Status: true, PageSize: 1000 }, Boolean(form.campusId && form.boardId), setLookups, setAcademicLookupState);
+  useAcademicLookup("boards", apiEndpoints.boards.list, { Status: true, PageSize: 100 }, true, setLookups, setAcademicLookupState);
+  useAcademicLookup("years", apiEndpoints.academicYears.list, { CampusId: form.campusId, BoardId: form.boardId, Status: true, PageSize: 100 }, Boolean(form.campusId && form.boardId), setLookups, setAcademicLookupState);
   useAcademicLookup("levels", apiEndpoints.boards.academicLevels, { boardId: form.boardId, academicYearId: form.academicYearId }, Boolean(form.boardId), setLookups, setAcademicLookupState);
-  useAcademicLookup("groups", apiEndpoints.groups.getAll, { campusId: form.campusId, boardId: form.boardId, academicYearId: form.academicYearId, academicLevelId: form.academicLevelId, isActive: true, PageSize: 1000 }, Boolean(form.boardId && form.academicYearId && form.academicLevelId), setLookups, setAcademicLookupState, setForm);
+  useAcademicLookup("groups", apiEndpoints.groups.getAll, { campusId: form.campusId, boardId: form.boardId, academicYearId: form.academicYearId, academicLevelId: form.academicLevelId, isActive: true, PageSize: 100 }, Boolean(form.boardId && form.academicYearId && form.academicLevelId), setLookups, setAcademicLookupState, setForm);
   useAcademicLookup("programs", apiEndpoints.groups.programs(form.groupId || 0), {}, Boolean(form.groupId && lookups.groups.some((group) => group.value === String(form.groupId))), setLookups, setAcademicLookupState, setForm);
-  useAcademicLookup("sections", apiEndpoints.sections.search, { CampusId: form.campusId, BoardId: form.boardId, AcademicYearId: form.academicYearId, AcademicLevelId: form.academicLevelId, GroupId: form.groupId, ProgramId: form.programId, IsActive: true, PageSize: 1000 }, Boolean(form.campusId && form.boardId && form.academicYearId && form.academicLevelId && form.groupId && form.programId && lookups.groups.some((group) => group.value === String(form.groupId)) && lookups.programs.some((program) => program.value === String(form.programId))), setLookups, setAcademicLookupState, setForm);
+  useAcademicLookup("sections", apiEndpoints.sections.search, { CampusId: form.campusId, BoardId: form.boardId, AcademicYearId: form.academicYearId, AcademicLevelId: form.academicLevelId, GroupId: form.groupId, ProgramId: form.programId, IsActive: true, PageSize: 100 }, Boolean(form.campusId && form.boardId && form.academicYearId && form.academicLevelId && form.groupId && form.programId && lookups.groups.some((group) => group.value === String(form.groupId)) && lookups.programs.some((program) => program.value === String(form.programId))), setLookups, setAcademicLookupState, setForm);
   useEffect(() => {
     let active = true;
     const loadAllocationLookups = async () => {

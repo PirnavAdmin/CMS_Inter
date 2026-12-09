@@ -80,8 +80,21 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                     referenceId: int.TryParse(entityId, out var numId) ? numId : null,
                     actionUrl: actionUrl);
 
-                if (string.Equals(entityType, "Order", StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(category, "Order", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(entityType, "Wallet", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(category, "Wallet", StringComparison.OrdinalIgnoreCase))
+                {
+                    await _hubContext.Clients.Group($"User_{userId}").SendAsync("ReceiveCanteenWalletUpdate", new
+                    {
+                        entityId,
+                        title,
+                        message,
+                        category,
+                        type,
+                        campusId
+                    });
+                }
+                else if (string.Equals(entityType, "Order", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(category, "Order", StringComparison.OrdinalIgnoreCase))
                 {
                     await _hubContext.Clients.Group($"User_{userId}").SendAsync("ReceiveCanteenOrderUpdate", new
                     {
@@ -117,11 +130,11 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 var rolesToNotify = new List<string>();
                 if (string.Equals(targetRole, "Cashier", StringComparison.OrdinalIgnoreCase))
                 {
-                    rolesToNotify.AddRange(new[] { "Cashier", "Canteen Admin", "Admin" });
+                    rolesToNotify.AddRange(new[] { "Cashier", "Canteen Manager", "Canteen Admin", "Admin" });
                 }
                 else if (string.Equals(targetRole, "Staff", StringComparison.OrdinalIgnoreCase))
                 {
-                    rolesToNotify.AddRange(new[] { "Canteen Staff", "Canteen Admin", "Admin" });
+                    rolesToNotify.AddRange(new[] { "Canteen Chef", "Canteen Staff", "Canteen Manager", "Canteen Admin", "Admin" });
                 }
                 else if (!string.IsNullOrWhiteSpace(targetRole))
                 {
@@ -129,7 +142,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 }
                 else
                 {
-                    rolesToNotify.AddRange(new[] { "Cashier", "Canteen Staff", "Canteen Admin", "Admin" });
+                    rolesToNotify.AddRange(new[] { "Cashier", "Canteen Chef", "Canteen Staff", "Canteen Manager", "Canteen Admin", "Admin" });
                 }
 
                 await _cmsNotificationService.SendToRolesAsync(
@@ -183,7 +196,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             try
             {
                 await _cmsNotificationService.SendToRolesAsync(
-                    roles: new[] { "Admin", "Canteen Admin", "Principal" },
+                    roles: new[] { "Admin", "Canteen Manager", "Canteen Admin", "Principal" },
                     campusId: campusId > 0 ? campusId : null,
                     title: title,
                     message: message,

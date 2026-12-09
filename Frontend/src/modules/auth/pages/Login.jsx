@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import AuthLayout from "@/shared/layouts/AuthLayout.jsx";
 import { Field, useForm } from "@/shared/components/Ui.jsx";
-import { getApiErrorMessage } from "@/api/axios.js";
+import apiClient, { getApiErrorMessage } from "@/api/axios.js";
 import { clearPasswordResetContext, loginUser } from "@/modules/auth/services/authService.js";
 import { getCurrentUserPermissions } from "@/modules/admin/AdminRolesPermissions/rolesPermissions.service.js";
 import { clearAuthSession, saveAuthSession } from "@/modules/auth/authStorage.js";
 import { invalidateEffectivePermissionsCache } from "@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js";
-import { resolveHomePortalPath } from "@/routes/ProtectedRoute.jsx";
+import { isCanteenStaffRole, resolveHomePortalPath } from "@/routes/ProtectedRoute.jsx";
 import { useCampusImages } from "../../admin/AdminSettings/campusImages.js";
 import { getCampusContent } from "../../admin/AdminSettings/campusContent.js";
 import { isSuperAdminRole } from "@/modules/super-admin/superAdminSession.js";
@@ -143,14 +143,70 @@ export default function Login() {
         return;
       }
 
-      // Non-blocking bounded permissions fetch (max 2.5s) so login navigation is never delayed
+      // Non-blocking bounded permissions + staff profile hydration (max 2.5s)
+      // so role/designation-specific portals (e.g. Canteen Chef -> /canteen-staff-dashboard) resolve immediately on login.
+      const needsStaffProfile = Boolean(
+        !result.user?.isAdmin &&
+          (!result.user?.designation || !result.user?.department) &&
+          (result.user?.staffId || /staff|non.?teach/i.test(String(result.user?.role || "")))
+      );
       try {
-        const permsPromise = getCurrentUserPermissions();
         const timeoutPromise = new Promise((resolve) => setTimeout(() => resolve(null), 2500));
-        const permsRes = await Promise.race([permsPromise, timeoutPromise]);
-        if (permsRes?.data && Array.isArray(permsRes.data)) {
-          result.user.permissions = permsRes.data;
-          saveAuthSession({ token: result.token, user: result.user, role: result.user.role }, remember);
+        const permsPromise = getCurrentUserPermissions().catch(() => null);
+        const staffProfilePromise = needsStaffProfile
+          ? apiClient.get("/api/v1/staff/me", { skipErrorLog: true }).catch(() => null)
+          : Promise.resolve(null);
+
+        const settled = await Promise.race([
+          Promise.all([permsPromise, staffProfilePromise]),
+          timeoutPromise,
+        ]);
+
+        if (Array.isArray(settled)) {
+          const [permsRes, profileRes] = settled;
+          let updatedSession = false;
+          if (permsRes?.data && Array.isArray(permsRes.data)) {
+            result.user.permissions = permsRes.data;
+            updatedSession = true;
+          }
+          const profileData = profileRes?.data?.data || profileRes?.data || null;
+          if (profileData && typeof profileData === "object") {
+            result.user = {
+              ...result.user,
+              employeeId: result.user.employeeId || profileData.employeeId || null,
+              designation:
+                result.user.designation ||
+                profileData.designationName ||
+                profileData.designation ||
+                "",
+              designationName:
+                result.user.designationName ||
+                profileData.designationName ||
+                profileData.designation ||
+                "",
+              department:
+                result.user.department ||
+                profileData.departmentName ||
+                profileData.department ||
+                "",
+              departmentName:
+                result.user.departmentName ||
+                profileData.departmentName ||
+                profileData.department ||
+                "",
+              staffType: result.user.staffType || profileData.staffType || null,
+              outletId: result.user.outletId || profileData.outletId || undefined,
+              outletName: result.user.outletName || profileData.outletName || undefined,
+            };
+            updatedSession = true;
+          }
+          if (!result.user.roleType && isCanteenStaffRole(result.user?.role, result.user)) {
+            result.user.roleType = "canteen_staff";
+            updatedSession = true;
+          }
+          if (updatedSession) {
+            saveAuthSession({ token: result.token, user: result.user, role: result.user.role }, remember);
+          }
         }
       } catch (e) {
         console.warn("Could not load user permissions at login:", e?.message);

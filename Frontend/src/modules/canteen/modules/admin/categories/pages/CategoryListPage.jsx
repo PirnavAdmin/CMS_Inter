@@ -9,6 +9,7 @@ import { CategoryTable } from '../components/CategoryTable';
 import { Pagination } from '../../../../components/common/Pagination';
 import { ConfirmationModal } from '../../../../components/common/ConfirmationModal';
 import { PlusCircle } from 'lucide-react';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 
 export const CategoryListPage = () => {
   const navigate = useNavigate();
@@ -115,7 +116,7 @@ export const CategoryListPage = () => {
           <Button
             variant="primary"
             icon={PlusCircle}
-            onClick={() => navigate('/admin-dashboard/canteen/categories/create')}
+            onClick={() => navigate(adminCanteenPath('categories/create'))}
           >
             Add Food Category
           </Button>

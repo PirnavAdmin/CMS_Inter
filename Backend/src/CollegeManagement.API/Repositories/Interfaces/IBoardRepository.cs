@@ -98,6 +98,11 @@ namespace CollegeManagement.API.Repositories.Interfaces
         Task<bool> GradingSystemExistsAsync(int gradingSystemId);
 
         /// <summary>
+        /// Resolves an active grading system by name or inserts a new one and returns its ID.
+        /// </summary>
+        Task<int> ResolveOrCreateGradingSystemAsync(string gradingSystemName, System.Data.IDbTransaction? transaction = null);
+
+        /// <summary>
         /// Checks if a state belongs to a country.
         /// </summary>
         Task<bool> StateBelongsToCountryAsync(int stateId, int countryId);

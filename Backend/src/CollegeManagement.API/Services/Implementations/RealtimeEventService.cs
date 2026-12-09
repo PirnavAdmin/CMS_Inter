@@ -38,7 +38,7 @@ namespace CollegeManagement.API.Services.Implementations
             ["Examinations"] = new[] { "admin", "principal", "exam_cell", "faculty", "student", "parent" },
             ["Results"] = new[] { "admin", "principal", "exam_cell", "student", "parent" },
             ["Promotions"] = new[] { "admin", "principal", "exam_cell" },
-            ["Canteen"] = new[] { "admin", "canteen_admin", "canteen_staff", "cashier" },
+            ["Canteen"] = new[] { "admin", "canteen_admin", "canteen_chef", "canteen_staff", "cashier" },
             ["Hostel"] = new[] { "admin", "principal", "warden" },
             ["Transport"] = new[] { "admin", "principal", "transport_manager", "driver" },
             ["Inventory"] = new[] { "admin", "principal", "inventory_manager" },

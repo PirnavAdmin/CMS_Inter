@@ -40,7 +40,7 @@ export const CartDrawer = ({
   const { success, error } = useToast();
 
   const [paymentMethod, setPaymentMethod] = useState('Cash');
-  const [customerName, setCustomerName] = useState(() => user?.fullName || user?.name || 'Mrs. Sunitha (Canteen Admin)');
+  const [customerName, setCustomerName] = useState(() => user?.fullName || user?.name || 'Walk-in / Counter Order');
   const [customerPhone, setCustomerPhone] = useState(() => user?.phone || '9876543210');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [gstPercent, setGstPercent] = useState(5.0);
@@ -153,7 +153,8 @@ export const CartDrawer = ({
 
   const upiUri = useMemo(() => {
     if (!totalAmount || totalAmount <= 0) return '';
-    return `upi://pay?pa=${encodeURIComponent(upiConfig.upiVpa)}&pn=${encodeURIComponent(upiConfig.upiMerchantName)}&am=${totalAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Counter Meal Order')}`;
+    const encodedVpa = encodeURIComponent(String(upiConfig.upiVpa || '').trim()).replace(/%40/gi, '@');
+    return `upi://pay?pa=${encodedVpa}&pn=${encodeURIComponent(String(upiConfig.upiMerchantName || '').trim())}&am=${totalAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Counter Meal Order')}`;
   }, [totalAmount, upiConfig]);
 
   const handleCopyVpa = () => {
@@ -186,7 +187,7 @@ export const CartDrawer = ({
 
     const payload = {
       outletId: Number(effectiveOutletId),
-      customerName: (customerName || user?.fullName || user?.name || 'Mrs. Sunitha (Canteen Admin)').trim(),
+      customerName: (customerName || user?.fullName || user?.name || 'Walk-in / Counter Order').trim(),
       customerRole: user?.role || 'Admin',
       status: 'Accepted',
       paymentStatus: 'Paid',

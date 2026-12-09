@@ -1,4 +1,4 @@
-﻿using Asp.Versioning;
+using Asp.Versioning;
 using CollegeManagement.API.DTOs.Canteen.Payments;
 using CollegeManagement.API.DTOs.Canteen.Settings;
 using CollegeManagement.API.Helpers.Canteen;
@@ -66,8 +66,9 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var vpa = !string.IsNullOrWhiteSpace(config.UpiVpa) ? config.UpiVpa : "canteen.apex@icici";
             var merchantName = !string.IsNullOrWhiteSpace(config.UpiMerchantName) ? config.UpiMerchantName : "Apex Institute Canteen";
 
-            // Format standard NPCI UPI Intent URI
-            var upiUri = $"upi://pay?pa={Uri.EscapeDataString(vpa)}&pn={Uri.EscapeDataString(merchantName)}&am={dto.Amount:F2}&cu=INR&tn={Uri.EscapeDataString(dto.OrderId)}&tr={txnId}";
+            // Format standard NPCI UPI Intent URI (preserve literal '@' in pa as required by UPI apps)
+            var encodedVpa = Uri.EscapeDataString(vpa.Trim()).Replace("%40", "@");
+            var upiUri = $"upi://pay?pa={encodedVpa}&pn={Uri.EscapeDataString(merchantName.Trim())}&am={dto.Amount:F2}&cu=INR&tn={Uri.EscapeDataString(dto.OrderId)}&tr={txnId}";
 
             var response = new PaymentIntentResponseDto
             {

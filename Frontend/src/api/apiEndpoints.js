@@ -3,6 +3,7 @@ export const apiEndpoints = {
     list: "/api/v1/syllabus",
     lookups: "/api/v1/syllabus/lookups",
     overview: "/api/v1/syllabus/overview",
+    extractFromPdf: "/api/v1/syllabus/extract-from-pdf",
     byId: (id) => `/api/v1/syllabus/${encodeURIComponent(id)}`,
     publish: (id) => `/api/v1/syllabus/${encodeURIComponent(id)}/publish`,
     status: (id) => `/api/v1/syllabus/${encodeURIComponent(id)}/status`,
@@ -1061,6 +1062,10 @@ export const apiEndpoints = {
       verify: "/api/v1/canteen-payments/verify",
       webhook: "/api/v1/canteen-payments/webhook",
     },
+  },
+  chatbot: {
+    capabilities: "/api/v1/chatbot/capabilities",
+    message: "/api/v1/chatbot/message",
   },
 };
 

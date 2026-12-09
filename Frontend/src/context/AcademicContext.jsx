@@ -305,6 +305,22 @@ export function AcademicProvider({ children }) {
 
   const allBoardsRef = useRef([]);
   const pendingPreferredYearRef = useRef(null);
+  const prevAcademicYearIdRef = useRef(yearIdOf(currentSelectedAcademicYear));
+
+  useEffect(() => {
+    const nextYearId = yearIdOf(currentSelectedAcademicYear);
+    if (nextYearId) {
+      persist(getTenantKey(YEAR_STORAGE_KEY), currentSelectedAcademicYear);
+    }
+    if (prevAcademicYearIdRef.current !== nextYearId) {
+      prevAcademicYearIdRef.current = nextYearId;
+      window.dispatchEvent(
+        new CustomEvent("academic-year-changed", {
+          detail: { academicYearId: nextYearId, academicYear: currentSelectedAcademicYear },
+        }),
+      );
+    }
+  }, [currentSelectedAcademicYear]);
 
   useEffect(() => {
     allBoardsRef.current = allBoards;

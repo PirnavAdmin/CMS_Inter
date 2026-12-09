@@ -18,6 +18,11 @@ export { StaffStockAlertsPage } from './pages/StaffStockAlertsPage';
 export { StaffStockRequestsPage } from './pages/StaffStockRequestsPage';
 export { StaffStockRequestHistoryPage } from './pages/StaffStockRequestHistoryPage';
 export { StaffProfilePage } from './pages/StaffProfilePage';
+export { StaffAttendancePage } from './pages/StaffAttendancePage';
+export { StaffLeavePage } from './pages/StaffLeavePage';
+export { StaffReimbursementPage } from './pages/StaffReimbursementPage';
+export { StaffHolidaysPage } from './pages/StaffHolidaysPage';
+export { StaffSettingsPage } from './pages/StaffSettingsPage';
 
 export { useStaffOrders } from './hooks/useStaffOrders';
 export { useStaffOrderNotifications } from './hooks/useStaffOrderNotifications';

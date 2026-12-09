@@ -26,6 +26,7 @@ import '../styles/cashierLayout.css';
 const nav = [
   ['Dashboard', 'dashboard', LayoutDashboard],
   ['Order Management', 'orders', ClipboardList],
+  ['Wallets', 'wallets', Wallet],
   ['Reports', 'reports', BarChart3]
 ];
 

@@ -1,4 +1,5 @@
 import NotificationBell from '@/components/common/NotificationBell.jsx';
+import WalletBalanceBadge from '@/modules/canteen/components/common/WalletBalanceBadge.jsx';
 import React from "react";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, LogOut, UserRound, Palette, Settings } from "lucide-react";
@@ -216,6 +217,7 @@ export default function StudentNavbar({ onMenu, sidebarExpanded }) {
         </div>
       </div>
       <div className="sp-navbar-actions">
+        <WalletBalanceBadge to="/student-dashboard/canteen/wallet" compact enabled={!loading && !error && Boolean(profile)} />
         <button className="sp-icon-btn" onClick={toggleTheme} aria-label="Toggle theme">
           <img src={dark ? lightThemeIcon : darkThemeIcon} alt="" aria-hidden="true" />
         </button>

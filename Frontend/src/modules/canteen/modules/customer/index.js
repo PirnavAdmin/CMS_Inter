@@ -12,3 +12,4 @@ export * from './payment';
 export * from './orders';
 export * from './order-history';
 export * from './feedback';
+export * from './wallet';

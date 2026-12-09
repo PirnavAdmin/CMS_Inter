@@ -12,12 +12,26 @@ function isSuperAdminRole(roleLower) {
   return roleLower === "super admin" || roleLower === "super_admin" || roleLower === "superadmin" || roleLower === "platform admin";
 }
 
-function isCanteenAdminRole(roleLower) {
-  return roleLower === "canteen admin" || roleLower === "canteen_admin" || roleLower === "canteen-admin";
+function isCanteenManagerRole(roleLower) {
+  return (
+    roleLower === "canteen manager" ||
+    roleLower === "canteen_manager" ||
+    roleLower === "canteen-manager" ||
+    roleLower === "canteen admin" ||
+    roleLower === "canteen_admin" ||
+    roleLower === "canteen-admin"
+  );
 }
 
 function isCanteenStaffRole(roleLower) {
-  return roleLower === "canteen staff" || roleLower === "canteen_staff" || roleLower === "canteen-staff";
+  return (
+    roleLower === "canteen chef" ||
+    roleLower === "canteen_chef" ||
+    roleLower === "canteen-chef" ||
+    roleLower === "canteen staff" ||
+    roleLower === "canteen_staff" ||
+    roleLower === "canteen-staff"
+  );
 }
 
 function isCashierRole(roleLower) {
@@ -161,15 +175,28 @@ export function resolveNotificationTarget(notif, authUser = null) {
     return null;
   }
 
+  // 0b. Canteen Wallet Top-Up / Ledger routing
+  if (typeLower.includes("wallet") || rawPath.includes("/wallet")) {
+    if (isStudentRole(roleLower)) return "/student-dashboard/canteen/wallet";
+    if (isNonTeachingRole(roleLower)) return "/non-teaching-dashboard/canteen/wallet";
+    if (isFacultyRole(roleLower)) return "/faculty-dashboard/canteen/wallet";
+    if (isCashierRole(roleLower)) return "/cashier-dashboard/wallets?tab=pending";
+    if (isCanteenManagerRole(roleLower)) return "/canteen-manager/wallets?tab=pending";
+    if (isAdminRole(roleLower)) return "/admin-dashboard/canteen/wallets?tab=pending";
+  }
+
   // 1. Canteen Orders
   if (typeLower.includes("canteen") || typeLower === "order" || rawPath.includes("/canteen") || rawPath.includes("/cashier") || rawPath.startsWith("/staff/board")) {
     if (isStudentRole(roleLower)) return "/student-dashboard/canteen/orders";
     if (isFacultyRole(roleLower)) return "/faculty-dashboard/canteen/orders";
     if (isCashierRole(roleLower)) return "/cashier-dashboard/orders";
-    if (isCanteenStaffRole(roleLower) || rawPath.startsWith("/staff/board") || rawPath.startsWith("/canteen-staff-dashboard")) {
+    if (isCanteenStaffRole(roleLower, user) || rawPath.startsWith("/staff/board") || rawPath.startsWith("/canteen-staff-dashboard")) {
       return rawPath.includes("board") ? "/canteen-staff-dashboard/board" : "/canteen-staff-dashboard/kitchen";
     }
-    if (isCanteenAdminRole(roleLower) || isAdminRole(roleLower)) {
+    if (isCanteenManagerRole(roleLower)) {
+      return "/canteen-manager/orders";
+    }
+    if (isAdminRole(roleLower)) {
       return "/admin-dashboard/canteen/orders";
     }
   }
@@ -426,9 +453,10 @@ export function resolveNotificationTarget(notif, authUser = null) {
   if (isDriverRole(roleLower)) return "/driver";
   if (isWardenRole(roleLower)) return "/warden-dashboard";
   if (isInventoryRole(roleLower)) return "/inventory-dashboard";
-  if (isNonTeachingRole(roleLower)) return "/non-teaching-dashboard";
   if (isCashierRole(roleLower)) return "/cashier-dashboard";
-  if (isCanteenStaffRole(roleLower)) return "/canteen-staff-dashboard";
+  if (isCanteenManagerRole(roleLower)) return "/canteen-manager";
+  if (isCanteenStaffRole(roleLower, user)) return "/canteen-staff-dashboard";
+  if (isNonTeachingRole(roleLower)) return "/non-teaching-dashboard";
   if (isAdminRole(roleLower)) return roleLower === "principal" ? "/principal-dashboard" : "/admin-dashboard";
   return "/faculty-dashboard";
 }

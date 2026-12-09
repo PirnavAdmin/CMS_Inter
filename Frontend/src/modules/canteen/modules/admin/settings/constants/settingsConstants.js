@@ -10,7 +10,9 @@ export const INITIAL_SETTINGS = {
     cardNetBankingEnabled: true,
     gatewayProvider: 'Razorpay Enterprise Campus Gateway',
     campusWalletEnabled: true,
-    campusWalletMaxBalance: 2000.00,
+    campusWalletMaxBalance: 1000,
+    walletMinTopUpAmount: 50,
+    walletMaxTopUpAmount: 500,
     cashOnCounterEnabled: false
   },
 

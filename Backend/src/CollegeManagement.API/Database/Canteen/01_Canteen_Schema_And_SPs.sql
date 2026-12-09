@@ -213,6 +213,82 @@ CREATE TABLE IF NOT EXISTS `CanteenPaymentTransactions` (
     CONSTRAINT `fk_canteen_payment_order` FOREIGN KEY (`OrderId`) REFERENCES `CanteenOrders` (`OrderId`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 8B. CanteenWallets, Top-Up Requests & Ledger Transactions
+CREATE TABLE IF NOT EXISTS `CanteenWallets` (
+    `WalletId` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `CollegeId` INT NOT NULL DEFAULT 1,
+    `CampusId` INT NOT NULL DEFAULT 1,
+    `UserId` INT NOT NULL,
+    `Balance` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `TotalCredited` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `TotalDebited` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    `Status` VARCHAR(20) NOT NULL DEFAULT 'Active',
+    `CreatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `UpdatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    `UpdatedByUserId` INT NULL,
+    UNIQUE KEY `uq_canteen_wallet_campus_user` (`CampusId`, `UserId`),
+    INDEX `idx_canteen_wallets_tenant` (`CollegeId`, `CampusId`),
+    CONSTRAINT `fk_canteen_wallet_user` FOREIGN KEY (`UserId`) REFERENCES `Users` (`UserId`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `CanteenWalletTopUpRequests` (
+    `TopUpRequestId` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `RequestCode` VARCHAR(40) NOT NULL,
+    `CollegeId` INT NOT NULL DEFAULT 1,
+    `CampusId` INT NOT NULL DEFAULT 1,
+    `WalletId` INT NOT NULL,
+    `UserId` INT NOT NULL,
+    `Amount` DECIMAL(12,2) NOT NULL,
+    `UtrNumber` VARCHAR(30) NOT NULL,
+    `ActiveUtrLock` VARCHAR(30) GENERATED ALWAYS AS (CASE WHEN `Status` IN ('Pending', 'Approved') THEN `UtrNumber` ELSE NULL END) STORED,
+    `PaymentMode` VARCHAR(30) NOT NULL DEFAULT 'UPI',
+    `ProofFileName` VARCHAR(255) NULL,
+    `ProofStoragePath` VARCHAR(500) NULL,
+    `ProofContentType` VARCHAR(100) NULL,
+    `Status` VARCHAR(30) NOT NULL DEFAULT 'Pending',
+    `Remarks` VARCHAR(300) NULL,
+    `SubmittedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `ReviewedByUserId` INT NULL,
+    `ReviewedByName` VARCHAR(150) NULL,
+    `ReviewedByRole` VARCHAR(60) NULL,
+    `ReviewedAt` DATETIME NULL,
+    `RejectionReason` VARCHAR(300) NULL,
+    UNIQUE KEY `uq_canteen_wallet_topup_code` (`RequestCode`),
+    UNIQUE KEY `uq_canteen_wallet_topup_active_utr` (`CampusId`, `ActiveUtrLock`),
+    INDEX `idx_canteen_wallet_topup_status` (`CampusId`, `Status`, `SubmittedAt`),
+    INDEX `idx_canteen_wallet_topup_user` (`UserId`, `SubmittedAt`),
+    CONSTRAINT `fk_canteen_wallet_topup_wallet` FOREIGN KEY (`WalletId`) REFERENCES `CanteenWallets` (`WalletId`) ON DELETE CASCADE,
+    CONSTRAINT `fk_canteen_wallet_topup_user` FOREIGN KEY (`UserId`) REFERENCES `Users` (`UserId`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `CanteenWalletTransactions` (
+    `TransactionId` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `TransactionCode` VARCHAR(45) NOT NULL,
+    `CollegeId` INT NOT NULL DEFAULT 1,
+    `CampusId` INT NOT NULL DEFAULT 1,
+    `WalletId` INT NOT NULL,
+    `UserId` INT NOT NULL,
+    `TransactionType` VARCHAR(10) NOT NULL,
+    `Category` VARCHAR(30) NOT NULL,
+    `Amount` DECIMAL(12,2) NOT NULL,
+    `BalanceBefore` DECIMAL(12,2) NOT NULL,
+    `BalanceAfter` DECIMAL(12,2) NOT NULL,
+    `UsedFor` VARCHAR(300) NOT NULL,
+    `ReferenceType` VARCHAR(40) NULL,
+    `ReferenceId` VARCHAR(64) NULL,
+    `UtrNumber` VARCHAR(30) NULL,
+    `PerformedByUserId` INT NULL,
+    `PerformedByName` VARCHAR(150) NULL,
+    `PerformedByRole` VARCHAR(60) NULL,
+    `CreatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY `uq_canteen_wallet_txn_code` (`TransactionCode`),
+    UNIQUE KEY `uq_canteen_wallet_txn_ref` (`ReferenceType`, `ReferenceId`, `Category`),
+    INDEX `idx_canteen_wallet_txn_wallet` (`WalletId`, `CreatedAt`),
+    INDEX `idx_canteen_wallet_txn_user` (`UserId`, `CreatedAt`),
+    CONSTRAINT `fk_canteen_wallet_txn_wallet` FOREIGN KEY (`WalletId`) REFERENCES `CanteenWallets` (`WalletId`) ON DELETE CASCADE,
+    CONSTRAINT `fk_canteen_wallet_txn_user` FOREIGN KEY (`UserId`) REFERENCES `Users` (`UserId`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 9. CanteenWarehouses & Kitchen Inventory (Separate from CMS Asset Inventory)
 CREATE TABLE IF NOT EXISTS `CanteenWarehouses` (
     `WarehouseId` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -425,12 +501,12 @@ WHERE NOT EXISTS (SELECT 1 FROM `CanteenCategories` WHERE `CampusId` = 1 AND `Na
 
 -- 1. Insert Canteen Roles safely (idempotent)
 INSERT INTO `Roles` (`RoleCode`, `RoleName`, `Description`, `StaffType`, `Scope`, `IsSystemRole`, `IsActive`)
-SELECT 'CANTEEN_ADMIN', 'Canteen Admin', 'Full administrative control over canteen outlets, menu, kitchen inventory, orders, and reports', 'Non-Teaching', 'COLLEGE', 0, 1
-WHERE NOT EXISTS (SELECT 1 FROM `Roles` WHERE `RoleName` = 'Canteen Admin');
+SELECT 'CANTEEN_MANAGER', 'Canteen Manager', 'Full administrative control over canteen outlets, menu, kitchen inventory, orders, and reports', 'Non-Teaching', 'COLLEGE', 0, 1
+WHERE NOT EXISTS (SELECT 1 FROM `Roles` WHERE `RoleName` IN ('Canteen Manager', 'Canteen Admin'));
 
 INSERT INTO `Roles` (`RoleCode`, `RoleName`, `Description`, `StaffType`, `Scope`, `IsSystemRole`, `IsActive`)
-SELECT 'CANTEEN_STAFF', 'Canteen Staff', 'Kitchen preparation queue, order readiness updates, and ingredient stock requests', 'Non-Teaching', 'COLLEGE', 0, 1
-WHERE NOT EXISTS (SELECT 1 FROM `Roles` WHERE `RoleName` = 'Canteen Staff');
+SELECT 'CANTEEN_STAFF', 'Canteen Chef', 'Kitchen preparation queue, order readiness updates, and ingredient stock requests', 'Non-Teaching', 'COLLEGE', 0, 1
+WHERE NOT EXISTS (SELECT 1 FROM `Roles` WHERE `RoleName` IN ('Canteen Chef', 'Canteen Staff'));
 
 INSERT INTO `Roles` (`RoleCode`, `RoleName`, `Description`, `StaffType`, `Scope`, `IsSystemRole`, `IsActive`)
 SELECT 'CASHIER', 'Cashier', 'Canteen POS billing, payment verification, order acceptance, and counter settlement', 'Non-Teaching', 'COLLEGE', 0, 1
@@ -483,7 +559,7 @@ INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)
 SELECT r.`RoleId`, p.`PermissionId`
 FROM `Roles` r
 CROSS JOIN `Permissions` p
-WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Canteen Admin')
+WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Canteen Manager', 'Canteen Admin')
   AND p.`Module` = 'Canteen';
 
 -- Principal (15): View Canteen Management + Ordering
@@ -509,12 +585,12 @@ WHERE r.`RoleName` = 'Cashier'
     'canteen.feedback.view'
   );
 
--- Canteen Staff: Kitchen Display Queue + Orders View/Edit + Stock Requests + Menu View
+-- Canteen Chef: Kitchen Display Queue + Orders View/Edit + Stock Requests + Menu View
 INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)
 SELECT r.`RoleId`, p.`PermissionId`
 FROM `Roles` r
 CROSS JOIN `Permissions` p
-WHERE r.`RoleName` = 'Canteen Staff'
+WHERE r.`RoleName` IN ('Canteen Chef', 'Canteen Staff')
   AND p.`Module` = 'Canteen'
   AND p.`PermissionCode` IN (
     'canteen.dashboard.view', 'canteen.menu.view', 'canteen.categories.view', 'canteen.outlets.view',
@@ -541,17 +617,17 @@ WHERE r.`RoleName` IN ('Student', 'Faculty')
 INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt`)
 SELECT r.`RoleId`, 'canteen-management', 'Canteen Management', UTC_TIMESTAMP()
 FROM `Roles` r
-WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Principal', 'Canteen Admin');
+WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Principal', 'Canteen Manager', 'Canteen Admin');
 
 INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt`)
 SELECT r.`RoleId`, 'canteen-pos', 'Canteen POS', UTC_TIMESTAMP()
 FROM `Roles` r
-WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Canteen Admin', 'Cashier');
+WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Canteen Manager', 'Canteen Admin', 'Cashier');
 
 INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt`)
 SELECT r.`RoleId`, 'canteen-kitchen', 'Canteen Kitchen', UTC_TIMESTAMP()
 FROM `Roles` r
-WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Canteen Admin', 'Canteen Staff');
+WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Canteen Manager', 'Canteen Admin', 'Canteen Chef', 'Canteen Staff');
 
 INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt`)
 SELECT r.`RoleId`, 'canteen-ordering', 'Canteen Ordering', UTC_TIMESTAMP()
@@ -561,7 +637,7 @@ WHERE r.`RoleName` IN ('Student', 'Faculty', 'Admin', 'Principal');
 INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt`)
 SELECT r.`RoleId`, 'dashboard', 'Dashboard', UTC_TIMESTAMP()
 FROM `Roles` r
-WHERE r.`RoleName` IN ('Canteen Admin', 'Canteen Staff', 'Cashier');
+WHERE r.`RoleName` IN ('Canteen Manager', 'Canteen Admin', 'Canteen Chef', 'Canteen Staff', 'Cashier');
 
 -- ------------------------------------------------------------------------------
 -- PART 4: CANTEEN STORED PROCEDURES (All prefixed with sp_Canteen_*)
@@ -576,6 +652,7 @@ CREATE PROCEDURE `sp_Canteen_GetDashboardSummary`(
 BEGIN
     SELECT 
         COUNT(1) AS TotalOrders,
+        COALESCE(SUM(CASE WHEN DATE(CONVERT_TZ(OrderDate, '+00:00', '+05:30')) = DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')) AND Status != 'Cancelled' THEN 1 ELSE 0 END), 0) AS TodayOrders,
         COALESCE(SUM(CASE WHEN DATE(CONVERT_TZ(OrderDate, '+00:00', '+05:30')) = DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')) AND Status != 'Cancelled' THEN TotalAmount ELSE 0 END), 0) AS TodayRevenue,
         COALESCE(SUM(CASE WHEN Status != 'Cancelled' THEN TotalAmount ELSE 0 END), 0) AS TotalSales,
         COALESCE(SUM(CASE WHEN Status IN ('Placed', 'Accepted', 'Preparing', 'Ready for Pickup') THEN 1 ELSE 0 END), 0) AS ActiveOrders,
@@ -633,26 +710,25 @@ BEGIN
         o.TotalAmount,
         o.TotalAmount AS Total,
         o.Status,
+        o.OrderDate,
+        COALESCE((SELECT pt.Status FROM `CanteenPaymentTransactions` pt WHERE pt.OrderId = o.OrderId ORDER BY pt.PaidAt DESC LIMIT 1), 'Pending') AS PaymentStatus,
+        COALESCE((SELECT pt.Method FROM `CanteenPaymentTransactions` pt WHERE pt.OrderId = o.OrderId ORDER BY pt.PaidAt DESC LIMIT 1), '') AS PaymentMethod,
         CONCAT(TIMESTAMPDIFF(MINUTE, o.OrderDate, UTC_TIMESTAMP()), 'm') AS ElapsedTime,
         CONCAT(TIMESTAMPDIFF(MINUTE, o.OrderDate, UTC_TIMESTAMP()), 'm') AS Slot,
         DATE_FORMAT(CONVERT_TZ(o.OrderDate, '+00:00', '+05:30'), '%h:%i %p') AS OrderTime
     FROM `CanteenOrders` o
     INNER JOIN `CanteenOutlets` co ON o.OutletId = co.OutletId
     WHERE o.CampusId = p_CampusId
-      AND (
-          o.Status IN ('Placed', 'Accepted', 'Preparing', 'Ready for Pickup')
-          OR (DATE(CONVERT_TZ(o.OrderDate, '+00:00', '+05:30')) = DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')) AND o.Status != 'Cancelled')
-      )
+      AND o.Status IN ('Placed', 'Accepted', 'Preparing', 'Ready for Pickup', 'Ready')
       AND (p_OutletId IS NULL OR p_OutletId <= 0 OR o.OutletId = p_OutletId)
     ORDER BY 
         CASE o.Status
             WHEN 'Preparing' THEN 1
             WHEN 'Ready for Pickup' THEN 2
+            WHEN 'Ready' THEN 2
             WHEN 'Accepted' THEN 3
             WHEN 'Placed' THEN 4
-            WHEN 'Collected' THEN 5
-            WHEN 'Completed' THEN 6
-            ELSE 7
+            ELSE 5
         END,
         o.OrderDate DESC
     LIMIT 20;
@@ -899,10 +975,19 @@ CREATE PROCEDURE `sp_Canteen_GenerateNextDailyToken`(
     IN p_OrderDate DATE
 )
 BEGIN
-    SELECT CONCAT('T-', 100 + COUNT(1) + 1) AS NextToken
+    SELECT CONCAT(
+        'T-',
+        GREATEST(
+            100,
+            COALESCE(MAX(CAST(SUBSTRING_INDEX(Token, '-', -1) AS UNSIGNED)), 100)
+        ) + 1
+    ) AS NextToken
     FROM `CanteenOrders`
     WHERE OutletId = p_OutletId
-      AND DATE(CONVERT_TZ(OrderDate, '+00:00', '+05:30')) = p_OrderDate;
+      AND (
+          DATE(CONVERT_TZ(OrderDate, '+00:00', '+05:30')) = p_OrderDate
+          OR Status IN ('Placed', 'Accepted', 'Preparing', 'Ready for Pickup', 'Ready')
+      );
 END $$
 DELIMITER ;
 

@@ -38,6 +38,7 @@ export const useStaffOrders = (outletOverride = null) => {
     activeCampusName,
     outletsLoading,
     outletsError,
+    isStaffRestricted,
     isOrderInCurrentOutlet
   } = useStaffOutlet();
 
@@ -52,6 +53,13 @@ export const useStaffOrders = (outletOverride = null) => {
   const debounceTimerRef = useRef(null);
 
   const loadOrders = useCallback(async (isManualRefresh = false) => {
+    if (isStaffRestricted && !activeOutletId) {
+      setOrders([]);
+      setError(null);
+      setLoading(false);
+      isFirstMountRef.current = false;
+      return;
+    }
     if (outletsLoading && !currentOutletId) {
       return;
     }
@@ -85,7 +93,7 @@ export const useStaffOrders = (outletOverride = null) => {
       isFirstMountRef.current = false;
       setLoading(false);
     }
-  }, [currentOutletId, outletsLoading, outletsError, isOrderInCurrentOutlet]);
+  }, [activeOutletId, currentOutletId, isStaffRestricted, outletsLoading, outletsError, isOrderInCurrentOutlet]);
 
   const manualRefresh = useCallback(() => {
     return loadOrders(true);

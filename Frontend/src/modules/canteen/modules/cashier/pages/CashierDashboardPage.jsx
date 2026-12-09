@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Banknote, CheckCircle2, Clock3, CreditCard, ShoppingCart, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Banknote, CheckCircle2, Clock3, CreditCard, ShoppingCart, RefreshCw, AlertTriangle, UserRound } from 'lucide-react';
 import { dashboardService } from '../../admin/dashboard/services/dashboardService';
 import { orderService } from '../../admin/orders/services/orderService';
 import { formatCurrency } from '../../../utils/formatters';
@@ -31,6 +31,7 @@ export default function CashierDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [queueFilter, setQueueFilter] = useState('all');
 
   const fetchDashboardData = useCallback(async (isRefresh = false) => {
     if (!assignedOutlet) {
@@ -78,13 +79,23 @@ export default function CashierDashboardPage() {
     fetchDashboardData();
     if (!assignedOutlet) return undefined;
     const timer = window.setInterval(() => fetchDashboardData(true), 30000);
-    const unsubscribe = subscribeToOrderSync(() => fetchDashboardData(true), () => fetchDashboardData(true));
-    return () => { window.clearInterval(timer); unsubscribe(); };
+    const handleScopeChange = () => fetchDashboardData(true);
+    const unsubscribe = subscribeToOrderSync(handleScopeChange, handleScopeChange);
+    window.addEventListener('campus-changed', handleScopeChange);
+    window.addEventListener('academic-year-changed', handleScopeChange);
+    window.addEventListener('cms-auth-login', handleScopeChange);
+    return () => {
+      window.clearInterval(timer);
+      unsubscribe();
+      window.removeEventListener('campus-changed', handleScopeChange);
+      window.removeEventListener('academic-year-changed', handleScopeChange);
+      window.removeEventListener('cms-auth-login', handleScopeChange);
+    };
   }, [assignedOutlet, fetchDashboardData]);
 
   // Payment Breakdown calculated from today's orders
   const paymentBreakdown = useMemo(() => {
-    let cash = 0, upi = 0, card = 0, other = 0;
+    let cash = 0, upi = 0, card = 0, wallet = 0, other = 0;
     const orders = Array.isArray(todayOrders) ? todayOrders : [];
 
     orders.forEach(o => {
@@ -94,39 +105,80 @@ export default function CashierDashboardPage() {
       const method = String(o.payment?.method || o.paymentMethod || '').toUpperCase();
       if (method.includes('CASH')) cash += amt;
       else if (method.includes('UPI') || method.includes('QR')) upi += amt;
-      else if (method.includes('CARD') || method.includes('WALLET')) card += amt;
+      else if (method.includes('WALLET')) wallet += amt;
+      else if (method.includes('CARD')) card += amt;
       else other += amt;
     });
 
-    const total = cash + upi + card + other || 1;
+    const total = cash + upi + card + wallet + other || 1;
     const cashPct = Math.round((cash / total) * 100);
     const upiPct = Math.round((upi / total) * 100);
-    const cardPct = Math.round((card / total) * 100);
+    const cardWallet = card + wallet;
+    const cardPct = Math.round((cardWallet / total) * 100);
 
     return {
       cash,
       upi,
       card,
+      wallet,
+      cardWallet,
       other,
       cashPct,
       upiPct,
       cardPct,
-      totalSales: cash + upi + card + other
+      totalSales: cash + upi + cardWallet + other
     };
   }, [todayOrders]);
 
-  // Queue table rows from live orders
+  // Filter live orders strictly to active kitchen/counter statuses (exclude Collected / Completed / Cancelled / Refunded)
+  const activeQueueOrders = useMemo(() => {
+    if (!Array.isArray(liveOrders)) return [];
+    const activeStatuses = new Set(['placed', 'accepted', 'preparing', 'ready for pickup', 'ready']);
+    return liveOrders.filter(o => activeStatuses.has(String(o?.status || '').trim().toLowerCase()));
+  }, [liveOrders]);
+
+  // Queue table rows from active orders
   const queueRows = useMemo(() => {
-    if (!liveOrders || liveOrders.length === 0) return [];
-    return liveOrders.slice(0, 5).map(o => [
-      o.token || o.orderId || '-',
+    if (activeQueueOrders.length === 0) return [];
+    return activeQueueOrders.slice(0, 5).map(o => [
+      (
+        <span key="tok" style={{ display: 'inline-block', lineHeight: 1.25 }}>
+          <strong style={{ fontSize: '12.5px' }}>{o.token || '-'}</strong>
+          {o.orderId ? (
+            <small style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)', fontWeight: 500 }}>
+              {o.orderId}
+            </small>
+          ) : null}
+        </span>
+      ),
       (typeof o.customer === 'object' ? o.customer?.name || o.customer?.fullName : o.customer) || o.customerName || '—',
       o.itemCount ?? (Array.isArray(o.items) ? o.items.length : '—'),
       formatCurrency(o.total || o.totalAmount || 0),
-      o.payment?.status || o.paymentStatus || 'Unknown',
+      o.payment?.status || o.paymentStatus || 'Pending',
       o.status || 'Unknown'
     ]);
-  }, [liveOrders]);
+  }, [activeQueueOrders]);
+
+  const orderQueue = useMemo(() => {
+    const uniqueOrders = new Map();
+    [...todayOrders, ...liveOrders].forEach((order) => {
+      const key = String(order.id || order.orderId || order.token || Math.random());
+      if (!uniqueOrders.has(key)) uniqueOrders.set(key, order);
+    });
+    return [...uniqueOrders.values()].sort((a, b) => new Date(b.orderDate || b.createdAt || 0) - new Date(a.orderDate || a.createdAt || 0));
+  }, [todayOrders, liveOrders]);
+
+  const queueCounts = useMemo(() => ({
+    all: orderQueue.length,
+    active: orderQueue.filter((order) => !/^(collected|completed|cancelled|refunded|voided)$/i.test(String(order.status || ''))).length,
+    collected: orderQueue.filter((order) => /^(collected|completed)$/i.test(String(order.status || ''))).length,
+  }), [orderQueue]);
+
+  const visibleQueueOrders = useMemo(() => {
+    if (queueFilter === 'active') return orderQueue.filter((order) => !/^(collected|completed|cancelled|refunded|voided)$/i.test(String(order.status || '')));
+    if (queueFilter === 'collected') return orderQueue.filter((order) => /^(collected|completed)$/i.test(String(order.status || '')));
+    return orderQueue;
+  }, [orderQueue, queueFilter]);
 
   // Recent transactions from today's orders
   const recentTransactions = useMemo(() => {
@@ -141,7 +193,7 @@ export default function CashierDashboardPage() {
         }
       }
       return [
-        o.token || o.id || o.orderId || '-',
+        o.orderId ? `${o.token || ''} • ${o.orderId}` : (o.token || o.id || '-'),
         o.payment?.method || o.paymentMethod || 'Unknown',
         formatCurrency(o.totalAmount || o.total || 0),
         timeStr
@@ -149,7 +201,8 @@ export default function CashierDashboardPage() {
     });
   }, [todayOrders]);
 
-  const activeCount = summary?.activeOrders !== undefined ? summary.activeOrders : liveOrders.length;
+  const activeCount = summary?.activeOrders !== undefined ? summary.activeOrders : activeQueueOrders.length;
+  const pendingPaymentCount = activeQueueOrders.filter(o => String(o.payment?.status || o.paymentStatus || '').toLowerCase() === 'pending').length;
   const todaySales = summary?.todayRevenue !== undefined ? summary.todayRevenue : paymentBreakdown.totalSales;
   const totalOrdersCount = summary?.todayOrders !== undefined ? summary.todayOrders : todayOrders.length;
   const completedCount = todayOrders.filter(o => /^(collected|completed)$/i.test(String(o.status || ''))).length;
@@ -255,17 +308,32 @@ export default function CashierDashboardPage() {
         <section className="cashier-card">
           <div className="card-heading">
             <Clock3 size={17} />
-            <b>Current Order Queue ({liveOrders.length})</b>
+            <b>Current Order Queue ({queueCounts.all})</b>
           </div>
-          {queueRows.length > 0 ? (
-            <Table
-              heads={['Token', 'Customer', 'Items', 'Amount', 'Payment', 'Status']}
-              rows={queueRows}
-            />
-          ) : (
-            <div style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px', margin: 'auto 0' }}>
-              No active orders waiting in the live queue.
+          <div className="cashier-order-queue-tabs" role="tablist" aria-label="Order queue filter">
+            {[['all', 'All'], ['active', 'Active'], ['collected', 'Collected']].map(([value, label]) => (
+              <button key={value} type="button" role="tab" aria-selected={queueFilter === value} className={queueFilter === value ? 'is-active' : ''} onClick={() => setQueueFilter(value)}>
+                {label} {queueCounts[value]}
+              </button>
+            ))}
+          </div>
+          {visibleQueueOrders.length > 0 ? (
+            <div className="cashier-order-queue-list">
+              {visibleQueueOrders.slice(0, 5).map((order, index) => {
+                const customer = (typeof order.customer === 'object' ? order.customer?.name || order.customer?.fullName : order.customer) || order.customerName || 'Walk-in customer';
+                const items = order.itemCount ?? (Array.isArray(order.items) ? order.items.length : 0);
+                const payment = order.payment?.method || order.paymentMethod || order.payment?.status || order.paymentStatus || 'Unknown';
+                const status = order.status || 'Pending';
+                return <article className="cashier-order-queue-item" key={order.id || order.orderId || order.token || index}>
+                  <span className="cashier-order-customer-icon"><UserRound size={21} /></span>
+                  <div className="cashier-order-customer"><strong>{customer}</strong><small>{order.customer?.role || order.customerType || 'Customer'}</small></div>
+                  <div className="cashier-order-meta"><span><ShoppingCart size={15} /> {items} Item{items === 1 ? '' : 's'}</span><span><CreditCard size={15} /> Payment: {payment}</span></div>
+                  <div className="cashier-order-amount"><strong>{formatCurrency(order.totalAmount || order.total || 0)}</strong><span className={`cashier-order-status is-${String(status).toLowerCase().replace(/\s+/g, '-')}`}>{status}</span></div>
+                </article>;
+              })}
             </div>
+          ) : (
+            <div className="cashier-order-queue-empty">No {queueFilter === 'all' ? '' : queueFilter} orders in the queue.</div>
           )}
         </section>
 
@@ -275,14 +343,14 @@ export default function CashierDashboardPage() {
             <b>Payment Methods Breakdown</b>
           </div>
           <div className="breakdown" style={{ flex: '1 1 auto' }}>
-            <div className="donut" style={{ background: paymentBreakdown.totalSales > 0 ? `conic-gradient(var(--color-primary, #2563eb) 0 ${paymentBreakdown.cash / paymentBreakdown.totalSales * 100}%, #8b5cf6 0 ${(paymentBreakdown.cash + paymentBreakdown.upi) / paymentBreakdown.totalSales * 100}%, var(--color-success, #059669) 0 ${(paymentBreakdown.cash + paymentBreakdown.upi + paymentBreakdown.card) / paymentBreakdown.totalSales * 100}%, var(--text-muted, #94a3b8) 0 100%)` : 'var(--bg-subtle)' }}>
+            <div className="donut" style={{ background: paymentBreakdown.totalSales > 0 ? `conic-gradient(var(--color-primary, #2563eb) 0 ${paymentBreakdown.cash / paymentBreakdown.totalSales * 100}%, #8b5cf6 0 ${(paymentBreakdown.cash + paymentBreakdown.upi) / paymentBreakdown.totalSales * 100}%, var(--color-success, #059669) 0 ${(paymentBreakdown.cash + paymentBreakdown.upi + paymentBreakdown.cardWallet) / paymentBreakdown.totalSales * 100}%, var(--text-muted, #94a3b8) 0 100%)` : 'var(--bg-subtle)' }}>
               <b>{formatCurrency(paymentBreakdown.totalSales).split('.')[0]}</b>
               <small>Today's Sales</small>
             </div>
             <div>
               <p>🔵 Cash — {formatCurrency(paymentBreakdown.cash)} ({paymentBreakdown.cashPct}%)</p>
               <p>🟣 UPI / QR — {formatCurrency(paymentBreakdown.upi)} ({paymentBreakdown.upiPct}%)</p>
-              <p>🟢 Card / Wallet — {formatCurrency(paymentBreakdown.card)} ({paymentBreakdown.cardPct}%)</p>
+              <p>🟢 Card / Wallet — {formatCurrency(paymentBreakdown.cardWallet)} ({paymentBreakdown.cardPct}%)</p>
               {paymentBreakdown.other > 0 && <p>Other — {formatCurrency(paymentBreakdown.other)}</p>}
             </div>
           </div>
@@ -311,8 +379,12 @@ export default function CashierDashboardPage() {
             <b>Operational Status &amp; Counter Alerts</b>
           </div>
           <div className="mini" style={{ flex: '1 1 auto' }}>
-            <p>{activeCount} orders currently in kitchen preparation queue</p>
-            <p>{todayOrders.filter(o => String(o.payment?.status || o.paymentStatus || '').toLowerCase() === 'pending').length} orders pending payment confirmation</p>
+            <p>{activeCount} {activeCount === 1 ? 'order' : 'orders'} currently in kitchen preparation queue</p>
+            {pendingPaymentCount > 0 ? (
+              <p>{pendingPaymentCount} {pendingPaymentCount === 1 ? 'order' : 'orders'} pending payment confirmation</p>
+            ) : (
+              <p style={{ color: 'var(--text-muted)' }}>No active orders pending payment confirmation</p>
+            )}
           </div>
         </section>
 

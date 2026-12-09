@@ -8,6 +8,7 @@ import { Card } from '../../../../components/common/Card';
 import { ConfirmationModal } from '../../../../components/common/ConfirmationModal';
 import { CanteenStaffCard } from '../components/CanteenStaffCard';
 import { formatTime12Hour, formatDate, calculateTotalHours } from '../utils/canteenFormatters';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 import {
   Edit,
   ArrowLeft,
@@ -28,12 +29,20 @@ import {
 export const CanteenDetailsPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { getCanteen, toggleCanteenStatus, assignStaff, removeStaff, loading } = useCanteens();
+  const { canteens, getCanteen, toggleCanteenStatus, assignStaff, removeStaff, loading } = useCanteens();
 
   const [isToggleModalOpen, setIsToggleModalOpen] = useState(false);
   const [isToggling, setIsToggling] = useState(false);
 
   const canteen = useMemo(() => getCanteen(id), [getCanteen, id]);
+  const assignedStaffIds = useMemo(() => canteens.flatMap((outlet) =>
+    (outlet.assignedStaff || []).map((staff) => String(staff.staffId ?? staff.id)).filter(Boolean)
+  ), [canteens]);
+
+  const handleAssignStaff = async (outletId, staffData) => {
+    await assignStaff(outletId, staffData);
+    navigate('/admin-dashboard/canteen/outlets', { replace: true });
+  };
 
   if (loading) {
     return (
@@ -49,7 +58,7 @@ export const CanteenDetailsPage = () => {
         <PageHeader
           title="Canteen Details"
           breadcrumbItems={[
-            { label: 'Canteen Outlets', path: '/admin-dashboard/canteen/outlets' },
+            { label: 'Canteen Outlets', path: adminCanteenPath('outlets') },
             { label: 'Details' }
           ]}
         />
@@ -58,7 +67,7 @@ export const CanteenDetailsPage = () => {
             <p style={{ color: 'var(--text-secondary)', marginBottom: '16px' }}>
               The requested canteen outlet does not exist or may have been deleted.
             </p>
-            <Button variant="primary" onClick={() => navigate('/admin-dashboard/canteen/outlets')}>
+            <Button variant="primary" onClick={() => navigate(adminCanteenPath('outlets'))}>
               Return to Canteens List
             </Button>
           </div>
@@ -90,7 +99,7 @@ export const CanteenDetailsPage = () => {
         description={`Canteen Code: ${canteen.code} • Campus: ${canteen.campus}`}
         badge={<StatusBadge status={canteen.status} />}
         breadcrumbItems={[
-          { label: 'Canteen Outlets', path: '/admin-dashboard/canteen/outlets' },
+          { label: 'Canteen Outlets', path: adminCanteenPath('outlets') },
           { label: canteen.name }
         ]}
         actions={
@@ -102,7 +111,7 @@ export const CanteenDetailsPage = () => {
                 if (window.history.length > 1) {
                   navigate(-1);
                 } else {
-                  navigate('/admin-dashboard/canteen/outlets');
+                  navigate(adminCanteenPath('outlets'));
                 }
               }}
             >
@@ -122,7 +131,7 @@ export const CanteenDetailsPage = () => {
             <Button
               variant="primary"
               icon={Edit}
-              onClick={() => navigate(`/admin-dashboard/canteen/outlets/${id}/edit`)}
+              onClick={() => navigate(adminCanteenPath(`outlets/${id}/edit`))}
             >
               Edit Outlet
             </Button>
@@ -315,7 +324,8 @@ export const CanteenDetailsPage = () => {
       {/* Staff and Administration Assignment Section (SRS Section 3.1 & 74) */}
       <CanteenStaffCard
         canteen={canteen}
-        onAssignStaff={assignStaff}
+        assignedStaffIds={assignedStaffIds}
+        onAssignStaff={handleAssignStaff}
         onRemoveStaff={removeStaff}
       />
 

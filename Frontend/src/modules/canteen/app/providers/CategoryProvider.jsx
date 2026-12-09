@@ -27,6 +27,19 @@ export const CategoryProvider = ({ children }) => {
 
   useEffect(() => {
     loadCategories();
+
+    const handleScopeChange = () => {
+      loadCategories();
+    };
+
+    window.addEventListener('campus-changed', handleScopeChange);
+    window.addEventListener('academic-year-changed', handleScopeChange);
+    window.addEventListener('cms-auth-login', handleScopeChange);
+    return () => {
+      window.removeEventListener('campus-changed', handleScopeChange);
+      window.removeEventListener('academic-year-changed', handleScopeChange);
+      window.removeEventListener('cms-auth-login', handleScopeChange);
+    };
   }, [loadCategories]);
 
   const getCategory = useCallback((id) => {
