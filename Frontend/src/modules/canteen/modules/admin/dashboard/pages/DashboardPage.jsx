@@ -1,7 +1,9 @@
 import React from 'react';
 import { RefreshCw, Store, Clock } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { getAuthUser } from '@/modules/auth/authStorage.js';
-import { isCanteenAdminRole } from '@/routes/ProtectedRoute.jsx';
+import { isCanteenManagerRole } from '@/routes/ProtectedRoute.jsx';
+import { getAdminOrManagerCanteenBase } from '../../../../utils/canteenPortalPaths';
 import { Button } from '../../../../components/common/Button';
 import { useDashboard } from '../hooks/useDashboard';
 import { DashboardKPICards } from '../components/DashboardKPICards';
@@ -21,9 +23,11 @@ const getTimeGreeting = (hour = new Date().getHours()) => {
 };
 
 export const DashboardPage = () => {
+  const { pathname } = useLocation();
   const { selectedOutlet, selectedOutletObj } = useCanteens();
   const authUser = getAuthUser();
-  const isCanteenAdmin = isCanteenAdminRole(authUser?.role, authUser);
+  const isCanteenAdmin = isCanteenManagerRole(authUser?.role, authUser) || pathname.startsWith('/canteen-manager');
+  const canteenBasePath = getAdminOrManagerCanteenBase(pathname);
   const displayName =
     authUser?.fullName || authUser?.name || authUser?.username || 'Admin';
   const greeting = getTimeGreeting();
@@ -135,7 +139,7 @@ export const DashboardPage = () => {
         <OutletSalesCard outletSales={outletSales} loading={loading} selectedOutletName={selectedOutletName} />
         <StockAlertsCard alerts={stockAlerts} loading={loading} selectedOutletName={selectedOutletName} />
         <KitchenRequestsCard requests={kitchenRequests} loading={loading} selectedOutletName={selectedOutletName} />
-        <CanteenStaffCards />
+        <CanteenStaffCards basePath={canteenBasePath} />
       </div>
     </div>
   );

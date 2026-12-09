@@ -113,7 +113,7 @@ export default function AttendanceOverviewPage() {
         <div className="att-overview-staff-summary">
           <div className="att-overview-staff-identity"><span className="att-overview-photo">{profileName.charAt(0).toUpperCase()}</span><div><strong>{profileName}</strong><span>Staff</span></div></div>
           <div className="att-overview-staff-detail"><span>Staff ID</span><strong>{profile?.employeeId || profile?.staffId || "N/A"}</strong></div>
-          <div className="att-overview-staff-detail"><span>Department</span><strong>{profile?.departmentName || "N/A"}</strong></div>
+          <div className="att-overview-staff-detail"><span>Department</span><strong>{profile?.departmentName || profile?.department || "N/A"}</strong></div>
           <div className="att-overview-staff-role"><strong>{profile?.designation || profile?.designationName || "N/A"}</strong><span>{profile?.staffType || profile?.staffTypeName || "N/A"}</span></div>
         </div>
       </section> : <section className="att-card att-overview-card att-overview-student-card">

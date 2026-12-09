@@ -95,8 +95,14 @@ export const MyOrdersPage = () => {
     load();
     const handleSync = () => load();
     const unsubscribe = subscribeToOrderSync(handleSync, handleSync);
+    window.addEventListener('campus-changed', handleSync);
+    window.addEventListener('academic-year-changed', handleSync);
+    window.addEventListener('cms-auth-login', handleSync);
     return () => {
       unsubscribe();
+      window.removeEventListener('campus-changed', handleSync);
+      window.removeEventListener('academic-year-changed', handleSync);
+      window.removeEventListener('cms-auth-login', handleSync);
     };
   }, [load]);
 

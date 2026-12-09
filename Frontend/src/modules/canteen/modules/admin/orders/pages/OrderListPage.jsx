@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { RefreshCw, UtensilsCrossed, Clock, Printer, ShoppingBag } from 'lucide-react';
+import { RefreshCw, UtensilsCrossed, Clock, Printer, ShoppingBag, History } from 'lucide-react';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { Button } from '../../../../components/common/Button';
 import { Pagination } from '../../../../components/common/Pagination';
@@ -32,7 +32,20 @@ export const OrderListPage = ({ cashierMode = false }) => {
 
   const { selectedOutlet: globalOutlet, setSelectedOutlet: setGlobalOutlet } = useCanteens();
 
-  // Navigation tab: 'PLACE_ORDER' | 'TODAYS_ORDERS'
+  const activeQueueStatuses = useMemo(
+    () => [ORDER_STATUS.PLACED, ORDER_STATUS.ACCEPTED, ORDER_STATUS.PREPARING, ORDER_STATUS.READY_FOR_PICKUP],
+    []
+  );
+  const activeQueueSet = useMemo(
+    () => new Set([ORDER_STATUS.PLACED, ORDER_STATUS.ACCEPTED, ORDER_STATUS.PREPARING, ORDER_STATUS.READY_FOR_PICKUP, 'Ready'].map(s => s.toLowerCase())),
+    []
+  );
+  const historyStatusOptions = useMemo(
+    () => [ORDER_STATUS.COMPLETED, 'Completed', ORDER_STATUS.CANCELLED, ORDER_STATUS.REFUNDED],
+    []
+  );
+
+  // Navigation tab: 'PLACE_ORDER' | 'LIVE_QUEUE' | 'ORDER_HISTORY'
   const [activeTab, setActiveTab] = useState('PLACE_ORDER');
 
   // Filters state for Today's Orders (syncs with global navbar outlet)
@@ -57,10 +70,21 @@ export const OrderListPage = ({ cashierMode = false }) => {
     return Object.values(catalogCart).reduce((acc, entry) => acc + (entry?.quantity || 0), 0);
   }, [catalogCart]);
 
-  // Count of orders specifically placed today in IST
-  const todaysOrdersCount = useMemo(() => {
-    return orders.filter(o => isSameIstDate(o.orderDate || o.createdAt)).length;
-  }, [orders]);
+  // Live queue count (strictly active orders — excludes Collected / Completed / Cancelled / Refunded)
+  const liveQueueCount = useMemo(() => {
+    return orders.filter(o => {
+      const outletOk = selectedOutlet === 'ALL' || String(o.outletId ?? o.canteenId ?? '') === String(selectedOutlet);
+      return outletOk && activeQueueSet.has(String(o.status || '').trim().toLowerCase());
+    }).length;
+  }, [orders, selectedOutlet, activeQueueSet]);
+
+  // Count of completed/cancelled orders placed today in IST
+  const historyOrdersCount = useMemo(() => {
+    return orders.filter(o => {
+      const outletOk = selectedOutlet === 'ALL' || String(o.outletId ?? o.canteenId ?? '') === String(selectedOutlet);
+      return outletOk && !activeQueueSet.has(String(o.status || '').trim().toLowerCase()) && isSameIstDate(o.orderDate || o.createdAt);
+    }).length;
+  }, [orders, selectedOutlet, activeQueueSet]);
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -75,7 +99,7 @@ export const OrderListPage = ({ cashierMode = false }) => {
   const [modalLoading, setModalLoading] = useState(false);
 
   useEffect(() => {
-    if (!cashierMode || activeTab !== 'TODAYS_ORDERS') return undefined;
+    if (!cashierMode || (activeTab !== 'LIVE_QUEUE' && activeTab !== 'ORDER_HISTORY')) return undefined;
     const unsubscribe = subscribeToOrderSync(() => refreshOrders(), () => refreshOrders());
     const timer = window.setInterval(() => refreshOrders(), 30000);
     return () => { unsubscribe(); window.clearInterval(timer); };
@@ -84,11 +108,20 @@ export const OrderListPage = ({ cashierMode = false }) => {
   // Filtered orders
   const filteredOrders = useMemo(() => {
     return orders.filter(order => {
-      // Date filter (IST)
-      const ordDate = order.orderDate || order.createdAt;
-      if (selectedDate === 'TODAY' && !isSameIstDate(ordDate)) return false;
-      if (selectedDate === 'YESTERDAY' && !isYesterdayIST(ordDate)) return false;
-      if (selectedDate === 'LAST_7_DAYS' && !isWithinDaysIST(ordDate, 7)) return false;
+      const statusLower = String(order.status || '').trim().toLowerCase();
+      const isActiveOrder = activeQueueSet.has(statusLower);
+
+      if (activeTab === 'LIVE_QUEUE') {
+        // Completed/Collected/Cancelled orders must NEVER appear in Live Queue
+        if (!isActiveOrder) return false;
+      } else if (activeTab === 'ORDER_HISTORY') {
+        if (isActiveOrder) return false;
+        // Date filter (IST) applies in Order History
+        const ordDate = order.orderDate || order.createdAt;
+        if (selectedDate === 'TODAY' && !isSameIstDate(ordDate)) return false;
+        if (selectedDate === 'YESTERDAY' && !isYesterdayIST(ordDate)) return false;
+        if (selectedDate === 'LAST_7_DAYS' && !isWithinDaysIST(ordDate, 7)) return false;
+      }
 
       if (searchTerm) {
         const q = searchTerm.toLowerCase();
@@ -103,7 +136,7 @@ export const OrderListPage = ({ cashierMode = false }) => {
       if (selectedOutlet !== 'ALL' && String(order.outletId ?? order.canteenId ?? '') !== String(selectedOutlet)) return false;
       return true;
     });
-  }, [orders, selectedDate, searchTerm, selectedStatus, selectedPayment, selectedOutlet]);
+  }, [orders, activeTab, activeQueueSet, selectedDate, searchTerm, selectedStatus, selectedPayment, selectedOutlet]);
 
   // Paginated records
   const paginatedOrders = useMemo(() => {
@@ -201,21 +234,36 @@ export const OrderListPage = ({ cashierMode = false }) => {
   };
 
   const handleOrderPlaced = () => {
-    setActiveTab('TODAYS_ORDERS');
+    setSelectedStatus('ALL');
+    setCurrentPage(1);
+    setActiveTab('LIVE_QUEUE');
     refreshOrders();
   };
 
   return (
     <div>
       <PageHeader
-        title={activeTab === 'PLACE_ORDER' ? 'Admin Food Ordering & Catalog' : 'Order Management & Live Queue'}
+        title={
+          activeTab === 'PLACE_ORDER'
+            ? (cashierMode ? 'Counter POS & Place Order' : 'Admin Food Ordering & Catalog')
+            : activeTab === 'LIVE_QUEUE'
+              ? 'Order Management & Live Queue'
+              : 'Completed & Order History'
+        }
         breadcrumbItems={[
-          { label: 'Admin' },
+          { label: cashierMode ? 'Cashier' : 'Admin' },
           { label: 'Order Management' },
-          { label: activeTab === 'PLACE_ORDER' ? 'Place Order' : "Today's Orders" }
+          {
+            label:
+              activeTab === 'PLACE_ORDER'
+                ? 'Place Order'
+                : activeTab === 'LIVE_QUEUE'
+                  ? 'Live Queue'
+                  : 'Order History'
+          }
         ]}
         actions={
-          activeTab === 'TODAYS_ORDERS' ? (
+          activeTab !== 'PLACE_ORDER' ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Button
                 variant="secondary"
@@ -277,7 +325,7 @@ export const OrderListPage = ({ cashierMode = false }) => {
 
           <button
             type="button"
-            onClick={() => setActiveTab('TODAYS_ORDERS')}
+            onClick={() => { setActiveTab('LIVE_QUEUE'); setSelectedStatus('ALL'); setCurrentPage(1); }}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
@@ -288,26 +336,63 @@ export const OrderListPage = ({ cashierMode = false }) => {
               fontWeight: 600,
               cursor: 'pointer',
               transition: 'all 0.15s ease',
-              border: activeTab === 'TODAYS_ORDERS' ? 'none' : '1px solid var(--border-color)',
-              backgroundColor: activeTab === 'TODAYS_ORDERS' ? 'var(--color-primary)' : 'var(--bg-surface)',
-              color: activeTab === 'TODAYS_ORDERS' ? '#ffffff' : 'var(--text-secondary)',
-              boxShadow: activeTab === 'TODAYS_ORDERS' ? 'var(--shadow-xs)' : 'none'
+              border: activeTab === 'LIVE_QUEUE' ? 'none' : '1px solid var(--border-color)',
+              backgroundColor: activeTab === 'LIVE_QUEUE' ? 'var(--color-primary)' : 'var(--bg-surface)',
+              color: activeTab === 'LIVE_QUEUE' ? '#ffffff' : 'var(--text-secondary)',
+              boxShadow: activeTab === 'LIVE_QUEUE' ? 'var(--shadow-xs)' : 'none'
             }}
           >
             <Clock size={16} />
-            <span>Today's Orders</span>
-            {todaysOrdersCount > 0 && (
+            <span>Live Queue</span>
+            {liveQueueCount > 0 && (
               <span
                 style={{
                   padding: '2px 7px',
                   borderRadius: '9999px',
                   fontSize: '11px',
                   fontWeight: 700,
-                  backgroundColor: activeTab === 'TODAYS_ORDERS' ? 'rgba(255, 255, 255, 0.25)' : 'var(--bg-muted)',
-                  color: activeTab === 'TODAYS_ORDERS' ? '#ffffff' : 'var(--text-primary)'
+                  backgroundColor: activeTab === 'LIVE_QUEUE' ? 'rgba(255, 255, 255, 0.25)' : 'var(--bg-muted)',
+                  color: activeTab === 'LIVE_QUEUE' ? '#ffffff' : 'var(--text-primary)'
                 }}
               >
-                {todaysOrdersCount}
+                {liveQueueCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => { setActiveTab('ORDER_HISTORY'); setSelectedStatus('ALL'); setCurrentPage(1); }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '8px',
+              padding: '8px 18px',
+              borderRadius: '8px',
+              fontSize: '13px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              transition: 'all 0.15s ease',
+              border: activeTab === 'ORDER_HISTORY' ? 'none' : '1px solid var(--border-color)',
+              backgroundColor: activeTab === 'ORDER_HISTORY' ? 'var(--color-primary)' : 'var(--bg-surface)',
+              color: activeTab === 'ORDER_HISTORY' ? '#ffffff' : 'var(--text-secondary)',
+              boxShadow: activeTab === 'ORDER_HISTORY' ? 'var(--shadow-xs)' : 'none'
+            }}
+          >
+            <History size={16} />
+            <span>Order History</span>
+            {historyOrdersCount > 0 && (
+              <span
+                style={{
+                  padding: '2px 7px',
+                  borderRadius: '9999px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  backgroundColor: activeTab === 'ORDER_HISTORY' ? 'rgba(255, 255, 255, 0.25)' : 'var(--bg-muted)',
+                  color: activeTab === 'ORDER_HISTORY' ? '#ffffff' : 'var(--text-primary)'
+                }}
+              >
+                {historyOrdersCount}
               </span>
             )}
           </button>
@@ -368,8 +453,8 @@ export const OrderListPage = ({ cashierMode = false }) => {
         />
       )}
 
-      {/* Tab 2: Today's Orders & Live Queue */}
-      {activeTab === 'TODAYS_ORDERS' && (
+      {/* Tab 2 & 3: Live Queue (active only) & Order History (completed/cancelled) */}
+      {(activeTab === 'LIVE_QUEUE' || activeTab === 'ORDER_HISTORY') && (
         <>
           {/* Filter Toolbar */}
           <OrderFilters
@@ -385,6 +470,8 @@ export const OrderListPage = ({ cashierMode = false }) => {
             onOutletChange={(v) => { setSelectedOutlet(v); setGlobalOutlet(v); setCurrentPage(1); }}
             onReset={handleResetFilters}
             hideOutlet={cashierMode}
+            hideDateFilter={activeTab === 'LIVE_QUEUE'}
+            statusOptions={activeTab === 'LIVE_QUEUE' ? activeQueueStatuses : historyStatusOptions}
           />
 
           {/* Order Table */}

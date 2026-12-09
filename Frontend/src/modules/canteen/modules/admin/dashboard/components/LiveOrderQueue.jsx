@@ -3,32 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight, Clock } from 'lucide-react';
 import { StatusBadge } from '../../../../components/common/StatusBadge';
 import { formatCurrency } from '../../../../utils/formatters';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 
 export const LiveOrderQueue = ({ orders = [], loading = false }) => {
   const navigate = useNavigate();
 
   const todayOrders = React.useMemo(() => {
     if (!Array.isArray(orders)) return [];
-    const now = new Date();
-    const todayStr = now.toDateString();
-    const minutesSinceMidnight = now.getHours() * 60 + now.getMinutes();
-
-    return orders.filter(ord => {
-      const rawDate = ord.orderDate || ord.createdAt || ord.date;
-      if (rawDate) {
-        const d = new Date(rawDate);
-        if (!isNaN(d.getTime())) return d.toDateString() === todayStr;
-      }
-      if (ord.elapsedTime) {
-        if (/d|day/i.test(ord.elapsedTime)) return false;
-        const match = String(ord.elapsedTime).match(/(\d+)\s*m/i);
-        if (match) {
-          const mins = parseInt(match[1], 10);
-          return mins <= (minutesSinceMidnight + 30);
-        }
-      }
-      return true;
-    });
+    const activeStatuses = new Set(['placed', 'accepted', 'preparing', 'ready for pickup', 'ready']);
+    return orders.filter(ord => activeStatuses.has(String(ord?.status || '').trim().toLowerCase()));
   }, [orders]);
 
   if (loading) {
@@ -104,7 +87,7 @@ export const LiveOrderQueue = ({ orders = [], loading = false }) => {
 
         <button
           type="button"
-          onClick={() => navigate('/admin-dashboard/canteen/orders')}
+          onClick={() => navigate(adminCanteenPath('orders'))}
           style={{
             background: 'none',
             border: 'none',

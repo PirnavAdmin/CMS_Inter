@@ -12,8 +12,15 @@ function isSuperAdminRole(roleLower) {
   return roleLower === "super admin" || roleLower === "super_admin" || roleLower === "superadmin" || roleLower === "platform admin";
 }
 
-function isCanteenAdminRole(roleLower) {
-  return roleLower === "canteen admin" || roleLower === "canteen_admin" || roleLower === "canteen-admin";
+function isCanteenManagerRole(roleLower) {
+  return (
+    roleLower === "canteen manager" ||
+    roleLower === "canteen_manager" ||
+    roleLower === "canteen-manager" ||
+    roleLower === "canteen admin" ||
+    roleLower === "canteen_admin" ||
+    roleLower === "canteen-admin"
+  );
 }
 
 function isCanteenStaffRole(roleLower) {
@@ -174,7 +181,8 @@ export function resolveNotificationTarget(notif, authUser = null) {
     if (isNonTeachingRole(roleLower)) return "/non-teaching-dashboard/canteen/wallet";
     if (isFacultyRole(roleLower)) return "/faculty-dashboard/canteen/wallet";
     if (isCashierRole(roleLower)) return "/cashier-dashboard/wallets?tab=pending";
-    if (isCanteenAdminRole(roleLower) || isAdminRole(roleLower)) return "/admin-dashboard/canteen/wallets?tab=pending";
+    if (isCanteenManagerRole(roleLower)) return "/canteen-manager/wallets?tab=pending";
+    if (isAdminRole(roleLower)) return "/admin-dashboard/canteen/wallets?tab=pending";
   }
 
   // 1. Canteen Orders
@@ -185,7 +193,10 @@ export function resolveNotificationTarget(notif, authUser = null) {
     if (isCanteenStaffRole(roleLower, user) || rawPath.startsWith("/staff/board") || rawPath.startsWith("/canteen-staff-dashboard")) {
       return rawPath.includes("board") ? "/canteen-staff-dashboard/board" : "/canteen-staff-dashboard/kitchen";
     }
-    if (isCanteenAdminRole(roleLower) || isAdminRole(roleLower)) {
+    if (isCanteenManagerRole(roleLower)) {
+      return "/canteen-manager/orders";
+    }
+    if (isAdminRole(roleLower)) {
       return "/admin-dashboard/canteen/orders";
     }
   }
@@ -443,6 +454,7 @@ export function resolveNotificationTarget(notif, authUser = null) {
   if (isWardenRole(roleLower)) return "/warden-dashboard";
   if (isInventoryRole(roleLower)) return "/inventory-dashboard";
   if (isCashierRole(roleLower)) return "/cashier-dashboard";
+  if (isCanteenManagerRole(roleLower)) return "/canteen-manager";
   if (isCanteenStaffRole(roleLower, user)) return "/canteen-staff-dashboard";
   if (isNonTeachingRole(roleLower)) return "/non-teaching-dashboard";
   if (isAdminRole(roleLower)) return roleLower === "principal" ? "/principal-dashboard" : "/admin-dashboard";

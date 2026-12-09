@@ -8,8 +8,9 @@ import { Button } from '../../../../components/common/Button';
 import { CAMPUSES } from '../constants/canteenConstants';
 import { useCanteens } from '../hooks/useCanteens';
 import { canteenService } from '../services/canteenService';
-import { validateCanteenForm } from '../utils/canteenValidators';
+import { validateCanteenForm, findChefConflictOutlet } from '../utils/canteenValidators';
 import { Save, Building, MapPin, Phone, Mail, Hash, ShieldCheck, Clock, FileCheck, Users } from 'lucide-react';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 
 const EMPTY_INITIAL_VALUES = {};
 
@@ -71,16 +72,20 @@ export const CanteenForm = ({
   const chefOptions = React.useMemo(() => {
     const list = canteenStaffList
       .filter((s) => s.staffCategory === 'Chef' || s.staffCategory === 'CanteenAdmin')
-      .map((s) => ({
-        value: s.displayLabel || s.fullName,
-        label: s.displayLabel || s.fullName
-      }));
+      .map((s) => {
+        const val = s.displayLabel || s.fullName;
+        const conflictOutlet = findChefConflictOutlet(val, allCanteens, initialValues?.id);
+        return {
+          value: val,
+          label: conflictOutlet ? `${val} (Assigned to ${conflictOutlet.name})` : val
+        };
+      });
     const cur = formData.assignedChef;
     if (cur && !list.some(o => o.value === cur)) {
       list.push({ value: cur, label: cur });
     }
     return list;
-  }, [canteenStaffList, formData.assignedChef]);
+  }, [canteenStaffList, formData.assignedChef, allCanteens, initialValues?.id]);
 
   const cashierOptions = React.useMemo(() => {
     const list = canteenStaffList
@@ -166,6 +171,10 @@ export const CanteenForm = ({
       await onSubmit(formData);
     } catch (err) {
       console.error('Submission failed:', err);
+      const msg = err?.message || 'Failed to save canteen outlet.';
+      if (/chef/i.test(msg)) {
+        setErrors(prev => ({ ...prev, assignedChef: msg }));
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -175,7 +184,7 @@ export const CanteenForm = ({
     if (window.history.length > 1) {
       navigate(-1);
     } else {
-      navigate('/admin-dashboard/canteen/outlets');
+      navigate(adminCanteenPath('outlets'));
     }
   };
 
@@ -285,11 +294,19 @@ export const CanteenForm = ({
             gap: '10px 14px'
           }}>
             <FormInput
-              label="Contact Phone"
+              label="Contact Number"
               name="contactPhone"
               value={formData.contactPhone}
-              onChange={handleChange}
-              placeholder="+1 (555) 000-0000"
+              onChange={(e) => {
+                const contactNumber = e.target.value.replace(/\D/g, '').slice(0, 10);
+                setFormData(prev => ({ ...prev, contactPhone: contactNumber }));
+                if (errors.contactPhone) setErrors(prev => ({ ...prev, contactPhone: '' }));
+              }}
+              placeholder="10-digit contact number"
+              type="tel"
+              inputMode="numeric"
+              pattern="[0-9]{10}"
+              maxLength={10}
               required
               prefixIcon={Phone}
               error={errors.contactPhone}
@@ -386,7 +403,8 @@ export const CanteenForm = ({
               options={chefOptions}
               disabled={staffLoading}
               placeholder={staffLoading ? 'Loading canteen staff...' : 'Select or Assign Chef (Optional)...'}
-              helperText={!staffLoading && chefOptions.length === 0 ? 'No active staff with Canteen Chef, Chef/Cook, or Canteen Admin role found.' : undefined}
+              helperText={!staffLoading && chefOptions.length === 0 ? 'No active staff with Canteen Chef, Chef/Cook, or Canteen Manager role found.' : 'One chef can only be assigned to one outlet.'}
+              error={errors.assignedChef}
               style={{ marginBottom: 0 }}
             />
 
@@ -398,7 +416,7 @@ export const CanteenForm = ({
               options={cashierOptions}
               disabled={staffLoading}
               placeholder={staffLoading ? 'Loading canteen staff...' : 'Select or Assign Cashier (Optional)...'}
-              helperText={!staffLoading && cashierOptions.length === 0 ? 'No active staff with Cashier or Canteen Admin role found.' : undefined}
+              helperText={!staffLoading && cashierOptions.length === 0 ? 'No active staff with Cashier or Canteen Manager role found.' : undefined}
               style={{ marginBottom: 0 }}
             />
           </div>

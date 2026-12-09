@@ -17,7 +17,9 @@ import {
   Eye,
   RefreshCw,
   Search,
+  ArrowLeft,
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { Card } from '../../../../components/common/Card';
 import { Button } from '../../../../components/common/Button';
@@ -25,6 +27,8 @@ import { Modal } from '../../../../components/modals/Modal';
 import { DynamicQrCode } from '../../../../components/common/DynamicQrCode';
 import { buildUpiIntentUri } from '../../../../utils/upiHelpers';
 import { walletService } from '../../../../services/walletService';
+import { paymentService } from '../../../../services/paymentService';
+import { customerCanteenPath } from '../../../../utils/canteenPortalPaths';
 import notificationHubService from '@/services/notificationHubService.js';
 
 const CATEGORY_LABELS = {
@@ -50,7 +54,9 @@ const formatDateTime = (val) => {
 };
 
 export const CustomerWalletPage = () => {
+  const navigate = useNavigate();
   const [wallet, setWallet] = useState(null);
+  const [paymentConfig, setPaymentConfig] = useState({ campusWalletMaxBalance: 1000, walletMinTopUpAmount: 50, walletMaxTopUpAmount: 500 });
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('transactions'); // 'transactions' | 'topups'
 
@@ -95,11 +101,13 @@ export const CustomerWalletPage = () => {
 
   const loadWalletOverview = useCallback(async () => {
     try {
-      const [walletData, topUpData] = await Promise.all([
+      const [walletData, topUpData, paymentData] = await Promise.all([
         walletService.getMyWallet(),
         walletService.getMyTopUpRequests(),
+        paymentService.getPublicConfig(),
       ]);
       setWallet(walletData);
+      if (paymentData) setPaymentConfig(prev => ({ ...prev, ...paymentData }));
       setTopUps(Array.isArray(topUpData) ? topUpData : []);
     } catch (err) {
       setBanner({ type: 'error', text: err?.message || 'Failed to load wallet details.' });
@@ -139,9 +147,15 @@ export const CustomerWalletPage = () => {
     };
     const unsub = notificationHubService.subscribeCanteenWalletUpdates(refresh);
     window.addEventListener('cms:wallet_updated', refresh);
+    window.addEventListener('campus-changed', refresh);
+    window.addEventListener('academic-year-changed', refresh);
+    window.addEventListener('cms-auth-login', refresh);
     return () => {
       unsub();
       window.removeEventListener('cms:wallet_updated', refresh);
+      window.removeEventListener('campus-changed', refresh);
+      window.removeEventListener('academic-year-changed', refresh);
+      window.removeEventListener('cms-auth-login', refresh);
     };
   }, [loadWalletOverview, loadTransactions]);
 
@@ -200,10 +214,15 @@ export const CustomerWalletPage = () => {
   const handleSubmitTopUp = async (e) => {
     e.preventDefault();
     setTopUpError('');
-    const minAmt = Number(wallet?.minTopUpAmount ?? 50);
-    const maxAmt = Number(wallet?.maxTopUpAmount ?? 5000);
+    const minAmt = Number(wallet?.minTopUpAmount ?? paymentConfig.walletMinTopUpAmount ?? 50);
+    const maxAmt = Number(wallet?.maxTopUpAmount ?? paymentConfig.walletMaxTopUpAmount ?? 500);
+    const maxBalance = Number(wallet?.maxBalance ?? paymentConfig.campusWalletMaxBalance ?? 1000);
     if (Number.isNaN(numericTopUp) || numericTopUp < minAmt || numericTopUp > maxAmt) {
       setTopUpError(`Amount must be between ₹${minAmt} and ₹${maxAmt}.`);
+      return;
+    }
+    if (Number(wallet?.balance ?? 0) + numericTopUp > maxBalance) {
+      setTopUpError(`This top-up would exceed the maximum wallet balance of ₹${maxBalance}.`);
       return;
     }
     if (!utrNumber.trim() || utrNumber.trim().length < 6) {
@@ -445,7 +464,8 @@ export const CustomerWalletPage = () => {
       </Card>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: '8px', borderBottom: '1px solid var(--border-color)' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px', borderBottom: '1px solid var(--border-color)' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
         <button
           type="button"
           onClick={() => setActiveTab('transactions')}
@@ -477,6 +497,30 @@ export const CustomerWalletPage = () => {
           }}
         >
           Top-Up Requests ({topUps.length})
+        </button>
+        </div>
+        <button
+          type="button"
+          onClick={() => navigate(customerCanteenPath('dashboard'))}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            minHeight: '32px',
+            marginLeft: 'auto',
+            padding: '0 10px',
+            border: '1px solid var(--border-color)',
+            borderRadius: '8px',
+            backgroundColor: 'var(--bg-surface)',
+            color: 'var(--text-secondary)',
+            fontSize: '12px',
+            fontWeight: 600,
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <ArrowLeft size={15} />
+          Back to Canteen
         </button>
       </div>
 
@@ -705,7 +749,7 @@ export const CustomerWalletPage = () => {
 
           <div>
             <label style={{ fontSize: '12.5px', fontWeight: 600, display: 'block', marginBottom: '6px' }}>
-              1. Select or Enter Amount (₹{Number(wallet?.minTopUpAmount ?? 50)} – ₹{Number(wallet?.maxTopUpAmount ?? 5000)})
+              1. Select or Enter Amount (₹{Number(wallet?.minTopUpAmount ?? paymentConfig.walletMinTopUpAmount ?? 50)} – ₹{Number(wallet?.maxTopUpAmount ?? paymentConfig.walletMaxTopUpAmount ?? 500)})
             </label>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
               {[100, 200, 500, 1000].map((amt) => (
@@ -730,8 +774,8 @@ export const CustomerWalletPage = () => {
             </div>
             <input
               type="number"
-              min={Number(wallet?.minTopUpAmount ?? 50)}
-              max={Number(wallet?.maxTopUpAmount ?? 5000)}
+              min={Number(wallet?.minTopUpAmount ?? paymentConfig.walletMinTopUpAmount ?? 50)}
+              max={Math.min(Number(wallet?.maxTopUpAmount ?? paymentConfig.walletMaxTopUpAmount ?? 500), Math.max(0, Number(wallet?.maxBalance ?? paymentConfig.campusWalletMaxBalance ?? 1000) - Number(wallet?.balance ?? 0)))}
               step="1"
               value={topUpAmount}
               onChange={(e) => setTopUpAmount(e.target.value)}

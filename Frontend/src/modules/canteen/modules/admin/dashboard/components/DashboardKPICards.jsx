@@ -12,6 +12,7 @@ import {
   Package
 } from 'lucide-react';
 import { formatCurrency, formatNumber } from '../../../../utils/formatters';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 
 export const DashboardKPICards = ({ summary = {}, loading = false }) => {
   const navigate = useNavigate();
@@ -95,7 +96,7 @@ export const DashboardKPICards = ({ summary = {}, loading = false }) => {
       icon: ChefHat,
       color: reqColor,
       bg: reqBg,
-      onClick: () => navigate('/admin-dashboard/canteen/inventory', { state: { tab: 'kitchen-requests' } }),
+      onClick: () => navigate(adminCanteenPath('inventory'), { state: { tab: 'kitchen-requests' } }),
       clickable: true
     };
   } else {
@@ -107,7 +108,7 @@ export const DashboardKPICards = ({ summary = {}, loading = false }) => {
       icon: ChefHat,
       color: '#64748b',
       bg: '#f1f5f9',
-      onClick: () => navigate('/admin-dashboard/canteen/inventory', { state: { tab: 'kitchen-requests' } }),
+      onClick: () => navigate(adminCanteenPath('inventory'), { state: { tab: 'kitchen-requests' } }),
       clickable: true
     };
   }

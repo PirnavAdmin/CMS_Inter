@@ -205,7 +205,7 @@ function SubjectManagementContent({ storageKey, navbarBoardId, navbarAcademicYea
   const selectedGroup = useMemo(() => groups.find((group) => group.value === String(context.groupId))?.raw ?? null, [context.groupId, groups]);
   const selectedGroupLabel = useMemo(() => groups.find((group) => group.value === String(context.groupId))?.label || groupNameOf(selectedGroup), [context.groupId, groups, selectedGroup]);
   const selectedLevel = useMemo(() => levels.find((level) => level.value === String(context.levelId)) ?? null, [context.levelId, levels]);
-  const levelYear = academicLevelYear(selectedLevel);
+  const levelYear = academicLevelYear(selectedLevel) || (selectedLevel ? "firstYear" : "");
   const commonSubjects = useMemo(() => master.filter((subject) => commonSubjectIds.includes(subject.id)), [master]);
   const secondLanguageSubjects = useMemo(() => secondLanguages.map((language) => ({
     ...language,

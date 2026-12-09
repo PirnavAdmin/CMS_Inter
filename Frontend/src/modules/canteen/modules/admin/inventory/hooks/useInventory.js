@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { inventoryService } from '../services/inventoryService';
 import { useToast } from '../../../../app/providers/ToastProvider';
+import { getAuthUser } from '@/modules/auth/authStorage.js';
 
 export const useInventory = (selectedOutlet = 'ALL') => {
   const [items, setItems] = useState([]);
@@ -78,10 +79,16 @@ export const useInventory = (selectedOutlet = 'ALL') => {
     window.addEventListener('cms:stock_request_created', handleSync);
     window.addEventListener('cms:stock_request_updated', handleSync);
     window.addEventListener('cms:inventory_updated', handleSync);
+    window.addEventListener('campus-changed', handleSync);
+    window.addEventListener('academic-year-changed', handleSync);
+    window.addEventListener('cms-auth-login', handleSync);
     return () => {
       window.removeEventListener('cms:stock_request_created', handleSync);
       window.removeEventListener('cms:stock_request_updated', handleSync);
       window.removeEventListener('cms:inventory_updated', handleSync);
+      window.removeEventListener('campus-changed', handleSync);
+      window.removeEventListener('academic-year-changed', handleSync);
+      window.removeEventListener('cms-auth-login', handleSync);
     };
   }, [loadAll]);
 
@@ -102,7 +109,7 @@ export const useInventory = (selectedOutlet = 'ALL') => {
         batchNumber: movementData.batchNumber || res.movement?.batchNumber || ingredient.batchNumber || 'N/A',
         reference: movementData.reference || res.movement?.reference || 'N/A',
         reason: movementData.reason || res.movement?.reason || '',
-        performedBy: movementData.performedBy || 'Mrs. Sunitha (Canteen Admin)'
+        performedBy: movementData.performedBy || (() => { const u = getAuthUser(); return u?.fullName || u?.name || 'Canteen Manager'; })()
       };
 
       setItems(prev => prev.map(i => i.id === res.item.id ? res.item : i));
@@ -160,7 +167,7 @@ export const useInventory = (selectedOutlet = 'ALL') => {
             batchNumber: item.batchNumber || `PO-${updated.id || id}-${Date.now().toString().slice(-4)}`,
             reference: poNum,
             reason: `Procurement arrival from ${updated.supplierName || 'Supplier'} (${poNum})`,
-            performedBy: 'Mrs. Sunitha (Canteen Admin)'
+            performedBy: (() => { const u = getAuthUser(); return u?.fullName || u?.name || 'Canteen Manager'; })()
           }));
           freshLedger = [...generatedEntries, ...freshLedger];
         }

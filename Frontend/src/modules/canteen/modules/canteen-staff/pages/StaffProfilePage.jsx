@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Store,
   Shield,
   LogOut,
   CheckCircle2,
@@ -136,6 +137,7 @@ export const StaffProfilePage = () => {
     try {
       await staffHrService.updateMyProfile({
         staffId: profile?.staffId || user?.staffId || user?.id,
+        fullName: profile?.fullName || user?.fullName || user?.name || '',
         mobile: editForm.mobile.trim(),
         personalEmail: editForm.personalEmail.trim(),
         emergencyContact: editForm.emergencyContact.trim(),
@@ -186,15 +188,25 @@ export const StaffProfilePage = () => {
   const staffId =
     profile?.employeeId ||
     user?.employeeId ||
-    (profile?.staffId || user?.staffId ? String(profile?.staffId || user?.staffId) : '—');
-  const staffDesignation = profile?.designation || user?.designation || '—';
-  const staffDepartment = profile?.department || user?.department || '—';
-  const staffShift = profile?.shift || user?.shift || '—';
+    (profile?.staffId || user?.staffId || user?.id ? `STF-${profile?.staffId || user?.staffId || user?.id}` : '—');
+  const staffDesignation = profile?.designation || user?.designation || 'Canteen Staff';
+  const staffDepartment = profile?.department || user?.department || 'Canteen';
   const staffPhone = profile?.mobile || user?.phoneNumber || user?.phone || user?.mobile || '—';
   const joiningDate = formatDate(profile?.joiningDate || user?.joiningDate || user?.dateOfJoining);
-  const accountStatus = profile?.status || (user?.isActive === false ? 'Inactive' : user?.isActive === true ? 'Active' : '—');
-  const resolvedOutlet = activeOutletName || profile?.outletName || user?.outletName || '—';
-  const resolvedCampus = profile?.campusName || activeCampusName || user?.campusName || '—';
+  const accountStatus = profile?.status || (user?.isActive === false ? 'Inactive' : 'Active');
+  const assignedOutletId = profile?.outletId ?? user?.assignedOutletId ?? user?.outletId ?? user?.canteenId;
+  const assignedOutletName = profile?.outletName || user?.outletName;
+  const hasAssignedOutlet = Boolean(assignedOutletId || assignedOutletName);
+  const selectedOutletMatchesAssignment =
+    assignedOutletId &&
+    selectedOutletObj &&
+    String(selectedOutletObj.outletId ?? selectedOutletObj.id) === String(assignedOutletId);
+  const resolvedOutlet = hasAssignedOutlet
+    ? assignedOutletName || (selectedOutletMatchesAssignment ? activeOutletName : '') || 'Assigned outlet'
+    : 'Not assigned';
+  const resolvedCampus = hasAssignedOutlet
+    ? profile?.campusName || user?.campusName || (selectedOutletMatchesAssignment ? activeCampusName : '') || '—'
+    : '—';
   const resolvedPhotoUrl = !photoFailed ? (profile?.photoUrl || user?.photoUrl || '') : '';
 
   const initials =
@@ -215,12 +227,44 @@ export const StaffProfilePage = () => {
   const experienceRows = Array.isArray(profile?.experience) ? profile.experience : Array.isArray(profile?.experiences) ? profile.experiences : [];
 
   return (
-    <div className={styles.staffProfilePage}>
-      <header className={styles.staffProfilePageHeader}>
-        <div><h1>My Profile</h1><p>Complete your profile step by step</p></div>
-        <div className={styles.staffProfileActions}>
-          <Button variant="secondary" icon={Lock} onClick={() => navigate('/canteen-staff-dashboard/settings')}>Change Password</Button>
-          {canEditProfile && <Button variant="primary" icon={Edit3} onClick={() => setEditOpen(true)}>Edit</Button>}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '920px', margin: '0 auto' }}>
+      <PageHeader
+        title="My Profile & Station Assignment"
+        description="Authenticated Canteen Staff details, outlet assignment, and station authorizations."
+        actions={
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <Button variant="secondary" size="sm" icon={RefreshCw} loading={loading} onClick={loadProfile}>
+              Refresh
+            </Button>
+            {canEditProfile && (
+              <Button variant="primary" size="sm" icon={Edit3} onClick={() => setEditOpen(true)}>
+                Edit Contact Info
+              </Button>
+            )}
+          </div>
+        }
+      />
+
+      {error && (
+        <div
+          style={{
+            padding: '14px 16px',
+            borderRadius: 'var(--border-radius-md)',
+            backgroundColor: 'var(--color-danger-bg)',
+            border: '1px solid var(--color-danger-border)',
+            color: 'var(--color-danger-text)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
+            <AlertCircle size={16} /> {error}
+          </span>
+          <Button size="sm" variant="secondary" onClick={loadProfile}>
+            Retry
+          </Button>
         </div>
       </header>
 
@@ -233,9 +277,128 @@ export const StaffProfilePage = () => {
             <input ref={photoInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={handlePhotoChange} hidden />
             <button type="button" className={styles.staffProfileCamera} onClick={() => photoInputRef.current?.click()} disabled={uploadingPhoto} aria-label="Upload profile photo"><Camera size={15} /></button>
           </div>
-          <div className={styles.staffProfileMeta}>
-            <strong>{displayName}</strong>
-            <span>{staffDesignation}</span><span>{staffDepartment}</span><span>ID: {staffId}</span><span>Canteen Staff</span><span>{resolvedCampus}</span>
+
+          {/* Primary Station & Account Grid */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
+            <div style={{ padding: '14px', borderRadius: 'var(--border-radius-md)', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--color-accent)', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                <Store size={14} />
+                <span>Assigned Outlet</span>
+              </div>
+              <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '6px' }}>
+                {resolvedOutlet}
+              </div>
+              <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                {[resolvedCampus, hasAssignedOutlet && selectedOutletMatchesAssignment ? selectedOutletObj?.code : ''].filter(Boolean).join(' • ') || '—'}
+              </div>
+            </div>
+
+            <div style={{ padding: '14px', borderRadius: 'var(--border-radius-md)', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--color-success)', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                <Mail size={14} />
+                <span>Account Identity</span>
+              </div>
+              <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', marginTop: '6px' }}>
+                Username: <code style={{ backgroundColor: 'var(--bg-muted)', padding: '2px 6px', borderRadius: '4px' }}>{username}</code>
+              </div>
+              <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '4px', wordBreak: 'break-all' }}>
+                {userEmail}
+              </div>
+            </div>
+          </div>
+
+          {/* Personal & Professional Details */}
+          <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
+            <h3 style={{ fontSize: '13.5px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '12px' }}>
+              Personal &amp; Professional Information
+            </h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', fontSize: '13px' }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                <Briefcase size={15} style={{ color: 'var(--text-muted)', marginTop: '2px' }} />
+                <div>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>Designation</div>
+                  <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{staffDesignation}</div>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                <Building2 size={15} style={{ color: 'var(--text-muted)', marginTop: '2px' }} />
+                <div>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>Department</div>
+                  <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{staffDepartment}</div>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                <Phone size={15} style={{ color: 'var(--text-muted)', marginTop: '2px' }} />
+                <div>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>Phone Number</div>
+                  <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{staffPhone}</div>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                <Calendar size={15} style={{ color: 'var(--text-muted)', marginTop: '2px' }} />
+                <div>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>Joining Date</div>
+                  <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{joiningDate}</div>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                <Phone size={15} style={{ color: 'var(--text-muted)', marginTop: '2px' }} />
+                <div>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>Emergency Contact</div>
+                  <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{profile?.emergencyContact || '—'}</div>
+                </div>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                <MapPin size={15} style={{ color: 'var(--text-muted)', marginTop: '2px' }} />
+                <div>
+                  <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>Address</div>
+                  <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{profile?.address || '—'}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Permissions */}
+          <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '10px' }}>
+              <Shield size={14} />
+              <span>Station Authorizations</span>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {[
+                'Order Board & Workflow Transitions',
+                'Kitchen Display (KDS) Live Tickets',
+                'Counter Pickup & Token Verification',
+                'Raw Inventory & Waste Reporting',
+                'Admin Stock Requisition Dispatch',
+              ].map((perm) => (
+                <span
+                  key={perm}
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: 'var(--border-radius-sm)',
+                    backgroundColor: 'var(--bg-app)',
+                    border: '1px solid var(--border-color)',
+                    color: 'var(--text-secondary)',
+                    fontSize: '12px',
+                    fontWeight: 500,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <CheckCircle2 size={13} style={{ color: 'var(--color-success)' }} />
+                  <span>{perm}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* Logout Action */}
+          <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '16px', display: 'flex', justifyContent: 'flex-end' }}>
+            <Button variant="danger" icon={LogOut} onClick={handleLogout}>
+              Sign Out
+            </Button>
           </div>
         </div>
         <small>{uploadingPhoto ? 'Uploading profile photo...' : 'Choose an image up to 5 MB.'}</small>

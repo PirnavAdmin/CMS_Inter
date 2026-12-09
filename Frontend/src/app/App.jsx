@@ -2,6 +2,7 @@ import AppRoutes from "../routes/AppRoutes.jsx";
 import { AcademicProvider } from "../context/AcademicContext.jsx";
 import { CampusProvider } from "../context/CampusContext.jsx";
 import ErrorBoundary from "../shared/components/ErrorBoundary.jsx";
+import ChatbotWidget from "../components/chatbot/ChatbotWidget.jsx";
 import { useLocation } from "react-router-dom";
 
 export default function App() {
@@ -15,6 +16,7 @@ export default function App() {
       <CampusProvider>
         <AcademicProvider>
           <AppRoutes />
+          <ChatbotWidget />
         </AcademicProvider>
       </CampusProvider>
     </ErrorBoundary>

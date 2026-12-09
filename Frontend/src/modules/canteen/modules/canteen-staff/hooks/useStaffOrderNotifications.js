@@ -94,7 +94,7 @@ const isCandidateNewerOrEqual = (candidateOrder, currentNotif) => {
  */
 export const useStaffOrderNotifications = () => {
   const { user } = useAuth();
-  const { selectedOutlet, outletsLoading, isOrderInCurrentOutlet } = useStaffOutlet();
+  const { selectedOutlet, outletsLoading, isStaffRestricted, isOrderInCurrentOutlet } = useStaffOutlet();
 
   const roleStr = String(user?.role || '').toUpperCase();
   const roleCodeStr = String(user?.roleCode || '').toUpperCase();
@@ -241,6 +241,13 @@ export const useStaffOrderNotifications = () => {
 
   const checkForNewAcceptedOrders = useCallback(async () => {
     if (!isAuthenticatedStaff) return;
+    if (isStaffRestricted && !selectedOutlet) {
+      clearDisplayTimers();
+      setActiveNotification(null);
+      statusByOrderIdRef.current.clear();
+      baselineInitializedRef.current = false;
+      return;
+    }
     if (outletsLoading && !selectedOutlet) return;
     if (isFetchingRef.current) return;
 
@@ -296,7 +303,7 @@ export const useStaffOrderNotifications = () => {
     } finally {
       isFetchingRef.current = false;
     }
-  }, [isAuthenticatedStaff, outletsLoading, selectedOutlet, isOrderInCurrentOutlet, presentOrders]);
+  }, [isAuthenticatedStaff, isStaffRestricted, outletsLoading, selectedOutlet, isOrderInCurrentOutlet, presentOrders, clearDisplayTimers]);
 
   // Reset baseline cleanly only when switching between two concrete outlets
   useEffect(() => {

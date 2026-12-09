@@ -19,7 +19,7 @@ import { Button } from '../../../../components/common/Button';
 import { Modal } from '../../../../components/modals/Modal';
 import { walletService } from '../../../../services/walletService';
 import { getAuthUser } from '@/modules/auth/authStorage.js';
-import { isCanteenAdminRole } from '@/routes/ProtectedRoute.jsx';
+import { isCanteenManagerRole } from '@/routes/ProtectedRoute.jsx';
 import notificationHubService from '@/services/notificationHubService.js';
 
 const formatDateTime = (val) => {
@@ -37,8 +37,8 @@ const formatDateTime = (val) => {
 
 export const WalletManagementPage = ({ cashierMode = false }) => {
   const authUser = getAuthUser();
-  // Strictly ONLY Canteen Admin can edit wallet balances manually
-  const canEditWalletBalance = isCanteenAdminRole(authUser?.role, authUser);
+  // Strictly ONLY Canteen Manager can edit wallet balances manually
+  const canEditWalletBalance = isCanteenManagerRole(authUser?.role, authUser);
 
   const [activeTab, setActiveTab] = useState('pending'); // 'pending' | 'wallets'
   const [topUps, setTopUps] = useState([]);
@@ -90,9 +90,15 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
     const refresh = () => loadData();
     const unsub = notificationHubService.subscribeCanteenWalletUpdates(refresh);
     window.addEventListener('cms:wallet_updated', refresh);
+    window.addEventListener('campus-changed', refresh);
+    window.addEventListener('academic-year-changed', refresh);
+    window.addEventListener('cms-auth-login', refresh);
     return () => {
       unsub();
       window.removeEventListener('cms:wallet_updated', refresh);
+      window.removeEventListener('campus-changed', refresh);
+      window.removeEventListener('academic-year-changed', refresh);
+      window.removeEventListener('cms-auth-login', refresh);
     };
   }, [loadData]);
 
@@ -260,8 +266,8 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
           <ShieldAlert size={16} />
           {canEditWalletBalance
-            ? 'Canteen Admin Access: You can verify top-ups, view all balances, and manually edit wallet balances.'
-            : 'View & Verification Access: Admin/Cashier can inspect balances and approve/reject top-ups. Only Canteen Admin can edit balances.'}
+            ? 'Canteen Manager Access: You can verify top-ups, view all balances, and manually edit wallet balances.'
+            : 'View & Verification Access: Admin/Cashier can inspect balances and approve/reject top-ups. Only Canteen Manager can edit balances.'}
         </span>
         <span style={{ fontWeight: 700 }}>
           Total Campus Wallet Float: ₹{totalWalletFunds.toFixed(2)}
@@ -596,7 +602,7 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
         )}
       </Modal>
 
-      {/* Edit Wallet Balance Modal (Strictly Canteen Admin ONLY) */}
+      {/* Edit Wallet Balance Modal (Strictly Canteen Manager ONLY) */}
       <Modal
         isOpen={Boolean(adjustModal)}
         onClose={() => !adjusting && setAdjustModal(null)}

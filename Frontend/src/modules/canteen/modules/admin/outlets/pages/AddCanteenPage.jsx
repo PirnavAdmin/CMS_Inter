@@ -5,6 +5,7 @@ import { useCanteens } from '../hooks/useCanteens';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { Button } from '../../../../components/common/Button';
 import { CanteenForm } from '../components/CanteenForm';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 
 export const AddCanteenPage = () => {
   const navigate = useNavigate();
@@ -12,14 +13,14 @@ export const AddCanteenPage = () => {
 
   const handleCreate = async (formData) => {
     await createCanteen(formData);
-    navigate('/admin-dashboard/canteen/outlets', { replace: true });
+    navigate(adminCanteenPath('outlets'), { replace: true });
   };
 
   const handleBack = () => {
     if (window.history.length > 1) {
       navigate(-1);
     } else {
-      navigate('/admin-dashboard/canteen/outlets');
+      navigate(adminCanteenPath('outlets'));
     }
   };
 
@@ -29,7 +30,7 @@ export const AddCanteenPage = () => {
         title="Add New Canteen Outlet"
         description="Register a new institutional dining facility, food court, or cafeteria in the university system."
         breadcrumbItems={[
-          { label: 'Canteen Outlets', path: '/admin-dashboard/canteen/outlets' },
+          { label: 'Canteen Outlets', path: adminCanteenPath('outlets') },
           { label: 'Add Canteen' }
         ]}
         actions={

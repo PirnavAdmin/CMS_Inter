@@ -40,7 +40,7 @@ export const CartDrawer = ({
   const { success, error } = useToast();
 
   const [paymentMethod, setPaymentMethod] = useState('Cash');
-  const [customerName, setCustomerName] = useState(() => user?.fullName || user?.name || 'Mrs. Sunitha (Canteen Admin)');
+  const [customerName, setCustomerName] = useState(() => user?.fullName || user?.name || 'Walk-in / Counter Order');
   const [customerPhone, setCustomerPhone] = useState(() => user?.phone || '9876543210');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [gstPercent, setGstPercent] = useState(5.0);
@@ -187,7 +187,7 @@ export const CartDrawer = ({
 
     const payload = {
       outletId: Number(effectiveOutletId),
-      customerName: (customerName || user?.fullName || user?.name || 'Mrs. Sunitha (Canteen Admin)').trim(),
+      customerName: (customerName || user?.fullName || user?.name || 'Walk-in / Counter Order').trim(),
       customerRole: user?.role || 'Admin',
       status: 'Accepted',
       paymentStatus: 'Paid',

@@ -1,9 +1,20 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, Edit, Power, Phone, Mail } from 'lucide-react';
 import { DataTable } from '../../../../components/tables/DataTable';
 import { StatusBadge } from '../../../../components/common/StatusBadge';
+import { Button } from '../../../../components/common/Button';
+import { Modal } from '../../../../components/modals/Modal';
 import { formatTime12Hour, formatWorkingDays } from '../utils/canteenFormatters';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
+
+const getAssignedStaff = (outlet) => {
+  if (Array.isArray(outlet.assignedStaff) && outlet.assignedStaff.length) return outlet.assignedStaff;
+  return [
+    outlet.assignedChef ? { name: outlet.assignedChef, role: 'Chef' } : null,
+    outlet.assignedCashier ? { name: outlet.assignedCashier, role: 'Cashier' } : null,
+  ].filter(Boolean);
+};
 
 export const CanteenTable = ({
   canteens = [],
@@ -12,6 +23,7 @@ export const CanteenTable = ({
   footer
 }) => {
   const navigate = useNavigate();
+  const [previewCanteen, setPreviewCanteen] = useState(null);
 
   const columns = [
     {
@@ -20,7 +32,7 @@ export const CanteenTable = ({
       render: (val, row) => (
         <div style={{ display: 'flex', flexDirection: 'column', maxWidth: '150px', overflow: 'hidden' }}>
           <span
-            onClick={() => navigate(`/admin-dashboard/canteen/outlets/${row.id}`)}
+            onClick={() => setPreviewCanteen(row)}
             title={val}
             style={{
               fontSize: '12.5px',
@@ -141,6 +153,33 @@ export const CanteenTable = ({
       )
     },
     {
+      key: 'assignedStaff',
+      header: 'Assigned Staff',
+      render: (val, row) => {
+        const staff = getAssignedStaff({ ...row, assignedStaff: Array.isArray(val) ? val : row.assignedStaff });
+        if (staff.length === 0) {
+          return <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>Not assigned</span>;
+        }
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', minWidth: '120px', maxWidth: '180px' }}>
+            {staff.map((person, index) => (
+              <div key={person.staffId ?? person.id ?? `${person.name}-${index}`} style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
+                <span
+                  title={(person.name || '').replace(/\s*\([^)]*\)/g, '').trim() || '—'}
+                  style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-primary)' }}
+                >
+                  {(person.name || '').replace(/\s*\([^)]*\)/g, '').trim() || '—'}
+                </span>
+                <span title={person.role || ''} style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+                  {person.role || '—'}
+                </span>
+              </div>
+            ))}
+          </div>
+        );
+      }
+    },
+    {
       key: 'hours',
       header: 'Hours',
       render: (_, row) => (
@@ -190,7 +229,7 @@ export const CanteenTable = ({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>
             <button
               type="button"
-              onClick={() => navigate(`/admin-dashboard/canteen/outlets/${row.id}`)}
+              onClick={() => setPreviewCanteen(row)}
               style={{
                 background: 'none',
                 border: '1px solid var(--border-color)',
@@ -210,7 +249,7 @@ export const CanteenTable = ({
 
             <button
               type="button"
-              onClick={() => navigate(`/admin-dashboard/canteen/outlets/${row.id}/edit`)}
+              onClick={() => navigate(adminCanteenPath(`outlets/${row.id}/edit`))}
               style={{
                 background: 'none',
                 border: '1px solid var(--border-color)',
@@ -253,13 +292,66 @@ export const CanteenTable = ({
     }
   ];
 
+  const detailRows = previewCanteen ? [
+    ['Canteen Name', previewCanteen.name],
+    ['Outlet Code', previewCanteen.code],
+    ['Campus', typeof previewCanteen.campus === 'object' ? previewCanteen.campus?.name : previewCanteen.campus],
+    ['Location', previewCanteen.location],
+    ['Contact Number', previewCanteen.contactPhone],
+    ['Contact Email', previewCanteen.contactEmail],
+    ['Opening Time', formatTime12Hour(previewCanteen.openingTime)],
+    ['Closing Time', formatTime12Hour(previewCanteen.closingTime)],
+    ['Working Days', formatWorkingDays(previewCanteen.workingDays)],
+    ['Assigned Staff', getAssignedStaff(previewCanteen).map((person) => person.name).filter(Boolean).join(', ')],
+    ['FSSAI License Number', previewCanteen.fssaiLicenseNumber],
+    ['FSSAI Valid Till', previewCanteen.fssaiValidTill],
+    ['Status', previewCanteen.status],
+    ['Order Acceptance', previewCanteen.isOrderAcceptanceEnabled ? 'Accepting Orders' : 'Not Accepting Orders'],
+  ] : [];
+
   return (
-    <DataTable
-      columns={columns}
-      data={canteens}
-      loading={loading}
-      footer={footer}
-      style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}
-    />
+    <>
+      <DataTable
+        columns={columns}
+        data={canteens}
+        loading={loading}
+        footer={footer}
+        style={{ borderTopLeftRadius: 0, borderTopRightRadius: 0 }}
+      />
+      <Modal
+        isOpen={Boolean(previewCanteen)}
+        onClose={() => setPreviewCanteen(null)}
+        title={previewCanteen?.name || 'Outlet Details'}
+        subtitle="Outlet details"
+        maxWidth="720px"
+      >
+        {previewCanteen && (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '14px 20px' }}>
+              {detailRows.map(([label, value]) => (
+                <div key={label} style={{ minWidth: 0 }}>
+                  <div style={{ marginBottom: '4px', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>{label}</div>
+                  <div style={{ fontSize: '13px', color: 'var(--text-primary)', overflowWrap: 'anywhere' }}>
+                    {label === 'Status' ? <StatusBadge status={value} size="sm" /> : (value || 'Not provided')}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '22px', paddingTop: '14px', borderTop: '1px solid var(--border-color)' }}>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  const outletId = previewCanteen.id;
+                  setPreviewCanteen(null);
+              navigate(adminCanteenPath(`outlets/${outletId}/edit`));
+                }}
+              >
+                Edit Outlet
+              </Button>
+            </div>
+          </>
+        )}
+      </Modal>
+    </>
   );
 };

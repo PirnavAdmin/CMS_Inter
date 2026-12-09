@@ -1,4 +1,5 @@
-﻿using Asp.Versioning;
+using Asp.Versioning;
+using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Canteen.Reports;
 using CollegeManagement.API.Helpers.Canteen;
 using CollegeManagement.API.Services.Interfaces.Canteen;
@@ -14,10 +15,37 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
     public class CanteenReportsController : ControllerBase
     {
         private readonly ICanteenReportService _reportService;
+        private readonly AppDbContext _dbContext;
 
-        public CanteenReportsController(ICanteenReportService reportService)
+        public CanteenReportsController(ICanteenReportService reportService, AppDbContext dbContext)
         {
             _reportService = reportService;
+            _dbContext = dbContext;
+        }
+
+        private async Task ApplyAcademicYearScopeAsync(ReportFilterDto filter)
+        {
+            var ayWindow = await CanteenClaimsHelper.ResolveAcademicYearWindowAsync(_dbContext, User, Request);
+            if (!ayWindow.HasValue) return;
+
+            var dr = (filter.DateRange ?? "today").Trim().ToLowerInvariant();
+            if (dr == "all" || dr == "any")
+            {
+                filter.DateRange = "custom";
+                filter.StartDate = ayWindow.Value.Start;
+                filter.EndDate = ayWindow.Value.End;
+                return;
+            }
+
+            var nowIst = IndianTime.Now;
+            if ((dr == "today" || dr == "yesterday" || dr == "this_week" || dr == "week" || dr == "this_month" || dr == "month" || dr == "qtd" || dr == "this_quarter") &&
+                (nowIst < ayWindow.Value.Start || nowIst > ayWindow.Value.End))
+            {
+                var emptyEnd = ayWindow.Value.Start.AddDays(1).AddTicks(-1);
+                filter.DateRange = "custom";
+                filter.StartDate = ayWindow.Value.Start;
+                filter.EndDate = emptyEnd;
+            }
         }
 
         [HttpGet("sales")]
@@ -30,6 +58,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 filter.OutletId = assignedOutletId.Value;
             }
             filter.ReportType = "sales_summary";
+            await ApplyAcademicYearScopeAsync(filter);
             var result = await _reportService.GetReportDataAsync(campusId, filter);
             return Ok(CanteenApiResponse<ReportResultDto>.SuccessResponse(result));
         }
@@ -44,6 +73,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 filter.OutletId = assignedOutletId.Value;
             }
             filter.ReportType = "item_wise";
+            await ApplyAcademicYearScopeAsync(filter);
             var result = await _reportService.GetReportDataAsync(campusId, filter);
             return Ok(CanteenApiResponse<ReportResultDto>.SuccessResponse(result));
         }
@@ -57,6 +87,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             {
                 filter.OutletId = assignedOutletId.Value;
             }
+            await ApplyAcademicYearScopeAsync(filter);
             var result = await _reportService.GetReportDataAsync(campusId, filter);
 
             if (filter.Format?.ToLower() == "csv")
