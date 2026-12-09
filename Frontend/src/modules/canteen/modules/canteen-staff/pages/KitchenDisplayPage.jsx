@@ -30,7 +30,17 @@ import {
   isStatusReady,
   isStatusCompleted
 } from '../services/staffOrderService';
-import { ORDER_URGENCY_MINUTES } from '../constants/staffConstants';
+
+const formatDurationHMS = (totalSeconds) => {
+  if (typeof staffOrderService.formatDurationHMS === 'function') {
+    return staffOrderService.formatDurationHMS(totalSeconds);
+  }
+  const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+};
 import { PageHeader } from '../../../components/common/PageHeader';
 import { Button } from '../../../components/common/Button';
 import { Pagination } from '../../../components/common/Pagination';
@@ -38,7 +48,7 @@ import { EmptyState } from '../../../components/common/EmptyState';
 import { StatusBadge } from '../../../components/common/StatusBadge';
 import { DataTable } from '../../../components/tables/DataTable';
 import { StaffOrderDetailsModal } from '../components/StaffOrderDetailsModal';
-import { formatTimeIST, isSameIstDate, isWithinDaysIST } from '../../../utils/formatters';
+import { formatTimeIST, isSameIstDate, isWithinDaysIST, parseUtcDate } from '../../../utils/formatters';
 import styles from '../styles/staff.module.css';
 
 export const KitchenDisplayPage = () => {
@@ -58,11 +68,12 @@ export const KitchenDisplayPage = () => {
   const [activeTab, setActiveTab] = useState('queue');
   const [stations, setStations] = useState([{ id: 'all', name: 'All Kitchen Stations' }]);
   const [itemStationMap, setItemStationMap] = useState({ byMenuItemId: {}, byItemName: {} });
+  const [itemPrepTimeMap, setItemPrepTimeMap] = useState({ byMenuItemId: {}, byItemName: {} });
   const [stationsError, setStationsError] = useState(null);
   const [selectedStation, setSelectedStation] = useState('all');
   const [checkedItems, setCheckedItems] = useState({});
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [currentTime, setCurrentTime] = useState(new Date());
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [actionLoadingId, setActionLoadingId] = useState(null);
 
   const [historySearch, setHistorySearch] = useState('');
@@ -76,7 +87,11 @@ export const KitchenDisplayPage = () => {
     try {
       setStationsError(null);
       const params = selectedOutlet && selectedOutlet !== 'ALL' ? { outletId: selectedOutlet } : {};
-      const { stations: liveStations, itemStationMap: liveMap } = await staffOrderService.getKitchenStationData(params);
+      const {
+        stations: liveStations,
+        itemStationMap: liveMap,
+        itemPrepTimeMap: livePrepMap
+      } = await staffOrderService.getKitchenStationData(params);
       if (Array.isArray(liveStations) && liveStations.length > 0) {
         setStations(liveStations);
         setSelectedStation((prev) => (prev === 'all' || liveStations.some((s) => s.id === prev) ? prev : 'all'));
@@ -85,40 +100,57 @@ export const KitchenDisplayPage = () => {
         setSelectedStation('all');
       }
       setItemStationMap(liveMap || { byMenuItemId: {}, byItemName: {} });
+      setItemPrepTimeMap(livePrepMap || { byMenuItemId: {}, byItemName: {} });
     } catch (err) {
       setStationsError(err.message || 'Unable to load kitchen stations from server.');
       setStations([{ id: 'all', name: 'All Kitchen Stations' }]);
       setItemStationMap({ byMenuItemId: {}, byItemName: {} });
+      setItemPrepTimeMap({ byMenuItemId: {}, byItemName: {} });
     }
   }, [selectedOutlet]);
 
   useEffect(() => {
-    loadStations();
-  }, [loadStations]);
-
-  useEffect(() => {
     const timer = setInterval(() => {
-      setCurrentTime(new Date());
+      setNowMs(Date.now());
     }, 1000);
     return () => clearInterval(timer);
   }, []);
 
   const formatElapsedPrepTime = useCallback((prepStartedAt) => {
     if (!prepStartedAt) return null;
-    const startMs = new Date(prepStartedAt).getTime();
+    const startDate = parseUtcDate(prepStartedAt);
+    const startMs = startDate ? startDate.getTime() : NaN;
     if (isNaN(startMs)) return null;
 
-    const diffMs = Math.max(0, currentTime.getTime() - startMs);
-    const totalSecs = Math.floor(diffMs / 1000);
+    const totalSecs = Math.max(0, Math.floor((nowMs - startMs) / 1000));
     const mins = Math.floor(totalSecs / 60);
     const secs = totalSecs % 60;
     return {
       totalSecs,
       mins,
       secs,
-      formatted: `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+      formatted: formatDurationHMS(totalSecs)
     };
-  }, [currentTime]);
+  }, [nowMs]);
+
+  const resolveConfiguredPrepMinutes = useCallback((order) => {
+    if (Number.isFinite(order?.configuredPrepMinutes) && order.configuredPrepMinutes > 0) {
+      return order.configuredPrepMinutes;
+    }
+    const items = Array.isArray(order?.items) ? order.items : [];
+    const minsList = items
+      .map((item) => {
+        if (Number.isFinite(item.preparationTimeMinutes) && item.preparationTimeMinutes > 0) {
+          return item.preparationTimeMinutes;
+        }
+        const byId = itemPrepTimeMap.byMenuItemId?.[String(item.menuItemId ?? '')];
+        if (Number.isFinite(byId) && byId > 0) return byId;
+        const byName = itemPrepTimeMap.byItemName?.[String(item.name || '').trim().toLowerCase()];
+        return Number.isFinite(byName) && byName > 0 ? byName : null;
+      })
+      .filter((m) => Number.isFinite(m) && m > 0);
+    return minsList.length > 0 ? Math.max(...minsList) : null;
+  }, [itemPrepTimeMap]);
 
   const cookingOrders = useMemo(() => {
     return orders.filter((o) => {
@@ -158,8 +190,8 @@ export const KitchenDisplayPage = () => {
         items: Array.isArray(o.items) ? o.items : [],
         totalAmount: o.totalAmount ?? 0,
         orderType: o.orderType || 'Pickup',
-        prepStartedAt: o.prepStartedAt || o.preparingAt || o.createdAt,
-        prepCompletedAt: o.prepCompletedAt || o.readyAt || o.updatedAt,
+        prepStartedAt: o.prepStartedAt || null,
+        prepCompletedAt: o.prepCompletedAt || null,
         durationSeconds: o.prepDurationSeconds || 0,
         durationFormatted: o.prepDurationFormatted || '—',
         status: isStatusReady(o.status) ? ORDER_STATUS.READY_FOR_PICKUP : (o.status || 'Collected'),
@@ -208,10 +240,16 @@ export const KitchenDisplayPage = () => {
   };
 
   const handleStartPrepare = async (order) => {
+    if (!order?.id) return;
+    if (actionLoadingId === order.id) return;
     try {
       setActionLoadingId(order.id);
+      const wasAlreadyPreparing = isStatusPreparing(order.status);
       await startPreparation(order.id);
-      success('Preparation Started', `Live timer active for Ticket #${order.token || order.id}.`);
+      setNowMs(Date.now());
+      if (!wasAlreadyPreparing) {
+        success('Preparation Started', `Live timer active for Ticket #${order.token || order.id}.`);
+      }
     } catch (err) {
       toastError('Start Failed', err.message || 'Error starting preparation.');
     } finally {
@@ -544,34 +582,30 @@ export const KitchenDisplayPage = () => {
           ) : (
             <div className={styles.kdsGrid}>
               {cookingOrders.map((order) => {
-                const effectivePrepStart = order.prepStartedAt || (isStatusPreparing(order.status) ? (order.updatedAt || order.orderDate) : null);
-                const isPrepStarted = Boolean(effectivePrepStart);
+                const isPreparing = isStatusPreparing(order.status);
+                const effectivePrepStart = isPreparing ? (order.prepStartedAt || null) : null;
+                const isPrepStarted = Boolean(isPreparing && effectivePrepStart);
                 const prepTime = isPrepStarted ? formatElapsedPrepTime(effectivePrepStart) : null;
-                const elapsedMins = prepTime ? prepTime.mins : 0;
-                const isOverdue = elapsedMins >= ORDER_URGENCY_MINUTES.WARNING;
-                const isWarning = elapsedMins >= ORDER_URGENCY_MINUTES.NORMAL;
+                const elapsedSeconds = prepTime ? prepTime.totalSecs : 0;
+                const configuredPrepMinutes = resolveConfiguredPrepMinutes(order);
+                const targetSeconds = configuredPrepMinutes ? Math.round(configuredPrepMinutes * 60) : null;
+                const isOverdue = Boolean(isPrepStarted && targetSeconds !== null && elapsedSeconds > targetSeconds);
 
                 const timerBg = isOverdue
                   ? 'var(--color-danger-bg)'
-                  : isWarning
-                    ? 'var(--color-warning-bg)'
-                    : 'var(--color-success-bg)';
+                  : 'var(--color-success-bg)';
                 const timerBorder = isOverdue
                   ? 'var(--color-danger-border)'
-                  : isWarning
-                    ? 'var(--color-warning-border)'
-                    : 'var(--color-success-border)';
+                  : 'var(--color-success-border)';
                 const timerColor = isOverdue
                   ? 'var(--color-danger-text)'
-                  : isWarning
-                    ? 'var(--color-warning-text)'
-                    : 'var(--color-success-text)';
+                  : 'var(--color-success-text)';
 
                 const isLoading = actionLoadingId === order.id;
                 const cardClass = `${styles.kdsCard} ${
                   isPrepStarted && isOverdue
                     ? styles.kdsCardOverdue
-                    : !isPrepStarted
+                    : !isPreparing
                       ? styles.kdsCardWaiting
                       : ''
                 }`;
@@ -581,32 +615,47 @@ export const KitchenDisplayPage = () => {
                     {/* Live Preparation Timer Banner */}
                     <div style={{
                       padding: '8px 16px',
-                      backgroundColor: isPrepStarted ? timerBg : 'var(--color-info-bg)',
-                      borderBottom: `1px solid ${isPrepStarted ? timerBorder : 'var(--color-info-border)'}`,
+                      backgroundColor: isPreparing ? timerBg : 'var(--color-info-bg)',
+                      borderBottom: `1px solid ${isPreparing ? timerBorder : 'var(--color-info-border)'}`,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
+                      gap: '8px',
                       fontSize: '12px'
                     }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <Clock size={14} style={{ color: isPrepStarted ? timerColor : 'var(--color-info-text)' }} />
-                        <span style={{ fontWeight: 700, color: isPrepStarted ? timerColor : 'var(--color-info-text)' }}>
-                          {isPrepStarted
-                            ? `Preparation Time: ${prepTime?.formatted || '00:00'}`
-                            : 'Awaiting Preparation'}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                        <Clock size={14} style={{ color: isPreparing ? timerColor : 'var(--color-info-text)', flexShrink: 0 }} />
+                        <span style={{ fontWeight: 700, color: isPreparing ? timerColor : 'var(--color-info-text)' }}>
+                          {isPreparing ? 'Preparation Started' : 'Awaiting Preparation'}
                         </span>
                       </div>
 
-                      <span style={{
-                        fontSize: '10px',
-                        fontWeight: 700,
-                        padding: '2px 6px',
-                        borderRadius: '4px',
-                        backgroundColor: isPrepStarted ? timerBorder : 'var(--color-primary-light)',
-                        color: isPrepStarted ? timerColor : 'var(--color-primary)'
-                      }}>
-                        {isPrepStarted ? (isOverdue ? 'OVERDUE' : isWarning ? 'RUSH' : 'COOKING') : 'QUEUED'}
-                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                        {isPreparing && isOverdue && (
+                          <span style={{
+                            fontSize: '10px',
+                            fontWeight: 700,
+                            padding: '2px 6px',
+                            borderRadius: '4px',
+                            backgroundColor: 'var(--color-danger-border)',
+                            color: 'var(--color-danger-text)'
+                          }}>
+                            OVERDUE
+                          </span>
+                        )}
+                        <span style={{
+                          fontSize: isPreparing ? '11.5px' : '10px',
+                          fontWeight: 700,
+                          padding: isPreparing ? '2px 8px' : '2px 6px',
+                          borderRadius: '4px',
+                          backgroundColor: isPreparing ? timerBorder : 'var(--color-primary-light)',
+                          color: isPreparing ? timerColor : 'var(--color-primary)',
+                          fontFamily: isPreparing ? 'var(--font-mono)' : 'inherit',
+                          letterSpacing: isPreparing ? '0.02em' : 'normal'
+                        }}>
+                          {isPreparing ? (prepTime?.formatted || '00:00:00') : 'QUEUED'}
+                        </span>
+                      </div>
                     </div>
 
                     {/* Ticket Header */}
@@ -735,7 +784,7 @@ export const KitchenDisplayPage = () => {
                       backgroundColor: 'var(--bg-app)',
                       borderTop: '1px solid var(--border-color)'
                     }}>
-                      {!isPrepStarted ? (
+                      {!isPreparing ? (
                         <Button
                           variant="primary"
                           icon={Play}

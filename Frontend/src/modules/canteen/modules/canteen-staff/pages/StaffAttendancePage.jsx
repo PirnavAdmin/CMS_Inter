@@ -23,6 +23,7 @@ import { EmptyState } from '../../../components/common/EmptyState';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { Modal } from '../../../components/modals/Modal';
 import { staffHrService } from '../services/staffHrService';
+import styles from '../styles/staff.module.css';
 
 const PERIOD_OPTIONS = [
   { value: 'week', label: 'This Week' },
@@ -189,7 +190,7 @@ export const StaffAttendancePage = () => {
       raw.shiftName ||
       raw.ShiftName ||
       user?.shift ||
-      (shiftStart !== '--' && shiftEnd !== '--' ? `${shiftStart} – ${shiftEnd}` : 'Configured Shift');
+      (shiftStart !== '--' && shiftEnd !== '--' ? `${shiftStart} – ${shiftEnd}` : '—');
 
     let statusKey = 'not_punched';
     if (outTime) statusKey = 'punched_out';
@@ -370,7 +371,7 @@ export const StaffAttendancePage = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+    <div className={styles.attendancePage}>
       <PageHeader
         title="My Attendance"
         description={`Biometric & web shift attendance for ${user?.fullName || user?.name || 'Canteen Staff'}${activeOutletName ? ` • ${activeOutletName}` : ''}.`}
@@ -396,132 +397,68 @@ export const StaffAttendancePage = () => {
         }
       />
 
-      {/* Monthly Summary KPIs */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '14px' }}>
-        <StatCard
-          title="Working Days (Month)"
-          value={summary.workingDays || summary.WorkingDays || '0 Days'}
-          description={summary.workingDaysSub || summary.WorkingDaysSub || 'Current month'}
-          icon={Calendar}
-        />
-        <StatCard
-          title="Present Days"
-          value={summary.presentDays || summary.PresentDays || '0 Days'}
-          description={`${attendancePct}% attendance rate`}
-          icon={CheckCircle2}
-          color="var(--color-success)"
-          bgColor="var(--color-success-bg)"
-        />
-        <StatCard
-          title="Approved Leaves"
-          value={summary.leaves || summary.Leaves || '0 Days'}
-          description={summary.leavesSub || summary.LeavesSub || 'Approved leave days'}
-          icon={Clock}
-          color="var(--color-warning)"
-          bgColor="var(--color-warning-bg)"
-        />
-        <StatCard
-          title="Absent / LOP"
-          value={summary.absentDays || summary.AbsentDays || '0 Days'}
-          description={summary.absentDaysSub || summary.AbsentDaysSub || 'Monthly absences'}
-          icon={UserX}
-          color="var(--color-danger)"
-          bgColor="var(--color-danger-bg)"
-        />
-      </div>
-
-      {/* Today's Shift & Punch Controls */}
-      <Card
-        title="Today's Attendance & Shift"
-        subtitle={`${today.dateLabel} • ${today.shiftName}`}
-        actions={<StatusBadge status={today.statusLabel} />}
-      >
-        {loadingToday ? (
-          <div style={{ padding: '24px 0', textAlign: 'center', color: 'var(--text-muted)' }}>
-            Loading today&apos;s attendance record...
-          </div>
-        ) : todayError ? (
-          <div style={{
-            padding: '16px',
-            borderRadius: 'var(--border-radius-md)',
-            backgroundColor: 'var(--color-danger-bg)',
-            border: '1px solid var(--color-danger-border)',
-            color: 'var(--color-danger-text)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-            flexWrap: 'wrap',
-          }}>
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px' }}>
-              <AlertCircle size={16} /> {todayError}
-            </span>
-            <Button size="sm" variant="secondary" onClick={fetchTodayAndConfig}>
-              Retry
-            </Button>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px' }}>
-              <div style={{ padding: '14px', borderRadius: 'var(--border-radius-md)', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)' }}>
-                <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Check-In Time</div>
-                <div style={{ fontSize: '18px', fontWeight: 700, marginTop: '4px', color: 'var(--text-primary)' }}>
-                  {today.inTime || '--:--'}
-                </div>
+      <section className={styles.attendanceTopGrid}>
+        <Card title="Today's Attendance Summary" subtitle="Campus shift schedule, check-in status & calculated working hours." className={styles.attendanceReferenceCard}>
+          {loadingToday ? (
+            <div className={styles.attendanceLoading}>Loading today&apos;s attendance record...</div>
+          ) : todayError ? (
+            <div className={styles.attendanceError}>
+              <span><AlertCircle size={16} /> {todayError}</span>
+              <Button size="sm" variant="secondary" onClick={fetchTodayAndConfig}>Retry</Button>
+            </div>
+          ) : (
+            <div className={styles.attendanceSummaryBody}>
+              <div className={styles.attendanceCheckStatus}>Check Status: <StatusBadge status={today.statusLabel} /></div>
+              <div className={styles.attendanceSummaryMetrics}>
+                <div><span>Check In</span><strong>{today.inTime || '--:-- --'}</strong></div>
+                <div><span>Check Out</span><strong>{today.outTime || '--:-- --'}</strong></div>
+                <div><span>Working Hours</span><strong>{today.workingHours || '--:--'}</strong></div>
               </div>
-              <div style={{ padding: '14px', borderRadius: 'var(--border-radius-md)', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)' }}>
-                <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Check-Out Time</div>
-                <div style={{ fontSize: '18px', fontWeight: 700, marginTop: '4px', color: 'var(--text-primary)' }}>
-                  {today.outTime || '--:--'}
-                </div>
-              </div>
-              <div style={{ padding: '14px', borderRadius: 'var(--border-radius-md)', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)' }}>
-                <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Working Hours</div>
-                <div style={{ fontSize: '18px', fontWeight: 700, marginTop: '4px', color: 'var(--text-primary)' }}>
-                  {today.workingHours}
-                </div>
-              </div>
-              <div style={{ padding: '14px', borderRadius: 'var(--border-radius-md)', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)' }}>
-                <div style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>Shift Window</div>
-                <div style={{ fontSize: '14px', fontWeight: 600, marginTop: '6px', color: 'var(--text-primary)' }}>
-                  {today.shiftStart} – {today.shiftEnd}
-                </div>
+              <div className={styles.attendanceSummaryFooter}>
+                <span>Campus Shift: <Clock size={15} /> <strong>{today.shiftStart} - {today.shiftEnd}</strong></span>
+                <span><Calendar size={15} /> {today.dateLabel}</span>
               </div>
             </div>
+          )}
+        </Card>
 
-            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
-              <Button
-                variant="primary"
-                icon={LogIn}
-                loading={actionBusy}
-                disabled={today.statusKey !== 'not_punched' || today.markedByAdmin}
-                onClick={handlePunchIn}
-              >
-                {today.inTime ? `Checked In (${today.inTime})` : 'Check In'}
-              </Button>
-              <Button
-                variant="secondary"
-                icon={LogOut}
-                loading={actionBusy}
-                disabled={!today.inTime || Boolean(today.outTime) || today.isCheckOutAllowed === false}
-                onClick={handlePunchOut}
-              >
-                {today.outTime ? `Checked Out (${today.outTime})` : 'Check Out'}
-              </Button>
-              {today.markedByAdmin && (
-                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                  Marked by Administration
-                </span>
-              )}
+        <Card title="Attendance Check-In & Check-Out" subtitle="Click below to record your campus entry or exit timestamp." className={styles.attendanceReferenceCard}>
+          {loadingToday ? (
+            <div className={styles.attendanceLoading}>Loading today&apos;s attendance record...</div>
+          ) : todayError ? (
+            <div className={styles.attendanceLoading}>Attendance actions are unavailable.</div>
+          ) : (
+            <div className={styles.attendancePunchGrid}>
+              <div className={styles.attendancePunchTile}>
+                <Button variant="primary" icon={LogIn} loading={actionBusy}
+                  disabled={today.statusKey !== 'not_punched' || today.markedByAdmin} onClick={handlePunchIn}>
+                  {today.inTime ? `Checked In (${today.inTime})` : 'Check In'}
+                </Button>
+                <span>Allowed: {today.shiftStart} - {today.shiftEnd}</span>
+              </div>
+              <div className={styles.attendancePunchTile}>
+                <Button variant="secondary" icon={LogOut} loading={actionBusy}
+                  disabled={!today.inTime || Boolean(today.outTime) || today.isCheckOutAllowed === false} onClick={handlePunchOut}>
+                  {today.outTime ? `Checked Out (${today.outTime})` : 'Check Out'}
+                </Button>
+                <span>After check-in only</span>
+              </div>
+              {today.markedByAdmin && <span className={styles.attendanceAdminNote}>Marked by Administration</span>}
             </div>
-          </div>
-        )}
-      </Card>
+          )}
+        </Card>
+      </section>
 
+      <section className={styles.attendanceStatsGrid} aria-label="Monthly attendance summary">
+        <StatCard compact title="Working Days" value={summary.workingDays || summary.WorkingDays || '0 Days'} description={summary.workingDaysSub || summary.WorkingDaysSub || 'Current month'} icon={Calendar} />
+        <StatCard compact title="Present Days" value={summary.presentDays || summary.PresentDays || '0 Days'} description="Biometric / Portal verified" icon={CheckCircle2} color="var(--color-success)" bgColor="var(--color-success-bg)" />
+        <StatCard compact title="Approved Leaves" value={summary.leaves || summary.Leaves || '0 Days'} description={summary.leavesSub || summary.LeavesSub || 'Approved leaves'} icon={Clock} color="var(--color-warning)" bgColor="var(--color-warning-bg)" />
+        <StatCard compact title="Absent Days" value={summary.absentDays || summary.AbsentDays || '0 Days'} description={summary.absentDaysSub || summary.AbsentDaysSub || 'Unexcused absences'} icon={UserX} color="var(--color-danger)" bgColor="var(--color-danger-bg)" />
+      </section>
       {/* Attendance History & Reports */}
       <Card
-        title="Attendance History & Logs"
-        subtitle={`Showing ${filteredLogs.length} record(s)`}
+        title={period === 'week' ? 'This Week' : period === 'last_week' ? 'Last Week' : period === 'month' ? 'This Month' : 'Last Month'}
+        subtitle="Biometric Check-In History & Daily Attendance Logs"
         actions={
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
             {PERIOD_OPTIONS.map((opt) => (

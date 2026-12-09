@@ -1080,6 +1080,17 @@ export default function DashboardLayout({
     if (basePath === "/parent-dashboard") return pathname === "/parent-dashboard";
     if (basePath === "/exam-cell-dashboard") return pathname === "/exam-cell-dashboard";
     if (basePath === "/non-teaching-dashboard") return pathname === "/non-teaching-dashboard" || pathname === "/non-teaching-dashboard/";
+    if (basePath === "/canteen-staff-dashboard") {
+      const cleanPath = pathname.replace(/\/+$/, "") || "/";
+      return cleanPath === "/canteen-staff-dashboard" || cleanPath === "/canteen-staff-dashboard/dashboard";
+    }
+    if (basePath === "/canteen-staff-dashboard/inventory") {
+      const cleanPath = pathname.replace(/\/+$/, "") || "/";
+      if (cleanPath === "/canteen-staff-dashboard/inventory/expiry" || cleanPath.startsWith("/canteen-staff-dashboard/inventory/expiry/")) {
+        return false;
+      }
+      return cleanPath === "/canteen-staff-dashboard/inventory" || cleanPath.startsWith("/canteen-staff-dashboard/inventory/");
+    }
     if (basePath === "/admin-dashboard/settings" || basePath === "/dashboard/settings") {
       return (pathname === "/admin-dashboard/settings" || pathname === "/dashboard/settings") || (pathname === "/admin-dashboard/settings/general" || pathname === "/dashboard/settings/general");
     }

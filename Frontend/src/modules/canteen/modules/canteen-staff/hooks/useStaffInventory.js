@@ -2,6 +2,20 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { staffInventoryService, cleanOutletId } from '../services/staffInventoryService';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { useStaffOutlet } from './useStaffOutlet';
+import { useEffectivePermissions } from '@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js';
+import { ACTIONS } from '@/modules/admin/AdminRolesPermissions/rolesPermissions.constants.js';
+import { getAuthToken } from '@/modules/auth/authStorage.js';
+
+const forbiddenInventorySessions = new Set();
+
+if (typeof window !== 'undefined') {
+  const clearForbiddenCache = () => forbiddenInventorySessions.clear();
+  window.addEventListener('cms-auth-logout', clearForbiddenCache);
+  window.addEventListener('roles-updated', clearForbiddenCache);
+}
+
+const isForbiddenError = (err) =>
+  Number(err?.status ?? err?.response?.status ?? err?.raw?.response?.status) === 403;
 
 /**
  * Canteen Staff Inventory Hook
@@ -10,6 +24,7 @@ import { useStaffOutlet } from './useStaffOutlet';
  */
 export const useStaffInventory = (outletOverride = null) => {
   const { user } = useAuth();
+  const perms = useEffectivePermissions();
   const {
     selectedOutlet: activeOutletId,
     activeOutletName,
@@ -19,6 +34,19 @@ export const useStaffInventory = (outletOverride = null) => {
   } = useStaffOutlet();
 
   const outletId = cleanOutletId(outletOverride ?? activeOutletId);
+  const canViewInventory =
+    perms.isSuperOrAdmin ||
+    !perms.hasFetched ||
+    !Array.isArray(perms.permissions) ||
+    perms.permissions.length === 0 ||
+    perms.can('canteen-inventory', ACTIONS.VIEW);
+
+  const sessionKey = useMemo(() => {
+    const tokenSlice = (getAuthToken() || '').slice(-16);
+    const uid = user?.userId ?? user?.id ?? user?.staffId ?? user?.email ?? 'anon';
+    const role = user?.cmsRole ?? user?.role ?? user?.roleType ?? 'staff';
+    return `${tokenSlice}:${uid}:${role}:${outletId || 'none'}`;
+  }, [user, outletId]);
 
   const [kitchenStock, setKitchenStock] = useState([]);
   const [kitchenLedger, setKitchenLedger] = useState([]);
@@ -27,9 +55,23 @@ export const useStaffInventory = (outletOverride = null) => {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [inventoryRestricted, setInventoryRestricted] = useState(false);
 
   const loadData = useCallback(async () => {
     if (outletsLoading && !outletId) {
+      return;
+    }
+    if (perms.loading && !perms.hasFetched) {
+      return;
+    }
+    if (!canViewInventory || forbiddenInventorySessions.has(sessionKey)) {
+      setKitchenStock([]);
+      setKitchenLedger([]);
+      setStockRequests([]);
+      setIncomingTransfers([]);
+      setInventoryRestricted(true);
+      setError(null);
+      setLoading(false);
       return;
     }
     if (!outletId) {
@@ -37,6 +79,7 @@ export const useStaffInventory = (outletOverride = null) => {
       setKitchenLedger([]);
       setStockRequests([]);
       setIncomingTransfers([]);
+      setInventoryRestricted(false);
       setError(outletsError || 'No active canteen outlet available.');
       setLoading(false);
       return;
@@ -45,16 +88,20 @@ export const useStaffInventory = (outletOverride = null) => {
     try {
       setLoading(true);
       setError(null);
+      setInventoryRestricted(false);
 
-      const [itemsData, ledgerData, requestsData] = await Promise.all([
-        staffInventoryService.getAllInventory(outletId),
-        staffInventoryService.getInventoryLedger({ outletId }),
-        staffInventoryService.getStockRequests(outletId)
+      // Probe inventory items first so a 403 role boundary does not fan out 3 failing calls.
+      const itemsData = await staffInventoryService.getAllInventory(outletId, {}, { skipErrorLog: true });
+      const [ledgerRes, requestsRes] = await Promise.allSettled([
+        staffInventoryService.getInventoryLedger({ outletId }, { skipErrorLog: true }),
+        staffInventoryService.getStockRequests(outletId, {}, { skipErrorLog: true })
       ]);
 
       const safeItems = Array.isArray(itemsData) ? itemsData : [];
-      const safeLedger = Array.isArray(ledgerData) ? ledgerData : [];
-      const safeRequests = Array.isArray(requestsData) ? requestsData : [];
+      const safeLedger =
+        ledgerRes.status === 'fulfilled' && Array.isArray(ledgerRes.value) ? ledgerRes.value : [];
+      const safeRequests =
+        requestsRes.status === 'fulfilled' && Array.isArray(requestsRes.value) ? requestsRes.value : [];
 
       setKitchenStock(safeItems);
       setKitchenLedger(safeLedger);
@@ -66,16 +113,23 @@ export const useStaffInventory = (outletOverride = null) => {
       });
       setIncomingTransfers(inTransit);
     } catch (err) {
-      console.error('Failed to load staff kitchen inventory from backend:', err);
-      setError(err.message || 'Unable to load inventory from server.');
       setKitchenStock([]);
       setKitchenLedger([]);
       setStockRequests([]);
       setIncomingTransfers([]);
+      if (isForbiddenError(err)) {
+        forbiddenInventorySessions.add(sessionKey);
+        setInventoryRestricted(true);
+        setError(null);
+      } else {
+        console.error('Failed to load staff kitchen inventory from backend:', err);
+        setInventoryRestricted(false);
+        setError(err.message || 'Unable to load inventory from server.');
+      }
     } finally {
       setLoading(false);
     }
-  }, [outletId, outletsLoading, outletsError]);
+  }, [outletId, outletsLoading, outletsError, perms.loading, perms.hasFetched, canViewInventory, sessionKey]);
 
   useEffect(() => {
     loadData();
@@ -219,6 +273,7 @@ export const useStaffInventory = (outletOverride = null) => {
     expiringItems,
     loading,
     error,
+    inventoryRestricted,
     refreshInventory: loadData,
     createRequest,
     updateRequest,

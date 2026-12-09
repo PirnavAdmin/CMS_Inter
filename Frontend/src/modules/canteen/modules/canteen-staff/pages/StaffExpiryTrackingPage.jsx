@@ -23,7 +23,7 @@ import styles from '../styles/staff.module.css';
 
 export const StaffExpiryTrackingPage = () => {
   const { success, error: toastError } = useToast();
-  const { expiringItems, loading, error, recordWaste, refreshInventory } = useStaffInventory();
+  const { expiringItems, loading, error, inventoryRestricted, recordWaste, refreshInventory } = useStaffInventory();
   const [selectedBatchForWaste, setSelectedBatchForWaste] = useState(null);
   const [wasteQty, setWasteQty] = useState('');
   const [disposalLoading, setDisposalLoading] = useState(false);
@@ -184,6 +184,13 @@ export const StaffExpiryTrackingPage = () => {
           </Button>
         }
       />
+
+      {inventoryRestricted && !error && (
+        <div className={styles.infoBanner} role="status">
+          <AlertCircle size={16} />
+          <span>Expiry tracking data is restricted for your current role. Contact Canteen Admin to enable inventory access.</span>
+        </div>
+      )}
 
       {error && (
         <div className={styles.errorBanner} role="alert">

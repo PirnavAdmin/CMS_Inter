@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { subscribeToOrderSync } from '../../../utils/orderSync';
+import { soundService } from '../../../services/soundService';
+import { formatCurrency, parseUtcDate } from '../../../utils/formatters';
 import { useStaffOutlet } from './useStaffOutlet';
 import {
   staffOrderService,
@@ -11,7 +13,8 @@ import {
   isOrderApprovedForStaff
 } from '../services/staffOrderService';
 
-const DISPLAY_DURATION_MS = 30000;
+const DISPLAY_DURATION_MS = 9000;
+const DISPLAY_DURATION_SECONDS = Math.round(DISPLAY_DURATION_MS / 1000);
 const FADE_OUT_MS = 280;
 const POLL_INTERVAL_MS = 3000;
 
@@ -28,25 +31,66 @@ const formatOrderName = (order) => {
   return `${firstName} +${items.length - 1} more`;
 };
 
+const formatItemsSummary = (order) => {
+  const items = Array.isArray(order?.items) ? order.items : [];
+  if (items.length === 0) {
+    return order?.orderNumber ? `Order ${order.orderNumber}` : 'New Canteen Order';
+  }
+  return items
+    .map((item) => {
+      const name = String(item?.name || 'Item').trim();
+      const qty = Number(item?.quantity || 1);
+      return qty > 1 ? `${name} × ${qty}` : name;
+    })
+    .join(', ');
+};
+
 const formatTokenValue = (order) => {
   const raw = String(order?.token || order?.orderNumber || order?.id || '—').trim();
   return raw.replace(/^token\s*:\s*/i, '');
 };
 
-const sortAcceptedChronologically = (list) => {
-  return [...list].sort((a, b) => {
-    const timeA = new Date(a.acceptedAt || a.updatedAt || a.orderDate || a.createdAt || 0).getTime() || 0;
-    const timeB = new Date(b.acceptedAt || b.updatedAt || b.orderDate || b.createdAt || 0).getTime() || 0;
-    if (timeA !== timeB) return timeA - timeB;
-    return String(a.id).localeCompare(String(b.id));
-  });
+const getOrderTimestampMs = (order) => {
+  const rawTime = order?.createdAt || order?.orderDate || order?.acceptedAt || order?.updatedAt || null;
+  if (!rawTime) return 0;
+  const parsed = parseUtcDate(rawTime);
+  if (parsed) return parsed.getTime();
+  const ms = new Date(rawTime).getTime();
+  return Number.isNaN(ms) ? 0 : ms;
+};
+
+const compareOrdersChronologically = (a, b) => {
+  const timeA = getOrderTimestampMs(a);
+  const timeB = getOrderTimestampMs(b);
+  if (timeA !== timeB) return timeA - timeB;
+  const numA = Number(a?.id);
+  const numB = Number(b?.id);
+  if (Number.isFinite(numA) && Number.isFinite(numB) && numA !== numB) {
+    return numA - numB;
+  }
+  return String(a?.id || '').localeCompare(String(b?.id || ''));
+};
+
+const isCandidateNewerOrEqual = (candidateOrder, currentNotif) => {
+  if (!currentNotif) return true;
+  const candidateTs = getOrderTimestampMs(candidateOrder);
+  const currentTs = currentNotif.orderTimestampMs || 0;
+  if (candidateTs !== currentTs) {
+    return candidateTs > currentTs;
+  }
+  const candNum = Number(candidateOrder?.id);
+  const currNum = Number(currentNotif.id);
+  if (Number.isFinite(candNum) && Number.isFinite(currNum)) {
+    return candNum >= currNum;
+  }
+  return String(candidateOrder?.id || '').localeCompare(String(currentNotif.id || '')) >= 0;
 };
 
 /**
  * Monitors accepted orders for authenticated Canteen Staff across all Staff routes.
- * Delivers immediate top-center floating notifications when orders enter Accepted state
- * via live backend sync or cross-tab BroadcastChannel updates, without duplicating
- * existing orders or mutating order records.
+ * Maintains a single bottom-right active notification popup: when multiple orders arrive
+ * together or in quick succession, only the newest order (by backend timestamp) is displayed,
+ * replacing any previous popup immediately while preserving all orders in KDS and Order Management.
  */
 export const useStaffOrderNotifications = () => {
   const { user } = useAuth();
@@ -63,9 +107,10 @@ export const useStaffOrderNotifications = () => {
   );
 
   const [activeNotification, setActiveNotification] = useState(null);
-  const [secondsLeft, setSecondsLeft] = useState(30);
+  const [secondsLeft, setSecondsLeft] = useState(DISPLAY_DURATION_SECONDS);
   const [isExiting, setIsExiting] = useState(false);
 
+  const activeNotificationRef = useRef(null);
   const statusByOrderIdRef = useRef(new Map());
   const notifiedOrderIdsRef = useRef(new Set());
   const baselineInitializedRef = useRef(false);
@@ -93,58 +138,106 @@ export const useStaffOrderNotifications = () => {
 
   const dismissNotification = useCallback(() => {
     clearDisplayTimers();
+    if (!activeNotificationRef.current) return;
     setIsExiting(true);
     hideTimerRef.current = setTimeout(() => {
+      activeNotificationRef.current = null;
       setActiveNotification(null);
       setIsExiting(false);
       hideTimerRef.current = null;
     }, FADE_OUT_MS);
   }, [clearDisplayTimers]);
 
-  const presentOrders = useCallback((acceptedOrders) => {
-    if (!Array.isArray(acceptedOrders) || acceptedOrders.length === 0) return;
+  const presentOrders = useCallback(
+    (acceptedOrders) => {
+      if (!Array.isArray(acceptedOrders) || acceptedOrders.length === 0) return;
 
-    const ordered = sortAcceptedChronologically(acceptedOrders);
-    ordered.forEach((o) => {
-      if (o?.id !== undefined && o?.id !== null && String(o.id) !== '') {
-        notifiedOrderIdsRef.current.add(String(o.id));
-        statusByOrderIdRef.current.set(String(o.id), o.status);
+      const freshOrders = [];
+      const seenBatchIds = new Set();
+
+      const sorted = [...acceptedOrders].sort(compareOrdersChronologically);
+      sorted.forEach((order) => {
+        const oid = String(order?.id || '').trim();
+        if (!oid || seenBatchIds.has(oid) || notifiedOrderIdsRef.current.has(oid)) {
+          return;
+        }
+        seenBatchIds.add(oid);
+        notifiedOrderIdsRef.current.add(oid);
+        statusByOrderIdRef.current.set(oid, order.status);
+        freshOrders.push(order);
+      });
+
+      if (freshOrders.length === 0) return;
+
+      // Pick strictly the newest order by actual backend timestamp (never queue multiple popups)
+      const latestOrder = freshOrders[freshOrders.length - 1];
+      if (!latestOrder) return;
+
+      // Guard against out-of-order delayed events overwriting an even newer visible notification
+      if (
+        activeNotificationRef.current &&
+        !isCandidateNewerOrEqual(latestOrder, activeNotificationRef.current)
+      ) {
+        return;
       }
-    });
 
-    const latestOrder = ordered[ordered.length - 1];
-    if (!latestOrder) return;
-
-    clearDisplayTimers();
-
-    const uniqueKey = `${latestOrder.id || 'order'}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setActiveNotification({
-      id: String(latestOrder.id || ''),
-      key: uniqueKey,
-      orderName: formatOrderName(latestOrder),
-      token: formatTokenValue(latestOrder)
-    });
-    setSecondsLeft(30);
-    setIsExiting(false);
-
-    const startedAt = Date.now();
-    countdownIntervalRef.current = setInterval(() => {
-      const elapsed = Date.now() - startedAt;
-      const remaining = Math.max(1, Math.ceil((DISPLAY_DURATION_MS - elapsed) / 1000));
-      setSecondsLeft(remaining);
-    }, 250);
-
-    exitTimerRef.current = setTimeout(() => {
-      setIsExiting(true);
-      exitTimerRef.current = null;
-    }, DISPLAY_DURATION_MS - FADE_OUT_MS);
-
-    hideTimerRef.current = setTimeout(() => {
       clearDisplayTimers();
-      setActiveNotification(null);
+
+      const now = Date.now();
+      const uniqueKey = `${latestOrder.id || 'order'}-${now}-${Math.random().toString(36).slice(2, 7)}`;
+      const customerName = String(
+        latestOrder?.customer?.name || latestOrder?.customerName || 'Customer'
+      ).trim();
+      const orderType = String(latestOrder?.orderType || 'Pickup').trim();
+      const totalAmt = Number(latestOrder?.totalAmount ?? 0);
+      const orderDetails =
+        totalAmt > 0
+          ? `${orderType} • ${formatCurrency(totalAmt)}`
+          : `${orderType} • Ready for kitchen`;
+
+      const nextNotification = {
+        id: String(latestOrder.id || ''),
+        key: uniqueKey,
+        orderNumber: latestOrder.orderNumber || '',
+        token: formatTokenValue(latestOrder),
+        customerName,
+        orderName: formatOrderName(latestOrder),
+        itemsSummary: formatItemsSummary(latestOrder),
+        orderDetails,
+        message: 'New order ready for kitchen preparation',
+        orderTimestampMs: getOrderTimestampMs(latestOrder)
+      };
+
+      activeNotificationRef.current = nextNotification;
+      setActiveNotification(nextNotification);
+      setSecondsLeft(DISPLAY_DURATION_SECONDS);
       setIsExiting(false);
-    }, DISPLAY_DURATION_MS);
-  }, [clearDisplayTimers]);
+
+      if (soundService.isSoundEnabled()) {
+        soundService.playNewOrderSound();
+      }
+
+      const startedAt = Date.now();
+      countdownIntervalRef.current = setInterval(() => {
+        const elapsed = Date.now() - startedAt;
+        const remaining = Math.max(1, Math.ceil((DISPLAY_DURATION_MS - elapsed) / 1000));
+        setSecondsLeft(remaining);
+      }, 250);
+
+      exitTimerRef.current = setTimeout(() => {
+        setIsExiting(true);
+        exitTimerRef.current = null;
+      }, DISPLAY_DURATION_MS - FADE_OUT_MS);
+
+      hideTimerRef.current = setTimeout(() => {
+        clearDisplayTimers();
+        activeNotificationRef.current = null;
+        setActiveNotification(null);
+        setIsExiting(false);
+      }, DISPLAY_DURATION_MS);
+    },
+    [clearDisplayTimers]
+  );
 
   const checkForNewAcceptedOrders = useCallback(async () => {
     if (!isAuthenticatedStaff) return;
@@ -219,17 +312,50 @@ export const useStaffOrderNotifications = () => {
   useEffect(() => {
     if (!isAuthenticatedStaff) {
       clearDisplayTimers();
+      activeNotificationRef.current = null;
+      setActiveNotification(null);
+      setIsExiting(false);
       return undefined;
     }
 
     checkForNewAcceptedOrders();
 
-    // Customer order creation NEVER triggers staff notifications; only record Placed baseline quietly.
+    const hasCompleteOrderPayload = (rawPayload, normalized) =>
+      Boolean(
+        normalized?.id &&
+          (normalized.outletId !== undefined || (rawPayload?.outletName ?? rawPayload?.OutletName)) &&
+          Array.isArray(normalized.items) &&
+          normalized.items.length > 0 &&
+          (rawPayload?.token || rawPayload?.Token || rawPayload?.orderNumber || rawPayload?.OrderNumber)
+      );
+
     const handleSyncedOrderCreate = (rawOrder) => {
-      if (!rawOrder) return;
-      const order = normalizeOrder(rawOrder?.order || rawOrder);
+      if (!rawOrder) {
+        checkForNewAcceptedOrders();
+        return;
+      }
+
+      const candidate = rawOrder?.order || rawOrder;
+      const order = normalizeOrder(candidate);
       const oid = String(order?.id || '');
-      if (!oid) return;
+      if (!oid) {
+        checkForNewAcceptedOrders();
+        return;
+      }
+
+      // If an order is created already approved/Accepted (e.g. auto-accepted prepaid booking),
+      // alert immediately; otherwise record Placed baseline quietly until approved.
+      if (isOrderApprovedForStaff(order) && isStatusAccepted(order.status)) {
+        if (!hasCompleteOrderPayload(candidate, order)) {
+          checkForNewAcceptedOrders();
+          return;
+        }
+        if (isOrderInCurrentOutlet(order) && !notifiedOrderIdsRef.current.has(oid)) {
+          presentOrders([order]);
+        }
+        return;
+      }
+
       statusByOrderIdRef.current.set(oid, order.status);
     };
 
@@ -252,10 +378,20 @@ export const useStaffOrderNotifications = () => {
         return;
       }
 
-      const order = normalizeOrder(rawOrder?.order || rawOrder);
+      const candidate = rawOrder?.order || rawOrder;
+      const order = normalizeOrder(candidate);
       const oid = String(order?.id || '');
       if (!oid) {
         checkForNewAcceptedOrders();
+        return;
+      }
+
+      // Lightweight SignalR events (e.g. from NotificationProvider) omit items/outletId/token;
+      // trigger an immediate backend fetch to verify outlet & load ticket/item details right away.
+      if (!hasCompleteOrderPayload(candidate, order)) {
+        if (isStatusAccepted(order.status) || !rawOrder.status) {
+          checkForNewAcceptedOrders();
+        }
         return;
       }
 

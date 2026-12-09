@@ -19,7 +19,7 @@ import styles from '../styles/staff.module.css';
 
 export const StaffStockRequestHistoryPage = () => {
   const { success, error: toastError } = useToast();
-  const { stockRequests, loading, error, refreshInventory, markStockReceived } = useStaffInventory();
+  const { stockRequests, loading, error, inventoryRestricted, refreshInventory, markStockReceived } = useStaffInventory();
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [actionLoadingId, setActionLoadingId] = useState(null);
 
@@ -199,6 +199,13 @@ export const StaffStockRequestHistoryPage = () => {
           </div>
         }
       />
+
+      {inventoryRestricted && !error && (
+        <div className={styles.infoBanner} role="status">
+          <AlertCircle size={16} />
+          <span>Stock requisitions history is restricted for your current role. Contact Canteen Admin to enable inventory permissions.</span>
+        </div>
+      )}
 
       {error && (
         <div className={styles.errorBanner} role="alert">
