@@ -11,7 +11,7 @@ import {
 import {
   Check, ChevronRight, ChevronLeft, ArrowLeft,
   Building2, Layers, UserCheck, ShieldCheck,
-  AlertCircle, MapPin, Mail, Phone, Hash,
+  AlertCircle, AlertTriangle, MapPin, Mail, Phone, Hash,
   User, Lock, Home, Loader2, CheckCircle2, Sparkles,
   GraduationCap, Bed, ClipboardCheck, Bus, Coins, Users,
   Eye, EyeOff, Info, Wand2, Pencil,

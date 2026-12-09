@@ -10,7 +10,13 @@ export const PaymentSettingsTab = ({ initialData = {}, onSave }) => {
     cardNetBankingEnabled: initialData.cardNetBankingEnabled ?? initialData.allowCards ?? false,
     gatewayProvider: initialData.gatewayProvider || 'Razorpay',
     campusWalletEnabled: initialData.campusWalletEnabled ?? initialData.allowWallet ?? true,
-    campusWalletMaxBalance: initialData.campusWalletMaxBalance || 2000,
+    campusWalletMaxBalance: initialData.campusWalletMaxBalance ?? 1000,
+    walletMinTopUpAmount: initialData.walletMinTopUpAmount ?? 50,
+    walletMaxTopUpAmount: initialData.walletMaxTopUpAmount ?? 500,
+    walletIsTransferable: initialData.walletIsTransferable ?? true,
+    walletNonRefundableNotice:
+      initialData.walletNonRefundableNotice ||
+      'Wallet balance is non-refundable (no cash or bank withdrawal). Balances are transferable between campus users and carried forward across academic semesters.',
     cashOnCounterEnabled: initialData.cashOnCounterEnabled ?? initialData.allowCash ?? true,
     ...initialData
   });
@@ -28,7 +34,9 @@ export const PaymentSettingsTab = ({ initialData = {}, onSave }) => {
         cardNetBankingEnabled: initialData.cardNetBankingEnabled ?? initialData.allowCards ?? prev.cardNetBankingEnabled,
         gatewayProvider: initialData.gatewayProvider || prev.gatewayProvider || 'Razorpay',
         campusWalletEnabled: initialData.campusWalletEnabled ?? initialData.allowWallet ?? prev.campusWalletEnabled,
-        campusWalletMaxBalance: initialData.campusWalletMaxBalance || prev.campusWalletMaxBalance || 2000,
+        campusWalletMaxBalance: initialData.campusWalletMaxBalance ?? prev.campusWalletMaxBalance ?? 1000,
+        walletMinTopUpAmount: initialData.walletMinTopUpAmount ?? prev.walletMinTopUpAmount ?? 50,
+        walletMaxTopUpAmount: initialData.walletMaxTopUpAmount ?? prev.walletMaxTopUpAmount ?? 500,
         cashOnCounterEnabled: initialData.cashOnCounterEnabled ?? initialData.allowCash ?? prev.cashOnCounterEnabled,
         ...initialData
       }));
@@ -45,8 +53,28 @@ export const PaymentSettingsTab = ({ initialData = {}, onSave }) => {
       return;
     }
 
-    if (formData.campusWalletEnabled && Number(formData.campusWalletMaxBalance) <= 0) {
-      setValidationError('Maximum per-order wallet limit must be greater than ₹0.');
+    if (formData.campusWalletEnabled && (!Number.isFinite(Number(formData.campusWalletMaxBalance)) || Number(formData.campusWalletMaxBalance) <= 0)) {
+      setValidationError('Maximum wallet balance must be greater than ₹0.');
+      return;
+    }
+
+    if (formData.campusWalletEnabled && (!Number.isFinite(Number(formData.walletMinTopUpAmount)) || Number(formData.walletMinTopUpAmount) < 50)) {
+      setValidationError('Minimum top-up amount cannot be less than ₹50.');
+      return;
+    }
+
+    if (formData.campusWalletEnabled && (!Number.isFinite(Number(formData.walletMaxTopUpAmount)) || Number(formData.walletMaxTopUpAmount) < 50)) {
+      setValidationError('Maximum single top-up cannot be less than ₹50.');
+      return;
+    }
+
+    if (formData.campusWalletEnabled && Number(formData.walletMaxTopUpAmount) < Number(formData.walletMinTopUpAmount)) {
+      setValidationError('Maximum single top-up must be at least the minimum top-up amount.');
+      return;
+    }
+
+    if (formData.campusWalletEnabled && Number(formData.campusWalletMaxBalance) <= Number(formData.walletMinTopUpAmount)) {
+      setValidationError('Maximum wallet balance must be greater than the minimum top-up amount.');
       return;
     }
 
@@ -223,16 +251,67 @@ export const PaymentSettingsTab = ({ initialData = {}, onSave }) => {
         </div>
 
         {formData.campusWalletEnabled && (
-          <div>
-            <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '3px' }}>
-              Maximum Per-Order Wallet Transaction Limit (₹)
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px' }}>
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '3px' }}>
+                  Maximum Wallet Balance Limit (₹)
+                </label>
+                <input
+                  type="number"
+                  value={formData.campusWalletMaxBalance ?? 1000}
+                  min={Math.max(1, Number(formData.walletMinTopUpAmount || 50) + 1)}
+                  onChange={(e) => setFormData({ ...formData, campusWalletMaxBalance: e.target.value === '' ? '' : Number(e.target.value) })}
+                  style={{ width: '100%', height: '34px', padding: '0 8px', fontSize: '12.5px', border: '1px solid var(--border-color)', borderRadius: '4px' }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '3px' }}>
+                  Min Top-Up Amount (₹)
+                </label>
+                <input
+                  type="number"
+                  value={formData.walletMinTopUpAmount ?? 50}
+                  min={50}
+                  onChange={(e) => setFormData({ ...formData, walletMinTopUpAmount: e.target.value === '' ? '' : Number(e.target.value) })}
+                  style={{ width: '100%', height: '34px', padding: '0 8px', fontSize: '12.5px', border: '1px solid var(--border-color)', borderRadius: '4px' }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '3px' }}>
+                  Max Single Top-Up (₹)
+                </label>
+                <input
+                  type="number"
+                  value={formData.walletMaxTopUpAmount ?? 500}
+                  min={50}
+                  onChange={(e) => setFormData({ ...formData, walletMaxTopUpAmount: e.target.value === '' ? '' : Number(e.target.value) })}
+                  style={{ width: '100%', height: '34px', padding: '0 8px', fontSize: '12.5px', border: '1px solid var(--border-color)', borderRadius: '4px' }}
+                />
+              </div>
+            </div>
+
+            <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={formData.walletIsTransferable !== false}
+                onChange={(e) => setFormData({ ...formData, walletIsTransferable: e.target.checked })}
+                style={{ width: '16px', height: '16px' }}
+              />
+              Allow wallet balance transfers between campus users & carry-forward across semesters
             </label>
-            <input
-              type="number"
-              value={formData.campusWalletMaxBalance || 2000}
-              onChange={(e) => setFormData({ ...formData, campusWalletMaxBalance: Number(e.target.value) })}
-              style={{ width: '100%', height: '34px', padding: '0 8px', fontSize: '12.5px', border: '1px solid var(--border-color)', borderRadius: '4px' }}
-            />
+
+            <div>
+              <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '3px' }}>
+                Displayed Wallet Policy Notice (Non-Refundable & Transferable)
+              </label>
+              <input
+                type="text"
+                value={formData.walletNonRefundableNotice || ''}
+                onChange={(e) => setFormData({ ...formData, walletNonRefundableNotice: e.target.value })}
+                style={{ width: '100%', height: '34px', padding: '0 8px', fontSize: '12.5px', border: '1px solid var(--border-color)', borderRadius: '4px' }}
+              />
+            </div>
           </div>
         )}
       </div>

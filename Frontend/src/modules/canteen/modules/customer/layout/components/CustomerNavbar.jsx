@@ -8,7 +8,8 @@ import {
   ShoppingCart,
   Clock,
   FileText,
-  Star
+  Star,
+  Wallet
 } from 'lucide-react';
 import styles from '../styles/customerLayout.module.css';
 
@@ -67,6 +68,14 @@ export const CustomerNavbar = () => {
           >
             <Star size={17} />
             <span>Rate & Privacy</span>
+          </NavLink>
+
+          <NavLink
+            to={customerCanteenPath('wallet')}
+            className={({ isActive }) => `${styles.navItem} ${isActive ? styles.navItemActive : ''}`}
+          >
+            <Wallet size={17} />
+            <span>Wallet</span>
           </NavLink>
         </div>
       </div>

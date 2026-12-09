@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { Banknote, CheckCircle2, Clock3, CreditCard, ShoppingCart, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Banknote, CheckCircle2, Clock3, CreditCard, ShoppingCart, RefreshCw, AlertTriangle, UserRound } from 'lucide-react';
 import { dashboardService } from '../../admin/dashboard/services/dashboardService';
 import { orderService } from '../../admin/orders/services/orderService';
 import { formatCurrency } from '../../../utils/formatters';
@@ -31,6 +31,7 @@ export default function CashierDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [queueFilter, setQueueFilter] = useState('all');
 
   const fetchDashboardData = useCallback(async (isRefresh = false) => {
     if (!assignedOutlet) {
@@ -84,7 +85,7 @@ export default function CashierDashboardPage() {
 
   // Payment Breakdown calculated from today's orders
   const paymentBreakdown = useMemo(() => {
-    let cash = 0, upi = 0, card = 0, other = 0;
+    let cash = 0, upi = 0, card = 0, wallet = 0, other = 0;
     const orders = Array.isArray(todayOrders) ? todayOrders : [];
 
     orders.forEach(o => {
@@ -94,24 +95,26 @@ export default function CashierDashboardPage() {
       const method = String(o.payment?.method || o.paymentMethod || '').toUpperCase();
       if (method.includes('CASH')) cash += amt;
       else if (method.includes('UPI') || method.includes('QR')) upi += amt;
-      else if (method.includes('CARD') || method.includes('WALLET')) card += amt;
+      else if (method.includes('WALLET')) wallet += amt;
+      else if (method.includes('CARD')) card += amt;
       else other += amt;
     });
 
-    const total = cash + upi + card + other || 1;
+    const total = cash + upi + card + wallet + other || 1;
     const cashPct = Math.round((cash / total) * 100);
     const upiPct = Math.round((upi / total) * 100);
-    const cardPct = Math.round((card / total) * 100);
+    const cardPct = Math.round(((card + wallet) / total) * 100);
 
     return {
       cash,
       upi,
       card,
+      wallet,
       other,
       cashPct,
       upiPct,
       cardPct,
-      totalSales: cash + upi + card + other
+      totalSales: cash + upi + card + wallet + other
     };
   }, [todayOrders]);
 
@@ -127,6 +130,27 @@ export default function CashierDashboardPage() {
       o.status || 'Unknown'
     ]);
   }, [liveOrders]);
+
+  const orderQueue = useMemo(() => {
+    const uniqueOrders = new Map();
+    [...todayOrders, ...liveOrders].forEach((order) => {
+      const key = String(order.id || order.orderId || order.token || Math.random());
+      if (!uniqueOrders.has(key)) uniqueOrders.set(key, order);
+    });
+    return [...uniqueOrders.values()].sort((a, b) => new Date(b.orderDate || b.createdAt || 0) - new Date(a.orderDate || a.createdAt || 0));
+  }, [todayOrders, liveOrders]);
+
+  const queueCounts = useMemo(() => ({
+    all: orderQueue.length,
+    active: orderQueue.filter((order) => !/^(collected|completed|cancelled|refunded|voided)$/i.test(String(order.status || ''))).length,
+    collected: orderQueue.filter((order) => /^(collected|completed)$/i.test(String(order.status || ''))).length,
+  }), [orderQueue]);
+
+  const visibleQueueOrders = useMemo(() => {
+    if (queueFilter === 'active') return orderQueue.filter((order) => !/^(collected|completed|cancelled|refunded|voided)$/i.test(String(order.status || '')));
+    if (queueFilter === 'collected') return orderQueue.filter((order) => /^(collected|completed)$/i.test(String(order.status || '')));
+    return orderQueue;
+  }, [orderQueue, queueFilter]);
 
   // Recent transactions from today's orders
   const recentTransactions = useMemo(() => {
@@ -255,17 +279,32 @@ export default function CashierDashboardPage() {
         <section className="cashier-card">
           <div className="card-heading">
             <Clock3 size={17} />
-            <b>Current Order Queue ({liveOrders.length})</b>
+            <b>Current Order Queue ({queueCounts.all})</b>
           </div>
-          {queueRows.length > 0 ? (
-            <Table
-              heads={['Token', 'Customer', 'Items', 'Amount', 'Payment', 'Status']}
-              rows={queueRows}
-            />
-          ) : (
-            <div style={{ padding: '32px 16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px', margin: 'auto 0' }}>
-              No active orders waiting in the live queue.
+          <div className="cashier-order-queue-tabs" role="tablist" aria-label="Order queue filter">
+            {[['all', 'All'], ['active', 'Active'], ['collected', 'Collected']].map(([value, label]) => (
+              <button key={value} type="button" role="tab" aria-selected={queueFilter === value} className={queueFilter === value ? 'is-active' : ''} onClick={() => setQueueFilter(value)}>
+                {label} {queueCounts[value]}
+              </button>
+            ))}
+          </div>
+          {visibleQueueOrders.length > 0 ? (
+            <div className="cashier-order-queue-list">
+              {visibleQueueOrders.slice(0, 5).map((order, index) => {
+                const customer = (typeof order.customer === 'object' ? order.customer?.name || order.customer?.fullName : order.customer) || order.customerName || 'Walk-in customer';
+                const items = order.itemCount ?? (Array.isArray(order.items) ? order.items.length : 0);
+                const payment = order.payment?.method || order.paymentMethod || order.payment?.status || order.paymentStatus || 'Unknown';
+                const status = order.status || 'Pending';
+                return <article className="cashier-order-queue-item" key={order.id || order.orderId || order.token || index}>
+                  <span className="cashier-order-customer-icon"><UserRound size={21} /></span>
+                  <div className="cashier-order-customer"><strong>{customer}</strong><small>{order.customer?.role || order.customerType || 'Customer'}</small></div>
+                  <div className="cashier-order-meta"><span><ShoppingCart size={15} /> {items} Item{items === 1 ? '' : 's'}</span><span><CreditCard size={15} /> Payment: {payment}</span></div>
+                  <div className="cashier-order-amount"><strong>{formatCurrency(order.totalAmount || order.total || 0)}</strong><span className={`cashier-order-status is-${String(status).toLowerCase().replace(/\s+/g, '-')}`}>{status}</span></div>
+                </article>;
+              })}
             </div>
+          ) : (
+            <div className="cashier-order-queue-empty">No {queueFilter === 'all' ? '' : queueFilter} orders in the queue.</div>
           )}
         </section>
 

@@ -18,6 +18,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
         private readonly ICanteenAuditService _auditService;
         private readonly ICanteenSettingsService _settingsService;
         private readonly ICanteenNotificationService _notificationService;
+        private readonly ICanteenWalletService _walletService;
 
         private static readonly Dictionary<string, string[]> PermittedNextStates = new()
         {
@@ -36,13 +37,15 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             ICanteenMenuRepository menuRepository,
             ICanteenAuditService auditService,
             ICanteenSettingsService settingsService,
-            ICanteenNotificationService notificationService)
+            ICanteenNotificationService notificationService,
+            ICanteenWalletService walletService)
         {
             _repository = repository;
             _menuRepository = menuRepository;
             _auditService = auditService;
             _settingsService = settingsService;
             _notificationService = notificationService;
+            _walletService = walletService;
         }
 
         public async Task<IEnumerable<OrderDto>> GetAllAsync(int campusId, int? outletId = null, string? status = null, string? searchTerm = null, string? dateFilter = null)
@@ -88,6 +91,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             decimal subtotal = 0;
             var orderItems = new List<CanteenOrderItem>();
             string outletName = "Main Canteen";
+            var pendingCapacityDeductions = new List<(int MenuItemId, int Quantity)>();
 
             foreach (var itemDto in dto.Items)
             {
@@ -137,8 +141,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                     TotalPrice = itemTotal
                 });
 
-                // Deduct menu remaining capacity atomically via Stored Procedure
-                await _menuRepository.DeductCapacityAsync(menuItem.MenuItemId, itemDto.Quantity);
+                pendingCapacityDeductions.Add((menuItem.MenuItemId, itemDto.Quantity));
             }
 
             var settings = await _settingsService.GetSettingsAsync(campusId);
@@ -160,6 +163,25 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
 
             decimal taxAmount = Math.Round(subtotal * (gstPercent / 100m), 2);
             decimal totalAmount = subtotal + taxAmount + packagingFee;
+
+            bool isWalletPayment = !string.IsNullOrWhiteSpace(dto.PaymentMethod) &&
+                                   dto.PaymentMethod.Contains("Wallet", StringComparison.OrdinalIgnoreCase);
+
+            // Pre-check wallet balance before deducting menu stock so insufficient balance leaves capacity untouched
+            if (isWalletPayment)
+            {
+                if (!dto.UserId.HasValue || dto.UserId.Value <= 0)
+                {
+                    throw new InvalidOperationException("Authenticated user identity is required to pay using Campus Wallet.");
+                }
+                await _walletService.EnsureSufficientBalanceForOrderAsync(dto.UserId.Value, campusId, 1, totalAmount);
+            }
+
+            foreach (var (menuItemId, quantity) in pendingCapacityDeductions)
+            {
+                // Deduct menu remaining capacity atomically via Stored Procedure
+                await _menuRepository.DeductCapacityAsync(menuItemId, quantity);
+            }
 
             bool isCashierOrAdmin = string.Equals(dto.CustomerRole, "Admin", StringComparison.OrdinalIgnoreCase) ||
                                     string.Equals(dto.CustomerRole, "Cashier", StringComparison.OrdinalIgnoreCase) ||
@@ -320,6 +342,40 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             };
 
             var created = await _repository.CreateAsync(order);
+
+            if (isWalletPayment && dto.UserId.HasValue && dto.UserId.Value > 0)
+            {
+                var itemsSummary = string.Join(", ", orderItems.Select(i => i.Quantity > 1 ? $"{i.ItemName} x{i.Quantity}" : i.ItemName));
+                var walletUsedFor = $"Order #{orderId} ({outletName}): {itemsSummary}";
+                try
+                {
+                    var walletTxn = await _walletService.DebitForOrderAsync(
+                        dto.UserId.Value,
+                        campusId,
+                        1,
+                        orderId,
+                        totalAmount,
+                        walletUsedFor,
+                        dto.CustomerName.Trim());
+
+                    var walletPayment = created.Payments?.FirstOrDefault();
+                    if (walletPayment != null && !string.IsNullOrWhiteSpace(walletTxn.TransactionCode))
+                    {
+                        walletPayment.TransactionId = walletTxn.TransactionCode;
+                        await _repository.UpdatePaymentTransactionAsync(walletPayment);
+                    }
+                }
+                catch
+                {
+                    // Roll back newly created order & menu capacity if atomic wallet debit fails
+                    try { await _repository.DeleteAsync(created.OrderId, campusId); } catch { }
+                    foreach (var (menuItemId, quantity) in pendingCapacityDeductions)
+                    {
+                        try { await _menuRepository.RestoreCapacityAsync(menuItemId, quantity); } catch { }
+                    }
+                    throw;
+                }
+            }
 
             try
             {
@@ -600,7 +656,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
 
             var updated = await _repository.UpdateAsync(order);
 
-            // Void pending payment on cancellation
+            // Void pending payment or reverse paid Campus Wallet debit on cancellation
             if (order.Payments != null)
             {
                 var pendingPayment = order.Payments.FirstOrDefault(p => p.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase));
@@ -609,6 +665,34 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                     pendingPayment.Status = "Cancelled";
                     await _repository.UpdatePaymentTransactionAsync(pendingPayment);
                 }
+
+                var paidWalletPayment = order.Payments.FirstOrDefault(p =>
+                    p.Status.Equals("Paid", StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrWhiteSpace(p.Method) &&
+                    p.Method.Contains("Wallet", StringComparison.OrdinalIgnoreCase));
+                if (paidWalletPayment != null && order.UserId.HasValue && order.UserId.Value > 0)
+                {
+                    await _walletService.RefundOrderToWalletAsync(
+                        order.UserId.Value,
+                        campusId,
+                        1,
+                        order.OrderId,
+                        order.TotalAmount,
+                        dto.Reason,
+                        performedBy);
+                    paidWalletPayment.Status = "Refunded";
+                    await _repository.UpdatePaymentTransactionAsync(paidWalletPayment);
+                    order.Status = "Refunded";
+                    order.Timeline.Add(new CanteenOrderTimeline
+                    {
+                        OrderId = order.OrderId,
+                        Status = "Refunded",
+                        Note = $"₹{order.TotalAmount:F2} credited back to Campus Wallet on order cancellation.",
+                        Timestamp = now
+                    });
+                    updated = await _repository.UpdateAsync(order);
+                }
+
                 updated.Payments = order.Payments;
             }
 
@@ -673,6 +757,19 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             var payment = order.Payments.FirstOrDefault();
             if (payment != null)
             {
+                if (!string.IsNullOrWhiteSpace(payment.Method) &&
+                    payment.Method.Contains("Wallet", StringComparison.OrdinalIgnoreCase) &&
+                    order.UserId.HasValue && order.UserId.Value > 0)
+                {
+                    await _walletService.RefundOrderToWalletAsync(
+                        order.UserId.Value,
+                        campusId,
+                        1,
+                        order.OrderId,
+                        order.TotalAmount,
+                        order.CancellationReason ?? "Canteen order refund",
+                        performedBy);
+                }
                 payment.Status = "Refunded";
                 await _repository.UpdatePaymentTransactionAsync(payment);
             }

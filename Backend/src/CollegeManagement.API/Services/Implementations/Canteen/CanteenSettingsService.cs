@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using CollegeManagement.API.DTOs.Canteen.Settings;
 using CollegeManagement.API.Models.Canteen;
 using CollegeManagement.API.Repositories.Interfaces.Canteen;
@@ -54,7 +54,13 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 GatewayProvider = string.IsNullOrWhiteSpace(payment.GatewayProvider) ? "Razorpay" : payment.GatewayProvider,
                 GatewayKeyId = payment.GatewayKeyId,
                 CampusWalletEnabled = payment.CampusWalletEnabled,
-                CampusWalletMaxBalance = payment.CampusWalletMaxBalance,
+                CampusWalletMaxBalance = payment.CampusWalletMaxBalance > 0 ? payment.CampusWalletMaxBalance : 10000.00m,
+                WalletMinTopUpAmount = payment.WalletMinTopUpAmount > 0 ? payment.WalletMinTopUpAmount : 50.00m,
+                WalletMaxTopUpAmount = payment.WalletMaxTopUpAmount > 0 ? payment.WalletMaxTopUpAmount : 5000.00m,
+                WalletIsTransferable = payment.WalletIsTransferable,
+                WalletNonRefundableNotice = string.IsNullOrWhiteSpace(payment.WalletNonRefundableNotice)
+                    ? "Wallet balance is non-refundable (no cash or bank withdrawal). Balances are transferable between campus users and carried forward across academic semesters."
+                    : payment.WalletNonRefundableNotice,
                 CashOnCounterEnabled = payment.CashOnCounterEnabled,
                 MinOrderAmount = payment.MinOrderAmount,
                 GstPercent = payment.GstPercent

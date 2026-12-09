@@ -14,6 +14,11 @@ import {
   StaffStockRequestsPage,
   StaffStockRequestHistoryPage,
   StaffProfilePage,
+  StaffAttendancePage,
+  StaffLeavePage,
+  StaffReimbursementPage,
+  StaffHolidaysPage,
+  StaffSettingsPage,
 } from '../modules/canteen-staff';
 
 export default function StaffPortalRoutes() {
@@ -37,7 +42,12 @@ export default function StaffPortalRoutes() {
           <Route path="alerts" element={<StaffStockAlertsPage />} />
           <Route path="stock-requests" element={<StaffStockRequestsPage />} />
           <Route path="stock-requests/history" element={<StaffStockRequestHistoryPage />} />
+          <Route path="attendance" element={<StaffAttendancePage />} />
+          <Route path="leave" element={<StaffLeavePage />} />
+          <Route path="reimbursement" element={<StaffReimbursementPage />} />
+          <Route path="holidays" element={<StaffHolidaysPage />} />
           <Route path="profile" element={<StaffProfilePage />} />
+          <Route path="settings" element={<StaffSettingsPage />} />
           <Route path="*" element={<Navigate to="/canteen-staff-dashboard" replace />} />
         </Route>
       </Routes>

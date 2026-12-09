@@ -500,7 +500,7 @@ async function loadFacilityFee(studentId) {
     return {};
   const campusId = text("campusId", "CampusId");
   const result = await apiClient.get(apiEndpoints.transport.pickupPoints, {
-    params: { ...(campusId ? { CampusId: campusId } : {}), PageNumber: 1, PageSize: 1000 },
+    params: { ...(campusId ? { CampusId: campusId } : {}), PageNumber: 1, PageSize: 100 },
     skipGlobalLoader: true,
   });
   const pickup = text(

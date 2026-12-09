@@ -515,6 +515,7 @@ builder.Services.AddScoped<ICanteenInventoryService, CanteenInventoryService>();
 builder.Services.AddScoped<ICanteenFeedbackService, CanteenFeedbackService>();
 builder.Services.AddScoped<ICanteenReportService, CanteenReportService>();
 builder.Services.AddScoped<ICanteenSettingsService, CanteenSettingsService>();
+builder.Services.AddScoped<ICanteenWalletService, CanteenWalletService>();
 
 // Syllabus Management Service
 builder.Services.AddScoped<ISyllabusService, SyllabusService>();
@@ -647,8 +648,10 @@ builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("RequireCanteenAdmin", policy =>
         policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Admin"));
+    options.AddPolicy("RequireStrictCanteenAdmin", policy =>
+        policy.RequireRole("Canteen Admin"));
     options.AddPolicy("RequireCanteenStaffOrAdmin", policy =>
-        policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Admin", "Canteen Staff", "Cashier", "Staff"));
+        policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Admin", "Canteen Chef", "Canteen Staff", "Cashier", "Staff"));
     options.AddPolicy("RequireCanteenCashierOrAdmin", policy =>
         policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Admin", "Cashier"));
     options.AddPolicy("RequireCanteenReportsAccess", policy =>
@@ -1043,6 +1046,148 @@ if (args.Contains("--sync-tenant-schemas"))
     return;
 }
 
+if (args.Contains("--rename-canteen-chef"))
+{
+    using var scope = app.Services.CreateScope();
+    var sp = scope.ServiceProvider;
+    var defaultDb = sp.GetRequiredService<CollegeManagement.API.Data.AppDbContext>();
+    var masterDb = sp.GetRequiredService<CollegeManagement.API.Data.MasterDbContext>();
+    var jobRunner = sp.GetRequiredService<ITenantJobRunner>();
+
+    const string renameSql = @"
+        UPDATE `Roles`
+        SET `RoleName` = 'Canteen Chef', `StaffType` = 'Non-Teaching'
+        WHERE `RoleName` = 'Canteen Staff'
+          AND NOT EXISTS (
+              SELECT 1 FROM (SELECT `RoleId` FROM `Roles` WHERE `RoleName` = 'Canteen Chef') AS existing_chef
+          );";
+
+    static async Task PrintCanteenRolesAsync(string label, CollegeManagement.API.Data.AppDbContext dbCtx, CancellationToken ct = default)
+    {
+        var conn = dbCtx.Database.GetDbConnection();
+        if (conn.State != System.Data.ConnectionState.Open)
+            await conn.OpenAsync(ct);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT DATABASE() AS DbName, `RoleId`, `RoleName`, COALESCE(`StaffType`, '') AS StaffType FROM `Roles` WHERE `RoleName` LIKE '%Canteen%';";
+        await using var reader = await cmd.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+        {
+            Console.WriteLine($"[{label}] db={reader["DbName"]}, RoleId={reader["RoleId"]}, RoleName={reader["RoleName"]}, StaffType={reader["StaffType"]}");
+        }
+    }
+
+    int defaultAffected = await defaultDb.Database.ExecuteSqlRawAsync(renameSql);
+    int masterAffected = await masterDb.Database.ExecuteSqlRawAsync(
+        "UPDATE `UserTenantDirectory` SET `RoleName` = 'Canteen Chef' WHERE `RoleName` = 'Canteen Staff';");
+    Console.WriteLine($"Default DB Roles updated: {defaultAffected}; Master UserTenantDirectory updated: {masterAffected}");
+    await PrintCanteenRolesAsync("Default", defaultDb);
+
+    await jobRunner.RunForAllTenantsAsync("RenameCanteenChef", async (tenantSp, collegeId, ct) =>
+    {
+        var tenantDb = tenantSp.GetRequiredService<CollegeManagement.API.Data.AppDbContext>();
+        int affected = await tenantDb.Database.ExecuteSqlRawAsync(renameSql, ct);
+        Console.WriteLine($"Tenant CollegeId={collegeId} Roles updated: {affected}");
+        await PrintCanteenRolesAsync($"Tenant:{collegeId}", tenantDb, ct);
+    });
+    return;
+}
+
+if (args.Contains("--sync-wallet-schema"))
+{
+    const string walletSchemaSql = @"
+        CREATE TABLE IF NOT EXISTS `CanteenWallets` (
+            `WalletId` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            `CollegeId` INT NOT NULL DEFAULT 1,
+            `CampusId` INT NOT NULL DEFAULT 1,
+            `UserId` INT NOT NULL,
+            `Balance` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+            `TotalCredited` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+            `TotalDebited` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+            `Status` VARCHAR(20) NOT NULL DEFAULT 'Active',
+            `CreatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            `UpdatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            `UpdatedByUserId` INT NULL,
+            UNIQUE KEY `uq_canteen_wallet_campus_user` (`CampusId`, `UserId`),
+            INDEX `idx_canteen_wallets_tenant` (`CollegeId`, `CampusId`),
+            CONSTRAINT `fk_canteen_wallet_user` FOREIGN KEY (`UserId`) REFERENCES `Users` (`UserId`) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+        CREATE TABLE IF NOT EXISTS `CanteenWalletTopUpRequests` (
+            `TopUpRequestId` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            `RequestCode` VARCHAR(40) NOT NULL,
+            `CollegeId` INT NOT NULL DEFAULT 1,
+            `CampusId` INT NOT NULL DEFAULT 1,
+            `WalletId` INT NOT NULL,
+            `UserId` INT NOT NULL,
+            `Amount` DECIMAL(12,2) NOT NULL,
+            `UtrNumber` VARCHAR(30) NOT NULL,
+            `ActiveUtrLock` VARCHAR(30) GENERATED ALWAYS AS (CASE WHEN `Status` IN ('Pending', 'Approved') THEN `UtrNumber` ELSE NULL END) STORED,
+            `PaymentMode` VARCHAR(30) NOT NULL DEFAULT 'UPI',
+            `ProofFileName` VARCHAR(255) NULL,
+            `ProofStoragePath` VARCHAR(500) NULL,
+            `ProofContentType` VARCHAR(100) NULL,
+            `Status` VARCHAR(30) NOT NULL DEFAULT 'Pending',
+            `Remarks` VARCHAR(300) NULL,
+            `SubmittedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            `ReviewedByUserId` INT NULL,
+            `ReviewedByName` VARCHAR(150) NULL,
+            `ReviewedByRole` VARCHAR(60) NULL,
+            `ReviewedAt` DATETIME NULL,
+            `RejectionReason` VARCHAR(300) NULL,
+            UNIQUE KEY `uq_canteen_wallet_topup_code` (`RequestCode`),
+            UNIQUE KEY `uq_canteen_wallet_topup_active_utr` (`CampusId`, `ActiveUtrLock`),
+            INDEX `idx_canteen_wallet_topup_status` (`CampusId`, `Status`, `SubmittedAt`),
+            INDEX `idx_canteen_wallet_topup_user` (`UserId`, `SubmittedAt`),
+            CONSTRAINT `fk_canteen_wallet_topup_wallet` FOREIGN KEY (`WalletId`) REFERENCES `CanteenWallets` (`WalletId`) ON DELETE CASCADE,
+            CONSTRAINT `fk_canteen_wallet_topup_user` FOREIGN KEY (`UserId`) REFERENCES `Users` (`UserId`) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+        CREATE TABLE IF NOT EXISTS `CanteenWalletTransactions` (
+            `TransactionId` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            `TransactionCode` VARCHAR(45) NOT NULL,
+            `CollegeId` INT NOT NULL DEFAULT 1,
+            `CampusId` INT NOT NULL DEFAULT 1,
+            `WalletId` INT NOT NULL,
+            `UserId` INT NOT NULL,
+            `TransactionType` VARCHAR(10) NOT NULL,
+            `Category` VARCHAR(30) NOT NULL,
+            `Amount` DECIMAL(12,2) NOT NULL,
+            `BalanceBefore` DECIMAL(12,2) NOT NULL,
+            `BalanceAfter` DECIMAL(12,2) NOT NULL,
+            `UsedFor` VARCHAR(300) NOT NULL,
+            `ReferenceType` VARCHAR(40) NULL,
+            `ReferenceId` VARCHAR(64) NULL,
+            `UtrNumber` VARCHAR(30) NULL,
+            `PerformedByUserId` INT NULL,
+            `PerformedByName` VARCHAR(150) NULL,
+            `PerformedByRole` VARCHAR(60) NULL,
+            `CreatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY `uq_canteen_wallet_txn_code` (`TransactionCode`),
+            UNIQUE KEY `uq_canteen_wallet_txn_ref` (`ReferenceType`, `ReferenceId`, `Category`),
+            INDEX `idx_canteen_wallet_txn_wallet` (`WalletId`, `CreatedAt`),
+            INDEX `idx_canteen_wallet_txn_user` (`UserId`, `CreatedAt`),
+            CONSTRAINT `fk_canteen_wallet_txn_wallet` FOREIGN KEY (`WalletId`) REFERENCES `CanteenWallets` (`WalletId`) ON DELETE CASCADE,
+            CONSTRAINT `fk_canteen_wallet_txn_user` FOREIGN KEY (`UserId`) REFERENCES `Users` (`UserId`) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    ";
+
+    using var scope = app.Services.CreateScope();
+    var sp = scope.ServiceProvider;
+    var defaultDb = sp.GetRequiredService<CollegeManagement.API.Data.AppDbContext>();
+    var jobRunner = sp.GetRequiredService<ITenantJobRunner>();
+
+    await defaultDb.Database.ExecuteSqlRawAsync(walletSchemaSql);
+    Console.WriteLine("Default DB Canteen Wallet tables ensured.");
+
+    await jobRunner.RunForAllTenantsAsync("SyncCanteenWalletSchema", async (tenantSp, collegeId, ct) =>
+    {
+        var tenantDb = tenantSp.GetRequiredService<CollegeManagement.API.Data.AppDbContext>();
+        await tenantDb.Database.ExecuteSqlRawAsync(walletSchemaSql, ct);
+        Console.WriteLine($"Tenant CollegeId={collegeId} Canteen Wallet tables ensured.");
+    });
+    return;
+}
+
 if (args.Contains("--verify-superadmin-e2e"))
 {
     using var scope = app.Services.CreateScope();
@@ -1282,6 +1427,13 @@ if (args.Contains("--test-faculty-portal"))
 if (args.Contains("--test-previous-papers"))
 {
     var success = await CollegeManagement.API.Tests.PreviousYearPaperBackendTester.RunAllTestsAsync(app.Services);
+    Environment.Exit(success ? 0 : 1);
+    return;
+}
+
+if (args.Contains("--test-canteen-wallet"))
+{
+    var success = await CollegeManagement.API.Tests.CanteenWalletBackendTester.RunAllTestsAsync(app.Services);
     Environment.Exit(success ? 0 : 1);
     return;
 }
@@ -2214,6 +2366,81 @@ catch (Exception ex)
                 KEY `IX_CampusBankAccounts_Campus_Active` (`CampusId`, `IsActive`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+            CREATE TABLE IF NOT EXISTS `CanteenWallets` (
+                `WalletId` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                `CollegeId` INT NOT NULL DEFAULT 1,
+                `CampusId` INT NOT NULL DEFAULT 1,
+                `UserId` INT NOT NULL,
+                `Balance` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                `TotalCredited` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                `TotalDebited` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                `Status` VARCHAR(20) NOT NULL DEFAULT 'Active',
+                `CreatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                `UpdatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                `UpdatedByUserId` INT NULL,
+                UNIQUE KEY `uq_canteen_wallet_campus_user` (`CampusId`, `UserId`),
+                INDEX `idx_canteen_wallets_tenant` (`CollegeId`, `CampusId`),
+                CONSTRAINT `fk_canteen_wallet_user` FOREIGN KEY (`UserId`) REFERENCES `Users` (`UserId`) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+            CREATE TABLE IF NOT EXISTS `CanteenWalletTopUpRequests` (
+                `TopUpRequestId` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                `RequestCode` VARCHAR(40) NOT NULL,
+                `CollegeId` INT NOT NULL DEFAULT 1,
+                `CampusId` INT NOT NULL DEFAULT 1,
+                `WalletId` INT NOT NULL,
+                `UserId` INT NOT NULL,
+                `Amount` DECIMAL(12,2) NOT NULL,
+                `UtrNumber` VARCHAR(30) NOT NULL,
+                `ActiveUtrLock` VARCHAR(30) GENERATED ALWAYS AS (CASE WHEN `Status` IN ('Pending', 'Approved') THEN `UtrNumber` ELSE NULL END) STORED,
+                `PaymentMode` VARCHAR(30) NOT NULL DEFAULT 'UPI',
+                `ProofFileName` VARCHAR(255) NULL,
+                `ProofStoragePath` VARCHAR(500) NULL,
+                `ProofContentType` VARCHAR(100) NULL,
+                `Status` VARCHAR(30) NOT NULL DEFAULT 'Pending',
+                `Remarks` VARCHAR(300) NULL,
+                `SubmittedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                `ReviewedByUserId` INT NULL,
+                `ReviewedByName` VARCHAR(150) NULL,
+                `ReviewedByRole` VARCHAR(60) NULL,
+                `ReviewedAt` DATETIME NULL,
+                `RejectionReason` VARCHAR(300) NULL,
+                UNIQUE KEY `uq_canteen_wallet_topup_code` (`RequestCode`),
+                UNIQUE KEY `uq_canteen_wallet_topup_active_utr` (`CampusId`, `ActiveUtrLock`),
+                INDEX `idx_canteen_wallet_topup_status` (`CampusId`, `Status`, `SubmittedAt`),
+                INDEX `idx_canteen_wallet_topup_user` (`UserId`, `SubmittedAt`),
+                CONSTRAINT `fk_canteen_wallet_topup_wallet` FOREIGN KEY (`WalletId`) REFERENCES `CanteenWallets` (`WalletId`) ON DELETE CASCADE,
+                CONSTRAINT `fk_canteen_wallet_topup_user` FOREIGN KEY (`UserId`) REFERENCES `Users` (`UserId`) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+            CREATE TABLE IF NOT EXISTS `CanteenWalletTransactions` (
+                `TransactionId` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                `TransactionCode` VARCHAR(45) NOT NULL,
+                `CollegeId` INT NOT NULL DEFAULT 1,
+                `CampusId` INT NOT NULL DEFAULT 1,
+                `WalletId` INT NOT NULL,
+                `UserId` INT NOT NULL,
+                `TransactionType` VARCHAR(10) NOT NULL,
+                `Category` VARCHAR(30) NOT NULL,
+                `Amount` DECIMAL(12,2) NOT NULL,
+                `BalanceBefore` DECIMAL(12,2) NOT NULL,
+                `BalanceAfter` DECIMAL(12,2) NOT NULL,
+                `UsedFor` VARCHAR(300) NOT NULL,
+                `ReferenceType` VARCHAR(40) NULL,
+                `ReferenceId` VARCHAR(64) NULL,
+                `UtrNumber` VARCHAR(30) NULL,
+                `PerformedByUserId` INT NULL,
+                `PerformedByName` VARCHAR(150) NULL,
+                `PerformedByRole` VARCHAR(60) NULL,
+                `CreatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE KEY `uq_canteen_wallet_txn_code` (`TransactionCode`),
+                UNIQUE KEY `uq_canteen_wallet_txn_ref` (`ReferenceType`, `ReferenceId`, `Category`),
+                INDEX `idx_canteen_wallet_txn_wallet` (`WalletId`, `CreatedAt`),
+                INDEX `idx_canteen_wallet_txn_user` (`UserId`, `CreatedAt`),
+                CONSTRAINT `fk_canteen_wallet_txn_wallet` FOREIGN KEY (`WalletId`) REFERENCES `CanteenWallets` (`WalletId`) ON DELETE CASCADE,
+                CONSTRAINT `fk_canteen_wallet_txn_user` FOREIGN KEY (`UserId`) REFERENCES `Users` (`UserId`) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
             UPDATE `Notifications` 
             SET `Message` = REPLACE(`Message`, 'â‚¹', '₹') 
             WHERE `Message` LIKE '%â‚¹%';
@@ -2285,7 +2512,10 @@ catch (Exception ex)
             WHERE `RoleName` = 'Receptionist';
 
             UPDATE `Roles` SET `StaffType` = 'Teaching' WHERE `RoleName` IN ('Faculty', 'Teacher', 'Lecturer', 'HOD');
-            UPDATE `Roles` SET `StaffType` = 'Non-Teaching' WHERE `RoleName` IN ('Accounts', 'Accountant', 'Examination Cell', 'Library / Librarian', 'Librarian', 'Hostel Warden', 'Placement Officer', 'Bus Driver', 'Driver', 'Cleaner', 'Attendant');
+            UPDATE `Roles` SET `StaffType` = 'Non-Teaching' WHERE `RoleName` IN ('Accounts', 'Accountant', 'Examination Cell', 'Library / Librarian', 'Librarian', 'Hostel Warden', 'Placement Officer', 'Bus Driver', 'Driver', 'Cleaner', 'Attendant', 'Canteen Chef', 'Canteen Staff');
+            UPDATE `Roles` SET `RoleName` = 'Canteen Chef', `StaffType` = 'Non-Teaching'
+            WHERE `RoleName` = 'Canteen Staff'
+              AND NOT EXISTS (SELECT 1 FROM (SELECT `RoleId` FROM `Roles` WHERE `RoleName` = 'Canteen Chef') AS existing_chef);
         ");
     }
     catch (Exception roleEx)

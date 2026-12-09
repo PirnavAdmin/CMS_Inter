@@ -1,4 +1,5 @@
 import NotificationBell from '@/components/common/NotificationBell.jsx';
+import WalletBalanceBadge from '@/modules/canteen/components/common/WalletBalanceBadge.jsx';
 import CampusBrandImage from "@/shared/components/CampusBrandImage.jsx";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -263,6 +264,7 @@ export const menu = [
       { to: "/admin-dashboard/canteen/categories", label: "Categories", icon: generatedSidebarIcons.groups, moduleKey: "canteen-categories", legacyModuleKey: "canteen-management" },
       { to: "/admin-dashboard/canteen/reports", label: "Reports", icon: reportsAnalyticsIcon, moduleKey: "canteen-reports", legacyModuleKey: "canteen-management" },
       { to: "/admin-dashboard/canteen/feedback", label: "Feedback", icon: settingsTemplatesIcon, moduleKey: "canteen-feedback", legacyModuleKey: "canteen-management" },
+      { to: "/admin-dashboard/canteen/wallets", label: "Wallets", icon: feeManagementIcon, moduleKey: "canteen-wallets", legacyModuleKey: "canteen-management" },
       { to: "/admin-dashboard/canteen/settings", label: "Settings", icon: boardAcademicYearIcon, moduleKey: "canteen-settings", legacyModuleKey: "canteen-management" },
     ],
   },
@@ -459,6 +461,7 @@ const cashierMenu = [
     items: [
       { to: "/cashier-dashboard", label: "Dashboard", icon: dashboardIcon },
       { to: "/cashier-dashboard/orders", label: "Order Management", icon: attendanceIcon },
+      { to: "/cashier-dashboard/wallets", label: "Wallets", icon: feeManagementIcon },
       { to: "/cashier-dashboard/reports", label: "Reports", icon: reportsAnalyticsIcon },
     ],
   },
@@ -1716,6 +1719,9 @@ export default function DashboardLayout({
               </>
             )}
             <ThemeToggle variant="dashboard" />
+            {pathname.startsWith("/non-teaching-dashboard") && (
+              <WalletBalanceBadge to="/non-teaching-dashboard/canteen/wallet" compact />
+            )}
             <NotificationBell />
             <button
               type="button"
