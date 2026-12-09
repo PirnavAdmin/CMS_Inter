@@ -200,22 +200,6 @@ export function isCashierRole(role, user) {
   });
 }
 
-export function isCanteenStaffRole(role, user) {
-  if (user?.roleType === "canteen_staff" || user?.roleType === "canteen_chef") return true;
-  return [role, user?.role, user?.roleCode, user?.roleName].some((val) => {
-    const norm = normalizeRoleToken(val);
-    return (
-      norm === "canteen_staff" ||
-      norm === "canteenstaff" ||
-      norm.includes("canteen_staff") ||
-      norm === "canteen_chef" ||
-      norm === "canteenchef" ||
-      norm.includes("canteen_chef") ||
-      norm.includes("kitchen")
-    );
-  });
-}
-
 export function isCanteenAdminRole(role, user) {
   if (user?.roleType === "canteen_admin") return true;
   return collectRoleValues(role, user).some((val) => {
