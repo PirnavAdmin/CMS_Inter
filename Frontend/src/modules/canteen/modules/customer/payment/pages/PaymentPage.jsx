@@ -5,10 +5,12 @@ import { useAuth } from '../../../../app/providers/AuthProvider';
 import { useCart } from '../../cart/hooks/useCart';
 import { customerOrderService } from '../../orders/services/customerOrderService';
 import { paymentService } from '../../../../services/paymentService';
+import { walletService } from '../../../../services/walletService';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { Card } from '../../../../components/common/Card';
 import { Button } from '../../../../components/common/Button';
 import { DynamicQrCode } from '../../../../components/common/DynamicQrCode';
+import { buildUpiIntentUri } from '../../../../utils/upiHelpers';
 import { apiClient } from '../../../../services/api/apiClient';
 import {
   QrCode,
@@ -54,9 +56,10 @@ export const PaymentPage = () => {
     cardNetBankingEnabled: false,
     gatewayProvider: 'Razorpay',
     campusWalletEnabled: true,
-    campusWalletMaxBalance: 2000,
+    campusWalletMaxBalance: 1000,
     cashOnCounterEnabled: true
   });
+  const [walletInfo, setWalletInfo] = useState(null);
 
   const pollingRef = useRef(null);
 
@@ -89,11 +92,25 @@ export const PaymentPage = () => {
     return () => { isMounted = false; };
   }, []);
 
+  // Fetch live wallet balance for WALLET checkout verification
+  useEffect(() => {
+    let isMounted = true;
+    walletService.getMyWallet().then((w) => {
+      if (isMounted && w) setWalletInfo(w);
+    }).catch(() => {});
+    return () => { isMounted = false; };
+  }, []);
+
   const orderTotal = Number(draftOrder?.pricing?.totalAmount || 0);
   const activeVpa = paymentConfig.upiVpa || 'canteen.apex@icici';
   const activeMerchantName = paymentConfig.upiMerchantName || 'Apex Institute Canteen';
   const orderRefId = draftOrder?.orderId || draftOrder?.id || `ORD-${Date.now()}`;
-  const upiIntentUri = `upi://pay?pa=${encodeURIComponent(activeVpa)}&pn=${encodeURIComponent(activeMerchantName)}&am=${orderTotal.toFixed(2)}&cu=INR&tn=${encodeURIComponent(orderRefId)}`;
+  const upiIntentUri = buildUpiIntentUri({
+    vpa: activeVpa,
+    merchantName: activeMerchantName,
+    amount: orderTotal,
+    note: orderRefId
+  });
 
   // Polling for Dynamic QR completion
   const checkStatusCallback = useCallback(async () => {
@@ -193,13 +210,22 @@ export const PaymentPage = () => {
       }
     }
 
+    if (selectedMethod === 'WALLET') {
+      const availableBal = Number(walletInfo?.balance ?? 0);
+      if (availableBal < orderTotal) {
+        setErrorMessage(`Insufficient Campus Wallet balance (Available: ₹${availableBal.toFixed(2)}, Required: ₹${orderTotal.toFixed(2)}). Please recharge your wallet or choose another payment method.`);
+        return;
+      }
+    }
+
     try {
       setProcessing(true);
 
       const paymentDetails = {
         upiId: selectedMethod === 'UPI' ? (upiTab === 'vpa' ? upiId : activeVpa) : undefined,
         upiRefId: selectedMethod === 'UPI' ? upiUtr.trim() : undefined,
-        screenshot: screenshotUrl
+        screenshot: screenshotUrl,
+        walletBalance: walletInfo?.balance ?? 0
       };
 
       // Create order and persist through customer order service
@@ -423,25 +449,25 @@ export const PaymentPage = () => {
                     <Wallet size={22} style={{ color: '#7c3aed', flexShrink: 0 }} />
                     <div style={{ minWidth: 0 }}>
                       <span style={{ fontSize: '14.5px', fontWeight: 600, color: 'var(--text-primary)', display: 'block' }}>
-                        Campus Smart ID Card / Student Wallet
+                        Campus Smart ID Card / Wallet
                       </span>
                       <span style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'block', marginTop: '2px', lineHeight: 1.3 }}>
-                        Direct debit from student portal account balance
+                        Available Balance: <strong style={{ color: '#6d28d9' }}>₹{Number(walletInfo?.balance ?? 0).toFixed(2)}</strong>
                       </span>
                     </div>
                   </div>
                   <span style={{
                     fontSize: '11px',
                     fontWeight: 600,
-                    color: '#7c3aed',
-                    backgroundColor: '#ede9fe',
+                    color: Number(walletInfo?.balance ?? 0) >= orderTotal ? '#7c3aed' : '#b45309',
+                    backgroundColor: Number(walletInfo?.balance ?? 0) >= orderTotal ? '#ede9fe' : '#fef3c7',
                     padding: '3px 8px',
                     borderRadius: 'var(--border-radius-full)',
                     whiteSpace: 'nowrap',
                     flexShrink: 0,
                     lineHeight: '1.2'
                   }}>
-                    Instant Debit
+                    {Number(walletInfo?.balance ?? 0) >= orderTotal ? 'Instant Debit' : 'Low Balance'}
                   </span>
                 </label>
               )}
@@ -730,6 +756,44 @@ export const PaymentPage = () => {
               </div>
             )}
 
+            {/* Custom Interactive UI for Campus Wallet */}
+            {selectedMethod === 'WALLET' && (
+              <div style={{
+                marginTop: '16px',
+                padding: '16px',
+                backgroundColor: Number(walletInfo?.balance ?? 0) >= orderTotal ? '#f5f3ff' : '#fffbeb',
+                border: `1px solid ${Number(walletInfo?.balance ?? 0) >= orderTotal ? '#ddd6fe' : '#fde68a'}`,
+                borderRadius: 'var(--border-radius-md)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '12px'
+              }}>
+                <div style={{ fontSize: '13px', color: 'var(--text-primary)', lineHeight: 1.5 }}>
+                  <strong>Campus Wallet Checkout:</strong> Available balance is{' '}
+                  <strong style={{ color: '#6d28d9' }}>₹{Number(walletInfo?.balance ?? 0).toFixed(2)}</strong>.
+                  {Number(walletInfo?.balance ?? 0) < orderTotal ? (
+                    <div style={{ color: '#b45309', marginTop: '4px' }}>
+                      You need ₹{(orderTotal - Number(walletInfo?.balance ?? 0)).toFixed(2)} more to pay with your wallet.
+                    </div>
+                  ) : (
+                    <div style={{ color: 'var(--text-secondary)', marginTop: '4px' }}>
+                      Remaining balance after order: <strong>₹{(Number(walletInfo?.balance ?? 0) - orderTotal).toFixed(2)}</strong>
+                    </div>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="small"
+                  onClick={() => navigate(customerCanteenPath('wallet'))}
+                >
+                  Open Wallet / Add Money
+                </Button>
+              </div>
+            )}
+
             {/* Custom Interactive UI for Cash */}
             {selectedMethod === 'CASH' && (
               <div style={{
@@ -830,7 +894,7 @@ export const PaymentPage = () => {
                 variant="primary"
                 icon={processing ? RefreshCw : Lock}
                 loading={processing}
-                disabled={processing || (selectedMethod === 'UPI' && upiTab === 'qr' && upiUtr.trim().length !== 12)}
+                disabled={processing || (selectedMethod === 'UPI' && upiTab === 'qr' && upiUtr.trim().length !== 12) || (selectedMethod === 'WALLET' && Number(walletInfo?.balance ?? 0) < orderTotal)}
                 onClick={handleAuthorizePayment}
                 style={{
                   height: '46px',
@@ -838,13 +902,17 @@ export const PaymentPage = () => {
                   fontWeight: 600,
                   marginTop: '14px',
                   justifyContent: 'center',
-                  opacity: (selectedMethod === 'UPI' && upiTab === 'qr' && upiUtr.trim().length !== 12) ? 0.65 : 1
+                  opacity: ((selectedMethod === 'UPI' && upiTab === 'qr' && upiUtr.trim().length !== 12) || (selectedMethod === 'WALLET' && Number(walletInfo?.balance ?? 0) < orderTotal)) ? 0.65 : 1
                 }}
               >
                 {processing
                   ? 'Authorizing Order...'
                   : selectedMethod === 'CASH'
                   ? `Confirm Order • Pay ₹${orderTotal.toFixed(2)} at Counter`
+                  : selectedMethod === 'WALLET'
+                  ? (Number(walletInfo?.balance ?? 0) < orderTotal
+                    ? `Insufficient Wallet Balance`
+                    : `Pay via Wallet & Place Order • ₹${orderTotal.toFixed(2)}`)
                   : selectedMethod === 'UPI' && upiTab === 'qr' && upiUtr.trim().length !== 12
                   ? `Enter 12-Digit UTR to Place Order`
                   : `Submit UPI Payment & Place Order • ₹${orderTotal.toFixed(2)}`}

@@ -1,0 +1,352 @@
+/**
+ * Canteen Staff HR & Self-Service API Adapter
+ * Reuses existing CMS backend APIs with zero mock data, zero fake responses,
+ * and strict scoping to the authenticated Canteen Staff member.
+ */
+
+import apiClient, { getApiErrorMessage } from '@/api/axios.js';
+import { apiEndpoints } from '@/api/apiEndpoints.js';
+import { attendanceService } from '@/api/attendanceService.js';
+import { attendanceTimingApi } from '@/api/attendanceTimingApi.js';
+import { holidayApi, clearHolidayCache } from '@/api/holidayApi.js';
+import {
+  getMyClaims as apiGetMyClaims,
+  submitReimbursementClaim,
+  uploadProof as apiUploadProof,
+} from '@/api/reimbursementApi.js';
+import { normalizeClaim } from '@/services/reimbursementService.js';
+import { changePassword as authChangePassword } from '@/modules/auth/services/authService.js';
+
+const unwrap = (res) => {
+  const body = res?.data ?? res;
+  if (
+    body &&
+    typeof body === 'object' &&
+    (body.success === false || body.Success === false || body.status === false || body.Status === false)
+  ) {
+    throw new Error(body.message || body.Message || 'Request failed.');
+  }
+  return body?.data ?? body?.Data ?? body;
+};
+
+const extractArray = (res, keys = ['items', 'records', 'history', 'leaves', 'holidays', 'claims']) => {
+  const data = unwrap(res);
+  if (Array.isArray(data)) return data;
+  if (data && typeof data === 'object') {
+    for (const k of keys) {
+      if (Array.isArray(data[k])) return data[k];
+      const pascal = k[0].toUpperCase() + k.slice(1);
+      if (Array.isArray(data[pascal])) return data[pascal];
+    }
+  }
+  return [];
+};
+
+const formatAddress = (val) => {
+  if (!val) return '';
+  if (typeof val === 'string') return val.trim();
+  if (typeof val === 'object') {
+    const parts = [
+      val.houseNumber || val.street || val.currentAddress || val.addressLine1,
+      val.area || val.landmark,
+      val.city,
+      val.district,
+      val.state,
+      val.pincode || val.pin,
+    ].filter(Boolean);
+    return parts.join(', ');
+  }
+  return String(val);
+};
+
+const formatEmergencyContact = (val, altMobile = '') => {
+  if (!val && !altMobile) return '';
+  if (typeof val === 'string') return val.trim();
+  if (typeof val === 'object') {
+    const phone = val.mobile || val.phone || val.alternateMobile || altMobile || '';
+    const rel = val.relationship || val.contactName || '';
+    if (phone && rel) return `${phone} (${rel})`;
+    return phone || rel || '';
+  }
+  return String(val || altMobile || '');
+};
+
+export const staffHrService = {
+  getErrorMessage: (err, fallback = 'Operation failed. Please try again.') =>
+    getApiErrorMessage(err) || err?.message || fallback,
+
+  // ── Profile & Settings ───────────────────────────────────────────────────
+  fetchMyProfile: async () => {
+    const res = await apiClient.get('/api/v1/staff/me');
+    const d = unwrap(res);
+    if (!d || typeof d !== 'object') {
+      throw new Error('Staff profile payload is empty.');
+    }
+    const staffId = d.staffId ?? d.StaffId ?? d.id ?? d.Id ?? null;
+    const fullName =
+      [d.firstName, d.middleName, d.lastName].filter(Boolean).join(' ').trim() ||
+      d.fullName ||
+      d.FullName ||
+      d.name ||
+      '';
+
+    return {
+      id: d.id ?? d.Id ?? staffId,
+      staffId,
+      userId: d.userId ?? d.UserId ?? null,
+      employeeId: d.employeeId ?? d.EmployeeId ?? '',
+      fullName,
+      firstName: d.firstName ?? '',
+      lastName: d.lastName ?? '',
+      email: d.email ?? d.Email ?? d.personalEmail ?? '',
+      personalEmail: d.personalEmail ?? d.email ?? '',
+      mobile: d.mobile ?? d.Mobile ?? d.phone ?? d.Phone ?? '',
+      emergencyContact: formatEmergencyContact(d.emergencyContact, d.alternateMobile),
+      address: formatAddress(d.currentAddress || d.address || d.permanentAddress),
+      department: d.departmentName ?? d.DepartmentName ?? d.department ?? d.Department ?? '',
+      departmentId: d.departmentId ?? d.DepartmentId ?? null,
+      designation: d.designationName ?? d.DesignationName ?? d.designation ?? d.Designation ?? '',
+      designationId: d.designationId ?? d.DesignationId ?? null,
+      staffType: d.staffType ?? d.StaffType ?? '',
+      joiningDate: d.dateOfJoining ?? d.joiningDate ?? d.JoiningDate ?? null,
+      shift: d.shift ?? d.Shift ?? d.shiftName ?? '',
+      status: d.status ?? d.Status ?? (d.isActive === false ? 'Inactive' : 'Active'),
+      campusId: d.campusId ?? d.CampusId ?? null,
+      campusName: d.campusName ?? d.CampusName ?? '',
+      outletId: d.outletId ?? d.OutletId ?? null,
+      outletName: d.outletName ?? d.OutletName ?? '',
+      qualification: d.highestQualification ?? d.qualification ?? '',
+      gender: d.gender ?? '',
+      bloodGroup: d.bloodGroup ?? '',
+      photoUrl:
+        d.photoUrl ||
+        d.PhotoUrl ||
+        d.photoPath ||
+        d.profilePhoto ||
+        (staffId ? `/api/v1/staff/photo/${staffId}` : ''),
+      raw: d,
+    };
+  },
+
+  updateMyProfile: async (payload) => {
+    try {
+      const res = await apiClient.put(apiEndpoints.faculty.updateProfileSettings, payload);
+      return unwrap(res);
+    } catch (err) {
+      if (err?.response?.status === 404 || err?.response?.status === 405) {
+        if (payload?.staffId) {
+          const fallbackRes = await apiClient.put(apiEndpoints.faculty.update(payload.staffId), payload);
+          return unwrap(fallbackRes);
+        }
+      }
+      throw err;
+    }
+  },
+
+  uploadMyPhoto: async (file, staffId) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (staffId) formData.append('staffId', String(staffId));
+    const res = await apiClient.post(apiEndpoints.faculty.uploadPhoto, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return unwrap(res);
+  },
+
+  fetchStaffSettings: async () => {
+    const res = await apiClient.get(apiEndpoints.faculty.settings, { skipErrorLog: true });
+    return unwrap(res) || {};
+  },
+
+  updateStaffPreferences: async (payload) => {
+    const res = await apiClient.put(apiEndpoints.faculty.updatePreferences, payload);
+    return unwrap(res);
+  },
+
+  changeMyPassword: async (payload) => {
+    try {
+      const res = await authChangePassword(payload);
+      return unwrap(res);
+    } catch (err) {
+      if (err?.response?.status === 404 || err?.response?.status === 405) {
+        const res = await apiClient.post(apiEndpoints.faculty.changePassword, {
+          currentPassword: payload.currentPassword || payload.oldPassword,
+          newPassword: payload.newPassword,
+          confirmPassword: payload.confirmPassword || payload.confirmNewPassword,
+        });
+        return unwrap(res);
+      }
+      throw err;
+    }
+  },
+
+  // ── Attendance ───────────────────────────────────────────────────────────
+  getTimingConfig: async () => {
+    const configs = await attendanceTimingApi.getConfigs();
+    if (!Array.isArray(configs) || configs.length === 0) return null;
+    return (
+      configs.find((c) => c.staffType === 2 || /non.?teaching/i.test(String(c.staffType || ''))) ||
+      configs[0]
+    );
+  },
+
+  getMyTodayAttendance: async () => {
+    const res = await attendanceService.getMyTodayStatus();
+    return unwrap(res) || {};
+  },
+
+  punchIn: async (remarks = 'Canteen Staff Self Check-In via Web Portal') => {
+    const res = await attendanceService.punchIn({
+      verificationMethod: 3,
+      deviceId: 'Web Portal',
+      remarks,
+    });
+    return {
+      raw: res,
+      data: unwrap(res) || {},
+      message: res?.message || res?.Message || 'Checked in successfully.',
+    };
+  },
+
+  punchOut: async (remarks = 'Canteen Staff Self Check-Out via Web Portal') => {
+    const res = await attendanceService.punchOut({
+      verificationMethod: 3,
+      deviceId: 'Web Portal',
+      remarks,
+    });
+    return {
+      raw: res,
+      data: unwrap(res) || {},
+      message: res?.message || res?.Message || 'Checked out successfully.',
+    };
+  },
+
+  getMyAttendanceHistory: async (period = 'week') => {
+    const res = await attendanceService.getMyAttendanceHistory(period);
+    const data = unwrap(res) || {};
+    return {
+      logs: Array.isArray(data.logs || data.Logs) ? (data.logs || data.Logs) : [],
+      metrics: data.metrics || data.Metrics || {},
+    };
+  },
+
+  submitAttendanceRegularization: async (payload) => {
+    const res = await attendanceService.submitRegularization(payload);
+    return {
+      data: unwrap(res),
+      message: res?.message || res?.Message || 'Regularization request submitted.',
+    };
+  },
+
+  // ── Leave Management ─────────────────────────────────────────────────────
+  getLeaveCategories: async () => {
+    const res = await apiClient.get(apiEndpoints.leaveCategories.getAll);
+    return extractArray(res, ['categories', 'items', 'data']);
+  },
+
+  getLeaveCategorySummary: async () => {
+    const res = await apiClient.get(apiEndpoints.leaveCategories.getSummary);
+    return unwrap(res);
+  },
+
+  getMyLeaveHistory: async () => {
+    const res = await attendanceService.getMyLeaveHistory();
+    const data = unwrap(res) || {};
+    const history = Array.isArray(data.history || data.History)
+      ? (data.history || data.History)
+      : Array.isArray(data)
+      ? data
+      : [];
+    return {
+      history,
+      balance: data.balance || data.Balance || null,
+    };
+  },
+
+  createCustomLeaveCategory: async (payload) => {
+    const res = await apiClient.post(apiEndpoints.leaveCategories.create, payload);
+    return unwrap(res);
+  },
+
+  applyLeave: async (payload) => {
+    const res = await attendanceService.createLeaveRequest(payload);
+    return {
+      data: unwrap(res),
+      message: res?.message || res?.Message || 'Leave application submitted successfully.',
+    };
+  },
+
+  cancelLeave: async (leaveRequestId, reason = 'Cancelled by employee') => {
+    const res = await attendanceService.actionLeaveRequest(leaveRequestId, {
+      status: 'Cancelled',
+      rejectionReason: reason,
+    });
+    return unwrap(res);
+  },
+
+  // ── Reimbursement ────────────────────────────────────────────────────────
+  getMyReimbursements: async (params = {}) => {
+    const res = await apiGetMyClaims(params);
+    const rows = extractArray(res, ['claims', 'items', 'records']);
+    return rows.map(normalizeClaim).filter(Boolean);
+  },
+
+  submitReimbursement: async (payload, proofFile = null) => {
+    const res = await submitReimbursementClaim(payload);
+    const created = unwrap(res) || {};
+    const claimId = created.id ?? created.Id ?? created.claimId ?? created.ClaimId;
+    if (proofFile && claimId) {
+      await apiUploadProof(claimId, proofFile);
+    }
+    return created;
+  },
+
+  // ── Holidays ─────────────────────────────────────────────────────────────
+  getApplicableHolidays: async ({ campusId, academicYearId } = {}) => {
+    clearHolidayCache();
+    const records = new Map();
+    let page = 1;
+    while (page <= 10) {
+      const response = await holidayApi.getHolidays({
+        ...(campusId ? { campusId } : {}),
+        ...(academicYearId ? { academicYearId } : {}),
+        page,
+        pageSize: 100,
+      });
+      if (!response) {
+        throw new Error('Unable to load holidays from server.');
+      }
+      const list = Array.isArray(response?.data)
+        ? response.data
+        : Array.isArray(response)
+        ? response
+        : [];
+      const before = records.size;
+      for (const h of list) {
+        const id = h.id ?? h.Id ?? `${h.holidayName || h.name}_${h.startDate || h.holidayDate}`;
+        records.set(String(id), h);
+      }
+      const totalPages = Number(response?.totalPages ?? 1);
+      if (page >= totalPages || records.size === before) break;
+      page += 1;
+    }
+
+    return Array.from(records.values()).filter((h) => {
+      const hCampus = h.campusId ?? h.CampusId;
+      if (campusId && hCampus != null && String(hCampus) !== String(campusId)) {
+        return false;
+      }
+      const audience = String(h.appliesTo ?? h.AppliesTo ?? '').trim().toLowerCase();
+      if (!audience) return true;
+      return (
+        audience.includes('all') ||
+        audience.includes('staff') ||
+        audience.includes('non-teaching') ||
+        audience.includes('canteen') ||
+        audience.includes('employee')
+      );
+    });
+  },
+};
+
+export default staffHrService;

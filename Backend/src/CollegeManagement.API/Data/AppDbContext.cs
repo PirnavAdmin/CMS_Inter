@@ -464,6 +464,9 @@ namespace CollegeManagement.API.Data
         public DbSet<CanteenFeedbackTicket> CanteenFeedbackTickets => Set<CanteenFeedbackTicket>();
         public DbSet<CanteenFeedbackHistory> CanteenFeedbackHistories => Set<CanteenFeedbackHistory>();
         public DbSet<CanteenSetting> CanteenSettings => Set<CanteenSetting>();
+        public DbSet<CanteenWallet> CanteenWallets => Set<CanteenWallet>();
+        public DbSet<CanteenWalletTopUpRequest> CanteenWalletTopUpRequests => Set<CanteenWalletTopUpRequest>();
+        public DbSet<CanteenWalletTransaction> CanteenWalletTransactions => Set<CanteenWalletTransaction>();
 
         // Syllabus Management
         public DbSet<Syllabus> Syllabi => Set<Syllabus>();
@@ -2403,6 +2406,48 @@ private static void ConfigureVehicleMaintenance(ModelBuilder modelBuilder)
                 entity.HasIndex(s => new { s.CampusId, s.Category, s.SettingKey }).IsUnique();
             });
 
+            modelBuilder.Entity<CanteenWallet>(entity =>
+            {
+                entity.ToTable("CanteenWallets");
+                entity.HasIndex(w => new { w.CampusId, w.UserId }).IsUnique();
+                entity.HasOne(w => w.User)
+                      .WithMany()
+                      .HasForeignKey(w => w.UserId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<CanteenWalletTopUpRequest>(entity =>
+            {
+                entity.ToTable("CanteenWalletTopUpRequests");
+                entity.HasIndex(r => r.RequestCode).IsUnique();
+                entity.Property(r => r.ActiveUtrLock)
+                      .HasComputedColumnSql("CASE WHEN `Status` IN ('Pending', 'Approved') THEN `UtrNumber` ELSE NULL END", stored: true);
+                entity.HasIndex(r => new { r.CampusId, r.ActiveUtrLock }).IsUnique();
+                entity.HasOne(r => r.Wallet)
+                      .WithMany(w => w.TopUpRequests)
+                      .HasForeignKey(r => r.WalletId)
+                      .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(r => r.User)
+                      .WithMany()
+                      .HasForeignKey(r => r.UserId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            modelBuilder.Entity<CanteenWalletTransaction>(entity =>
+            {
+                entity.ToTable("CanteenWalletTransactions");
+                entity.HasIndex(t => t.TransactionCode).IsUnique();
+                entity.HasIndex(t => new { t.ReferenceType, t.ReferenceId, t.Category }).IsUnique();
+                entity.HasOne(t => t.Wallet)
+                      .WithMany(w => w.Transactions)
+                      .HasForeignKey(t => t.WalletId)
+                      .OnDelete(DeleteBehavior.Cascade);
+                entity.HasOne(t => t.User)
+                      .WithMany()
+                      .HasForeignKey(t => t.UserId)
+                      .OnDelete(DeleteBehavior.Cascade);
+            });
+
             // Syllabus Management
             modelBuilder.Entity<Syllabus>(entity =>
             {
@@ -2647,7 +2692,7 @@ private static void ConfigureVehicleMaintenance(ModelBuilder modelBuilder)
                 "AcademicCalendarEvent" => "Academic Calendar",
                 "Notification" => "Notifications",
                 "TransportRoute" or "TransportVehicle" => "Transport",
-                "CanteenOutlet" or "CanteenCategory" or "CanteenMenuItem" or "CanteenOrder" or "CanteenInventoryItem" or "CanteenStockRequest" or "CanteenSupplier" or "CanteenPurchaseOrder" or "CanteenFeedbackTicket" or "CanteenSetting" => "Canteen",
+                "CanteenOutlet" or "CanteenCategory" or "CanteenMenuItem" or "CanteenOrder" or "CanteenInventoryItem" or "CanteenStockRequest" or "CanteenSupplier" or "CanteenPurchaseOrder" or "CanteenFeedbackTicket" or "CanteenSetting" or "CanteenWallet" or "CanteenWalletTopUpRequest" or "CanteenWalletTransaction" => "Canteen",
                 "Syllabus" or "SyllabusChapter" or "SyllabusTopic" or "SyllabusTeachingPlan" or "SyllabusTeachingPlanTopicProgress" => "Syllabus",
                 _ => "System"
             };

@@ -153,7 +153,8 @@ export const CartDrawer = ({
 
   const upiUri = useMemo(() => {
     if (!totalAmount || totalAmount <= 0) return '';
-    return `upi://pay?pa=${encodeURIComponent(upiConfig.upiVpa)}&pn=${encodeURIComponent(upiConfig.upiMerchantName)}&am=${totalAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Counter Meal Order')}`;
+    const encodedVpa = encodeURIComponent(String(upiConfig.upiVpa || '').trim()).replace(/%40/gi, '@');
+    return `upi://pay?pa=${encodedVpa}&pn=${encodeURIComponent(String(upiConfig.upiMerchantName || '').trim())}&am=${totalAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Counter Meal Order')}`;
   }, [totalAmount, upiConfig]);
 
   const handleCopyVpa = () => {
