@@ -41,8 +41,13 @@ export const CanteenStaffCard = ({
       setStaffError('Staff member name is required.');
       return;
     }
-    await onAssignStaff(canteen.id, newStaff);
-    setIsModalOpen(false);
+    try {
+      setStaffError('');
+      await onAssignStaff(canteen.id, newStaff);
+      setIsModalOpen(false);
+    } catch (err) {
+      setStaffError(err?.message || 'Failed to assign staff member.');
+    }
   };
 
   return (

@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Clock,
   Store,
   Shield,
   LogOut,
@@ -137,6 +136,7 @@ export const StaffProfilePage = () => {
     try {
       await staffHrService.updateMyProfile({
         staffId: profile?.staffId || user?.staffId || user?.id,
+        fullName: profile?.fullName || user?.fullName || user?.name || '',
         mobile: editForm.mobile.trim(),
         personalEmail: editForm.personalEmail.trim(),
         emergencyContact: editForm.emergencyContact.trim(),
@@ -161,12 +161,22 @@ export const StaffProfilePage = () => {
     (profile?.staffId || user?.staffId || user?.id ? `STF-${profile?.staffId || user?.staffId || user?.id}` : '—');
   const staffDesignation = profile?.designation || user?.designation || 'Canteen Staff';
   const staffDepartment = profile?.department || user?.department || 'Canteen';
-  const staffShift = profile?.shift || user?.shift || 'Assigned Operational Shift';
   const staffPhone = profile?.mobile || user?.phoneNumber || user?.phone || user?.mobile || '—';
   const joiningDate = formatDate(profile?.joiningDate || user?.joiningDate || user?.dateOfJoining);
   const accountStatus = profile?.status || (user?.isActive === false ? 'Inactive' : 'Active');
-  const resolvedOutlet = activeOutletName || profile?.outletName || user?.outletName || 'Not assigned';
-  const resolvedCampus = profile?.campusName || activeCampusName || user?.campusName || '—';
+  const assignedOutletId = profile?.outletId ?? user?.assignedOutletId ?? user?.outletId ?? user?.canteenId;
+  const assignedOutletName = profile?.outletName || user?.outletName;
+  const hasAssignedOutlet = Boolean(assignedOutletId || assignedOutletName);
+  const selectedOutletMatchesAssignment =
+    assignedOutletId &&
+    selectedOutletObj &&
+    String(selectedOutletObj.outletId ?? selectedOutletObj.id) === String(assignedOutletId);
+  const resolvedOutlet = hasAssignedOutlet
+    ? assignedOutletName || (selectedOutletMatchesAssignment ? activeOutletName : '') || 'Assigned outlet'
+    : 'Not assigned';
+  const resolvedCampus = hasAssignedOutlet
+    ? profile?.campusName || user?.campusName || (selectedOutletMatchesAssignment ? activeCampusName : '') || '—'
+    : '—';
   const resolvedPhotoUrl = !photoFailed ? (profile?.photoUrl || user?.photoUrl || '') : '';
 
   const initials =
@@ -182,7 +192,7 @@ export const StaffProfilePage = () => {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '920px', margin: '0 auto' }}>
       <PageHeader
         title="My Profile & Station Assignment"
-        description="Authenticated Canteen Staff details, outlet assignment, shift timing, and station authorizations."
+        description="Authenticated Canteen Staff details, outlet assignment, and station authorizations."
         actions={
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <Button variant="secondary" size="sm" icon={RefreshCw} loading={loading} onClick={loadProfile}>
@@ -316,7 +326,7 @@ export const StaffProfilePage = () => {
             </div>
           </div>
 
-          {/* Primary Station & Operational Grid */}
+          {/* Primary Station & Account Grid */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
             <div style={{ padding: '14px', borderRadius: 'var(--border-radius-md)', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--color-accent)', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
@@ -327,20 +337,7 @@ export const StaffProfilePage = () => {
                 {resolvedOutlet}
               </div>
               <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                {[resolvedCampus, selectedOutletObj?.code].filter(Boolean).join(' • ') || '—'}
-              </div>
-            </div>
-
-            <div style={{ padding: '14px', borderRadius: 'var(--border-radius-md)', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--color-primary)', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                <Clock size={14} />
-                <span>Operational Shift</span>
-              </div>
-              <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '6px' }}>
-                {staffShift}
-              </div>
-              <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                Joining Date: {joiningDate}
+                {[resolvedCampus, hasAssignedOutlet && selectedOutletMatchesAssignment ? selectedOutletObj?.code : ''].filter(Boolean).join(' • ') || '—'}
               </div>
             </div>
 

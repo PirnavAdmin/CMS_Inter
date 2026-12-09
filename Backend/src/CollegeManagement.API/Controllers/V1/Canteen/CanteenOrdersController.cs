@@ -1,4 +1,5 @@
 using Asp.Versioning;
+using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Canteen.Orders;
 using CollegeManagement.API.Helpers.Canteen;
 using CollegeManagement.API.Services.Interfaces.Canteen;
@@ -13,10 +14,12 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
     public class CanteenOrdersController : ControllerBase
     {
         private readonly ICanteenOrderService _orderService;
+        private readonly AppDbContext _dbContext;
 
-        public CanteenOrdersController(ICanteenOrderService orderService)
+        public CanteenOrdersController(ICanteenOrderService orderService, AppDbContext dbContext)
         {
             _orderService = orderService;
+            _dbContext = dbContext;
         }
 
         [HttpGet]
@@ -34,6 +37,11 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 outletId = assignedOutletId.Value;
             }
             var orders = await _orderService.GetAllAsync(campusId, outletId, status, searchTerm, dateFilter);
+            var ayWindow = await CanteenClaimsHelper.ResolveAcademicYearWindowAsync(_dbContext, User, Request);
+            if (ayWindow.HasValue)
+            {
+                orders = orders.Where(o => o.OrderDate >= ayWindow.Value.Start && o.OrderDate <= ayWindow.Value.End);
+            }
             return Ok(CanteenApiResponse<IEnumerable<OrderDto>>.SuccessResponse(orders));
         }
 
@@ -49,6 +57,11 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
 
             var orders = await _orderService.GetMyOrdersAsync(userId, campusId, activeOnly);
+            var ayWindow = await CanteenClaimsHelper.ResolveAcademicYearWindowAsync(_dbContext, User, Request);
+            if (ayWindow.HasValue)
+            {
+                orders = orders.Where(o => o.OrderDate >= ayWindow.Value.Start && o.OrderDate <= ayWindow.Value.End);
+            }
             return Ok(CanteenApiResponse<IEnumerable<OrderDto>>.SuccessResponse(orders));
         }
 
@@ -64,6 +77,11 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
 
             var orders = await _orderService.GetMyOrdersAsync(userId, campusId, activeOnly: true);
+            var ayWindow = await CanteenClaimsHelper.ResolveAcademicYearWindowAsync(_dbContext, User, Request);
+            if (ayWindow.HasValue)
+            {
+                orders = orders.Where(o => o.OrderDate >= ayWindow.Value.Start && o.OrderDate <= ayWindow.Value.End);
+            }
             return Ok(CanteenApiResponse<IEnumerable<OrderDto>>.SuccessResponse(orders));
         }
 
@@ -78,6 +96,11 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 outletId = assignedOutletId.Value;
             }
             var orders = await _orderService.GetAllAsync(campusId, outletId, "Preparing", null, null);
+            var ayWindow = await CanteenClaimsHelper.ResolveAcademicYearWindowAsync(_dbContext, User, Request);
+            if (ayWindow.HasValue)
+            {
+                orders = orders.Where(o => o.OrderDate >= ayWindow.Value.Start && o.OrderDate <= ayWindow.Value.End);
+            }
             return Ok(CanteenApiResponse<IEnumerable<OrderDto>>.SuccessResponse(orders));
         }
 

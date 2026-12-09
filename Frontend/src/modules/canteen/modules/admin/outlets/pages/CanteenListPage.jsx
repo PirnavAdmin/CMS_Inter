@@ -9,6 +9,7 @@ import { CanteenTable } from '../components/CanteenTable';
 import { Pagination } from '../../../../components/common/Pagination';
 import { ConfirmationModal } from '../../../../components/common/ConfirmationModal';
 import { PlusCircle } from 'lucide-react';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 
 export const CanteenListPage = () => {
   const navigate = useNavigate();
@@ -112,7 +113,7 @@ export const CanteenListPage = () => {
           <Button
             variant="primary"
             icon={PlusCircle}
-            onClick={() => navigate('/admin-dashboard/canteen/outlets/create')}
+            onClick={() => navigate(adminCanteenPath('outlets/create'))}
           >
             Add Canteen Outlet
           </Button>

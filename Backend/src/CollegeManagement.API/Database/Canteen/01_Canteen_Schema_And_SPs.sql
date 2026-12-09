@@ -501,8 +501,8 @@ WHERE NOT EXISTS (SELECT 1 FROM `CanteenCategories` WHERE `CampusId` = 1 AND `Na
 
 -- 1. Insert Canteen Roles safely (idempotent)
 INSERT INTO `Roles` (`RoleCode`, `RoleName`, `Description`, `StaffType`, `Scope`, `IsSystemRole`, `IsActive`)
-SELECT 'CANTEEN_ADMIN', 'Canteen Admin', 'Full administrative control over canteen outlets, menu, kitchen inventory, orders, and reports', 'Non-Teaching', 'COLLEGE', 0, 1
-WHERE NOT EXISTS (SELECT 1 FROM `Roles` WHERE `RoleName` = 'Canteen Admin');
+SELECT 'CANTEEN_MANAGER', 'Canteen Manager', 'Full administrative control over canteen outlets, menu, kitchen inventory, orders, and reports', 'Non-Teaching', 'COLLEGE', 0, 1
+WHERE NOT EXISTS (SELECT 1 FROM `Roles` WHERE `RoleName` IN ('Canteen Manager', 'Canteen Admin'));
 
 INSERT INTO `Roles` (`RoleCode`, `RoleName`, `Description`, `StaffType`, `Scope`, `IsSystemRole`, `IsActive`)
 SELECT 'CANTEEN_STAFF', 'Canteen Chef', 'Kitchen preparation queue, order readiness updates, and ingredient stock requests', 'Non-Teaching', 'COLLEGE', 0, 1
@@ -559,7 +559,7 @@ INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)
 SELECT r.`RoleId`, p.`PermissionId`
 FROM `Roles` r
 CROSS JOIN `Permissions` p
-WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Canteen Admin')
+WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Canteen Manager', 'Canteen Admin')
   AND p.`Module` = 'Canteen';
 
 -- Principal (15): View Canteen Management + Ordering
@@ -617,17 +617,17 @@ WHERE r.`RoleName` IN ('Student', 'Faculty')
 INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt`)
 SELECT r.`RoleId`, 'canteen-management', 'Canteen Management', UTC_TIMESTAMP()
 FROM `Roles` r
-WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Principal', 'Canteen Admin');
+WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Principal', 'Canteen Manager', 'Canteen Admin');
 
 INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt`)
 SELECT r.`RoleId`, 'canteen-pos', 'Canteen POS', UTC_TIMESTAMP()
 FROM `Roles` r
-WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Canteen Admin', 'Cashier');
+WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Canteen Manager', 'Canteen Admin', 'Cashier');
 
 INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt`)
 SELECT r.`RoleId`, 'canteen-kitchen', 'Canteen Kitchen', UTC_TIMESTAMP()
 FROM `Roles` r
-WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Canteen Admin', 'Canteen Chef', 'Canteen Staff');
+WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Canteen Manager', 'Canteen Admin', 'Canteen Chef', 'Canteen Staff');
 
 INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt`)
 SELECT r.`RoleId`, 'canteen-ordering', 'Canteen Ordering', UTC_TIMESTAMP()
@@ -637,7 +637,7 @@ WHERE r.`RoleName` IN ('Student', 'Faculty', 'Admin', 'Principal');
 INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt`)
 SELECT r.`RoleId`, 'dashboard', 'Dashboard', UTC_TIMESTAMP()
 FROM `Roles` r
-WHERE r.`RoleName` IN ('Canteen Admin', 'Canteen Chef', 'Canteen Staff', 'Cashier');
+WHERE r.`RoleName` IN ('Canteen Manager', 'Canteen Admin', 'Canteen Chef', 'Canteen Staff', 'Cashier');
 
 -- ------------------------------------------------------------------------------
 -- PART 4: CANTEEN STORED PROCEDURES (All prefixed with sp_Canteen_*)
@@ -652,6 +652,7 @@ CREATE PROCEDURE `sp_Canteen_GetDashboardSummary`(
 BEGIN
     SELECT 
         COUNT(1) AS TotalOrders,
+        COALESCE(SUM(CASE WHEN DATE(CONVERT_TZ(OrderDate, '+00:00', '+05:30')) = DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')) AND Status != 'Cancelled' THEN 1 ELSE 0 END), 0) AS TodayOrders,
         COALESCE(SUM(CASE WHEN DATE(CONVERT_TZ(OrderDate, '+00:00', '+05:30')) = DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')) AND Status != 'Cancelled' THEN TotalAmount ELSE 0 END), 0) AS TodayRevenue,
         COALESCE(SUM(CASE WHEN Status != 'Cancelled' THEN TotalAmount ELSE 0 END), 0) AS TotalSales,
         COALESCE(SUM(CASE WHEN Status IN ('Placed', 'Accepted', 'Preparing', 'Ready for Pickup') THEN 1 ELSE 0 END), 0) AS ActiveOrders,
@@ -709,26 +710,25 @@ BEGIN
         o.TotalAmount,
         o.TotalAmount AS Total,
         o.Status,
+        o.OrderDate,
+        COALESCE((SELECT pt.Status FROM `CanteenPaymentTransactions` pt WHERE pt.OrderId = o.OrderId ORDER BY pt.PaidAt DESC LIMIT 1), 'Pending') AS PaymentStatus,
+        COALESCE((SELECT pt.Method FROM `CanteenPaymentTransactions` pt WHERE pt.OrderId = o.OrderId ORDER BY pt.PaidAt DESC LIMIT 1), '') AS PaymentMethod,
         CONCAT(TIMESTAMPDIFF(MINUTE, o.OrderDate, UTC_TIMESTAMP()), 'm') AS ElapsedTime,
         CONCAT(TIMESTAMPDIFF(MINUTE, o.OrderDate, UTC_TIMESTAMP()), 'm') AS Slot,
         DATE_FORMAT(CONVERT_TZ(o.OrderDate, '+00:00', '+05:30'), '%h:%i %p') AS OrderTime
     FROM `CanteenOrders` o
     INNER JOIN `CanteenOutlets` co ON o.OutletId = co.OutletId
     WHERE o.CampusId = p_CampusId
-      AND (
-          o.Status IN ('Placed', 'Accepted', 'Preparing', 'Ready for Pickup')
-          OR (DATE(CONVERT_TZ(o.OrderDate, '+00:00', '+05:30')) = DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')) AND o.Status != 'Cancelled')
-      )
+      AND o.Status IN ('Placed', 'Accepted', 'Preparing', 'Ready for Pickup', 'Ready')
       AND (p_OutletId IS NULL OR p_OutletId <= 0 OR o.OutletId = p_OutletId)
     ORDER BY 
         CASE o.Status
             WHEN 'Preparing' THEN 1
             WHEN 'Ready for Pickup' THEN 2
+            WHEN 'Ready' THEN 2
             WHEN 'Accepted' THEN 3
             WHEN 'Placed' THEN 4
-            WHEN 'Collected' THEN 5
-            WHEN 'Completed' THEN 6
-            ELSE 7
+            ELSE 5
         END,
         o.OrderDate DESC
     LIMIT 20;
@@ -975,10 +975,19 @@ CREATE PROCEDURE `sp_Canteen_GenerateNextDailyToken`(
     IN p_OrderDate DATE
 )
 BEGIN
-    SELECT CONCAT('T-', 100 + COUNT(1) + 1) AS NextToken
+    SELECT CONCAT(
+        'T-',
+        GREATEST(
+            100,
+            COALESCE(MAX(CAST(SUBSTRING_INDEX(Token, '-', -1) AS UNSIGNED)), 100)
+        ) + 1
+    ) AS NextToken
     FROM `CanteenOrders`
     WHERE OutletId = p_OutletId
-      AND DATE(CONVERT_TZ(OrderDate, '+00:00', '+05:30')) = p_OrderDate;
+      AND (
+          DATE(CONVERT_TZ(OrderDate, '+00:00', '+05:30')) = p_OrderDate
+          OR Status IN ('Placed', 'Accepted', 'Preparing', 'Ready for Pickup', 'Ready')
+      );
 END $$
 DELIMITER ;
 

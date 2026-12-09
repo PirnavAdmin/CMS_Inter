@@ -6,6 +6,7 @@ import { CanteenForm } from '../components/CanteenForm';
 import { EmptyState } from '../../../../components/common/EmptyState';
 import { Button } from '../../../../components/common/Button';
 import { Store, ArrowLeft } from 'lucide-react';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 
 export const EditCanteenPage = () => {
   const { id } = useParams();
@@ -16,15 +17,11 @@ export const EditCanteenPage = () => {
 
   const handleUpdate = async (formData) => {
     await updateCanteen(id, formData);
-    navigate(`/admin-dashboard/canteen/outlets/${id}`);
+    navigate(adminCanteenPath('outlets'));
   };
 
   const handleBack = () => {
-    if (window.history.length > 1) {
-      navigate(-1);
-    } else {
-      navigate('/admin-dashboard/canteen/outlets');
-    }
+    navigate(adminCanteenPath('outlets'));
   };
 
   if (loading) {
@@ -41,7 +38,7 @@ export const EditCanteenPage = () => {
         <PageHeader
           title="Edit Canteen Outlet"
           breadcrumbItems={[
-            { label: 'Canteen Outlets', path: '/canteen' },
+            { label: 'Canteen Outlets', path: adminCanteenPath('outlets') },
             { label: 'Edit Outlet' }
           ]}
         />
@@ -50,7 +47,7 @@ export const EditCanteenPage = () => {
           title="Outlet Not Found"
           message={`No canteen outlet found matching identifier "${id}". It may have been removed.`}
           actionLabel="Return to Canteen List"
-          onAction={() => navigate('/canteen')}
+          onAction={() => navigate(adminCanteenPath('outlets'))}
         />
       </div>
     );
@@ -62,8 +59,8 @@ export const EditCanteenPage = () => {
         title={`Edit Canteen: ${canteen.name}`}
         description={`Modify operational hours, campus assignment, contact records, or working days for ${canteen.code}.`}
         breadcrumbItems={[
-          { label: 'Canteen Outlets', path: '/admin-dashboard/canteen/outlets' },
-          { label: canteen.name, path: `/canteen/${id}` },
+          { label: 'Canteen Outlets', path: adminCanteenPath('outlets') },
+          { label: canteen.name, path: adminCanteenPath(`outlets/${id}`) },
           { label: 'Edit' }
         ]}
         actions={

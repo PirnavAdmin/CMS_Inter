@@ -29,7 +29,18 @@ const mapCmsRole = (cmsUser, rawRole) => {
   if (lower === 'staff' || lower === 'chef' || lower.includes('kitchen')) {
     return { role: 'Staff', roleCode: ROLES.CANTEEN_STAFF };
   }
-  if (lower.includes('canteen') && lower.includes('admin')) {
+  if (
+    combinedTokens.some(
+      (tok) =>
+        tok === 'canteen_manager' ||
+        tok === 'canteenmanager' ||
+        tok.includes('canteen_manager') ||
+        tok === 'canteen_admin' ||
+        tok === 'canteenadmin' ||
+        tok.includes('canteen_admin') ||
+        (tok.includes('canteen') && (tok.includes('manager') || tok.includes('admin')))
+    )
+  ) {
     return { role: 'Admin', roleCode: ROLES.INSTITUTION_ADMIN };
   }
   if (lower.includes('admin') || lower.includes('principal') || lower.includes('dean')) {
@@ -96,8 +107,6 @@ const buildNormalizedUser = () => {
     campusId: selectedCampusId,
     institutionId: selectedCampusId,
     collegeId: cmsUser.collegeId ?? cmsUser.CollegeId ?? 1,
-    outletId: cmsUser.outletId ?? 1,
-    outletName: cmsUser.outletName ?? 'Main Canteen',
   };
 };
 

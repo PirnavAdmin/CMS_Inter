@@ -75,12 +75,23 @@ export const CustomerDashboardPage = () => {
   // Load existing feedback records from backend to know which orders are already rated
   useEffect(() => {
     let isMounted = true;
-    feedbackService.getAll().then((list) => {
-      if (!isMounted) return;
-      const ids = new Set((Array.isArray(list) ? list : []).map(f => String(f.orderId || '').trim()).filter(Boolean));
-      setRatedOrderIds(ids);
-    }).catch(() => {});
-    return () => { isMounted = false; };
+    const loadFeedback = () => {
+      feedbackService.getAll().then((list) => {
+        if (!isMounted) return;
+        const ids = new Set((Array.isArray(list) ? list : []).map(f => String(f.orderId || '').trim()).filter(Boolean));
+        setRatedOrderIds(ids);
+      }).catch(() => {});
+    };
+    loadFeedback();
+    window.addEventListener('campus-changed', loadFeedback);
+    window.addEventListener('academic-year-changed', loadFeedback);
+    window.addEventListener('cms-auth-login', loadFeedback);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('campus-changed', loadFeedback);
+      window.removeEventListener('academic-year-changed', loadFeedback);
+      window.removeEventListener('cms-auth-login', loadFeedback);
+    };
   }, []);
 
   // Listen to new feedback submissions in real-time
@@ -110,11 +121,17 @@ export const CustomerDashboardPage = () => {
 
     const unsubscribe = subscribeToOrderSync(fetchOrders, fetchOrders);
     window.addEventListener('focus', fetchOrders);
+    window.addEventListener('campus-changed', fetchOrders);
+    window.addEventListener('academic-year-changed', fetchOrders);
+    window.addEventListener('cms-auth-login', fetchOrders);
 
     return () => {
       isMounted = false;
       unsubscribe();
       window.removeEventListener('focus', fetchOrders);
+      window.removeEventListener('campus-changed', fetchOrders);
+      window.removeEventListener('academic-year-changed', fetchOrders);
+      window.removeEventListener('cms-auth-login', fetchOrders);
     };
   }, [user]);
 

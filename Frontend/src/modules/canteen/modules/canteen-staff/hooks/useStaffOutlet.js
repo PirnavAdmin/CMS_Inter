@@ -13,10 +13,12 @@ export const useStaffOutlet = () => {
   const canteensContext = useCanteensContext();
 
   const assignedOutletId = user?.assignedOutletId ?? user?.outletId ?? user?.canteenId ?? null;
+  const hasAssignedOutlet =
+    assignedOutletId != null && String(assignedOutletId).trim() !== '' && String(assignedOutletId) !== '0';
+  const isCanteenStaff = ['CANTEEN_STAFF', 'CANTEEN_CHEF'].includes(String(user?.roleCode || '').toUpperCase());
   const isStaffRestricted = Boolean(
-    assignedOutletId &&
-    user?.role &&
-    !String(user.role).toLowerCase().includes('admin')
+    isCanteenStaff ||
+    (hasAssignedOutlet && user?.role && !String(user.role).toLowerCase().includes('admin'))
   );
 
   const rawCanteens = canteensContext?.canteens;
@@ -32,8 +34,9 @@ export const useStaffOutlet = () => {
           const code = (c.code || '').toUpperCase();
           return oid !== 4 && code !== 'WH-01' && !name.includes('warehouse');
         })
-        .map((c, index) => {
-          const cleanedId = cleanOutletId(c.outletId ?? c.id) || (index + 1);
+        .map((c) => {
+          const cleanedId = cleanOutletId(c.outletId ?? c.id);
+          if (!cleanedId) return null;
           return {
             id: cleanedId,
             outletId: cleanedId,
@@ -43,16 +46,18 @@ export const useStaffOutlet = () => {
             status: c.status || 'Active',
             assignedStaff: c.assignedStaff || []
           };
-        });
+        })
+        .filter(Boolean);
     }
     return [];
   }, [rawCanteens]);
 
   const selectedOutlet = useMemo(() => {
-    if (assignedOutletId) {
+    if (hasAssignedOutlet) {
       const cleanAssigned = cleanOutletId(assignedOutletId);
       return String(cleanAssigned || assignedOutletId);
     }
+    if (isStaffRestricted) return '';
     if (contextSelectedOutlet && contextSelectedOutlet !== 'ALL') {
       return String(contextSelectedOutlet);
     }
@@ -60,16 +65,17 @@ export const useStaffOutlet = () => {
       return String(outlets[0].id);
     }
     return '';
-  }, [assignedOutletId, contextSelectedOutlet, outlets]);
+  }, [assignedOutletId, hasAssignedOutlet, isStaffRestricted, contextSelectedOutlet, outlets]);
 
   const selectedOutletObj = useMemo(() => {
     if (!selectedOutlet) return null;
+    if (isStaffRestricted && !hasAssignedOutlet) return null;
     return (
       outlets.find(
         (o) => String(o.id) === String(selectedOutlet) || String(o.outletId) === String(selectedOutlet)
-      ) || outlets[0] || null
+      ) || null
     );
-  }, [outlets, selectedOutlet]);
+  }, [outlets, selectedOutlet, isStaffRestricted, hasAssignedOutlet]);
 
   const activeOutletName = selectedOutletObj?.name || '';
   const activeCampusName = selectedOutletObj?.campus || canteensContext?.selectedCampus || '';
@@ -91,6 +97,7 @@ export const useStaffOutlet = () => {
   const isOrderInCurrentOutlet = useCallback(
     (order) => {
       if (!order) return false;
+      if (isStaffRestricted && !hasAssignedOutlet) return false;
       if (!selectedOutlet || selectedOutlet === 'ALL') return true;
 
       const targetOutletId = cleanOutletId(selectedOutlet);
@@ -109,7 +116,7 @@ export const useStaffOutlet = () => {
 
       return false;
     },
-    [selectedOutlet, activeOutletName]
+    [selectedOutlet, activeOutletName, isStaffRestricted, hasAssignedOutlet]
   );
 
   const filterOrdersByOutlet = useCallback(

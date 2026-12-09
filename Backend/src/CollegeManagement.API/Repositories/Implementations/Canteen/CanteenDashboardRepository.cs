@@ -32,6 +32,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                 TodayRevenue = (decimal)(summary?.TodayRevenue ?? 0m),
                 TotalSales = (decimal)(summary?.TotalSales ?? 0m),
                 TotalOrders = (int)(summary?.TotalOrders ?? 0),
+                TodayOrders = (int)(summary?.TodayOrders ?? 0),
                 ActiveOrders = (int)(summary?.ActiveOrders ?? 0),
                 PendingOrders = (int)(summary?.PendingOrders ?? 0),
                 AcceptedOrders = (int)(summary?.AcceptedOrders ?? 0),
@@ -70,7 +71,13 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             var orders = (await connection.QueryAsync<LiveOrderDto>(
                 "sp_Canteen_GetLiveOrders",
                 parameters,
-                commandType: CommandType.StoredProcedure)).ToList();
+                commandType: CommandType.StoredProcedure))
+                .Where(o => string.Equals(o.Status, "Placed", StringComparison.OrdinalIgnoreCase)
+                         || string.Equals(o.Status, "Accepted", StringComparison.OrdinalIgnoreCase)
+                         || string.Equals(o.Status, "Preparing", StringComparison.OrdinalIgnoreCase)
+                         || string.Equals(o.Status, "Ready for Pickup", StringComparison.OrdinalIgnoreCase)
+                         || string.Equals(o.Status, "Ready", StringComparison.OrdinalIgnoreCase))
+                .ToList();
 
             if (orders.Count > 0)
             {

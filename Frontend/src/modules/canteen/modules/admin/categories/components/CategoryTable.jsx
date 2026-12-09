@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Eye, Edit, Power } from 'lucide-react';
 import { DataTable } from '../../../../components/tables/DataTable';
 import { StatusBadge } from '../../../../components/common/StatusBadge';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 
 export const CategoryTable = ({
   categories = [],
@@ -23,7 +24,7 @@ export const CategoryTable = ({
       render: (val, row) => (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           <span
-            onClick={() => navigate(`/admin-dashboard/canteen/categories/${row.id}`)}
+            onClick={() => navigate(adminCanteenPath(`categories/${row.id}`))}
             style={{
               fontWeight: 600,
               color: 'var(--color-primary)',
@@ -108,7 +109,7 @@ export const CategoryTable = ({
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '5px' }}>
             <button
               type="button"
-              onClick={() => navigate(`/admin-dashboard/canteen/categories/${row.id}`)}
+              onClick={() => navigate(adminCanteenPath(`categories/${row.id}`))}
               style={{
                 background: 'none',
                 border: '1px solid var(--border-color)',
@@ -128,7 +129,7 @@ export const CategoryTable = ({
 
             <button
               type="button"
-              onClick={() => navigate(`/admin-dashboard/canteen/categories/${row.id}/edit`)}
+              onClick={() => navigate(adminCanteenPath(`categories/${row.id}/edit`))}
               style={{
                 background: 'none',
                 border: '1px solid var(--border-color)',

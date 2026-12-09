@@ -252,8 +252,10 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 User.IsInRole("Super Admin") ||
                 User.IsInRole("Admin") ||
                 User.IsInRole("Principal") ||
+                User.IsInRole("Canteen Manager") ||
                 User.IsInRole("Canteen Admin") ||
                 User.IsInRole("Cashier") ||
+                role.Equals("Canteen Manager", StringComparison.OrdinalIgnoreCase) ||
                 role.Equals("Canteen Admin", StringComparison.OrdinalIgnoreCase) ||
                 role.Equals("Cashier", StringComparison.OrdinalIgnoreCase) ||
                 role.Equals("Admin", StringComparison.OrdinalIgnoreCase);
