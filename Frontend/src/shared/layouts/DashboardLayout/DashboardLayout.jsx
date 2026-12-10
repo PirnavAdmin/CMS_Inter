@@ -837,14 +837,6 @@ export default function DashboardLayout({
   const isExamCell = !isWarden && (isExamCellRole(user?.role) || pathname.startsWith("/exam-cell-dashboard"));
   const isCanteenManager = !isWarden && (isCanteenManagerRole(user?.role, user) || pathname.startsWith("/canteen-manager"));
   const isCashier = !isWarden && !isCanteenManager && (String(user?.role || "").toLowerCase() === "cashier" || pathname.startsWith("/cashier-dashboard"));
-  const isAdminPortalUser =
-    !isWarden &&
-    !isParent &&
-    !isPrincipal &&
-    !isExamCell &&
-    !isCanteenManager &&
-    !isCashier &&
-    (!user || hasRole("ADMIN", user) || hasRole("SUPER_ADMIN", user));
   const activeMenu = useMemo(() => {
     let base = menuOverride;
     if (!base) {
@@ -1501,7 +1493,7 @@ export default function DashboardLayout({
                       aria-expanded={campusOpen}
                     >
                       <div className="cms-academic-btn-icon">
-                        {pathname.startsWith("/admin-dashboard") && !isCanteenAdmin ? <NavbarIcon src={sectionsIcon} /> : <Building2 size={16} color="var(--cms-primary)" />}
+                        {pathname.startsWith("/admin-dashboard") && !isCanteenManager ? <NavbarIcon src={sectionsIcon} /> : <Building2 size={16} color="var(--cms-primary)" />}
                       </div>
                       <div className="cms-academic-btn-text">
                         <span className="cms-academic-btn-label">Campus</span>
@@ -1734,7 +1726,7 @@ export default function DashboardLayout({
             <NotificationBell />
             <button
               type="button"
-              className={`cms-profile-btn${isAdminPortalUser ? " is-pill" : ""}`}
+              className="cms-profile-btn"
               aria-label={profileName || "Profile"}
               title={profileName}
               onClick={() => { setProfileOpen((v) => !v); setNotifOpen(false); }}
@@ -1752,9 +1744,6 @@ export default function DashboardLayout({
                 />
               ) : (
                 <TransparentAvatar size={34} className="cms-avatar" />
-              )}
-              {isAdminPortalUser && (
-                <span className="cms-profile-meta"><strong>{profileName}</strong><span>{profileRole}</span></span>
               )}
             </button>
 

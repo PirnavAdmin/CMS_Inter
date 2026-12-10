@@ -378,6 +378,7 @@
   position: sticky;
   top: 0;
   z-index: 40;
+  container-type: inline-size;
   flex: 0 0 auto;
 
   min-height: var(--cms-header-height);
@@ -578,12 +579,12 @@
   padding: 3px;
   cursor: pointer;
   transition: all 0.18s ease;
-  width: 36px;
-  height: 36px;
-  min-width: 36px;
-  max-width: 36px;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  max-width: 40px;
   box-sizing: border-box;
-  flex: 0 0 36px;
+  flex: 0 0 40px;
   overflow: hidden;
 }
 
@@ -608,9 +609,11 @@
 
 .cms-profile-btn .cms-avatar {
   text-transform: uppercase;
-  width: 28px;
-  height: 28px;
-  flex: 0 0 28px;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 50%;
+  object-fit: cover;
 }
 
 .cms-avatar {
@@ -2161,6 +2164,66 @@ html[data-theme="dark"][data-theme-palette="plum"],
 
 .cms-context-compact-btn {
   display: flex;
+}
+
+/* Use the combined context control only when the available header width is small. */
+@container (max-width: 1000px) {
+  .cms-academic-selectors {
+    display: none;
+  }
+
+  .cms-context-compact-wrap {
+    display: block;
+    position: relative;
+  }
+
+  .cms-context-compact-btn {
+    max-width: 195px;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .cms-top-actions {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+}
+
+@container (min-width: 1001px) and (max-width: 1400px) {
+  .cms-search-wrap {
+    flex-basis: 200px;
+    max-width: 220px;
+  }
+
+  .cms-academic-selectors {
+    min-width: 0;
+    flex-shrink: 1;
+    gap: 4px;
+    margin-right: 0;
+  }
+
+  .cms-academic-selectors > .cms-academic-dropdown-wrap {
+    min-width: 0;
+  }
+
+  .cms-academic-selectors > .cms-academic-dropdown-wrap .cms-academic-btn {
+    min-width: 0;
+    padding-left: 6px;
+    padding-right: 6px;
+    gap: 4px;
+  }
+
+  .cms-academic-selectors > .cms-academic-dropdown-wrap:first-child .cms-academic-btn {
+    max-width: 190px;
+  }
+
+  .cms-academic-selectors .cms-board-selector-btn {
+    max-width: 220px;
+  }
+
+  .cms-academic-selectors > .cms-academic-dropdown-wrap:last-child .cms-academic-btn {
+    max-width: 180px;
+  }
 }
 
 .cms-context-modal {
