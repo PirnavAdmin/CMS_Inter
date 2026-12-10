@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useMemo, useCallback } from "react";
+import { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from "react";
 import * as campusApi from "../api/campusApi.js";
 import { getAuthToken, getAuthUser, saveAuthSession } from "../modules/auth/authStorage.js";
 import apiClient from "../api/axios.js";
@@ -230,7 +230,9 @@ export function CampusProvider({ children }) {
     }
   }, [campuses]);
 
-  // Save selected campus id to tenant-scoped localStorage
+  const prevSelectedCampusIdRef = useRef(selectedCampusId);
+
+  // Save selected campus id to tenant-scoped localStorage and notify listeners on change
   useEffect(() => {
     if (!getAuthToken()) return;
     const suffix = getTenantKeySuffix();
@@ -243,6 +245,12 @@ export function CampusProvider({ children }) {
       }
     } catch (e) {
       console.warn("Failed to persist selected campus id", e);
+    }
+
+    const nextCampusId = selectedCampusId != null ? String(selectedCampusId) : "";
+    if (prevSelectedCampusIdRef.current !== nextCampusId) {
+      prevSelectedCampusIdRef.current = nextCampusId;
+      window.dispatchEvent(new CustomEvent("campus-changed", { detail: { campusId: nextCampusId } }));
     }
   }, [selectedCampusId]);
 

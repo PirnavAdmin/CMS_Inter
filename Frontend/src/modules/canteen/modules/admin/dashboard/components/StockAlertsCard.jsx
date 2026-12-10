@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowRight } from 'lucide-react';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 
 export const StockAlertsCard = ({ alerts = [], loading = false, selectedOutletName = 'All Campus Outlets' }) => {
   const navigate = useNavigate();
@@ -98,7 +99,7 @@ export const StockAlertsCard = ({ alerts = [], loading = false, selectedOutletNa
 
         <button
           type="button"
-          onClick={() => navigate('/admin-dashboard/canteen/inventory')}
+          onClick={() => navigate(adminCanteenPath('inventory'))}
           style={{
             background: 'none',
             border: 'none',

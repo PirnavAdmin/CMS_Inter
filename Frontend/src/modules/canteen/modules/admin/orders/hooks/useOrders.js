@@ -28,8 +28,14 @@ export const useOrders = ({ _localDemoMode = false } = {}) => {
     loadOrders();
     const handleOrderEvent = () => loadOrders();
     window.addEventListener('cms:order_created', handleOrderEvent);
+    window.addEventListener('campus-changed', handleOrderEvent);
+    window.addEventListener('academic-year-changed', handleOrderEvent);
+    window.addEventListener('cms-auth-login', handleOrderEvent);
     return () => {
       window.removeEventListener('cms:order_created', handleOrderEvent);
+      window.removeEventListener('campus-changed', handleOrderEvent);
+      window.removeEventListener('academic-year-changed', handleOrderEvent);
+      window.removeEventListener('cms-auth-login', handleOrderEvent);
     };
   }, [loadOrders]);
 

@@ -34,7 +34,7 @@ namespace CollegeManagement.API.Helpers
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
-        public async Task<string> GenerateTokenAsync(User user)
+        public async Task<string> GenerateTokenAsync(User user, IEnumerable<Claim>? extraClaims = null)
         {
             if (user == null)
                 throw new ArgumentNullException(nameof(user));
@@ -58,10 +58,10 @@ namespace CollegeManagement.API.Helpers
                 roleName = role.RoleName;
             }
 
-            return GenerateToken(user, roleName);
+            return GenerateToken(user, roleName, extraClaims);
         }
 
-        public string GenerateToken(User user, string canonicalRoleName)
+        public string GenerateToken(User user, string canonicalRoleName, IEnumerable<Claim>? extraClaims = null)
         {
             if (user == null)
                 throw new ArgumentNullException(nameof(user));
@@ -124,6 +124,11 @@ namespace CollegeManagement.API.Helpers
             {
                 claims.Add(new Claim("CollegeId", user.CollegeId.Value.ToString()));
                 claims.Add(new Claim("collegeId", user.CollegeId.Value.ToString()));
+            }
+
+            if (extraClaims != null)
+            {
+                claims.AddRange(extraClaims);
             }
 
             var tokenHandler = new JwtSecurityTokenHandler();

@@ -204,7 +204,18 @@ export const NotificationProvider = ({ children }) => {
       });
     });
 
+    const handleScopeRefresh = () => {
+      fetchNotifications({ page: 1, pageSize: 20 });
+      fetchUnreadCounts();
+    };
+    window.addEventListener('campus-changed', handleScopeRefresh);
+    window.addEventListener('academic-year-changed', handleScopeRefresh);
+    window.addEventListener('cms-auth-login', handleScopeRefresh);
+
     return () => {
+      window.removeEventListener('campus-changed', handleScopeRefresh);
+      window.removeEventListener('academic-year-changed', handleScopeRefresh);
+      window.removeEventListener('cms-auth-login', handleScopeRefresh);
       unsubNotif?.();
       unsubOrders?.();
     };

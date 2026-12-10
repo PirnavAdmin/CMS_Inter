@@ -1063,6 +1063,10 @@ export const apiEndpoints = {
       webhook: "/api/v1/canteen-payments/webhook",
     },
   },
+  chatbot: {
+    capabilities: "/api/v1/chatbot/capabilities",
+    message: "/api/v1/chatbot/message",
+  },
 };
 
 export const uniqueAcademicYearsByName = (items = [], getName = (item) => (

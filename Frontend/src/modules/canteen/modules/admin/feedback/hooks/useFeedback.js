@@ -43,7 +43,15 @@ export const useFeedback = (selectedOutlet = 'ALL') => {
       loadFeedback();
     };
     window.addEventListener('cms:feedback_created', handleFeedbackCreated);
-    return () => window.removeEventListener('cms:feedback_created', handleFeedbackCreated);
+    window.addEventListener('campus-changed', handleFeedbackCreated);
+    window.addEventListener('academic-year-changed', handleFeedbackCreated);
+    window.addEventListener('cms-auth-login', handleFeedbackCreated);
+    return () => {
+      window.removeEventListener('cms:feedback_created', handleFeedbackCreated);
+      window.removeEventListener('campus-changed', handleFeedbackCreated);
+      window.removeEventListener('academic-year-changed', handleFeedbackCreated);
+      window.removeEventListener('cms-auth-login', handleFeedbackCreated);
+    };
   }, [loadFeedback]);
 
   const resolveTicket = useCallback(async (id, resolutionData) => {

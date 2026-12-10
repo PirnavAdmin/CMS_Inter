@@ -4,6 +4,7 @@ import { dashboardService } from '../../admin/dashboard/services/dashboardServic
 import { orderService } from '../../admin/orders/services/orderService';
 import { formatCurrency } from '../../../utils/formatters';
 import { useAuth } from '../../../app/providers/AuthProvider';
+import { useCanteensContext } from '../../../app/providers/CanteenProvider';
 import { subscribeToOrderSync } from '../../../utils/orderSync';
 import { CanteenStaffCards } from '../../admin/dashboard/components/CanteenStaffCards';
 import '../styles/cashier.css';
@@ -16,8 +17,11 @@ const getTimeGreeting = (hour = new Date().getHours()) => {
 
 export default function CashierDashboardPage() {
   const { user } = useAuth();
+  const { myAssignedOutlet, myAssignedOutletLoaded, loading: canteensLoading } = useCanteensContext();
   const [now, setNow] = useState(() => new Date());
-  const assignedOutlet = user?.outletId ?? user?.assignedOutletId ?? user?.canteenOutletId ?? user?.assignedOutlet?.outletId ?? user?.assignedOutlet?.id;
+  const assignedOutlet = myAssignedOutletLoaded
+    ? (myAssignedOutlet?.outletId ?? myAssignedOutlet?.id ?? null)
+    : (user?.outletId ?? user?.assignedOutletId ?? user?.canteenOutletId ?? user?.assignedOutlet?.outletId ?? user?.assignedOutlet?.id ?? null);
   const displayName = String(user?.fullName || user?.name || user?.username || 'Cashier').replace(/\s+/g, ' ').trim();
   const greeting = getTimeGreeting(now.getHours());
 
@@ -34,9 +38,12 @@ export default function CashierDashboardPage() {
   const [queueFilter, setQueueFilter] = useState('all');
 
   const fetchDashboardData = useCallback(async (isRefresh = false) => {
+    if (!myAssignedOutletLoaded && canteensLoading && !assignedOutlet) {
+      return;
+    }
     if (!assignedOutlet) {
       setSummary(null); setLiveOrders([]); setTodayOrders([]);
-      setError('No canteen is assigned to this cashier. Please contact an administrator.');
+      setError('You are not assigned to any canteen outlet. Please contact an administrator.');
       setLoading(false); setRefreshing(false);
       return;
     }
@@ -73,14 +80,24 @@ export default function CashierDashboardPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [assignedOutlet]);
+  }, [assignedOutlet, myAssignedOutletLoaded, canteensLoading]);
 
   useEffect(() => {
     fetchDashboardData();
     if (!assignedOutlet) return undefined;
     const timer = window.setInterval(() => fetchDashboardData(true), 30000);
-    const unsubscribe = subscribeToOrderSync(() => fetchDashboardData(true), () => fetchDashboardData(true));
-    return () => { window.clearInterval(timer); unsubscribe(); };
+    const handleScopeChange = () => fetchDashboardData(true);
+    const unsubscribe = subscribeToOrderSync(handleScopeChange, handleScopeChange);
+    window.addEventListener('campus-changed', handleScopeChange);
+    window.addEventListener('academic-year-changed', handleScopeChange);
+    window.addEventListener('cms-auth-login', handleScopeChange);
+    return () => {
+      window.clearInterval(timer);
+      unsubscribe();
+      window.removeEventListener('campus-changed', handleScopeChange);
+      window.removeEventListener('academic-year-changed', handleScopeChange);
+      window.removeEventListener('cms-auth-login', handleScopeChange);
+    };
   }, [assignedOutlet, fetchDashboardData]);
 
   // Payment Breakdown calculated from today's orders
@@ -103,33 +120,51 @@ export default function CashierDashboardPage() {
     const total = cash + upi + card + wallet + other || 1;
     const cashPct = Math.round((cash / total) * 100);
     const upiPct = Math.round((upi / total) * 100);
-    const cardPct = Math.round(((card + wallet) / total) * 100);
+    const cardWallet = card + wallet;
+    const cardPct = Math.round((cardWallet / total) * 100);
 
     return {
       cash,
       upi,
       card,
       wallet,
+      cardWallet,
       other,
       cashPct,
       upiPct,
       cardPct,
-      totalSales: cash + upi + card + wallet + other
+      totalSales: cash + upi + cardWallet + other
     };
   }, [todayOrders]);
 
-  // Queue table rows from live orders
+  // Filter live orders strictly to active kitchen/counter statuses (exclude Collected / Completed / Cancelled / Refunded)
+  const activeQueueOrders = useMemo(() => {
+    if (!Array.isArray(liveOrders)) return [];
+    const activeStatuses = new Set(['placed', 'accepted', 'preparing', 'ready for pickup', 'ready']);
+    return liveOrders.filter(o => activeStatuses.has(String(o?.status || '').trim().toLowerCase()));
+  }, [liveOrders]);
+
+  // Queue table rows from active orders
   const queueRows = useMemo(() => {
-    if (!liveOrders || liveOrders.length === 0) return [];
-    return liveOrders.slice(0, 5).map(o => [
-      o.token || o.orderId || '-',
+    if (activeQueueOrders.length === 0) return [];
+    return activeQueueOrders.slice(0, 5).map(o => [
+      (
+        <span key="tok" style={{ display: 'inline-block', lineHeight: 1.25 }}>
+          <strong style={{ fontSize: '12.5px' }}>{o.token || '-'}</strong>
+          {o.orderId ? (
+            <small style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)', fontWeight: 500 }}>
+              {o.orderId}
+            </small>
+          ) : null}
+        </span>
+      ),
       (typeof o.customer === 'object' ? o.customer?.name || o.customer?.fullName : o.customer) || o.customerName || '—',
       o.itemCount ?? (Array.isArray(o.items) ? o.items.length : '—'),
       formatCurrency(o.total || o.totalAmount || 0),
-      o.payment?.status || o.paymentStatus || 'Unknown',
+      o.payment?.status || o.paymentStatus || 'Pending',
       o.status || 'Unknown'
     ]);
-  }, [liveOrders]);
+  }, [activeQueueOrders]);
 
   const orderQueue = useMemo(() => {
     const uniqueOrders = new Map();
@@ -165,7 +200,7 @@ export default function CashierDashboardPage() {
         }
       }
       return [
-        o.token || o.id || o.orderId || '-',
+        o.orderId ? `${o.token || ''} • ${o.orderId}` : (o.token || o.id || '-'),
         o.payment?.method || o.paymentMethod || 'Unknown',
         formatCurrency(o.totalAmount || o.total || 0),
         timeStr
@@ -173,7 +208,8 @@ export default function CashierDashboardPage() {
     });
   }, [todayOrders]);
 
-  const activeCount = summary?.activeOrders !== undefined ? summary.activeOrders : liveOrders.length;
+  const activeCount = summary?.activeOrders !== undefined ? summary.activeOrders : activeQueueOrders.length;
+  const pendingPaymentCount = activeQueueOrders.filter(o => String(o.payment?.status || o.paymentStatus || '').toLowerCase() === 'pending').length;
   const todaySales = summary?.todayRevenue !== undefined ? summary.todayRevenue : paymentBreakdown.totalSales;
   const totalOrdersCount = summary?.todayOrders !== undefined ? summary.todayOrders : todayOrders.length;
   const completedCount = todayOrders.filter(o => /^(collected|completed)$/i.test(String(o.status || ''))).length;
@@ -314,14 +350,14 @@ export default function CashierDashboardPage() {
             <b>Payment Methods Breakdown</b>
           </div>
           <div className="breakdown" style={{ flex: '1 1 auto' }}>
-            <div className="donut" style={{ background: paymentBreakdown.totalSales > 0 ? `conic-gradient(var(--color-primary, #2563eb) 0 ${paymentBreakdown.cash / paymentBreakdown.totalSales * 100}%, #8b5cf6 0 ${(paymentBreakdown.cash + paymentBreakdown.upi) / paymentBreakdown.totalSales * 100}%, var(--color-success, #059669) 0 ${(paymentBreakdown.cash + paymentBreakdown.upi + paymentBreakdown.card) / paymentBreakdown.totalSales * 100}%, var(--text-muted, #94a3b8) 0 100%)` : 'var(--bg-subtle)' }}>
+            <div className="donut" style={{ background: paymentBreakdown.totalSales > 0 ? `conic-gradient(var(--color-primary, #2563eb) 0 ${paymentBreakdown.cash / paymentBreakdown.totalSales * 100}%, #8b5cf6 0 ${(paymentBreakdown.cash + paymentBreakdown.upi) / paymentBreakdown.totalSales * 100}%, var(--color-success, #059669) 0 ${(paymentBreakdown.cash + paymentBreakdown.upi + paymentBreakdown.cardWallet) / paymentBreakdown.totalSales * 100}%, var(--text-muted, #94a3b8) 0 100%)` : 'var(--bg-subtle)' }}>
               <b>{formatCurrency(paymentBreakdown.totalSales).split('.')[0]}</b>
               <small>Today's Sales</small>
             </div>
             <div>
               <p>🔵 Cash — {formatCurrency(paymentBreakdown.cash)} ({paymentBreakdown.cashPct}%)</p>
               <p>🟣 UPI / QR — {formatCurrency(paymentBreakdown.upi)} ({paymentBreakdown.upiPct}%)</p>
-              <p>🟢 Card / Wallet — {formatCurrency(paymentBreakdown.card)} ({paymentBreakdown.cardPct}%)</p>
+              <p>🟢 Card / Wallet — {formatCurrency(paymentBreakdown.cardWallet)} ({paymentBreakdown.cardPct}%)</p>
               {paymentBreakdown.other > 0 && <p>Other — {formatCurrency(paymentBreakdown.other)}</p>}
             </div>
           </div>
@@ -350,8 +386,12 @@ export default function CashierDashboardPage() {
             <b>Operational Status &amp; Counter Alerts</b>
           </div>
           <div className="mini" style={{ flex: '1 1 auto' }}>
-            <p>{activeCount} orders currently in kitchen preparation queue</p>
-            <p>{todayOrders.filter(o => String(o.payment?.status || o.paymentStatus || '').toLowerCase() === 'pending').length} orders pending payment confirmation</p>
+            <p>{activeCount} {activeCount === 1 ? 'order' : 'orders'} currently in kitchen preparation queue</p>
+            {pendingPaymentCount > 0 ? (
+              <p>{pendingPaymentCount} {pendingPaymentCount === 1 ? 'order' : 'orders'} pending payment confirmation</p>
+            ) : (
+              <p style={{ color: 'var(--text-muted)' }}>No active orders pending payment confirmation</p>
+            )}
           </div>
         </section>
 

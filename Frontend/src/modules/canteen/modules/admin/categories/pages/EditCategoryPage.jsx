@@ -6,6 +6,7 @@ import { CategoryForm } from '../components/CategoryForm';
 import { EmptyState } from '../../../../components/common/EmptyState';
 import { Button } from '../../../../components/common/Button';
 import { LayoutGrid, ArrowLeft } from 'lucide-react';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 
 export const EditCategoryPage = () => {
   const { id } = useParams();
@@ -16,14 +17,14 @@ export const EditCategoryPage = () => {
 
   const handleUpdate = async (formData) => {
     await updateCategory(id, formData);
-    navigate(`/admin-dashboard/canteen/categories/${id}`);
+    navigate(adminCanteenPath(`categories/${id}`));
   };
 
   const handleBack = () => {
     if (window.history.length > 1) {
       navigate(-1);
     } else {
-      navigate('/admin-dashboard/canteen/categories');
+      navigate(adminCanteenPath('categories'));
     }
   };
 
@@ -41,7 +42,7 @@ export const EditCategoryPage = () => {
         <PageHeader
           title="Edit Food Category"
           breadcrumbItems={[
-            { label: 'Food Categories', path: '/admin-dashboard/canteen/categories' },
+            { label: 'Food Categories', path: adminCanteenPath('categories') },
             { label: 'Edit' }
           ]}
         />
@@ -50,7 +51,7 @@ export const EditCategoryPage = () => {
           title="Category Not Found"
           message={`No food category found with identifier "${id}".`}
           actionLabel="Return to Categories List"
-          onAction={() => navigate('/admin-dashboard/canteen/categories')}
+          onAction={() => navigate(adminCanteenPath('categories'))}
         />
       </div>
     );
@@ -62,8 +63,8 @@ export const EditCategoryPage = () => {
         title={`Edit Category: ${category.name}`}
         description={`Modify menu display order #${category.displayOrder}, active state, or description.`}
         breadcrumbItems={[
-          { label: 'Food Categories', path: '/admin-dashboard/canteen/categories' },
-          { label: category.name, path: `/admin-dashboard/canteen/categories/${id}` },
+          { label: 'Food Categories', path: adminCanteenPath('categories') },
+          { label: category.name, path: adminCanteenPath(`categories/${id}`) },
           { label: 'Edit' }
         ]}
         actions={

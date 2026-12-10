@@ -1,14 +1,35 @@
-import { useState } from "react";
-import { Lock, Eye, EyeOff, AlertCircle, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  ArrowRight,
+  Lock,
+  User,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  CheckCircle2,
+  ShieldCheck,
+  X,
+} from "lucide-react";
+import generalSettingsIcon from "@/assets/sidebar-3d/general-settings.svg";
 import ThemeSettingsCard from "@/shared/components/ThemeSettingsCard.jsx";
 import ParentLayout from "../components/ParentLayout.jsx";
-import { Modal, Toast } from "@/shared/components/Ui.jsx";
+import { useParentPortal } from "../context/ParentPortalContext.jsx";
+import { getStoredParentProfile } from "../parentData.js";
+import { Toast } from "@/shared/components/Ui.jsx";
 import { getApiErrorMessage } from "@/api/axios.js";
 import { changeParentPassword } from "@/api/parentApi.js";
+import "@/modules/faculty/styles/FacultySettings.css";
 import "../ParentDashboard.css";
 
 export default function ParentSettingsPage() {
-  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const navigate = useNavigate();
+  const { parentUser, availableChildren = [] } = useParentPortal() || {};
+  const parentProfile = parentUser || getStoredParentProfile(parentUser?.id) || {};
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState("password"); // "password" | "profile"
+
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -17,9 +38,31 @@ export default function ParentSettingsPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+  const [passwordSuccess, setPasswordSuccess] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
 
-  const resetPasswordModalState = () => {
+  const pwdCriteria = {
+    minLength: (newPassword || "").length >= 6,
+    hasUpper: /[A-Z]/.test(newPassword || ""),
+    hasNumber: /[0-9]/.test(newPassword || ""),
+    hasSpecial: /[^A-Za-z0-9]/.test(newPassword || ""),
+  };
+  const metCount = Object.values(pwdCriteria).filter(Boolean).length;
+  const strengthLabel =
+    !newPassword
+      ? ""
+      : metCount <= 1
+      ? "Weak"
+      : metCount <= 3
+      ? "Medium"
+      : "Strong";
+  const strengthColor =
+    metCount <= 1 ? "#ef4444" : metCount <= 3 ? "#f59e0b" : "#16a34a";
+  const strengthPercent = (metCount / 4) * 100;
+  const isConfirmEntered = Boolean(confirmPassword);
+  const isPasswordsMatch = isConfirmEntered && newPassword === confirmPassword;
+
+  const resetPasswordState = () => {
     setOldPassword("");
     setNewPassword("");
     setConfirmPassword("");
@@ -27,24 +70,38 @@ export default function ParentSettingsPage() {
     setShowNewPassword(false);
     setShowConfirmPassword(false);
     setFormError("");
+    setPasswordSuccess(false);
   };
 
-  const openPasswordModal = () => {
-    resetPasswordModalState();
-    setPasswordModalOpen(true);
+  const openGeneralModal = (tab = "password") => {
+    resetPasswordState();
+    setActiveTab(tab);
+    setModalOpen(true);
   };
 
-  const closePasswordModal = () => {
+  const closeGeneralModal = () => {
     if (isSubmitting) return;
-    resetPasswordModalState();
-    setPasswordModalOpen(false);
+    resetPasswordState();
+    setModalOpen(false);
   };
+
+  useEffect(() => {
+    if (!modalOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape" && !isSubmitting) {
+        setModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [modalOpen, isSubmitting]);
 
   const handleChangePassword = async (e) => {
     if (e) e.preventDefault();
     if (isSubmitting) return;
 
     setFormError("");
+    setPasswordSuccess(false);
 
     if (!oldPassword.trim() || !newPassword || !confirmPassword) {
       setFormError("Please fill in all password fields.");
@@ -102,9 +159,13 @@ export default function ParentSettingsPage() {
         /* ignore storage cleanup errors */
       }
 
-      resetPasswordModalState();
-      setPasswordModalOpen(false);
+      resetPasswordState();
+      setPasswordSuccess(true);
       setToastMessage(successMsg);
+      setTimeout(() => {
+        setModalOpen(false);
+        setPasswordSuccess(false);
+      }, 900);
     } catch (err) {
       const status = err?.response?.status;
       const apiMsg = getApiErrorMessage(err);
@@ -125,235 +186,319 @@ export default function ParentSettingsPage() {
   return (
     <ParentLayout
       title="Settings"
-      subtitle="Account security credentials and password management"
+      subtitle="Manage your parent account, profile settings, password, and appearance preferences."
       breadcrumb={["Parent Portal", "Settings"]}
     >
       <div className="parent-dashboard-wrapper">
         <Toast message={toastMessage} onClose={() => setToastMessage("")} />
-        <div style={{ marginBottom: "20px" }}>
+
+        {/* Two-card Settings Grid matching Transport/Staff Settings layout */}
+        <div className="faculty-settings-grid" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(320px, 380px))", gap: "20px", marginTop: "6px" }}>
+          <article className="faculty-settings-card is-featured">
+            <div className="faculty-settings-card-body">
+              <div className="faculty-settings-card-header">
+                <div className="faculty-settings-card-icon">
+                  <img
+                    className="faculty-settings-card-image"
+                    src={generalSettingsIcon}
+                    alt=""
+                    aria-hidden="true"
+                  />
+                </div>
+                <h3>General Settings</h3>
+              </div>
+              <p>
+                Manage personal profile details, contact information, update account password, and security preferences.
+              </p>
+            </div>
+            <div className="faculty-settings-card-footer">
+              <button
+                type="button"
+                className="cms-btn cms-btn-primary"
+                onClick={() => openGeneralModal("password")}
+              >
+                Manage General Settings <ArrowRight size={14} />
+              </button>
+            </div>
+          </article>
+
           <ThemeSettingsCard />
         </div>
 
-        {/* Account Security & Password */}
-        <div className="parent-card">
-          <div className="parent-card-header">
-            <h3 className="parent-card-title">
-              <Lock size={18} /> Account Security &amp; Password
-            </h3>
-          </div>
-          <div
-            className="parent-card-body"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: 16,
-            }}
-          >
-            <div>
-              <strong style={{ fontSize: 14.5, display: "block", marginBottom: 2 }}>
-                Change Parent Login Password
-              </strong>
-              <span style={{ fontSize: 13, color: "var(--cms-muted)" }}>
-                Keep your account secure with a strong password of at least 6 characters.
-              </span>
-            </div>
-            <button
-              type="button"
-              className="cms-btn cms-btn-outline"
-              onClick={openPasswordModal}
-            >
-              <Lock size={14} /> Update Password
-            </button>
-          </div>
-        </div>
-
-        {/* Change Password Modal */}
-        {passwordModalOpen && (
-          <Modal
-            title="Change Account Password"
-            onClose={closePasswordModal}
-            size="md"
-            footer={
-              <>
+        {/* General Settings Management Modal */}
+        {modalOpen && (
+          <div className="faculty-settings-modal-overlay" onClick={closeGeneralModal}>
+            <div className="faculty-settings-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="faculty-settings-modal-head">
+                <h2>
+                  <ShieldCheck size={20} className="faculty-settings-shield-icon" />
+                  General Settings Management
+                </h2>
                 <button
                   type="button"
-                  className="cms-btn cms-btn-outline"
-                  onClick={closePasswordModal}
-                  disabled={isSubmitting}
+                  className="faculty-settings-modal-close"
+                  onClick={closeGeneralModal}
+                  aria-label="Close"
                 >
-                  Cancel
+                  <X size={18} />
                 </button>
+              </div>
+
+              <div className="faculty-settings-tabs" role="tablist" aria-label="General settings">
                 <button
-                  type="submit"
-                  form="parent-change-password-form"
-                  className="cms-btn cms-btn-primary"
-                  disabled={isSubmitting}
-                >
-                  <ShieldCheck size={15} />
-                  {isSubmitting ? "Updating Password..." : "Update Password"}
-                </button>
-              </>
-            }
-          >
-            <form
-              id="parent-change-password-form"
-              onSubmit={handleChangePassword}
-              style={{ display: "flex", flexDirection: "column", gap: 14 }}
-              noValidate
-            >
-              {formError && (
-                <div
-                  role="alert"
-                  style={{
-                    display: "flex",
-                    alignItems: "flex-start",
-                    gap: 8,
-                    padding: "10px 12px",
-                    borderRadius: 8,
-                    background: "rgba(239, 68, 68, 0.1)",
-                    border: "1px solid rgba(239, 68, 68, 0.3)",
-                    color: "#dc2626",
-                    fontSize: 13,
-                    fontWeight: 500,
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "password"}
+                  className={`faculty-settings-tab-btn ${activeTab === "password" ? "is-active" : ""}`}
+                  onClick={() => {
+                    setActiveTab("password");
+                    setFormError("");
+                    setPasswordSuccess(false);
                   }}
                 >
-                  <AlertCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-                  <span>{formError}</span>
-                </div>
+                  <Lock size={15} /> Reset / Change Password
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === "profile"}
+                  className={`faculty-settings-tab-btn ${activeTab === "profile" ? "is-active" : ""}`}
+                  onClick={() => setActiveTab("profile")}
+                >
+                  <User size={15} /> Profile Details
+                </button>
+              </div>
+
+              {activeTab === "password" && (
+                <form onSubmit={handleChangePassword} noValidate>
+                  <div className="faculty-settings-modal-body">
+                    {formError && (
+                      <div className="faculty-settings-alert error" role="alert">
+                        <AlertCircle size={16} style={{ flexShrink: 0 }} />
+                        <span>{formError}</span>
+                      </div>
+                    )}
+                    {passwordSuccess && (
+                      <div className="faculty-settings-alert success">
+                        <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
+                        <span>Password updated successfully!</span>
+                      </div>
+                    )}
+
+                    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                      <div className="faculty-settings-field">
+                        <label htmlFor="old-pass">Current Password</label>
+                        <div className="faculty-settings-password-wrap">
+                          <input
+                            id="old-pass"
+                            type={showOldPassword ? "text" : "password"}
+                            placeholder="Enter current password"
+                            value={oldPassword}
+                            onChange={(e) => {
+                              setOldPassword(e.target.value);
+                              if (formError) setFormError("");
+                            }}
+                            autoComplete="current-password"
+                            disabled={isSubmitting}
+                            required
+                          />
+                          <button
+                            type="button"
+                            className="faculty-settings-password-toggle"
+                            onClick={() => setShowOldPassword((v) => !v)}
+                            aria-label={showOldPassword ? "Hide current password" : "Show current password"}
+                            tabIndex={-1}
+                            disabled={isSubmitting}
+                          >
+                            {showOldPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="faculty-settings-field">
+                        <label htmlFor="new-pass">New Password</label>
+                        <div className="faculty-settings-password-wrap">
+                          <input
+                            id="new-pass"
+                            type={showNewPassword ? "text" : "password"}
+                            placeholder="Enter new password (min 6 characters)"
+                            value={newPassword}
+                            onChange={(e) => {
+                              setNewPassword(e.target.value);
+                              if (formError) setFormError("");
+                            }}
+                            autoComplete="new-password"
+                            disabled={isSubmitting}
+                            required
+                          />
+                          <button
+                            type="button"
+                            className="faculty-settings-password-toggle"
+                            onClick={() => setShowNewPassword((v) => !v)}
+                            aria-label={showNewPassword ? "Hide new password" : "Show new password"}
+                            tabIndex={-1}
+                            disabled={isSubmitting}
+                          >
+                            {showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                          </button>
+                        </div>
+                        {newPassword.length > 0 ? (
+                          <div className="faculty-password-strength-box">
+                            <div className="faculty-password-strength-label">
+                              <span>Password Strength</span>
+                              <span style={{ color: strengthColor, fontWeight: 700 }}>
+                                {strengthLabel}
+                              </span>
+                            </div>
+                            <div className="faculty-password-strength-bar-bg">
+                              <div
+                                className="faculty-password-strength-bar-fill"
+                                style={{ width: `${strengthPercent}%`, backgroundColor: strengthColor }}
+                              />
+                            </div>
+                            <div className="faculty-password-criteria-list">
+                              <span className={`faculty-password-criteria-item ${pwdCriteria.minLength ? "met" : ""}`}>
+                                {pwdCriteria.minLength ? "✓" : "○"} Min. 6 chars
+                              </span>
+                              <span className={`faculty-password-criteria-item ${pwdCriteria.hasUpper ? "met" : ""}`}>
+                                {pwdCriteria.hasUpper ? "✓" : "○"} 1 Uppercase (A-Z)
+                              </span>
+                              <span className={`faculty-password-criteria-item ${pwdCriteria.hasNumber ? "met" : ""}`}>
+                                {pwdCriteria.hasNumber ? "✓" : "○"} 1 Number (0-9)
+                              </span>
+                              <span className={`faculty-password-criteria-item ${pwdCriteria.hasSpecial ? "met" : ""}`}>
+                                {pwdCriteria.hasSpecial ? "✓" : "○"} 1 Symbol (!@#$)
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="faculty-settings-hint">
+                            Include uppercase letters, numbers, and symbols for high strength.
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="faculty-settings-field">
+                        <label htmlFor="conf-pass">Confirm New Password</label>
+                        <div className="faculty-settings-password-wrap">
+                          <input
+                            id="conf-pass"
+                            type={showConfirmPassword ? "text" : "password"}
+                            placeholder="Re-enter new password"
+                            value={confirmPassword}
+                            onChange={(e) => {
+                              setConfirmPassword(e.target.value);
+                              if (formError) setFormError("");
+                            }}
+                            autoComplete="new-password"
+                            disabled={isSubmitting}
+                            required
+                          />
+                          <button
+                            type="button"
+                            className="faculty-settings-password-toggle"
+                            onClick={() => setShowConfirmPassword((v) => !v)}
+                            aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                            tabIndex={-1}
+                            disabled={isSubmitting}
+                          >
+                            {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                          </button>
+                        </div>
+                        {isConfirmEntered && (
+                          <div style={{ marginTop: 4 }}>
+                            {isPasswordsMatch ? (
+                              <span style={{ fontSize: 11, color: "#16a34a", fontWeight: 600 }}>
+                                ✓ Passwords match
+                              </span>
+                            ) : (
+                              <span style={{ fontSize: 11, color: "#dc2626", fontWeight: 600 }}>
+                                ✕ Passwords do not match
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="faculty-settings-modal-foot">
+                    <button
+                      type="button"
+                      className="cms-btn cms-btn-ghost"
+                      onClick={closeGeneralModal}
+                      disabled={isSubmitting}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="cms-btn cms-btn-primary"
+                      disabled={isSubmitting}
+                    >
+                      {isSubmitting ? "Updating Password..." : "Update Password"}
+                    </button>
+                  </div>
+                </form>
               )}
 
-              <div>
-                <label className="cms-label" htmlFor="old-pass">
-                  Current Password *
-                </label>
-                <div style={{ position: "relative" }}>
-                  <input
-                    id="old-pass"
-                    type={showOldPassword ? "text" : "password"}
-                    className="cms-input"
-                    style={{ paddingRight: 38 }}
-                    placeholder="Enter current password"
-                    value={oldPassword}
-                    onChange={(e) => {
-                      setOldPassword(e.target.value);
-                      if (formError) setFormError("");
-                    }}
-                    autoComplete="current-password"
-                    disabled={isSubmitting}
-                    required
-                  />
-                  <button
-                    type="button"
-                    aria-label={showOldPassword ? "Hide current password" : "Show current password"}
-                    onClick={() => setShowOldPassword((v) => !v)}
-                    disabled={isSubmitting}
-                    style={{
-                      position: "absolute",
-                      right: 10,
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      background: "none",
-                      border: "none",
-                      color: "var(--cms-muted)",
-                      cursor: "pointer",
-                      padding: 2,
-                      display: "flex",
-                    }}
-                  >
-                    {showOldPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
+              {activeTab === "profile" && (
+                <div>
+                  <div className="faculty-settings-modal-body">
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+                      <div className="faculty-settings-field">
+                        <label>Guardian Name</label>
+                        <input type="text" value={parentProfile.name || "—"} disabled />
+                      </div>
+                      <div className="faculty-settings-field">
+                        <label>Relation</label>
+                        <input type="text" value={parentProfile.relation || "Parent / Guardian"} disabled />
+                      </div>
+                      <div className="faculty-settings-field">
+                        <label>Primary Mobile</label>
+                        <input type="text" value={parentProfile.mobile || "—"} disabled />
+                      </div>
+                      <div className="faculty-settings-field">
+                        <label>Primary Email</label>
+                        <input type="text" value={parentProfile.email || "—"} disabled />
+                      </div>
+                      <div className="faculty-settings-field" style={{ gridColumn: "1 / -1" }}>
+                        <label>Linked Students</label>
+                        <input
+                          type="text"
+                          value={
+                            availableChildren.length > 0
+                              ? availableChildren.map((c) => c.name).filter(Boolean).join(", ")
+                              : "—"
+                          }
+                          disabled
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="faculty-settings-modal-foot">
+                    <button
+                      type="button"
+                      className="cms-btn cms-btn-ghost"
+                      onClick={closeGeneralModal}
+                    >
+                      Close
+                    </button>
+                    <button
+                      type="button"
+                      className="cms-btn cms-btn-primary"
+                      onClick={() => {
+                        closeGeneralModal();
+                        navigate("/parent-dashboard/profile");
+                      }}
+                    >
+                      Open My Profile <ArrowRight size={14} />
+                    </button>
+                  </div>
                 </div>
-              </div>
-
-              <div>
-                <label className="cms-label" htmlFor="new-pass">
-                  New Password *
-                </label>
-                <div style={{ position: "relative" }}>
-                  <input
-                    id="new-pass"
-                    type={showNewPassword ? "text" : "password"}
-                    className="cms-input"
-                    style={{ paddingRight: 38 }}
-                    placeholder="Enter new password (min 6 characters)"
-                    value={newPassword}
-                    onChange={(e) => {
-                      setNewPassword(e.target.value);
-                      if (formError) setFormError("");
-                    }}
-                    autoComplete="new-password"
-                    disabled={isSubmitting}
-                    required
-                  />
-                  <button
-                    type="button"
-                    aria-label={showNewPassword ? "Hide new password" : "Show new password"}
-                    onClick={() => setShowNewPassword((v) => !v)}
-                    disabled={isSubmitting}
-                    style={{
-                      position: "absolute",
-                      right: 10,
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      background: "none",
-                      border: "none",
-                      color: "var(--cms-muted)",
-                      cursor: "pointer",
-                      padding: 2,
-                      display: "flex",
-                    }}
-                  >
-                    {showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label className="cms-label" htmlFor="conf-pass">
-                  Confirm New Password *
-                </label>
-                <div style={{ position: "relative" }}>
-                  <input
-                    id="conf-pass"
-                    type={showConfirmPassword ? "text" : "password"}
-                    className="cms-input"
-                    style={{ paddingRight: 38 }}
-                    placeholder="Re-enter new password"
-                    value={confirmPassword}
-                    onChange={(e) => {
-                      setConfirmPassword(e.target.value);
-                      if (formError) setFormError("");
-                    }}
-                    autoComplete="new-password"
-                    disabled={isSubmitting}
-                    required
-                  />
-                  <button
-                    type="button"
-                    aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
-                    onClick={() => setShowConfirmPassword((v) => !v)}
-                    disabled={isSubmitting}
-                    style={{
-                      position: "absolute",
-                      right: 10,
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      background: "none",
-                      border: "none",
-                      color: "var(--cms-muted)",
-                      cursor: "pointer",
-                      padding: 2,
-                      display: "flex",
-                    }}
-                  >
-                    {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-              </div>
-            </form>
-          </Modal>
+              )}
+            </div>
+          </div>
         )}
       </div>
     </ParentLayout>

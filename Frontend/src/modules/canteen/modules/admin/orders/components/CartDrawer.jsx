@@ -40,7 +40,7 @@ export const CartDrawer = ({
   const { success, error } = useToast();
 
   const [paymentMethod, setPaymentMethod] = useState('Cash');
-  const [customerName, setCustomerName] = useState(() => user?.fullName || user?.name || 'Mrs. Sunitha (Canteen Admin)');
+  const [customerName, setCustomerName] = useState(() => user?.fullName || user?.name || 'Walk-in / Counter Order');
   const [customerPhone, setCustomerPhone] = useState(() => user?.phone || '9876543210');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [gstPercent, setGstPercent] = useState(5.0);
@@ -187,7 +187,7 @@ export const CartDrawer = ({
 
     const payload = {
       outletId: Number(effectiveOutletId),
-      customerName: (customerName || user?.fullName || user?.name || 'Mrs. Sunitha (Canteen Admin)').trim(),
+      customerName: (customerName || user?.fullName || user?.name || 'Walk-in / Counter Order').trim(),
       customerRole: user?.role || 'Admin',
       status: 'Accepted',
       paymentStatus: 'Paid',
@@ -536,8 +536,17 @@ export const CartDrawer = ({
                               {item.name}
                             </span>
                           </div>
-                          <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                            {formatCurrency(item.price)} each
+                          <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                            <span>{formatCurrency(item.price)} each</span>
+                            {(item.remainingCapacity !== undefined && item.remainingCapacity !== null) && (
+                              <span style={{
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                color: quantity >= Number(item.remainingCapacity) ? '#b45309' : '#059669'
+                              }}>
+                                • {Number(item.remainingCapacity)} left
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>

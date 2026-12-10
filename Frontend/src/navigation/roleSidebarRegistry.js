@@ -18,7 +18,9 @@ export const STUDENT_SIDEBAR_NAVIGATION = Object.freeze(
       label,
       route: `/student-dashboard${path ? `/${path}` : ""}`,
       section,
-      availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE],
+      availableActions: moduleKey === "syllabus"
+        ? [ACTIONS.VIEW]
+        : [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE],
     })),
   ),
 );
@@ -222,23 +224,25 @@ export const RECEPTIONIST_SIDEBAR_NAVIGATION = Object.freeze([
   { id: "receptionist-help-support", permissionKey: "settings", label: "Help & Support", route: "/non-teaching-dashboard/support", section: "Operations & Help", legacyPermissionKeys: ["settings"], availableActions: [ACTIONS.VIEW] },
 ]);
 
-export const CANTEEN_ADMIN_SIDEBAR_NAVIGATION = Object.freeze([
-  { id: "canteen-admin-dashboard", permissionKey: "canteen-dashboard", label: "Dashboard", route: "/admin-dashboard/canteen", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management", "dashboard"], availableActions: [ACTIONS.VIEW] },
-  { id: "canteen-admin-menu", permissionKey: "canteen-menu", label: "Menu", route: "/admin-dashboard/canteen/menu", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
-  { id: "canteen-admin-orders", permissionKey: "canteen-orders", label: "Orders", route: "/admin-dashboard/canteen/orders", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
-  { id: "canteen-admin-inventory", permissionKey: "canteen-inventory", label: "Inventory", route: "/admin-dashboard/canteen/inventory", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
-  { id: "canteen-admin-outlets", permissionKey: "canteen-outlets", label: "Outlets", route: "/admin-dashboard/canteen/outlets", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
-  { id: "canteen-admin-categories", permissionKey: "canteen-categories", label: "Categories", route: "/admin-dashboard/canteen/categories", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
-  { id: "canteen-admin-reports", permissionKey: "canteen-reports", label: "Reports", route: "/admin-dashboard/canteen/reports", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.EXPORT] },
-  { id: "canteen-admin-feedback", permissionKey: "canteen-feedback", label: "Feedback", route: "/admin-dashboard/canteen/feedback", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
-  { id: "canteen-admin-wallets", permissionKey: "canteen-wallets", label: "Wallets", route: "/admin-dashboard/canteen/wallets", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
-  { id: "canteen-admin-settings", permissionKey: "canteen-settings", label: "Settings", route: "/admin-dashboard/canteen/settings", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.EDIT] },
-  { id: "canteen-admin-profile", permissionKey: "profile", label: "My Profile", route: "/admin-dashboard/canteen/profile", section: "HR & Self Service", legacyPermissionKeys: ["my-profile"], availableActions: [ACTIONS.VIEW, ACTIONS.EDIT] },
-  { id: "canteen-admin-my-attendance", permissionKey: "staff-attendance", label: "My Attendance", route: "/admin-dashboard/canteen/my-attendance", section: "HR & Self Service", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE] },
-  { id: "canteen-admin-leave", permissionKey: "staff-leave-management", label: "Staff Leave", route: "/admin-dashboard/canteen/leave", section: "HR & Self Service", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
-  { id: "canteen-admin-reimbursements", permissionKey: "reimbursement", label: "Reimbursements", route: "/admin-dashboard/canteen/reimbursements", section: "HR & Self Service", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE] },
-  { id: "canteen-admin-holidays", permissionKey: "holiday-management", label: "Holidays", route: "/admin-dashboard/canteen/holidays", section: "HR & Self Service", availableActions: [ACTIONS.VIEW] },
+export const CANTEEN_MANAGER_SIDEBAR_NAVIGATION = Object.freeze([
+  { id: "canteen-manager-dashboard", permissionKey: "canteen-dashboard", label: "Dashboard", route: "/canteen-manager", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management", "dashboard"], availableActions: [ACTIONS.VIEW] },
+  { id: "canteen-manager-menu", permissionKey: "canteen-menu", label: "Menu", route: "/canteen-manager/menu", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
+  { id: "canteen-manager-orders", permissionKey: "canteen-orders", label: "Orders", route: "/canteen-manager/orders", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
+  { id: "canteen-manager-inventory", permissionKey: "canteen-inventory", label: "Inventory", route: "/canteen-manager/inventory", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
+  { id: "canteen-manager-outlets", permissionKey: "canteen-outlets", label: "Outlets", route: "/canteen-manager/outlets", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
+  { id: "canteen-manager-categories", permissionKey: "canteen-categories", label: "Categories", route: "/canteen-manager/categories", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
+  { id: "canteen-manager-reports", permissionKey: "canteen-reports", label: "Reports", route: "/canteen-manager/reports", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.EXPORT] },
+  { id: "canteen-manager-feedback", permissionKey: "canteen-feedback", label: "Feedback", route: "/canteen-manager/feedback", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
+  { id: "canteen-manager-wallets", permissionKey: "canteen-wallets", label: "Wallets", route: "/canteen-manager/wallets", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
+  { id: "canteen-manager-settings", permissionKey: "canteen-settings", label: "Settings", route: "/canteen-manager/settings", section: "Campus Canteen", legacyPermissionKeys: ["canteen-management"], availableActions: [ACTIONS.VIEW, ACTIONS.EDIT] },
+  { id: "canteen-manager-profile", permissionKey: "profile", label: "My Profile", route: "/canteen-manager/profile", section: "HR & Self Service", legacyPermissionKeys: ["my-profile"], availableActions: [ACTIONS.VIEW, ACTIONS.EDIT] },
+  { id: "canteen-manager-my-attendance", permissionKey: "staff-attendance", label: "My Attendance", route: "/canteen-manager/my-attendance", section: "HR & Self Service", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE] },
+  { id: "canteen-manager-leave", permissionKey: "staff-leave-management", label: "Staff Leave", route: "/canteen-manager/leave", section: "HR & Self Service", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
+  { id: "canteen-manager-reimbursements", permissionKey: "reimbursement", label: "Reimbursements", route: "/canteen-manager/reimbursements", section: "HR & Self Service", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE] },
+  { id: "canteen-manager-holidays", permissionKey: "holiday-management", label: "Holidays", route: "/canteen-manager/holidays", section: "HR & Self Service", availableActions: [ACTIONS.VIEW] },
 ]);
+
+export const CANTEEN_ADMIN_SIDEBAR_NAVIGATION = CANTEEN_MANAGER_SIDEBAR_NAVIGATION;
 
 export const CASHIER_SIDEBAR_NAVIGATION = Object.freeze([
   { id: "cashier-dashboard", permissionKey: "dashboard", label: "Dashboard", route: "/cashier-dashboard", section: "Campus Canteen", legacyPermissionKeys: ["canteen-pos"], availableActions: [ACTIONS.VIEW] },
@@ -285,7 +289,8 @@ export const ROLE_SIDEBAR_MODULE_KEYS = Object.freeze({
   RECEPTIONIST: RECEPTIONIST_SIDEBAR_NAVIGATION.map((item) => item.id),
   NON_TEACHING: RECEPTIONIST_SIDEBAR_NAVIGATION.map((item) => item.id),
   NON_TEACHING_STAFF: RECEPTIONIST_SIDEBAR_NAVIGATION.map((item) => item.id),
-  CANTEEN_ADMIN: CANTEEN_ADMIN_SIDEBAR_NAVIGATION.map((item) => item.id),
+  CANTEEN_MANAGER: CANTEEN_MANAGER_SIDEBAR_NAVIGATION.map((item) => item.id),
+  CANTEEN_ADMIN: CANTEEN_MANAGER_SIDEBAR_NAVIGATION.map((item) => item.id),
   CANTEEN_STAFF: CANTEEN_STAFF_SIDEBAR_NAVIGATION.map((item) => item.id),
   CANTEEN_CHEF: CANTEEN_STAFF_SIDEBAR_NAVIGATION.map((item) => item.id),
   CHEF: CANTEEN_STAFF_SIDEBAR_NAVIGATION.map((item) => item.id),

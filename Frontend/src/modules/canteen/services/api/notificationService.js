@@ -1,5 +1,12 @@
 import { axiosInstance } from './apiClient';
 
+const unwrapPayload = (response) => {
+  if (response && typeof response === 'object' && 'data' in response && 'success' in response) {
+    return response.data ?? response;
+  }
+  return response?.data ?? response;
+};
+
 /**
  * Service for Notification REST API endpoints
  */
@@ -20,7 +27,7 @@ export const notificationService = {
     const queryString = query.toString();
     const endpoint = `/notifications${queryString ? `?${queryString}` : ''}`;
     const response = await axiosInstance.get(endpoint);
-    return response.data?.data || response.data;
+    return unwrapPayload(response);
   },
 
   /**
@@ -28,7 +35,7 @@ export const notificationService = {
    */
   async getUnreadCounts() {
     const response = await axiosInstance.get('/notifications/unread-count');
-    return response.data?.data || response.data || { totalUnread: 0, orderUnread: 0, inventoryUnread: 0, systemUnread: 0 };
+    return unwrapPayload(response) || { totalUnread: 0, orderUnread: 0, inventoryUnread: 0, systemUnread: 0 };
   },
 
   /**
@@ -36,31 +43,31 @@ export const notificationService = {
    */
   async markAsRead(id) {
     const response = await axiosInstance.put(`/notifications/${id}/read`);
-    return response.data?.data || response.data;
+    return unwrapPayload(response);
   },
 
   /**
    * Mark all notifications as read for current user/role
    */
   async markAllAsRead() {
-    const response = await axiosInstance.put('/notifications/mark-all-read');
-    return response.data?.data || response.data;
+    const response = await axiosInstance.put('/notifications/read-all');
+    return unwrapPayload(response);
   },
 
   /**
-   * Delete a single notification
+   * Dismiss / mark a single notification as read (backend uses PUT /notifications/{id}/read)
    */
   async deleteNotification(id) {
-    const response = await axiosInstance.delete(`/notifications/${id}`);
-    return response.data?.data || response.data;
+    const response = await axiosInstance.put(`/notifications/${id}/read`);
+    return unwrapPayload(response);
   },
 
   /**
-   * Clear all notifications
+   * Clear/mark all notifications read for current user
    */
   async clearAll() {
-    const response = await axiosInstance.delete('/notifications/clear-all');
-    return response.data?.data || response.data;
+    const response = await axiosInstance.put('/notifications/read-all');
+    return unwrapPayload(response);
   }
 };
 

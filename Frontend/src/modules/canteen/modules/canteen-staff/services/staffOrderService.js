@@ -6,7 +6,41 @@
 
 import { apiClient, API_ENDPOINTS } from '../../../services/api';
 import { ORDER_STATUS } from '../../../constants/appConstants';
-import { isSameIstDate } from '../../../utils/formatters';
+import { formatTimeIST, isSameIstDate, parseUtcDate } from '../../../utils/formatters';
+
+export const formatDurationHMS = (totalSeconds) => {
+  const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+};
+
+const inFlightStartPrepMap = new Map();
+
+const extractPositiveMinutes = (obj) => {
+  if (!obj || typeof obj !== 'object') return null;
+  const rawVal =
+    obj.preparationTimeMinutes ??
+    obj.PreparationTimeMinutes ??
+    obj.prepTimeMinutes ??
+    obj.PrepTimeMinutes ??
+    obj.preparationTime ??
+    obj.PreparationTime ??
+    obj.prepTime ??
+    obj.PrepTime ??
+    obj.estimatedPrepTime ??
+    obj.EstimatedPrepTime ??
+    obj.estimatedPrepMinutes ??
+    obj.EstimatedPrepMinutes ??
+    obj.cookingTime ??
+    obj.CookingTime ??
+    obj.slaMinutes ??
+    obj.SlaMinutes ??
+    null;
+  const parsed = Number(rawVal);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+};
 
 /**
  * Safely parses and normalizes outlet ID to positive integer for backend model binding.
@@ -179,25 +213,47 @@ export const normalizeOrder = (raw) => {
     variant: item.variant ?? item.Variant ?? item.variantName ?? item.notes ?? '',
     category: item.category ?? item.Category ?? '',
     categoryId: item.categoryId ?? item.CategoryId ?? null,
-    stationId: item.stationId ?? item.StationId ?? null
+    stationId: item.stationId ?? item.StationId ?? null,
+    preparationTimeMinutes: extractPositiveMinutes(item)
   }));
 
   const rawTimeline = raw.timeline ?? raw.Timeline ?? raw.orderTimelines ?? raw.OrderTimelines ?? [];
-  const timeline = Array.isArray(rawTimeline) && rawTimeline.length > 0
-    ? rawTimeline.map((tl) => ({
-      status: normalizeOrderStatus(tl.status ?? tl.Status ?? status),
-      timestamp: tl.timestamp ?? tl.Timestamp ?? (tl.createdAt ? new Date(tl.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'),
-      note: tl.note ?? tl.Note ?? '',
-      operator: tl.operator ?? tl.Operator ?? 'Staff',
-      fullTimestamp: tl.fullTimestamp ?? tl.createdAt ?? null
-    }))
+  const hasRealTimeline = Array.isArray(rawTimeline) && rawTimeline.length > 0;
+  const timeline = hasRealTimeline
+    ? rawTimeline.map((tl) => {
+      const rawTs = tl.timestamp ?? tl.Timestamp;
+      const isoFromTs =
+        typeof rawTs === 'string' && /^\d{4}-\d{2}-\d{2}/.test(rawTs.trim())
+          ? rawTs.trim()
+          : null;
+      return {
+        status: normalizeOrderStatus(tl.status ?? tl.Status ?? status),
+        timestamp: rawTs ?? (tl.createdAt ? formatTimeIST(tl.createdAt) : '—'),
+        note: tl.note ?? tl.Note ?? '',
+        operator: tl.operator ?? tl.Operator ?? 'Staff',
+        fullTimestamp:
+          tl.fullTimestamp ??
+          tl.FullTimestamp ??
+          tl.createdAt ??
+          tl.CreatedAt ??
+          tl.updatedAt ??
+          tl.UpdatedAt ??
+          tl.timestampUtc ??
+          tl.TimestampUtc ??
+          tl.recordedAt ??
+          tl.RecordedAt ??
+          isoFromTs ??
+          null
+      };
+    })
     : createdAt
       ? [
         {
           status,
-          timestamp: new Date(createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          timestamp: formatTimeIST(createdAt),
           note: `Order ${status}`,
-          operator: 'System'
+          operator: 'System',
+          fullTimestamp: createdAt
         }
       ]
       : [];
@@ -249,9 +305,26 @@ export const normalizeOrder = (raw) => {
     }
   }
 
-  let prepStartedAt = raw.prepStartedAt ?? raw.preparationStartedAt ?? raw.preparingAt ?? raw.PreparingAt ?? null;
-  if (!prepStartedAt && Array.isArray(timeline)) {
+  let prepStartedAt =
+    raw.preparationStartedAt ??
+    raw.PreparationStartedAt ??
+    raw.preparation_started_at ??
+    raw.prepStartedAt ??
+    raw.PrepStartedAt ??
+    raw.preparingAt ??
+    raw.PreparingAt ??
+    raw.startedAt ??
+    raw.StartedAt ??
+    raw.kitchenStartedAt ??
+    raw.KitchenStartedAt ??
+    null;
+
+  if (!prepStartedAt && hasRealTimeline) {
     for (const t of timeline) {
+      if (isStatusPreparing(t.status) && t.fullTimestamp) {
+        prepStartedAt = t.fullTimestamp;
+        break;
+      }
       if (t.note && t.note.includes('PREP_STARTED:')) {
         const match = t.note.match(/PREP_STARTED:([^\s;]+)/);
         if (match && match[1]) {
@@ -259,18 +332,49 @@ export const normalizeOrder = (raw) => {
           break;
         }
       }
+      if (t.note && t.note.includes('PREP_COMPLETED:')) {
+        const startMatch = t.note.match(/start=([^\s;]+)/);
+        if (startMatch && startMatch[1]) {
+          prepStartedAt = startMatch[1];
+          break;
+        }
+      }
     }
   }
 
-  let prepCompletedAt = raw.prepCompletedAt ?? raw.preparationCompletedAt ?? raw.readyAt ?? raw.ReadyAt ?? null;
-  let prepDurationSeconds = Number(raw.prepDurationSeconds ?? raw.preparationDurationSeconds ?? 0);
-  let prepDurationFormatted = raw.prepDurationFormatted ?? '';
+  if (!prepStartedAt && isStatusPreparing(status)) {
+    const rawUpdatedAt = raw.updatedAt ?? raw.UpdatedAt ?? null;
+    if (rawUpdatedAt) {
+      const updatedObj = parseUtcDate(rawUpdatedAt);
+      const createdObj = parseUtcDate(createdAt);
+      if (updatedObj && (!createdObj || updatedObj.getTime() > createdObj.getTime())) {
+        prepStartedAt = rawUpdatedAt;
+      }
+    }
+  }
+
+  let prepCompletedAt =
+    raw.preparationCompletedAt ??
+    raw.PreparationCompletedAt ??
+    raw.preparation_completed_at ??
+    raw.prepCompletedAt ??
+    raw.PrepCompletedAt ??
+    raw.readyAt ??
+    raw.ReadyAt ??
+    null;
+  let prepDurationSeconds = Number(
+    raw.prepDurationSeconds ??
+    raw.preparationDurationSeconds ??
+    raw.preparation_duration_seconds ??
+    0
+  );
+  let prepDurationFormatted = '';
 
   if (Array.isArray(timeline)) {
     for (const t of timeline) {
       if (t.note && t.note.includes('PREP_COMPLETED:')) {
         const durMatch = t.note.match(/duration=(\d+)s?/);
-        if (durMatch && durMatch[1]) {
+        if (durMatch && durMatch[1] && prepDurationSeconds <= 0) {
           prepDurationSeconds = parseInt(durMatch[1], 10);
         }
         const startMatch = t.note.match(/start=([^\s;]+)/);
@@ -281,15 +385,31 @@ export const normalizeOrder = (raw) => {
         if (endMatch && endMatch[1] && !prepCompletedAt) {
           prepCompletedAt = endMatch[1];
         }
+      } else if (!prepCompletedAt && isStatusReady(t.status) && t.fullTimestamp) {
+        prepCompletedAt = t.fullTimestamp;
       }
     }
   }
 
-  if (prepDurationSeconds > 0 && !prepDurationFormatted) {
-    const mins = Math.floor(prepDurationSeconds / 60);
-    const secs = prepDurationSeconds % 60;
-    prepDurationFormatted = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  if (prepDurationSeconds <= 0 && prepStartedAt && prepCompletedAt) {
+    const startObj = parseUtcDate(prepStartedAt);
+    const endObj = parseUtcDate(prepCompletedAt);
+    if (startObj && endObj) {
+      prepDurationSeconds = Math.max(0, Math.floor((endObj.getTime() - startObj.getTime()) / 1000));
+    }
   }
+
+  if (prepDurationSeconds > 0 || (prepStartedAt && prepCompletedAt)) {
+    prepDurationFormatted = formatDurationHMS(prepDurationSeconds);
+  }
+
+  const orderConfiguredMinutes = extractPositiveMinutes(raw);
+  const itemConfiguredMinutesList = items
+    .map((it) => it.preparationTimeMinutes)
+    .filter((m) => Number.isFinite(m) && m > 0);
+  const configuredPrepMinutes =
+    orderConfiguredMinutes ??
+    (itemConfiguredMinutesList.length > 0 ? Math.max(...itemConfiguredMinutesList) : null);
 
   const resolvedOutletId = cleanOutletId(raw.outletId ?? raw.OutletId) ?? raw.outletId ?? raw.OutletId ?? null;
 
@@ -319,13 +439,17 @@ export const normalizeOrder = (raw) => {
     collectedAt,
     cancelledAt: raw.cancelledAt ?? raw.CancelledAt ?? null,
     prepStartedAt,
+    preparationStartedAt: prepStartedAt,
     prepCompletedAt,
+    preparationCompletedAt: prepCompletedAt,
     prepDurationSeconds,
-    prepDurationFormatted
+    prepDurationFormatted,
+    configuredPrepMinutes
   };
 };
 
 export const staffOrderService = {
+  formatDurationHMS,
   /**
    * GET /api/v1/canteen-orders
    * Retrieve all canteen orders from live backend API.
@@ -390,12 +514,23 @@ export const staffOrderService = {
 
     const byMenuItemId = {};
     const byItemName = {};
+    const prepMinutesByMenuItemId = {};
+    const prepMinutesByItemName = {};
     const outletCategoryIds = new Set();
 
     menuList.forEach((m) => {
       const catId = m.categoryId ?? m.CategoryId;
       const itemId = m.id ?? m.Id ?? m.menuItemId;
       const itemName = (m.name ?? m.Name ?? '').trim().toLowerCase();
+      const itemPrepMins = extractPositiveMinutes(m);
+      if (itemPrepMins !== null) {
+        if (itemId !== undefined && itemId !== null) {
+          prepMinutesByMenuItemId[String(itemId)] = itemPrepMins;
+        }
+        if (itemName) {
+          prepMinutesByItemName[itemName] = itemPrepMins;
+        }
+      }
       if (catId !== undefined && catId !== null) {
         const strCatId = String(catId);
         outletCategoryIds.add(strCatId);
@@ -427,7 +562,8 @@ export const staffOrderService = {
 
     return {
       stations,
-      itemStationMap: { byMenuItemId, byItemName }
+      itemStationMap: { byMenuItemId, byItemName },
+      itemPrepTimeMap: { byMenuItemId: prepMinutesByMenuItemId, byItemName: prepMinutesByItemName }
     };
   },
 
@@ -488,7 +624,7 @@ export const staffOrderService = {
     };
 
     const response = await apiClient.patch(API_ENDPOINTS.ORDERS.UPDATE_STATUS(orderId), payload);
-    const raw = response?.data ?? response;
+    const raw = response?.data?.order ?? response?.data ?? response?.order ?? response;
     const updatedOrder = normalizeOrder(raw);
     if (isStatusCompleted(canonicalStatus)) {
       updatedOrder.completedAt = new Date().toISOString();
@@ -519,21 +655,96 @@ export const staffOrderService = {
     return updated;
   },
 
-  startPreparation: async (orderId, operatorName = 'Kitchen Staff') => {
-    const prepStartedAt = new Date().toISOString();
-    const updated = await staffOrderService.updateOrderStatus(
-      orderId,
-      ORDER_STATUS.PREPARING,
-      `PREP_STARTED:${prepStartedAt} by ${operatorName}`,
-      operatorName
-    );
-    updated.prepStartedAt = prepStartedAt;
-    return updated;
+  startPreparation: async (orderId, operatorName = 'Kitchen Staff', existingOrder = null) => {
+    const key = String(orderId ?? '').trim();
+    if (!key) {
+      throw new Error('Missing order ID for starting preparation.');
+    }
+
+    // Do not transition an order that is already in Preparing or beyond
+    if (
+      existingOrder &&
+      (isStatusPreparing(existingOrder.status) ||
+        isStatusReady(existingOrder.status) ||
+        isStatusCompleted(existingOrder.status))
+    ) {
+      if (existingOrder.prepStartedAt) {
+        return existingOrder;
+      }
+      const latest = await staffOrderService.getOrderById(orderId).catch(() => null);
+      return latest || existingOrder;
+    }
+
+    if (inFlightStartPrepMap.has(key)) {
+      return inFlightStartPrepMap.get(key);
+    }
+
+    const requestPromise = (async () => {
+      try {
+        let updated;
+        try {
+          updated = await staffOrderService.updateOrderStatus(
+            orderId,
+            ORDER_STATUS.PREPARING,
+            `Preparation started by ${operatorName}`,
+            operatorName
+          );
+        } catch (err) {
+          const msg = String(err?.message || '');
+          if (/invalid status transition/i.test(msg) || /already\s+preparing/i.test(msg)) {
+            const latest = await staffOrderService.getOrderById(orderId).catch(() => null);
+            if (
+              latest &&
+              (isStatusPreparing(latest.status) ||
+                isStatusReady(latest.status) ||
+                isStatusCompleted(latest.status))
+            ) {
+              return latest;
+            }
+          }
+          throw err;
+        }
+
+        if (!updated?.prepStartedAt) {
+          const detailed = await staffOrderService.getOrderById(orderId).catch(() => null);
+          if (detailed?.prepStartedAt) {
+            return detailed;
+          }
+          const serverStartAt = updated?.updatedAt || updated?.UpdatedAt || new Date().toISOString();
+          updated = {
+            ...updated,
+            prepStartedAt: serverStartAt,
+            preparationStartedAt: serverStartAt
+          };
+        }
+
+        return updated;
+      } finally {
+        inFlightStartPrepMap.delete(key);
+      }
+    })();
+
+    inFlightStartPrepMap.set(key, requestPromise);
+    return requestPromise;
   },
 
-  markReadyForPickup: async (orderId, operatorName = 'Kitchen Staff') => {
+  markReadyForPickup: async (orderId, operatorName = 'Kitchen Staff', existingOrder = null) => {
     const prepCompletedAt = new Date().toISOString();
-    const note = `PREP_COMPLETED:end=${prepCompletedAt} by ${operatorName}`;
+    const existingStart = existingOrder?.prepStartedAt || null;
+    let durationSecs = 0;
+    if (existingStart) {
+      const startObj = parseUtcDate(existingStart);
+      const endObj = parseUtcDate(prepCompletedAt);
+      if (startObj && endObj) {
+        durationSecs = Math.max(0, Math.floor((endObj.getTime() - startObj.getTime()) / 1000));
+      }
+    }
+    const metaParts = [`end=${prepCompletedAt}`];
+    if (existingStart) {
+      metaParts.push(`start=${existingStart}`);
+      metaParts.push(`duration=${durationSecs}s`);
+    }
+    const note = `PREP_COMPLETED:${metaParts.join(';')} by ${operatorName}`;
 
     let updated;
     try {
@@ -562,8 +773,28 @@ export const staffOrderService = {
       }
     }
 
+    const resolvedStart = updated.prepStartedAt || existingStart || null;
+    const resolvedEnd = updated.prepCompletedAt || prepCompletedAt;
+    let resolvedDuration = updated.prepDurationSeconds || durationSecs;
+    if (resolvedDuration <= 0 && resolvedStart && resolvedEnd) {
+      const startObj = parseUtcDate(resolvedStart);
+      const endObj = parseUtcDate(resolvedEnd);
+      if (startObj && endObj) {
+        resolvedDuration = Math.max(0, Math.floor((endObj.getTime() - startObj.getTime()) / 1000));
+      }
+    }
+
     updated.status = ORDER_STATUS.READY_FOR_PICKUP;
-    updated.prepCompletedAt = prepCompletedAt;
+    if (resolvedStart) {
+      updated.prepStartedAt = resolvedStart;
+      updated.preparationStartedAt = resolvedStart;
+    }
+    updated.prepCompletedAt = resolvedEnd;
+    updated.preparationCompletedAt = resolvedEnd;
+    updated.prepDurationSeconds = resolvedDuration;
+    if (resolvedStart || resolvedDuration > 0) {
+      updated.prepDurationFormatted = formatDurationHMS(resolvedDuration);
+    }
     return updated;
   },
 

@@ -5,6 +5,7 @@ import { useCategories } from '../hooks/useCategories';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { Button } from '../../../../components/common/Button';
 import { CategoryForm } from '../components/CategoryForm';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 
 export const AddCategoryPage = () => {
   const navigate = useNavigate();
@@ -12,14 +13,14 @@ export const AddCategoryPage = () => {
 
   const handleCreate = async (formData) => {
     const created = await createCategory(formData);
-    navigate(`/admin-dashboard/canteen/categories/${created.id}`);
+    navigate(adminCanteenPath(`categories/${created.id}`));
   };
 
   const handleBack = () => {
     if (window.history.length > 1) {
       navigate(-1);
     } else {
-      navigate('/admin-dashboard/canteen/categories');
+      navigate(adminCanteenPath('categories'));
     }
   };
 
@@ -29,7 +30,7 @@ export const AddCategoryPage = () => {
         title="Add New Food Category"
         description="Define a new food classification for menu organization (e.g., Breakfast, Meals, Beverages)."
         breadcrumbItems={[
-          { label: 'Food Categories', path: '/admin-dashboard/canteen/categories' },
+          { label: 'Food Categories', path: adminCanteenPath('categories') },
           { label: 'Add Category' }
         ]}
         actions={

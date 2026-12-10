@@ -9,10 +9,33 @@ import { CanteenTable } from '../components/CanteenTable';
 import { Pagination } from '../../../../components/common/Pagination';
 import { ConfirmationModal } from '../../../../components/common/ConfirmationModal';
 import { PlusCircle } from 'lucide-react';
+import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
+import { useCampusContext } from '@/context/CampusContext';
+
+const campusNameOf = (campus) => campus?.name || campus?.campusName || campus?.campusCode || '';
+const campusIdOf = (campus) => campus?.id ?? campus?.campusId ?? '';
+
+const outletMatchesCampus = (outlet, campus) => {
+  if (!campus) return true;
+  const selectedId = campusIdOf(campus);
+  const outletCampusId = outlet.campusId ?? outlet.CampusId;
+  if (selectedId && outletCampusId != null && String(outletCampusId) !== '') {
+    return String(outletCampusId) === String(selectedId);
+  }
+
+  const outletCampus = typeof outlet.campus === 'object'
+    ? campusNameOf(outlet.campus)
+    : outlet.campus;
+  return String(outletCampus || '').trim().toLowerCase() === campusNameOf(campus).trim().toLowerCase();
+};
 
 export const CanteenListPage = () => {
   const navigate = useNavigate();
   const { canteens, loading, toggleCanteenStatus, refreshCanteens } = useCanteens();
+  const { campuses, activeCampuses, selectedCampus, selectedCampusId, setSelectedCampus } = useCampusContext();
+  const campusOptions = activeCampuses.length > 0 ? activeCampuses : campuses;
+  const selectedCampusKey = String(selectedCampusId || campusIdOf(selectedCampus) || '');
+  const selectedCampusName = campusNameOf(selectedCampus);
 
   // Ensure latest list is loaded when navigating to outlets page
   useEffect(() => {
@@ -23,7 +46,6 @@ export const CanteenListPage = () => {
 
   // Search & Filters state
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCampus, setSelectedCampus] = useState('ALL');
   const [selectedStatus, setSelectedStatus] = useState('ALL');
 
   // Pagination state
@@ -34,9 +56,17 @@ export const CanteenListPage = () => {
   const [canteenToToggle, setCanteenToToggle] = useState(null);
   const [isToggling, setIsToggling] = useState(false);
 
+  // The navbar campus is the scope for the outlet API and this list filter.
+  const campusCanteens = useMemo(() => {
+    if (!selectedCampus) return canteens;
+    return canteens
+      .filter(c => outletMatchesCampus(c, selectedCampus))
+      .map(c => ({ ...c, campus: selectedCampusName || c.campus }));
+  }, [canteens, selectedCampus, selectedCampusName]);
+
   // Filter canteens
   const filteredCanteens = useMemo(() => {
-    return canteens.filter(c => {
+    return campusCanteens.filter(c => {
       // Search term
       if (searchTerm) {
         const query = searchTerm.toLowerCase();
@@ -49,11 +79,6 @@ export const CanteenListPage = () => {
         }
       }
 
-      // Campus filter
-      if (selectedCampus !== 'ALL' && c.campus !== selectedCampus) {
-        return false;
-      }
-
       // Status filter
       if (selectedStatus !== 'ALL' && c.status !== selectedStatus) {
         return false;
@@ -61,7 +86,7 @@ export const CanteenListPage = () => {
 
       return true;
     });
-  }, [canteens, searchTerm, selectedCampus, selectedStatus]);
+  }, [campusCanteens, searchTerm, selectedStatus]);
 
   // Sort canteens with recently added first (by createdAt or outletId descending)
   const sortedCanteens = useMemo(() => {
@@ -81,7 +106,6 @@ export const CanteenListPage = () => {
 
   const handleResetFilters = () => {
     setSearchTerm('');
-    setSelectedCampus('ALL');
     setSelectedStatus('ALL');
     setCurrentPage(1);
   };
@@ -112,7 +136,7 @@ export const CanteenListPage = () => {
           <Button
             variant="primary"
             icon={PlusCircle}
-            onClick={() => navigate('/admin-dashboard/canteen/outlets/create')}
+            onClick={() => navigate(adminCanteenPath('outlets/create'))}
           >
             Add Canteen Outlet
           </Button>
@@ -120,14 +144,19 @@ export const CanteenListPage = () => {
       />
 
       {/* Summary KPI Cards */}
-      <CanteenSummaryCards canteens={canteens} />
+      <CanteenSummaryCards canteens={campusCanteens} />
 
       {/* Filter Bar */}
       <CanteenFilters
         searchTerm={searchTerm}
         onSearchChange={(val) => { setSearchTerm(val); setCurrentPage(1); }}
-        selectedCampus={selectedCampus}
-        onCampusChange={(val) => { setSelectedCampus(val); setCurrentPage(1); }}
+        campuses={campusOptions}
+        selectedCampus={selectedCampusKey}
+        onCampusChange={(val) => {
+          const campus = campusOptions.find(c => String(campusIdOf(c)) === String(val));
+          if (campus) setSelectedCampus(campus);
+          setCurrentPage(1);
+        }}
         selectedStatus={selectedStatus}
         onStatusChange={(val) => { setSelectedStatus(val); setCurrentPage(1); }}
         onReset={handleResetFilters}
