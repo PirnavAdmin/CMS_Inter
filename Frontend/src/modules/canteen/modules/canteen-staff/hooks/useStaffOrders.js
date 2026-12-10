@@ -145,6 +145,7 @@ export const useStaffOrders = (outletOverride = null) => {
       });
     } catch (err) {
       console.error('Failed to load staff orders:', err);
+      setOrders([]);
       setError(err.message || outletsError || 'Unable to load orders from server.');
     } finally {
       isFetchingRef.current = false;

@@ -6,6 +6,20 @@ import { getAuthUser, getAuthItem } from '@/modules/auth/authStorage.js';
 
 const CanteenContext = createContext(null);
 
+const isCanteenStaffSession = () => {
+  try {
+    const parsedUser = getAuthUser();
+    const roleStr = `${parsedUser?.role || ''} ${parsedUser?.roleCode || ''} ${parsedUser?.roleType || ''} ${getAuthItem('role') || ''}`.toLowerCase();
+    const pathStr = typeof window !== 'undefined' ? (window.location?.pathname || '').toLowerCase() : '';
+    return (
+      pathStr.startsWith('/canteen-staff-dashboard') ||
+      /chef|canteen.?staff/.test(roleStr)
+    );
+  } catch {
+    return false;
+  }
+};
+
 const getScopedOutletStorageKey = () => {
   try {
     const user = getAuthUser();
@@ -22,11 +36,13 @@ const getScopedOutletStorageKey = () => {
 };
 
 export const CanteenProvider = ({ children }) => {
+  const isStaffSession = isCanteenStaffSession();
   const [canteens, setCanteens] = useState([]);
   const [myAssignedOutlet, setMyAssignedOutlet] = useState(null);
   const [myAssignedOutletLoaded, setMyAssignedOutletLoaded] = useState(false);
-  const [selectedCampus, setSelectedCampus] = useState('Main Campus');
+  const [selectedCampus, setSelectedCampus] = useState(() => (isStaffSession ? '' : 'Main Campus'));
   const [selectedOutlet, setSelectedOutletState] = useState(() => {
+    if (isStaffSession) return 'ALL';
     try {
       const saved = localStorage.getItem(getScopedOutletStorageKey()) || localStorage.getItem('cms_selected_outlet');
       if (saved === '4' || saved === 'WH-01') return 'ALL';
@@ -43,10 +59,11 @@ export const CanteenProvider = ({ children }) => {
     let val = String(outletId || 'ALL');
     if (val === '4' || val === 'WH-01') val = 'ALL';
     setSelectedOutletState(val);
+    if (isCanteenStaffSession()) return;
     try {
       localStorage.setItem(getScopedOutletStorageKey(), val);
     } catch {
-      // Backend not running, skip
+      // ignore storage error
     }
   }, []);
 
@@ -60,7 +77,7 @@ export const CanteenProvider = ({ children }) => {
   }, [canteens, selectedOutlet]);
 
   const availableCampuses = useMemo(() => {
-    const list = Array.isArray(CAMPUSES) ? [...CAMPUSES] : [];
+    const list = !isCanteenStaffSession() && Array.isArray(CAMPUSES) ? [...CAMPUSES] : [];
     canteens.forEach(c => {
       const campName = typeof c?.campus === 'object' ? (c.campus?.name || c.campus?.id) : c?.campus;
       if (campName && !list.includes(campName)) {
@@ -73,36 +90,49 @@ export const CanteenProvider = ({ children }) => {
   const loadCanteens = useCallback(async () => {
     try {
       setLoading(true);
-      let shouldFetchAssigned = false;
-      try {
-        const parsedUser = getAuthUser();
-        const roleStr = `${parsedUser?.role || ''} ${parsedUser?.roleCode || ''} ${parsedUser?.roleType || ''} ${getAuthItem('role') || ''}`.toLowerCase();
-        const pathStr = typeof window !== 'undefined' ? (window.location?.pathname || '').toLowerCase() : '';
-        shouldFetchAssigned =
-          /chef|canteen.?staff|cashier/.test(roleStr) ||
-          pathStr.startsWith('/canteen-staff-dashboard') ||
-          pathStr.startsWith('/cashier-dashboard');
-      } catch {
-        shouldFetchAssigned = false;
+      const staffSession = isCanteenStaffSession();
+      let shouldFetchAssigned = staffSession;
+      if (!shouldFetchAssigned) {
+        try {
+          const parsedUser = getAuthUser();
+          const roleStr = `${parsedUser?.role || ''} ${parsedUser?.roleCode || ''} ${parsedUser?.roleType || ''} ${getAuthItem('role') || ''}`.toLowerCase();
+          const pathStr = typeof window !== 'undefined' ? (window.location?.pathname || '').toLowerCase() : '';
+          shouldFetchAssigned =
+            /chef|canteen.?staff|cashier/.test(roleStr) ||
+            pathStr.startsWith('/canteen-staff-dashboard') ||
+            pathStr.startsWith('/cashier-dashboard');
+        } catch {
+          shouldFetchAssigned = false;
+        }
       }
 
-      const [data, assignedRes] = await Promise.all([
+      const [outletsRes, assignedRes] = await Promise.allSettled([
         canteenService.getAll(),
-        shouldFetchAssigned ? canteenService.getMyAssigned() : Promise.resolve(null),
+        shouldFetchAssigned ? canteenService.getMyAssigned({ throwOnError: staffSession }) : Promise.resolve(null),
       ]);
 
-      const list = Array.isArray(data) ? data : [];
+      const list = outletsRes.status === 'fulfilled' && Array.isArray(outletsRes.value) ? outletsRes.value : [];
       setCanteens(list);
+
+      let nextError = null;
       if (shouldFetchAssigned) {
-        setMyAssignedOutlet(assignedRes || null);
+        if (assignedRes.status === 'fulfilled') {
+          setMyAssignedOutlet(assignedRes.value || null);
+        } else {
+          setMyAssignedOutlet(null);
+          nextError = assignedRes.reason?.message || 'Unable to load assigned canteen outlet from server.';
+        }
         setMyAssignedOutletLoaded(true);
+      } else if (outletsRes.status === 'rejected') {
+        nextError = outletsRes.reason?.message || 'Failed to load canteens';
       }
+
       setSelectedOutletState((prev) => {
         if (!prev || prev === 'ALL') return 'ALL';
         const stillExists = list.some((c) => String(c.outletId || c.id) === String(prev));
         return stillExists ? prev : 'ALL';
       });
-      setError(null);
+      setError(nextError);
     } catch (err) {
       console.warn('Failed to load canteens from backend API:', err.message);
       setError(err.message || 'Failed to load canteens');
@@ -116,11 +146,15 @@ export const CanteenProvider = ({ children }) => {
     loadCanteens();
 
     const handleScopeChange = () => {
-      try {
-        const saved = localStorage.getItem(getScopedOutletStorageKey());
-        setSelectedOutletState(saved && saved !== '4' && saved !== 'WH-01' ? saved : 'ALL');
-      } catch {
+      if (isCanteenStaffSession()) {
         setSelectedOutletState('ALL');
+      } else {
+        try {
+          const saved = localStorage.getItem(getScopedOutletStorageKey());
+          setSelectedOutletState(saved && saved !== '4' && saved !== 'WH-01' ? saved : 'ALL');
+        } catch {
+          setSelectedOutletState('ALL');
+        }
       }
       loadCanteens();
     };
@@ -157,7 +191,9 @@ export const CanteenProvider = ({ children }) => {
   const updateCanteen = useCallback(async (id, formData) => {
     try {
       const updated = await canteenService.update(id, formData);
-      setCanteens(prev => prev.map(c => c.id === id ? updated : c));
+      setCanteens(prev => prev.map(c =>
+        (String(c.id) === String(id) || String(c.outletId) === String(id)) ? updated : c
+      ));
       success('Canteen Updated', `Updated configuration for "${updated.name}".`);
       return updated;
     } catch (err) {

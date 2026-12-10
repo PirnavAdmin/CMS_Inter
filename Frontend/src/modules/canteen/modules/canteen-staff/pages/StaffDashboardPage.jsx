@@ -86,6 +86,7 @@ export const StaffDashboardPage = () => {
     loading: inventoryLoading,
     error: inventoryError,
     inventoryRestricted,
+    isUnassignedOutlet,
     refreshInventory
   } = useStaffInventory();
 
@@ -343,12 +344,17 @@ export const StaffDashboardPage = () => {
           <h1>
             <span aria-hidden="true">{String.fromCodePoint(0x2600, 0xFE0F)}</span> {greeting}, {name}!
           </h1>
-          {activeOutletName && (
+          {activeOutletName ? (
             <span className="staff-outlet-badge">
               <Store size={13} />
               {activeOutletName}
             </span>
-          )}
+          ) : isUnassignedOutlet ? (
+            <span className="staff-outlet-badge">
+              <Store size={13} />
+              No canteen assigned yet
+            </span>
+          ) : null}
         </div>
         <div className="staff-dashboard-actions">
           <span className="staff-updated">
@@ -365,9 +371,11 @@ export const StaffDashboardPage = () => {
         </div>
       </header>
 
-      {(ordersError || inventoryError) && (
+      {(isUnassignedOutlet || ordersError || inventoryError) && (
         <div role="alert" className="staff-dashboard-error">
-          {ordersError || inventoryError}
+          {isUnassignedOutlet
+            ? 'No canteen assigned yet. Please contact an administrator to assign you to a canteen outlet.'
+            : (ordersError || inventoryError)}
         </div>
       )}
 

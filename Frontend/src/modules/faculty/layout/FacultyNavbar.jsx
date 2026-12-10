@@ -38,6 +38,7 @@ export const STAFF_SEARCH_INDEX = [
   { id: "monthly-report", label: "Attendance Monthly Report", group: "ACADEMICS", moduleId: "monthly-report", keywords: "monthly report attendance defaulters percentage export matrix shortage" },
   { id: "marks", label: "Marks Entry", group: "ACADEMICS", moduleId: "marks", keywords: "marks evaluation exam marks entry evaluation score grades examination results test student marks subject test" },
   { id: "examduties", label: "Exam Duties", group: "ACADEMICS", moduleId: "examduties", keywords: "invigilation hall superintendent exam duty evaluation camp practical external chief invigilator duties center" },
+  { id: "questionpapers", label: "Question Papers", group: "ACADEMICS", moduleId: "questionpapers", keywords: "question papers previous year papers exam papers upload preview download pdf" },
   { id: "myattendance", label: "My Attendance", group: "HR & FINANCE", moduleId: "myattendance", keywords: "biometric punch logs clock in check in history hours worked faculty attendance daily log punch status biometric machine" },
   { id: "leave", label: "Leave Management", group: "HR & FINANCE", moduleId: "leave", keywords: "apply leave casual leave sick leave earned leave on duty od balance leave history cl sl el leave request permissions" },
   { id: "salary", label: "Salary & Payslips", group: "HR & FINANCE", moduleId: "salary", keywords: "payslip download salary slip ctc gross net pay deductions hra da pf allowances earnings payroll tax tds" },

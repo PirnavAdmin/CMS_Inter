@@ -71,6 +71,7 @@ export const TRANSPORT_MANAGER_SIDEBAR_NAVIGATION = Object.freeze(
 const FACULTY_LEGACY_KEYS = Object.freeze({
   marks: ["marks-evaluation"],
   examduties: ["examination"],
+  questionpapers: ["examination"],
   myattendance: ["staff-attendance"],
   leave: ["staff-leave-management"],
   salary: ["payroll"],
@@ -81,6 +82,7 @@ const FACULTY_LEGACY_KEYS = Object.freeze({
 
 const FACULTY_ROUTE_SEGMENTS = Object.freeze({
   examduties: "exam-duties",
+  questionpapers: "question-papers",
   myattendance: "my-attendance",
 });
 
@@ -94,6 +96,7 @@ const FACULTY_PERMISSION_KEYS = Object.freeze({
   attendance: "attendance",
   marks: "marks-evaluation",
   examduties: "examination",
+  questionpapers: "examination",
   myattendance: "staff-attendance",
   leave: "staff-leave-management",
   salary: "payroll",
