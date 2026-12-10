@@ -37,12 +37,20 @@ export const useStaffInventory = (outletOverride = null) => {
   } = useStaffOutlet();
 
   const outletId = cleanOutletId(outletOverride ?? activeOutletId);
+  const roleCombined = `${user?.roleCode || ''} ${user?.role || ''} ${user?.roleType || ''}`.toLowerCase();
+  const isCanteenStaffRole =
+    isStaffRestricted ||
+    /chef|canteen.?staff|canteen_chef/.test(roleCombined);
+  const isUnassignedOutlet = Boolean(isStaffRestricted && isAssignedOutletLoaded && !hasAssignedOutlet);
+
   const canViewInventory =
     perms.isSuperOrAdmin ||
+    isCanteenStaffRole ||
     !perms.hasFetched ||
     !Array.isArray(perms.permissions) ||
     perms.permissions.length === 0 ||
-    perms.can('canteen-inventory', ACTIONS.VIEW);
+    perms.can('canteen-inventory', ACTIONS.VIEW) ||
+    perms.can('canteen-staff', ACTIONS.VIEW);
 
   const sessionKey = useMemo(() => {
     const tokenSlice = (getAuthToken() || '').slice(-16);
@@ -67,16 +75,6 @@ export const useStaffInventory = (outletOverride = null) => {
     if (perms.loading && !perms.hasFetched) {
       return;
     }
-    if (!canViewInventory || forbiddenInventorySessions.has(sessionKey)) {
-      setKitchenStock([]);
-      setKitchenLedger([]);
-      setStockRequests([]);
-      setIncomingTransfers([]);
-      setInventoryRestricted(true);
-      setError(null);
-      setLoading(false);
-      return;
-    }
     if (!outletId) {
       setKitchenStock([]);
       setKitchenLedger([]);
@@ -85,10 +83,20 @@ export const useStaffInventory = (outletOverride = null) => {
       setInventoryRestricted(false);
       setError(
         outletsError ||
-        (isStaffRestricted && isAssignedOutletLoaded && !hasAssignedOutlet
-          ? 'You are not assigned to any canteen outlet. Please contact an administrator.'
+        (isUnassignedOutlet
+          ? 'No canteen assigned yet. Please contact an administrator.'
           : 'No active canteen outlet available.')
       );
+      setLoading(false);
+      return;
+    }
+    if (!canViewInventory || forbiddenInventorySessions.has(sessionKey)) {
+      setKitchenStock([]);
+      setKitchenLedger([]);
+      setStockRequests([]);
+      setIncomingTransfers([]);
+      setInventoryRestricted(true);
+      setError(null);
       setLoading(false);
       return;
     }
@@ -282,6 +290,7 @@ export const useStaffInventory = (outletOverride = null) => {
     loading,
     error,
     inventoryRestricted,
+    isUnassignedOutlet,
     refreshInventory: loadData,
     createRequest,
     updateRequest,

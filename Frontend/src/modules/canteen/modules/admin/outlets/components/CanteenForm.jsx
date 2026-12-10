@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FormInput } from '../../../../components/forms/FormInput';
 import { FormSelect } from '../../../../components/forms/FormSelect';
@@ -114,8 +114,16 @@ export const CanteenForm = ({
     return list;
   }, [canteenStaffList, formData.assignedCashier]);
 
+  const initializedOutletIdRef = useRef(null);
+
   useEffect(() => {
     if (initialValues && Object.keys(initialValues).length > 0) {
+      const targetId = String(initialValues.id ?? initialValues.outletId ?? '');
+      if (isEdit && targetId && initializedOutletIdRef.current === targetId) {
+        return;
+      }
+      initializedOutletIdRef.current = targetId;
+
       const chefFromStaff = initialValues.assignedStaff?.find(s => /chef|cook|kitchen/i.test(s.role))?.name;
       const cashierFromStaff = initialValues.assignedStaff?.find(s => /cashier|billing/i.test(s.role))?.name;
 
@@ -126,7 +134,7 @@ export const CanteenForm = ({
           ? campusName(navbarCampus)
           : initialValues.campus) || campusName(navbarCampus) || selectedCanteenCampus || '',
         location: initialValues.location || '',
-        contactPhone: initialValues.contactPhone || '',
+        contactPhone: initialValues.contactPhone || initialValues.contactNumber || '',
         contactEmail: initialValues.contactEmail || '',
         fssaiLicenseNumber: initialValues.fssaiLicenseNumber || initialValues.fssaiLicenseNo || '',
         fssaiValidTill: initialValues.fssaiValidTill ? String(initialValues.fssaiValidTill).split('T')[0] : '',
