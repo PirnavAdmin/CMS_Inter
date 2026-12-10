@@ -675,6 +675,25 @@
   overscroll-behavior: contain
 }
 
+/* The embedded canteen owns its page spacing; avoid centering it inside a
+   second padded, max-width container in the student portal. */
+.sp-content:has(> .student-canteen-host) {
+  padding: 0;
+}
+
+.student-canteen-host {
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+}
+
+.student-canteen-host :is([class*="contentArea"]) {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  padding: 18px 20px 28px;
+}
+
 .sp-page {
   display: grid;
   gap: 12px;

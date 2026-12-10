@@ -204,7 +204,8 @@ export default function StudentDashboard() {
   const [examsError, setExamsError] = useState("");
   const [attendanceData, setAttendanceData] = useState(null);
   const [attendanceError, setAttendanceError] = useState("");
-  const [latestResult, setLatestResult] = useState(null);
+  const [publishedResults, setPublishedResults] = useState([]);
+  const latestResult = publishedResults[0] || null;
   const [resultError, setResultError] = useState("");
   const resultPublished = Boolean(
     latestResult &&
@@ -247,14 +248,14 @@ export default function StudentDashboard() {
       if (attendanceResult.status === "fulfilled") setAttendanceData(summarizeAttendance(attendanceResult.value));
       else setAttendanceError("Unable to load attendance summary.");
       if (resultResponse.status === "fulfilled") {
-        const latest = resultResponse.value
+        const sortedResults = resultResponse.value
+          .filter((result) => read(result, "isPublished", "IsPublished") !== false)
           .slice()
-          .sort((left, right) =>
-            String(read(right, "publishedAt", "publishedDate") || "").localeCompare(
-              String(read(left, "publishedAt", "publishedDate") || ""),
-            ),
-          )[0] || null;
-        setLatestResult(latest);
+          .sort((left, right) => {
+            const publishedDate = (result) => String(read(result, "publishedAt", "PublishedAt", "publishedDate", "PublishedDate", "createdAt", "CreatedAt", "examDate", "ExamDate") || "");
+            return publishedDate(right).localeCompare(publishedDate(left));
+          });
+        setPublishedResults(sortedResults);
       }
       else setResultError("Unable to load latest result.");
     };
@@ -297,9 +298,12 @@ export default function StudentDashboard() {
   const feeValue = (key) => feeLoading ? "..." : feeSummary ? money(feeSummary[key]) : "-";
   const feeDate = feeLoading ? "Loading..." : feeSummary?.nextDueDate || "-";
   const attendance = attendanceData || { percentage: "—", present: "—", absent: "—", workingDays: "—" };
-  const resultRows = latestResult && read(latestResult, "isPublished", "IsPublished") !== false
-    ? [[read(latestResult, "examName", "ExamName", "examinationName", "ExaminationName") || "Latest Exam", `${Number(read(latestResult, "percentage", "Percentage") || 0)}%`, read(latestResult, "overallGrade", "OverallGrade", "grade", "Grade") || "—", read(latestResult, "finalResult", "FinalResult", "resultStatus", "ResultStatus", "status", "Status") || "Published"]]
-    : [];
+  const resultRows = publishedResults.slice(0, 3).map((result) => [
+    read(result, "examName", "ExamName", "examinationName", "ExaminationName") || "Examination",
+    `${Number(read(result, "percentage", "Percentage") || 0)}%`,
+    read(result, "overallGrade", "OverallGrade", "grade", "Grade") || "—",
+    read(result, "finalResult", "FinalResult", "resultStatus", "ResultStatus", "status", "Status") || "Published",
+  ]);
   return (
     <div className="sp-page sp-dashboard-page">
 
