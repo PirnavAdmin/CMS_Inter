@@ -67,7 +67,7 @@ function isExamCellRole(roleLower) {
 }
 
 function isAdminRole(roleLower) {
-  if (isSuperAdminRole(roleLower) || isCanteenAdminRole(roleLower)) return false;
+  if (isSuperAdminRole(roleLower) || isCanteenManagerRole(roleLower)) return false;
   return roleLower === "admin" || roleLower === "administrator" || roleLower === "college admin" || roleLower === "principal" || roleLower === "dean";
 }
 
@@ -459,4 +459,80 @@ export function resolveNotificationTarget(notif, authUser = null) {
   if (isNonTeachingRole(roleLower)) return "/non-teaching-dashboard";
   if (isAdminRole(roleLower)) return roleLower === "principal" ? "/principal-dashboard" : "/admin-dashboard";
   return "/faculty-dashboard";
+}
+
+const GENERIC_PORTAL_ROOTS = new Set([
+  "/",
+  "/admin-dashboard",
+  "/principal-dashboard",
+  "/faculty-dashboard",
+  "/non-teaching-dashboard",
+  "/student-dashboard",
+  "/parent-dashboard",
+  "/accountant-dashboard",
+  "/cashier-dashboard",
+  "/exam-cell-dashboard",
+  "/warden-dashboard",
+  "/driver",
+  "/inventory-dashboard",
+  "/transport-manager",
+  "/transport-manager/overview",
+  "/canteen-manager",
+  "/canteen-staff-dashboard",
+  "/super-admin/dashboard",
+]);
+
+function normalizeRoutePath(path) {
+  const cleaned = String(path || "")
+    .trim()
+    .toLowerCase()
+    .replace(/\/+$/, "");
+  if (!cleaned) return "/";
+  // Harmonize singular/plural route variants used across sidebars
+  if (cleaned === "/non-teaching-dashboard/payslip") return "/non-teaching-dashboard/payslips";
+  return cleaned;
+}
+
+/**
+ * Returns true if directly navigating to `(currentPathname, currentSearch)` opens
+ * the target screen for `notif`, so it can be auto-marked read and moved to History.
+ */
+export function doesRouteMatchNotification(currentPathname, currentSearch, notif, authUser = null) {
+  if (!notif || notif.isRead) return false;
+  const resolvedTarget = resolveNotificationTarget(notif, authUser);
+  if (!resolvedTarget) return false;
+
+  const [rawTargetPath, rawTargetSearch = ""] = String(resolvedTarget).split("?");
+  const targetPath = normalizeRoutePath(rawTargetPath);
+  const currentPath = normalizeRoutePath(currentPathname);
+  if (!targetPath || targetPath !== currentPath) return false;
+
+  // Never auto-dismiss notifications on a generic portal dashboard home unless
+  // the notification's explicit ActionUrl intentionally pointed to that root route.
+  if (GENERIC_PORTAL_ROOTS.has(targetPath)) {
+    const [rawActionPath] = String(notif?.actionUrl || "").trim().split("?");
+    const normActionPath = normalizeRoutePath(rawActionPath);
+    if (!rawActionPath || normActionPath !== targetPath) {
+      return false;
+    }
+  }
+
+  const targetParams = new URLSearchParams(rawTargetSearch);
+  const currentParams = new URLSearchParams(String(currentSearch || "").replace(/^\?/, ""));
+
+  for (const paramKey of ["tab", "regScreen", "action"]) {
+    const targetVal = targetParams.get(paramKey);
+    const currentVal = currentParams.get(paramKey);
+    if (targetVal && currentVal && targetVal.toLowerCase() !== currentVal.toLowerCase()) {
+      return false;
+    }
+  }
+
+  const targetView = targetParams.get("view");
+  const currentView = currentParams.get("view");
+  if (targetView && currentView && !/^\d+$/.test(targetView) && targetView.toLowerCase() !== currentView.toLowerCase()) {
+    return false;
+  }
+
+  return true;
 }

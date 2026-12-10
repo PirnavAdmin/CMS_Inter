@@ -1,5 +1,6 @@
 import notificationApi from "@/services/notificationApi.js";
 import notificationHubService from "@/services/notificationHubService.js";
+import { doesRouteMatchNotification } from "@/services/notificationRouting.js";
 import { getAuthToken, getAuthUser } from "@/features/authStorage.js";
 
 const HISTORY_LIMIT = 10;
@@ -57,6 +58,7 @@ class NotificationStore {
     this.listeners = new Set();
     this.activePromise = null;
     this.historyPromise = null;
+    this.inFlightAutoReadKeys = new Set();
     this.hubBound = false;
     this.channel = null;
     this.bindCrossTabChannel();
@@ -390,6 +392,30 @@ class NotificationStore {
       this.applyLocalMarkRead(notif, true);
     }
     return ok;
+  }
+
+  async markMatchingRouteNotificationsRead(pathname, search = "", authUser = null) {
+    if (!resolveSessionKey()) return 0;
+    const active = this.state.allNotifications;
+    if (!Array.isArray(active) || active.length === 0) return 0;
+
+    const user = authUser || getAuthUser();
+    const matches = active.filter((notif) => doesRouteMatchNotification(pathname, search, notif, user));
+    if (matches.length === 0) return 0;
+
+    let markedCount = 0;
+    for (const notif of matches) {
+      const key = String(notif.groupKey || notif.notificationId || "");
+      if (!key || this.inFlightAutoReadKeys.has(key)) continue;
+      this.inFlightAutoReadKeys.add(key);
+      try {
+        const ok = await this.markAsRead(notif);
+        if (ok) markedCount++;
+      } finally {
+        this.inFlightAutoReadKeys.delete(key);
+      }
+    }
+    return markedCount;
   }
 
   async markAllAsRead() {

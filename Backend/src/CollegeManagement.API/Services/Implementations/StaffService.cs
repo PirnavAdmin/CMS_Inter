@@ -167,6 +167,102 @@ namespace CollegeManagement.API.Services.Implementations
             return (resolvedCollegeId, resolvedName.Trim());
         }
 
+        private string ResolvePortalBaseUrl()
+        {
+            var origin = _httpContextAccessor?.HttpContext?.Request?.Headers["Origin"].FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(origin) && Uri.TryCreate(origin.Trim(), UriKind.Absolute, out var originUri))
+            {
+                return originUri.GetLeftPart(UriPartial.Authority).TrimEnd('/');
+            }
+
+            var referer = _httpContextAccessor?.HttpContext?.Request?.Headers["Referer"].FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(referer) && Uri.TryCreate(referer.Trim(), UriKind.Absolute, out var refererUri))
+            {
+                return refererUri.GetLeftPart(UriPartial.Authority).TrimEnd('/');
+            }
+
+            var configured = _configuration["InstitutionSettings:PortalUrl"] ?? _configuration["StudentPortal:LoginUrl"];
+            return string.IsNullOrWhiteSpace(configured) ? "http://localhost:5173" : configured.Trim().TrimEnd('/');
+        }
+
+        private async Task<(bool EmailSent, string? EmailError)> DispatchInitialStaffEmailAsync(
+            Staff staff,
+            string roleName,
+            string? temporaryPassword)
+        {
+            var recipient = (staff.Email ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(recipient) || recipient.EndsWith("@college.local", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(staff.ProfileStatus, "Link Sent", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(staff.ProfileStatus, "LinkSent", StringComparison.OrdinalIgnoreCase))
+                {
+                    staff.ProfileStatus = "PendingLink";
+                    staff.ProfileLinkSentAt = null;
+                    await _staffRepository.UpdateAsync(staff);
+                }
+                return (false, "No valid personal email address provided.");
+            }
+
+            if (string.IsNullOrWhiteSpace(temporaryPassword))
+            {
+                return (false, "Temporary login password was not generated.");
+            }
+
+            try
+            {
+                var (_, institutionName) = await ResolveTenantInstitutionAsync(staff.CampusId);
+                var portalUrl = ResolvePortalBaseUrl();
+                var onboardingUrl = (!string.IsNullOrWhiteSpace(staff.ProfileLinkToken) &&
+                    !string.Equals(staff.ProfileStatus, "Completed", StringComparison.OrdinalIgnoreCase))
+                    ? $"{portalUrl}/staff/onboarding/{staff.ProfileLinkToken}"
+                    : null;
+
+                var fullName = string.IsNullOrWhiteSpace(staff.MiddleName)
+                    ? $"{staff.FirstName} {staff.LastName}".Trim()
+                    : $"{staff.FirstName} {staff.MiddleName} {staff.LastName}".Trim();
+
+                var emailBody = StaffCredentialHelper.BuildInitialCredentialEmailHtml(
+                    fullName,
+                    recipient,
+                    staff.EmployeeId,
+                    roleName,
+                    temporaryPassword,
+                    portalUrl,
+                    institutionName,
+                    onboardingUrl);
+
+                await _emailService.SendEmailAsync(
+                    recipient,
+                    $"Welcome to {institutionName} - Staff Portal Login Credentials",
+                    emailBody);
+
+                staff.ProfileLinkSentAt = DateTime.UtcNow;
+                staff.ProfileLinkExpiresAt = DateTime.UtcNow.AddDays(7);
+                if (string.IsNullOrWhiteSpace(staff.ProfileStatus) ||
+                    string.Equals(staff.ProfileStatus, "PendingLink", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(staff.ProfileStatus, "Pending", StringComparison.OrdinalIgnoreCase))
+                {
+                    staff.ProfileStatus = "LinkSent";
+                }
+                await _staffRepository.UpdateAsync(staff);
+
+                _logger.LogInformation("Successfully sent initial credential email to staff {Email} (StaffId: {StaffId}, Role: {Role})", recipient, staff.Id, roleName);
+                return (true, null);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Initial credential email delivery failed for staff {Email} (StaffId: {StaffId}) after transaction commit.", recipient, staff.Id);
+                if (string.Equals(staff.ProfileStatus, "Link Sent", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(staff.ProfileStatus, "LinkSent", StringComparison.OrdinalIgnoreCase))
+                {
+                    staff.ProfileStatus = "PendingLink";
+                }
+                staff.ProfileLinkSentAt = null;
+                await _staffRepository.UpdateAsync(staff);
+                return (false, ex.Message);
+            }
+        }
+
         public async Task<PagedResult<StaffResponseDto>> GetPagedStaffAsync(StaffQueryParams queryParams)
         {
             var (staffs, totalCount) = await _staffRepository.GetPagedStaffAsync(queryParams);
@@ -864,33 +960,10 @@ namespace CollegeManagement.API.Services.Implementations
             // ==================================================================================
             // POST-COMMIT: Initial Credential Onboarding Email Delivery
             // ==================================================================================
-            if (!string.IsNullOrWhiteSpace(provResult.TemporaryPassword))
-            {
-                try
-                {
-                    var portalUrl = _configuration["InstitutionSettings:PortalUrl"] ?? _configuration["StudentPortal:LoginUrl"] ?? "http://localhost:5173";
-                    var institutionName = _configuration["InstitutionSettings:InstitutionName"] ?? "College Management System";
-                    var emailBody = StaffCredentialHelper.BuildInitialCredentialEmailHtml(
-                        $"{staff.FirstName} {staff.LastName}".Trim(),
-                        staff.Email,
-                        staff.EmployeeId,
-                        assignedRole.RoleName,
-                        provResult.TemporaryPassword,
-                        portalUrl,
-                        institutionName);
-
-                    await _emailService.SendEmailAsync(
-                        staff.Email,
-                        $"Welcome to {institutionName} - Staff Portal Login Credentials",
-                        emailBody);
-
-                    _logger.LogInformation("Successfully sent initial credential email to staff {Email} (StaffId: {StaffId}, Role: {Role})", staff.Email, staff.Id, assignedRole.RoleName);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "Initial credential email delivery failed for staff {Email} (StaffId: {StaffId}) after successful transaction commit.", staff.Email, staff.Id);
-                }
-            }
+            var (initialEmailSent, initialEmailError) = await DispatchInitialStaffEmailAsync(
+                staff,
+                assignedRole?.RoleName ?? "Staff",
+                provResult.TemporaryPassword);
 
             var refreshedStaff = await _staffRepository.GetByIdAsync(staff.Id) ?? staff;
             await EnsureStaffPayrollStructureProvisionedAsync(refreshedStaff);
@@ -900,6 +973,9 @@ namespace CollegeManagement.API.Services.Implementations
                 responseDto.RoleId = assignedRole.RoleId;
                 responseDto.RoleName = assignedRole.RoleName;
             }
+            responseDto.EmailSent = initialEmailSent;
+            responseDto.EmailError = initialEmailError;
+            responseDto.EmailRecipient = refreshedStaff.Email;
             return responseDto;
         }
 
@@ -1425,67 +1501,147 @@ namespace CollegeManagement.API.Services.Implementations
             }
 
             staff.ProfileLinkToken = token;
-            staff.ProfileLinkSentAt = sentAt;
             staff.ProfileLinkExpiresAt = expiresAt;
-            if (staff.ProfileStatus == "PendingLink" || string.IsNullOrWhiteSpace(staff.ProfileStatus))
-            {
-                staff.ProfileStatus = "LinkSent";
-            }
-            await _staffRepository.UpdateAsync(staff);
 
             var staffFullName = string.IsNullOrWhiteSpace(staff.MiddleName) ? $"{staff.FirstName} {staff.LastName}".Trim() : $"{staff.FirstName} {staff.MiddleName} {staff.LastName}".Trim();
 
-            var institutionName = _configuration["InstitutionSettings:InstitutionName"] ?? (!string.IsNullOrWhiteSpace(staff.BoardName) ? staff.BoardName : "the College");
-            var portalBase = _configuration["InstitutionSettings:PortalUrl"] ?? "http://localhost:5173";
-            var profileUrl = $"{portalBase.TrimEnd('/')}/mock-staff-portal/{staff.Id}";
+            var (_, institutionName) = await ResolveTenantInstitutionAsync(staff.CampusId);
+            var portalBase = ResolvePortalBaseUrl();
+            var profileUrl = $"{portalBase}/staff/onboarding/{token}";
 
             bool emailSent = false;
             string? emailError = null;
 
-            // Send Email Notification
-            if (!string.IsNullOrWhiteSpace(toEmail))
+            // Send Email Notification (auto-provisioning or recovering first-login credentials if initial welcome email never succeeded)
+            if (!string.IsNullOrWhiteSpace(toEmail) && !toEmail.EndsWith("@college.local", StringComparison.OrdinalIgnoreCase))
             {
                 try
                 {
-                    var customMsg = !string.IsNullOrWhiteSpace(dto.CustomMessage)
-                        ? dto.CustomMessage
-                        : $"You are invited to complete your official staff profile for {institutionName}. Please use the secure link below to fill your personal, address, qualification, and document details.";
+                    string? freshTempPassword = null;
+                    string resolvedRoleName = staff.Designation ?? (string.Equals(staff.StaffType, "Teaching", StringComparison.OrdinalIgnoreCase) ? "Faculty" : "Staff");
 
-                    var emailBody = $@"
-                    <div style=""font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #ffffff;"">
-                        <div style=""background-color: #6F8400; color: #ffffff; padding: 28px 24px; text-align: center;"">
-                            <h2 style=""margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.5px; color: #ffffff;"">{institutionName}</h2>
-                            <p style=""margin: 6px 0 0 0; font-size: 14px; opacity: 0.95; color: #f4f7eb;"">Official Staff Profile Onboarding</p>
-                        </div>
-                        <div style=""padding: 28px 24px; color: #1e293b; line-height: 1.6;"">
-                            <p style=""font-size: 16px; margin-top: 0;"">Dear <strong>{staffFullName}</strong> ({staff.EmployeeId}),</p>
-                            <p style=""font-size: 14px; color: #334155; margin: 12px 0 20px 0;"">{customMsg}</p>
-                            <div style=""text-align: center; margin: 30px 0;"">
-                                <a href=""{profileUrl}"" style=""background-color: #6F8400; color: #ffffff; text-decoration: none; padding: 12px 32px; font-weight: 600; border-radius: 8px; display: inline-block; font-size: 15px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);"">Complete Your Profile</a>
-                            </div>
-                            <div style=""background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin-top: 20px;"">
-                                <p style=""font-size: 12px; color: #64748b; margin: 0 0 6px 0;"">Direct Link (if button doesn't open):</p>
-                                <a href=""{profileUrl}"" style=""font-size: 13px; color: #6F8400; word-break: break-all; text-decoration: underline;"">{profileUrl}</a>
-                            </div>
-                            <p style=""font-size: 13px; color: #64748b; margin-top: 20px;"">⏱️ This link is valid for <strong>{validityDays} days</strong> (Expires on {expiresAt:dd MMM yyyy, hh:mm tt UTC}).</p>
-                            <hr style=""border: none; border-top: 1px solid #f1f5f9; margin: 24px 0;"">
-                            <p style=""font-size: 12px; color: #94a3b8; margin-bottom: 0;"">Regards,<br><strong style=""color: #475569;"">{institutionName} Administration</strong></p>
-                        </div>
-                    </div>";
+                    var existingUser = await _userRepository.GetByStaffIdAsync(staff.Id);
+                    if (existingUser == null)
+                    {
+                        var fallbackRoleName = string.Equals(staff.StaffType, "Teaching", StringComparison.OrdinalIgnoreCase) ? "Faculty" : "Staff";
+                        var targetRole = await _userRepository.GetRoleByNameAsync(fallbackRoleName)
+                            ?? await _userRepository.GetRoleByNameAsync("Faculty")
+                            ?? await _userRepository.GetRoleByIdAsync(4);
+                        if (targetRole != null)
+                        {
+                            resolvedRoleName = targetRole.RoleName;
+                            var provRes = await _userProvisioningService.ProvisionStaffUserAsync(new ProvisionStaffUserRequest
+                            {
+                                StaffId = staff.Id,
+                                RoleId = targetRole.RoleId,
+                                Email = toEmail,
+                                FullName = staffFullName,
+                                PhoneNumber = staff.Mobile
+                            });
+                            if (provRes.Success && !string.IsNullOrWhiteSpace(provRes.TemporaryPassword))
+                            {
+                                freshTempPassword = provRes.TemporaryPassword;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        if (existingUser.RoleId > 0)
+                        {
+                            var roleObj = await _userRepository.GetRoleByIdAsync(existingUser.RoleId);
+                            if (!string.IsNullOrWhiteSpace(roleObj?.RoleName))
+                                resolvedRoleName = roleObj.RoleName;
+                        }
 
-                    await _emailService.SendEmailAsync(toEmail, $"Complete Your Staff Profile - {institutionName}", emailBody);
+                        if (!string.Equals(existingUser.Email, toEmail, StringComparison.OrdinalIgnoreCase))
+                        {
+                            await _userRepository.UpdateEmailByStaffIdAsync(staff.Id, toEmail.Trim().ToUpperInvariant());
+                            existingUser.Email = toEmail.Trim().ToUpperInvariant();
+                        }
+
+                        if (existingUser.IsActive && existingUser.IsFirstLogin && !staff.ProfileLinkSentAt.HasValue)
+                        {
+                            freshTempPassword = _userProvisioningService.GenerateSecureTemporaryPassword(14);
+                            existingUser.PasswordHash = PasswordHasher.HashPassword(freshTempPassword);
+                            existingUser.UpdatedAt = DateTime.UtcNow;
+                            await _userRepository.UpdateAsync(existingUser);
+                        }
+                    }
+
+                    string emailSubject;
+                    string emailBody;
+                    if (!string.IsNullOrWhiteSpace(freshTempPassword) && string.IsNullOrWhiteSpace(dto.CustomMessage))
+                    {
+                        emailSubject = $"Welcome to {institutionName} - Staff Portal Login Credentials";
+                        emailBody = StaffCredentialHelper.BuildInitialCredentialEmailHtml(
+                            staffFullName,
+                            toEmail,
+                            staff.EmployeeId,
+                            resolvedRoleName,
+                            freshTempPassword,
+                            portalBase,
+                            institutionName,
+                            !string.Equals(staff.ProfileStatus, "Completed", StringComparison.OrdinalIgnoreCase) ? profileUrl : null);
+                    }
+                    else
+                    {
+                        var customMsg = !string.IsNullOrWhiteSpace(dto.CustomMessage)
+                            ? dto.CustomMessage
+                            : $"You are invited to complete your official staff profile for {institutionName}. Please use the secure link below to fill your personal, address, qualification, and document details.";
+
+                        emailSubject = $"Complete Your Staff Profile - {institutionName}";
+                        emailBody = $@"
+                        <div style=""font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #ffffff;"">
+                            <div style=""background-color: #6F8400; color: #ffffff; padding: 28px 24px; text-align: center;"">
+                                <h2 style=""margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.5px; color: #ffffff;"">{institutionName}</h2>
+                                <p style=""margin: 6px 0 0 0; font-size: 14px; opacity: 0.95; color: #f4f7eb;"">Official Staff Profile Onboarding</p>
+                            </div>
+                            <div style=""padding: 28px 24px; color: #1e293b; line-height: 1.6;"">
+                                <p style=""font-size: 16px; margin-top: 0;"">Dear <strong>{staffFullName}</strong> ({staff.EmployeeId}),</p>
+                                <p style=""font-size: 14px; color: #334155; margin: 12px 0 20px 0;"">{customMsg}</p>
+                                <div style=""text-align: center; margin: 30px 0;"">
+                                    <a href=""{profileUrl}"" style=""background-color: #6F8400; color: #ffffff; text-decoration: none; padding: 12px 32px; font-weight: 600; border-radius: 8px; display: inline-block; font-size: 15px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);"">Complete Your Profile</a>
+                                </div>
+                                <div style=""background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; margin-top: 20px;"">
+                                    <p style=""font-size: 12px; color: #64748b; margin: 0 0 6px 0;"">Direct Link (if button doesn't open):</p>
+                                    <a href=""{profileUrl}"" style=""font-size: 13px; color: #6F8400; word-break: break-all; text-decoration: underline;"">{profileUrl}</a>
+                                </div>
+                                <p style=""font-size: 13px; color: #64748b; margin-top: 20px;"">⏱️ This link is valid for <strong>{validityDays} days</strong> (Expires on {expiresAt:dd MMM yyyy, hh:mm tt UTC}).</p>
+                                <hr style=""border: none; border-top: 1px solid #f1f5f9; margin: 24px 0;"">
+                                <p style=""font-size: 12px; color: #94a3b8; margin-bottom: 0;"">Regards,<br><strong style=""color: #475569;"">{institutionName} Administration</strong></p>
+                            </div>
+                        </div>";
+                    }
+
+                    await _emailService.SendEmailAsync(toEmail, emailSubject, emailBody);
                     emailSent = true;
                 }
                 catch (Exception ex)
                 {
                     emailSent = false;
                     emailError = ex.Message;
+                    _logger.LogError(ex, "SendProfileLinkAsync email delivery failed for {Email} (StaffId: {StaffId})", toEmail, staff.Id);
                 }
             }
             else
             {
-                emailError = "No recipient email address specified.";
+                emailError = "No valid personal email address specified.";
             }
+
+            if (emailSent)
+            {
+                staff.ProfileLinkSentAt = sentAt;
+                if (staff.ProfileStatus == "PendingLink" || string.Equals(staff.ProfileStatus, "Pending", StringComparison.OrdinalIgnoreCase) || string.Equals(staff.ProfileStatus, "Link Sent", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(staff.ProfileStatus))
+                {
+                    staff.ProfileStatus = "LinkSent";
+                }
+            }
+            else if (!string.Equals(staff.ProfileStatus, "Completed", StringComparison.OrdinalIgnoreCase))
+            {
+                staff.ProfileLinkSentAt = null;
+                staff.ProfileStatus = "PendingLink";
+            }
+            await _staffRepository.UpdateAsync(staff);
 
             return new SendProfileLinkResponseDto
             {
@@ -1518,12 +1674,20 @@ namespace CollegeManagement.API.Services.Implementations
             {
                 try
                 {
-                    await SendProfileLinkAsync(id, new SendProfileLinkRequestDto
+                    var sendRes = await SendProfileLinkAsync(id, new SendProfileLinkRequestDto
                     {
                         ValidityDays = validityDays,
                         CustomMessage = dto.CustomMessage
                     });
-                    result.SuccessCount++;
+                    if (sendRes.EmailSent)
+                    {
+                        result.SuccessCount++;
+                    }
+                    else
+                    {
+                        result.FailureCount++;
+                        result.Messages.Add($"Staff ID {id}: {sendRes.EmailError ?? sendRes.Message}");
+                    }
                 }
                 catch (Exception ex)
                 {
@@ -2329,8 +2493,46 @@ namespace CollegeManagement.API.Services.Implementations
             if (toAdd.Count > 0)
             {
                 await _staffRepository.AddRangeAsync(toAdd);
+                var facultyRole = await _userRepository.GetRoleByNameAsync("Faculty") ?? await _userRepository.GetRoleByIdAsync(4);
+                var staffRole = await _userRepository.GetRoleByNameAsync("Staff") ?? facultyRole;
+
+                foreach (var importedStaff in toAdd)
+                {
+                    var assignedRole = string.Equals(importedStaff.StaffType, "Teaching", StringComparison.OrdinalIgnoreCase)
+                        ? facultyRole
+                        : (staffRole ?? facultyRole);
+
+                    if (assignedRole != null)
+                    {
+                        var provRes = await _userProvisioningService.ProvisionStaffUserAsync(new ProvisionStaffUserRequest
+                        {
+                            StaffId = importedStaff.Id,
+                            RoleId = assignedRole.RoleId,
+                            Email = importedStaff.Email,
+                            FullName = $"{importedStaff.FirstName} {importedStaff.LastName}".Trim(),
+                            PhoneNumber = importedStaff.Mobile
+                        });
+
+                        if (provRes.Success && !string.IsNullOrWhiteSpace(provRes.TemporaryPassword))
+                        {
+                            var (sent, err) = await DispatchInitialStaffEmailAsync(importedStaff, assignedRole.RoleName, provRes.TemporaryPassword);
+                            if (sent)
+                            {
+                                result.EmailsSent++;
+                            }
+                            else
+                            {
+                                result.EmailsFailed++;
+                                if (!string.IsNullOrWhiteSpace(err))
+                                    result.EmailWarnings.Add($"{importedStaff.EmployeeId} ({importedStaff.Email}): {err}");
+                            }
+                        }
+                    }
+                }
+
                 result.Success = true;
-                result.SummaryMessage = $"Successfully imported {toAdd.Count} staff members ({result.TeachingImported} Teaching, {result.NonTeachingImported} Non-Teaching).";
+                result.SummaryMessage = $"Successfully imported {toAdd.Count} staff members ({result.TeachingImported} Teaching, {result.NonTeachingImported} Non-Teaching). Credential emails sent: {result.EmailsSent}" +
+                    (result.EmailsFailed > 0 ? $", failed/skipped: {result.EmailsFailed}." : ".");
             }
             else
             {

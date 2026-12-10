@@ -15,7 +15,8 @@ namespace CollegeManagement.API.Helpers
             string roleName,
             string temporaryPassword,
             string portalUrl,
-            string institutionName)
+            string institutionName,
+            string? onboardingUrl = null)
         {
             var safeName = HtmlEncoder.Default.Encode(staffName);
             var safeEmail = HtmlEncoder.Default.Encode(email);
@@ -23,7 +24,15 @@ namespace CollegeManagement.API.Helpers
             var safeRole = HtmlEncoder.Default.Encode(string.IsNullOrWhiteSpace(roleName) ? "Staff Member" : roleName);
             var safePassword = HtmlEncoder.Default.Encode(temporaryPassword);
             var safePortalUrl = HtmlEncoder.Default.Encode(string.IsNullOrWhiteSpace(portalUrl) ? "http://localhost:5173" : portalUrl);
+            var safeOnboardingUrl = string.IsNullOrWhiteSpace(onboardingUrl) ? null : HtmlEncoder.Default.Encode(onboardingUrl);
             var safeInstitution = HtmlEncoder.Default.Encode(string.IsNullOrWhiteSpace(institutionName) ? "College Management System" : institutionName);
+            var onboardingBlock = string.IsNullOrWhiteSpace(safeOnboardingUrl)
+                ? string.Empty
+                : $@"
+                    <div style=""background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 14px 16px; margin: 18px 0; text-align: center;"">
+                        <div style=""font-size: 13px; color: #166534; font-weight: 600; margin-bottom: 10px;"">Step 1: Complete Your Staff Onboarding Profile</div>
+                        <a href=""{safeOnboardingUrl}"" style=""background-color: #6F8400; color: #ffffff; text-decoration: none; padding: 10px 24px; font-weight: 600; border-radius: 8px; display: inline-block; font-size: 14px;"">Complete Staff Profile</a>
+                    </div>";
 
             return $@"
             <div style=""font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #ffffff; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);"">
@@ -58,6 +67,8 @@ namespace CollegeManagement.API.Helpers
                             </tr>
                         </table>
                     </div>
+
+                    {onboardingBlock}
 
                     <div style=""text-align: center; margin: 28px 0;"">
                         <a href=""{safePortalUrl}"" style=""background-color: #0f172a; color: #ffffff; text-decoration: none; padding: 12px 32px; font-weight: 600; border-radius: 8px; display: inline-block; font-size: 15px; box-shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.3);"">Log in to Staff Portal</a>

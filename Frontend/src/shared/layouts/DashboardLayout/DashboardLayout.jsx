@@ -1754,7 +1754,7 @@ export default function DashboardLayout({
                   }}
                 />
               ) : (
-                <TransparentAvatar size={34} className="cms-avatar" />
+                <TransparentAvatar size={32} className="cms-avatar" />
               )}
             </button>
 

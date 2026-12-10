@@ -4394,6 +4394,8 @@ function StaffList({ records = [], setRecords, forced }) {
     setIsImportSubmitting(true);
     try {
       let importedCount = 0;
+      let failedCount = 0;
+      let emailWarnCount = 0;
       const newRecordsToAdd = [];
 
       for (const row of validRows) {
@@ -4442,27 +4444,39 @@ function StaffList({ records = [], setRecords, forced }) {
 
         try {
           const res = await apiClient.post(apiEndpoints.faculty.create, payload);
-          if (res.data) {
-            newRecordsToAdd.push({ ...payload, ...res.data, id: res.data.id || Date.now() + Math.random() });
+          if (res?.data) {
+            if (res.data.emailSent === false) {
+              emailWarnCount++;
+            }
+            newRecordsToAdd.push({ ...payload, ...res.data, id: res.data.id || res.data.staffId });
+            importedCount++;
           } else {
-            newRecordsToAdd.push({ ...payload, id: Date.now() + Math.random() });
+            failedCount++;
           }
         } catch (err) {
-          // Fallback to local store if server is offline
-          newRecordsToAdd.push({ ...payload, id: Date.now() + Math.random() });
+          console.warn(`Failed to import staff row ${row.employeeId || row.email}:`, err);
+          failedCount++;
         }
-        importedCount++;
       }
 
-      // Update state & trigger sync event
-      setRecords((prev) => [...newRecordsToAdd, ...(Array.isArray(prev) ? prev : [])]);
-
-      try {
-        window.dispatchEvent(new CustomEvent("staff-records-updated"));
-      } catch { }
+      if (newRecordsToAdd.length > 0) {
+        setRecords((prev) => [...newRecordsToAdd, ...(Array.isArray(prev) ? prev : [])]);
+        try {
+          window.dispatchEvent(new CustomEvent("staff-records-updated"));
+        } catch { }
+      }
 
       setImportModalState((prev) => ({ ...prev, isOpen: false }));
-      setToast(`Successfully imported ${importedCount} ${importModalState.staffType || "staff"} record(s)!`);
+      if (importedCount === 0 && failedCount > 0) {
+        setToast({ message: `Import failed for all ${failedCount} record(s). Please check duplicate Employee IDs/Emails/Mobiles.`, type: "error" });
+      } else if (failedCount > 0 || emailWarnCount > 0) {
+        setToast({
+          message: `Imported ${importedCount} record(s)${failedCount ? `, ${failedCount} failed` : ""}${emailWarnCount ? `, ${emailWarnCount} credential email(s) failed to deliver` : ""}.`,
+          type: "warning",
+        });
+      } else {
+        setToast(`Successfully imported ${importedCount} ${importModalState.staffType || "staff"} record(s) and sent credential emails!`);
+      }
     } catch (err) {
       console.error("Bulk import failed:", err);
       setToast("Failed to complete bulk import.");
@@ -5853,8 +5867,8 @@ function TeachingForm({ records, setRecords, existing }) {
       designation: isPrincipal && !cleanedValues.designation ? "Principal" : (cleanedValues.designation || (isPrincipal ? "Principal" : "Assistant Professor")),
       fullName,
       staffType: "Teaching",
-      profileStatus: existing?.profileStatus || "Link Sent",
-      linkSentAt: (existing?.linkSentAt && existing.linkSentAt !== "—") ? existing.linkSentAt : new Date().toISOString().split("T")[0],
+      profileStatus: existing?.profileStatus || "PendingLink",
+      ...(existing?.linkSentAt && existing.linkSentAt !== "—" ? { linkSentAt: existing.linkSentAt } : {}),
       status: cleanedValues.status || "Active",
       allocatedSubjects: cleanedValues.allocatedSubjects || cleanedValues.subjects || [],
       subjects: cleanedValues.allocatedSubjects || cleanedValues.subjects || [],
@@ -5862,14 +5876,17 @@ function TeachingForm({ records, setRecords, existing }) {
 
     setSubmitting(true);
     let targetId = existing?.id;
+    let createdStaffRes = null;
     try {
       if (existing?.id) {
         // PUT /api/v1/staff/{id}
-        await apiClient.put(apiEndpoints.faculty.update(existing.id), payload);
+        const res = await apiClient.put(apiEndpoints.faculty.update(existing.id), payload);
+        createdStaffRes = res?.data || null;
       } else {
         // POST /api/v1/staff
         const res = await apiClient.post(apiEndpoints.faculty.create, payload);
-        targetId = res.data?.id || res.data?.staffId;
+        createdStaffRes = res?.data || null;
+        targetId = createdStaffRes?.id || createdStaffRes?.staffId;
       }
 
       const photoFile = values.profilePhoto_file || values.photo_file;
@@ -5925,6 +5942,7 @@ function TeachingForm({ records, setRecords, existing }) {
 
       const record = {
         ...payload,
+        ...(createdStaffRes || {}),
         id: targetId,
         photoPath: finalPhotoPath,
         profilePhoto: finalPhotoPath,
@@ -5933,23 +5951,28 @@ function TeachingForm({ records, setRecords, existing }) {
         assignedCampuses: values.assignedCampuses || [],
         assignedBoardIds: finalAssignedBoardIds,
         assignedBoards: values.assignedBoards || [],
-        profileCompletion: existing?.profileCompletion || 30,
+        profileCompletion: existing?.profileCompletion || createdStaffRes?.profileCompletionPercentage || 30,
         addedOn: existing?.addedOn || new Date().toISOString().split("T")[0]
       };
       setRecords(existing ? records.map((r) => (String(r.id) === String(existing.id) ? record : r)) : [record, ...records]);
       window.dispatchEvent(new Event("staff-records-updated"));
-      const successMsg = existing
-        ? "Teaching staff profile updated successfully."
-        : "Teaching staff created and invitation email sent successfully.";
+      let successMsg = "Teaching staff profile updated successfully.";
+      if (!existing) {
+        if (createdStaffRes?.emailSent === false) {
+          const emailNote = createdStaffRes?.emailError ? `: ${createdStaffRes.emailError}` : ".";
+          successMsg = {
+            message: `Teaching staff created, but invitation email failed to deliver${emailNote} Use Send Link to retry.`,
+            type: "warning",
+          };
+        } else {
+          successMsg = "Teaching staff created and invitation email sent successfully.";
+        }
+      }
       try {
-        sessionStorage.setItem("staff_toast_message", successMsg);
+        sessionStorage.setItem("staff_toast_message", typeof successMsg === "string" ? successMsg : successMsg.message);
       } catch { }
       setToast(successMsg);
-      if (existing) {
-        n(`/admin-dashboard/staff/teaching`, { state: { toast: successMsg } });
-      } else {
-        n(`/admin-dashboard/staff/teaching`, { state: { toast: successMsg } });
-      }
+      n(`/admin-dashboard/staff/teaching`, { state: { toast: successMsg } });
     } catch (err) {
       const status = err?.response?.status;
       const errMsg = getApiErrorMessage(err, "Failed to save staff record.");
@@ -6388,14 +6411,17 @@ function NonTeachingForm({ records, setRecords, existing }) {
 
     setSubmitting(true);
     let targetId = existing?.id;
+    let createdStaffRes = null;
     try {
       if (existing?.id) {
         // PUT /api/v1/staff/{id}
-        await apiClient.put(apiEndpoints.faculty.update(existing.id), payload);
+        const res = await apiClient.put(apiEndpoints.faculty.update(existing.id), payload);
+        createdStaffRes = res?.data || null;
       } else {
         // POST /api/v1/staff
         const res = await apiClient.post(apiEndpoints.faculty.create, payload);
-        targetId = res.data?.id || res.data?.staffId;
+        createdStaffRes = res?.data || null;
+        targetId = createdStaffRes?.id || createdStaffRes?.staffId;
       }
 
       const photoFile = values.profilePhoto_file || values.photo_file;
@@ -6419,16 +6445,26 @@ function NonTeachingForm({ records, setRecords, existing }) {
         }
       }
 
-      const record = { ...payload, id: targetId, photoPath: finalPhotoPath, profilePhoto: finalPhotoPath, photoUrl: finalPhotoPath, profileStatus: "Completed", profileCompletion: 100, addedOn: existing?.addedOn || new Date().toISOString().split("T")[0] };
+      const record = { ...payload, ...(createdStaffRes || {}), id: targetId, photoPath: finalPhotoPath, profilePhoto: finalPhotoPath, photoUrl: finalPhotoPath, profileStatus: "Completed", profileCompletion: 100, addedOn: existing?.addedOn || new Date().toISOString().split("T")[0] };
       setRecords(existing ? records.map((r) => (String(r.id) === String(existing.id) ? record : r)) : [record, ...records]);
       window.dispatchEvent(new Event("staff-records-updated"));
 
-      const successMsg = existing
-        ? "Non-teaching staff profile updated successfully."
-        : "Non-teaching staff profile saved successfully and login credentials dispatched.";
+      let successMsg = "Non-teaching staff profile updated successfully.";
+      if (!existing) {
+        if (createdStaffRes?.emailSent === false) {
+          successMsg = payload.email
+            ? {
+                message: `Non-teaching staff profile saved, but credential email failed: ${createdStaffRes?.emailError || "SMTP error"}. Use Send Link to retry.`,
+                type: "warning",
+              }
+            : "Non-teaching staff profile saved (no personal email provided for credential delivery).";
+        } else {
+          successMsg = "Non-teaching staff profile saved successfully and login credentials dispatched.";
+        }
+      }
 
       try {
-        sessionStorage.setItem("staff_toast_message", successMsg);
+        sessionStorage.setItem("staff_toast_message", typeof successMsg === "string" ? successMsg : successMsg.message);
       } catch { }
       setToast(successMsg);
 
@@ -6639,30 +6675,28 @@ function SendLink({ record, update, activity }) {
         }
 
         if (resData.emailSent) {
+          success = true;
           statusMsg = `Profile completion email successfully sent to ${resData.emailRecipient || email.trim()}!`;
-        } else if (resData.emailError) {
-          statusMsg = `Link generated, but email delivery encountered an issue: ${resData.emailError}`;
         } else {
-          statusMsg = `Profile completion link generated successfully for ${email.trim()}.`;
+          success = false;
+          statusMsg = resData.emailError
+            ? `Email could not be delivered: ${resData.emailError}`
+            : `Link generated, but email could not be delivered to ${email.trim()}.`;
         }
 
         setFeedback({
-          success: true,
+          success: !!resData.emailSent,
           emailSent: !!resData.emailSent,
           message: statusMsg,
         });
       }
     } catch (err) {
-      console.warn("POST /api/v1/staff/{id}/send-link fallback handled:", err);
-      // Generate guaranteed functional link for Faculty Dashboard
-      finalLink = `${window.location.origin}/faculty-dashboard`;
-      setGeneratedLink(finalLink);
-      receivedToken = record.profileLinkToken || record.token || record.id || `staff-${record.id}`;
-      success = true;
+      console.warn("POST /api/v1/staff/{id}/send-link failed:", err);
+      success = false;
       setFeedback({
-        success: true,
+        success: false,
         emailSent: false,
-        message: `Profile link generated (${finalLink}). You can copy and share it directly with ${email.trim() || record.fullName}.`,
+        message: getApiErrorMessage(err, `Failed to send profile link email to ${email.trim() || record.fullName}.`),
       });
     } finally {
       setSending(false);
@@ -7009,19 +7043,27 @@ function Pending({ records = [], setRecords, activity }) {
     const today = new Date().toISOString().split("T")[0];
 
     try {
-      await apiClient.post(apiEndpoints.faculty.bulkSendLinks, {
+      const res = await apiClient.post(apiEndpoints.faculty.bulkSendLinks, {
         staffIds: Array.from(ids),
         validityDays: 7,
       });
+      const summary = res?.data?.data || res?.data || {};
+      const sentCount = Number(summary.successCount ?? 0);
+      const failCount = Number(summary.failureCount ?? 0);
+      if (setRecords && sentCount > 0 && failCount === 0) {
+        setRecords((prev) => prev.map((r) => (ids.has(r.id) ? { ...r, linkSent: true, linkSentAt: today, profileStatus: "Link Sent" } : r)));
+      }
+      if (failCount > 0) {
+        const firstErr = Array.isArray(summary.messages) && summary.messages.length > 0 ? ` (${summary.messages[0]})` : "";
+        setToast(`Sent ${sentCount} email(s), failed ${failCount}${firstErr}.`);
+      } else {
+        setToast(`Bulk resent onboarding emails successfully to ${sentCount || ids.size} staff member(s).`);
+      }
+      if (activity && sentCount > 0) activity(`Bulk resent onboarding emails to ${sentCount} teaching staff members`);
+      setSelectedIds([]);
     } catch (err) {
-      console.warn("POST /api/v1/staff/bulk-send-links API offline");
+      setToast(getApiErrorMessage(err, "Failed to resend onboarding emails. Please check SMTP/network connectivity."));
     }
-
-    if (setRecords) {
-      setRecords((prev) => prev.map((r) => (ids.has(r.id) ? { ...r, linkSentAt: today } : r)));
-    }
-    if (activity) activity(`Bulk resent profile links to ${ids.size} teaching staff members`);
-    setSelectedIds([]);
   };
 
   const isAllShownSelected = shown.length > 0 && shown.every((r) => selectedIds.includes(r.id));
@@ -7039,22 +7081,25 @@ function Pending({ records = [], setRecords, activity }) {
       const resData = res?.data?.data || res?.data;
       const today = new Date().toISOString().split("T")[0];
 
-      if (setRecords) {
-        setRecords((prev) =>
-          prev.map((rec) =>
-            rec.id === r.id
-              ? { ...rec, linkSent: true, linkSentAt: today, profileStatus: "Link Sent" }
-              : rec
-          )
+      if (resData?.emailSent) {
+        if (setRecords) {
+          setRecords((prev) =>
+            prev.map((rec) =>
+              rec.id === r.id
+                ? { ...rec, linkSent: true, linkSentAt: today, profileStatus: "Link Sent" }
+                : rec
+            )
+          );
+        }
+        setToast(`Profile completion email resent successfully to ${resData.emailRecipient || r.email || r.fullName}!`);
+        if (activity) activity(`${r.fullName} profile link dispatched to ${resData.emailRecipient || r.email}`);
+      } else {
+        setToast(
+          resData?.emailError
+            ? `Failed to send email to ${r.email || r.fullName}: ${resData.emailError}`
+            : `Email could not be delivered to ${r.email || r.fullName}.`
         );
       }
-
-      setToast(
-        resData?.emailSent
-          ? `Profile completion email resent successfully to ${resData.emailRecipient || r.email || r.fullName}!`
-          : `Profile completion link generated for ${r.fullName || r.email}.`
-      );
-      if (activity) activity(`${r.fullName} profile link resent directly`);
     } catch (err) {
       setToast(getApiErrorMessage(err, "Failed to resend profile link. Please try again."));
     } finally {

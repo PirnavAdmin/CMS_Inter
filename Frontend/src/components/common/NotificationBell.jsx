@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { CalendarCheck } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import notificationStore from "@/services/notificationStore.js";
 import notificationHubService from "@/services/notificationHubService.js";
 import { resolveNotificationTarget } from "@/services/notificationRouting.js";
@@ -46,6 +46,7 @@ export default function NotificationBell({ className = "", customIcon = null, cu
   const [activeTab, setActiveTab] = useState("all"); // 'all' | 'history'
   const dropdownRef = useRef(null);
   const navigate = useNavigate();
+  const { pathname, search } = useLocation();
 
   const storeState = useSyncExternalStore(
     notificationStore.subscribe,
@@ -70,6 +71,12 @@ export default function NotificationBell({ className = "", customIcon = null, cu
   useEffect(() => {
     notificationStore.initialize();
   }, []);
+
+  // Automatically mark matching unread notifications as read when directly visiting their target screen
+  useEffect(() => {
+    if (!allLoaded) return;
+    notificationStore.markMatchingRouteNotificationsRead(pathname, search, getAuthUser());
+  }, [pathname, search, allLoaded]);
 
   // Close on click outside or Escape key
   useEffect(() => {
@@ -250,7 +257,7 @@ export default function NotificationBell({ className = "", customIcon = null, cu
                 <p>{isHistoryTab ? "No notification history yet" : "No active notifications"}</p>
               </div>
             ) : (
-              currentList.map((notif) => {
+              currentList.map((notif, idx) => {
                 const meta = getCategoryIcon(notif.type);
                 const groupCount = Number(notif.groupCount || 1);
                 const showRequestBadge = !isHistoryTab && (groupCount > 1 || notif.isRequestGroup);
@@ -263,7 +270,7 @@ export default function NotificationBell({ className = "", customIcon = null, cu
 
                 return (
                   <button
-                    key={`${activeTab}-${notif.groupKey || notif.notificationId}`}
+                    key={`${activeTab}-${notif.notificationId ?? `${notif.groupKey || "item"}-${idx}`}`}
                     type="button"
                     className={`cms-notif-item ${!notif.isRead ? "is-unread" : "is-read"} ${groupCount > 1 ? "is-grouped" : ""}`}
                     onClick={(e) => handleMarkAsReadAndNavigate(notif, e)}

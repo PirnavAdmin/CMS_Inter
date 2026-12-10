@@ -836,7 +836,7 @@ export default function FacultyNavbar() {
 
         {/* Profile Avatar & Dropdown */}
         <div style={{ position: "relative" }} ref={profileDropRef}>
-          <button className="cms-profile-btn" onClick={() => setProfileDropOpen((p) => !p)}>
+          <button type="button" className="cms-profile-btn" onClick={() => setProfileDropOpen((p) => !p)} aria-label="Profile menu">
             {activePhoto && !navPhotoError ? (
               <img 
                 src={activePhoto} 
@@ -846,7 +846,7 @@ export default function FacultyNavbar() {
                 onError={() => setNavPhotoError(true)} 
               />
             ) : (
-              <TransparentAvatar size={34} className="cms-avatar" />
+              <TransparentAvatar size={32} className="cms-avatar" />
             )}
 
             <div className="cms-profile-meta">
@@ -963,13 +963,35 @@ export default function FacultyNavbar() {
         }
 
         .cms-topbar .cms-profile-btn {
-          display: flex !important;
+          display: inline-flex !important;
           align-items: center !important;
-          gap: 7px !important;
-          flex-shrink: 0 !important;
-          min-width: 0 !important;
-          max-width: 200px !important;
+          justify-content: flex-start !important;
+          gap: 8px !important;
+          width: auto !important;
+          height: 40px !important;
+          min-width: 40px !important;
+          max-width: 210px !important;
+          flex: 0 0 auto !important;
+          padding: 3px 10px 3px 4px !important;
+          border-radius: 9999px !important;
+          box-sizing: border-box !important;
+          overflow: hidden !important;
           transition: all 0.2s ease;
+        }
+
+        .cms-topbar .cms-profile-btn .cms-avatar {
+          width: 32px !important;
+          height: 32px !important;
+          flex: 0 0 32px !important;
+          border-radius: 50% !important;
+          display: inline-flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          overflow: hidden !important;
+        }
+
+        .cms-topbar .cms-profile-btn > svg {
+          flex-shrink: 0 !important;
         }
 
         .cms-topbar .cms-profile-meta {
@@ -1006,11 +1028,13 @@ export default function FacultyNavbar() {
         /* Medium width: Hide text in user profile pill to save 120px */
         @media (max-width: 1180px) {
           .cms-topbar .cms-profile-meta { display: none !important; }
+          .cms-topbar .cms-profile-btn { padding: 3px 8px 3px 4px !important; gap: 5px !important; }
           .cms-topbar .cms-search-wrap { max-width: 220px !important; }
         }
 
         @container topbar (max-width: 950px) {
           .cms-topbar .cms-profile-meta { display: none !important; }
+          .cms-topbar .cms-profile-btn { padding: 3px 8px 3px 4px !important; gap: 5px !important; }
           .cms-topbar .cms-search-wrap { max-width: 220px !important; }
         }
 
@@ -1032,7 +1056,14 @@ export default function FacultyNavbar() {
             height: 34px !important;
           }
           .cms-topbar .cms-profile-btn {
-            padding: 2px 4px !important;
+            width: 38px !important;
+            height: 38px !important;
+            min-width: 38px !important;
+            max-width: 38px !important;
+            padding: 2px !important;
+            gap: 0 !important;
+            border-radius: 50% !important;
+            justify-content: center !important;
           }
           .cms-topbar .cms-profile-btn > svg {
             display: none !important;
@@ -1056,7 +1087,14 @@ export default function FacultyNavbar() {
             height: 34px !important;
           }
           .cms-topbar .cms-profile-btn {
-            padding: 2px 4px !important;
+            width: 38px !important;
+            height: 38px !important;
+            min-width: 38px !important;
+            max-width: 38px !important;
+            padding: 2px !important;
+            gap: 0 !important;
+            border-radius: 50% !important;
+            justify-content: center !important;
           }
           .cms-topbar .cms-profile-btn > svg {
             display: none !important;
