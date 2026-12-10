@@ -1,32 +1,59 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Outlet } from 'react-router-dom';
-import StaffSidebar from './StaffSidebar';
-import StaffHeader from './StaffHeader';
+import { Boxes } from 'lucide-react';
+import DashboardLayout from '@/shared/layouts/DashboardLayout/DashboardLayout.jsx';
+import dashboardIcon from '@/assets/sidebar-3d/dashboard.png';
+import attendanceIcon from '@/assets/dashboard-3d/mark-attendance.png';
+import marksEvaluationIcon from '@/assets/sidebar-3d/marks-evaluation.png';
+import timetableIcon from '@/assets/sidebar-3d/timetable.png';
+import managementIconsSprite from '@/assets/sidebar-3d/management-icons-sprite.png';
+import reimbursementIcon from '@/assets/sidebar-3d/reimbursement.svg';
+import holidayManagementIcon from '@/assets/sidebar-3d/holiday-management.svg';
+import staffIcon from '@/assets/dashboard-3d/teaching-staff.png';
+import boardAcademicYearIcon from '@/assets/sidebar-3d/board-academic-year.png';
+import { STAFF_NAV_CONFIG } from '../constants/staffNavigation';
 import StaffOrderNotificationCard from '../components/StaffOrderNotificationCard';
-import styles from '../../../styles/layout.module.css';
+
+const STAFF_ICON_MAP = {
+  LayoutDashboard: dashboardIcon,
+  ClipboardList: attendanceIcon,
+  Flame: marksEvaluationIcon,
+  Boxes,
+  AlertTriangle: timetableIcon,
+  CalendarCheck: { src: managementIconsSprite, position: '50% 0%' },
+  CalendarOff: { src: managementIconsSprite, position: '100% 0%' },
+  ReceiptIndianRupee: reimbursementIcon,
+  CalendarDays: holidayManagementIcon,
+  User: staffIcon,
+  Settings: boardAcademicYearIcon,
+};
+
+const STAFF_MENU = STAFF_NAV_CONFIG.map((group) => ({
+  section: group.group,
+  items: group.items.map((item) => ({
+    to: item.path,
+    label: item.label,
+    icon: STAFF_ICON_MAP[item.icon] || dashboardIcon,
+  })),
+}));
 
 export const StaffLayout = () => {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-
   return (
-    <div className={styles.layoutContainer}>
-      {/* Floating Accepted Order Notification Card across all Canteen Staff pages */}
-      <StaffOrderNotificationCard />
-
-      {/* Sidebar Navigation */}
-      <StaffSidebar
-        isOpen={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
-      />
-
-      {/* Main Content Area matching Admin layout */}
-      <div className={styles.mainWrapper}>
-        <StaffHeader onOpenSidebar={() => setSidebarOpen(true)} />
-        <main className={styles.contentArea}>
-          <Outlet />
-        </main>
+    <DashboardLayout
+      title="Canteen Staff Dashboard"
+      subtitle="Orders, kitchen operations, and inventory"
+      breadcrumb={[{ label: 'Campus Canteen' }, { label: 'Dashboard' }]}
+      menuOverride={STAFF_MENU}
+      profilePath="/canteen-staff-dashboard/profile"
+      settingsPath="/canteen-staff-dashboard/settings"
+      showBoardSelector={false}
+      hidePageHeader
+    >
+      <div className="canteen-staff-cms-content">
+        <StaffOrderNotificationCard />
+        <Outlet />
       </div>
-    </div>
+    </DashboardLayout>
   );
 };
 

@@ -23,6 +23,7 @@ import { EmptyState } from '../../../components/common/EmptyState';
 import { SearchInput } from '../../../components/common/SearchInput';
 import { Modal } from '../../../components/modals/Modal';
 import { staffHrService } from '../services/staffHrService';
+import styles from '../styles/staff.module.css';
 
 const PERIOD_FILTERS = ['All', 'Upcoming', 'Ongoing', 'Previous'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -67,6 +68,7 @@ export const StaffHolidaysPage = () => {
   const [viewMode, setViewMode] = useState('list'); // 'list' | 'calendar'
   const [periodFilter, setPeriodFilter] = useState('All');
   const [typeFilter, setTypeFilter] = useState('All');
+  const [monthFilter, setMonthFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedHoliday, setSelectedHoliday] = useState(null);
 
@@ -119,6 +121,7 @@ export const StaffHolidaysPage = () => {
       const st = getHolidayStatus(h);
       if (periodFilter !== 'All' && st !== periodFilter) return false;
       if (typeFilter !== 'All' && getHolidayType(h).toLowerCase() !== typeFilter.toLowerCase()) return false;
+      if (monthFilter !== 'All' && getHolidayStart(h).slice(5, 7) !== monthFilter) return false;
       if (q) {
         const hay = [
           getHolidayName(h),
@@ -132,7 +135,7 @@ export const StaffHolidaysPage = () => {
       }
       return true;
     });
-  }, [holidays, periodFilter, typeFilter, searchQuery]);
+  }, [holidays, periodFilter, typeFilter, monthFilter, searchQuery]);
 
   const calendarCells = useMemo(() => {
     const { year, month } = calendarCursor;
@@ -179,10 +182,10 @@ export const StaffHolidaysPage = () => {
   });
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+    <div className={styles.holidaysPage}>
       <PageHeader
-        title="Holidays"
-        description="Applicable campus holidays, upcoming breaks, and monthly holiday calendar for Canteen Staff."
+        title="My Holidays"
+        description="Review academic holidays and scheduled college closures."
         actions={
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <Button
@@ -208,53 +211,19 @@ export const StaffHolidaysPage = () => {
         }
       />
 
-      {/* Summary KPIs */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '14px' }}>
+      <section className={styles.holidayStats} aria-label="Holiday summary">
         <StatCard title="Total Holidays" value={counts.total} icon={CalendarDays} />
-        <StatCard
-          title="Upcoming Holidays"
-          value={counts.upcoming}
-          icon={Clock}
-          color="var(--color-success)"
-          bgColor="var(--color-success-bg)"
-        />
-        <StatCard
-          title="Previous Holidays"
-          value={counts.previous}
-          icon={CheckCircle2}
-          color="var(--text-secondary)"
-          bgColor="var(--bg-muted)"
-        />
-        <StatCard title="National" value={counts.national} icon={Flag} />
-        <StatCard title="Festival" value={counts.festival} icon={Sparkles} />
-      </div>
-
+        <StatCard title="National Holidays" value={counts.national} icon={Flag} />
+        <StatCard title="Festival Holidays" value={counts.festival} icon={Sparkles} color="var(--color-warning)" bgColor="var(--color-warning-bg)" />
+        <StatCard title="Upcoming Holidays" value={counts.upcoming} icon={Clock} color="var(--color-accent)" />
+        <StatCard title="Completed Holidays" value={counts.previous} icon={CheckCircle2} color="var(--color-success)" bgColor="var(--color-success-bg)" />
+      </section>
       {/* Filters & Content */}
       <Card
-        title={viewMode === 'calendar' ? `Holiday Calendar — ${monthTitle}` : 'Holiday Schedule'}
+        title={viewMode === 'calendar' ? `Holiday Calendar - ${monthTitle}` : 'Holiday List'}
         subtitle={`${filteredHolidays.length} applicable holiday(s)`}
         actions={
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {PERIOD_FILTERS.map((pf) => (
-              <button
-                key={pf}
-                type="button"
-                onClick={() => setPeriodFilter(pf)}
-                style={{
-                  padding: '5px 11px',
-                  borderRadius: 'var(--border-radius-md)',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  border: '1px solid var(--border-color)',
-                  backgroundColor: periodFilter === pf ? 'var(--color-primary)' : 'var(--bg-surface)',
-                  color: periodFilter === pf ? '#ffffff' : 'var(--text-secondary)',
-                  cursor: 'pointer',
-                }}
-              >
-                {pf}
-              </button>
-            ))}
-          </div>
+          <span className={styles.holidayFilterCount}>{filteredHolidays.length} applicable holidays</span>
         }
       >
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '16px', alignItems: 'center' }}>
@@ -265,6 +234,10 @@ export const StaffHolidaysPage = () => {
               placeholder="Search holiday name, type, or description..."
             />
           </div>
+          <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} aria-label="Filter by month" style={{ padding: '8px 12px', minWidth: '170px' }}>
+            <option value="All">All Months</option>
+            {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={String(i + 1).padStart(2, '0')}>{new Date(2020, i, 1).toLocaleDateString('en-IN', { month: 'long' })}</option>)}
+          </select>
           <select
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
@@ -276,6 +249,9 @@ export const StaffHolidaysPage = () => {
                 {opt === 'All' ? 'All Holiday Types' : opt}
               </option>
             ))}
+          </select>
+          <select value={periodFilter} onChange={(e) => setPeriodFilter(e.target.value)} aria-label="Filter by status" style={{ padding: '8px 12px', minWidth: '170px' }}>
+            {PERIOD_FILTERS.map((status) => <option key={status} value={status}>{status === 'All' ? 'All Statuses' : status}</option>)}
           </select>
         </div>
 
@@ -389,6 +365,7 @@ export const StaffHolidaysPage = () => {
                   <th style={{ padding: '10px 12px', fontWeight: 600 }}>Holiday Name</th>
                   <th style={{ padding: '10px 12px', fontWeight: 600 }}>Date</th>
                   <th style={{ padding: '10px 12px', fontWeight: 600 }}>Type</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>Applies To</th>
                   <th style={{ padding: '10px 12px', fontWeight: 600 }}>Description</th>
                   <th style={{ padding: '10px 12px', fontWeight: 600 }}>Status</th>
                   <th style={{ padding: '10px 12px', fontWeight: 600 }}>Action</th>
@@ -408,11 +385,12 @@ export const StaffHolidaysPage = () => {
                         {end && end !== start ? `${formatDate(start)} – ${formatDate(end)}` : formatDate(start)}
                       </td>
                       <td style={{ padding: '12px', color: 'var(--text-secondary)' }}>{getHolidayType(h)}</td>
+                      <td style={{ padding: '12px', color: 'var(--text-secondary)' }}>{h.appliesTo || h.AppliesTo || 'All Students & Staff'}</td>
                       <td style={{ padding: '12px', color: 'var(--text-secondary)', maxWidth: '280px' }}>
                         {h.description || '—'}
                       </td>
                       <td style={{ padding: '12px' }}>
-                        <StatusBadge status={st === 'Previous' ? 'Past' : st} size="sm" />
+                        <StatusBadge status={st === 'Previous' ? 'Completed' : st} size="sm" />
                       </td>
                       <td style={{ padding: '12px' }}>
                         <Button size="sm" variant="secondary" icon={Eye} onClick={() => setSelectedHoliday(h)}>

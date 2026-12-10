@@ -452,7 +452,35 @@ namespace CollegeManagement.API.Services.Implementations
                     }
                 }
 
-                var token = await _jwtTokenHelper.GenerateTokenAsync(user);
+                int? assignedOutletId = null;
+                string? assignedOutletName = null;
+                try
+                {
+                    var outletRow = await connection.QueryFirstOrDefaultAsync<dynamic>(
+                        @"SELECT a.OutletId, o.Name AS OutletName
+                          FROM CanteenStaffAssignments a
+                          INNER JOIN CanteenOutlets o ON o.OutletId = a.OutletId
+                          WHERE a.UserId = @UserId AND a.IsActive = 1 AND o.Code <> 'WH-01'
+                          ORDER BY a.UpdatedAt DESC, a.AssignedAt DESC
+                          LIMIT 1;",
+                        new { UserId = user.UserId });
+
+                    if (outletRow != null && outletRow.OutletId != null)
+                    {
+                        assignedOutletId = Convert.ToInt32(outletRow.OutletId);
+                        assignedOutletName = (string?)outletRow.OutletName;
+                    }
+                }
+                catch
+                {
+                    // Canteen tables may not exist in minimal/legacy tenant schemas
+                }
+
+                var extraClaims = assignedOutletId.HasValue && assignedOutletId.Value > 0
+                    ? new[] { new System.Security.Claims.Claim("OutletId", assignedOutletId.Value.ToString()) }
+                    : null;
+
+                var token = await _jwtTokenHelper.GenerateTokenAsync(user, extraClaims);
                 await SyncUserDirectorySafeAsync(user, (string?)staffInfo?.EmployeeId);
 
                 _logger.LogInformation("Successful login for {Email} ({Role})", user.Email, user.Role?.RoleName ?? "Unknown");
@@ -487,6 +515,10 @@ namespace CollegeManagement.API.Services.Implementations
                                 : (staffInfo?.StaffType ?? "Non-Teaching"))),
                     AssignedCampusIds = assignedCampusIds,
                     AssignedBoardIds = assignedBoardIds,
+                    OutletId = assignedOutletId,
+                    AssignedOutletId = assignedOutletId,
+                    OutletName = assignedOutletName,
+                    AssignedOutletName = assignedOutletName,
                     PhotoPath = resolvedPhotoPath,
                     PhotoUrl = resolvedPhotoPath,
                     ProfileStatus = (string?)staffInfo?.ProfileStatus ?? (user.AdminId.HasValue || string.Equals(user.Role?.RoleName, "Parent", StringComparison.OrdinalIgnoreCase) ? "Approved" : "PendingLink"),
@@ -1458,7 +1490,35 @@ namespace CollegeManagement.API.Services.Implementations
             {
                 user.CollegeId = _tenantContext.CollegeId;
             }
-            var newToken = await _jwtTokenHelper.GenerateTokenAsync(user);
+            int? refreshOutletId = null;
+            string? refreshOutletName = null;
+            try
+            {
+                var connOutlet = _context.Database.GetDbConnection();
+                var outletRow = await connOutlet.QueryFirstOrDefaultAsync<dynamic>(
+                    @"SELECT a.OutletId, o.Name AS OutletName
+                      FROM CanteenStaffAssignments a
+                      INNER JOIN CanteenOutlets o ON o.OutletId = a.OutletId
+                      WHERE a.UserId = @UserId AND a.IsActive = 1 AND o.Code <> 'WH-01'
+                      ORDER BY a.UpdatedAt DESC, a.AssignedAt DESC
+                      LIMIT 1;",
+                    new { UserId = user.UserId });
+
+                if (outletRow != null && outletRow.OutletId != null)
+                {
+                    refreshOutletId = Convert.ToInt32(outletRow.OutletId);
+                    refreshOutletName = (string?)outletRow.OutletName;
+                }
+            }
+            catch
+            {
+                // Ignore if canteen tables are absent
+            }
+
+            var refreshExtraClaims = refreshOutletId.HasValue && refreshOutletId.Value > 0
+                ? new[] { new System.Security.Claims.Claim("OutletId", refreshOutletId.Value.ToString()) }
+                : null;
+            var newToken = await _jwtTokenHelper.GenerateTokenAsync(user, refreshExtraClaims);
 
             _logger.LogInformation("Successfully refreshed JWT access token for UserId {UserId} ({Email})", user.UserId, user.Email);
 
@@ -1483,6 +1543,10 @@ namespace CollegeManagement.API.Services.Implementations
                 Department = refreshDept ?? string.Empty,
                 DepartmentId = refreshDeptId,
                 EmployeeId = user.EmployeeId,
+                OutletId = refreshOutletId,
+                AssignedOutletId = refreshOutletId,
+                OutletName = refreshOutletName,
+                AssignedOutletName = refreshOutletName,
                 PhotoPath = refreshPhotoPath,
                 PhotoUrl = refreshPhotoPath,
                 ProfileStatus = refreshProfileStatus ?? (user.AdminId.HasValue ? "Approved" : "PendingLink"),

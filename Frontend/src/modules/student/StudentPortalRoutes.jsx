@@ -13,6 +13,7 @@ import StudentTransport from "./pages/StudentTransport.jsx";
 import StudentHostel from "./pages/StudentHostel.jsx";
 import StudentCertificates from "./pages/StudentCertificates.jsx";
 import StudentHolidays from "./pages/StudentHolidays.jsx";
+import StudentSyllabus from "./pages/StudentSyllabus.jsx";
 import StudentSettings from "./pages/StudentSettings.jsx";
 import CustomerCanteenRoutes from "@/modules/canteen/portals/CustomerCanteenRoutes.jsx";
 
@@ -23,6 +24,7 @@ export default function StudentPortalRoutes() {
         <Route index element={<StudentDashboard />} />
         <Route path="profile" element={<ProtectedRoute requiredModule="profile"><StudentProfile /></ProtectedRoute>} />
         <Route path="timetable" element={<ProtectedRoute requiredModule="timetable"><StudentTimetable /></ProtectedRoute>} />
+        <Route path="syllabus" element={<StudentSyllabus />} />
         <Route path="attendance" element={<ProtectedRoute requiredModule="attendance"><StudentAttendance /></ProtectedRoute>} />
         <Route path="examinations" element={<ProtectedRoute requiredModule="examinations"><StudentExaminations /></ProtectedRoute>} />
         <Route path="question-papers" element={<ProtectedRoute requiredModule="examinations"><StudentQuestionPapers /></ProtectedRoute>} />

@@ -12,6 +12,12 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+.canteen-portal-root:not(.canteen-embedded):has(> .cms-shell) {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .canteen-portal-root.canteen-embedded {
   background-color: transparent;
   min-height: auto;
@@ -229,6 +235,54 @@
   align-items: stretch;
   width: 100%;
 }
+
+/* Canteen staff dashboard follows the compact Admin dashboard layout while
+   keeping all summary values scoped to the staff outlet APIs. */
+.staff-admin-dashboard { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.staff-dashboard-header, .staff-dashboard-title, .staff-dashboard-actions { display: flex; align-items: center; }
+.staff-dashboard-header { justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.staff-dashboard-title { gap: 10px; flex-wrap: wrap; }
+.staff-dashboard-title h1 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text-primary); font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+.staff-outlet-badge, .staff-updated { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-color); border-radius: 9999px; padding: 6px 10px; color: var(--color-primary); background: var(--color-primary-light); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.staff-dashboard-actions { gap: 8px; flex-wrap: wrap; }
+.staff-updated { color: var(--text-secondary); background: var(--bg-muted); font-weight: 500; }
+.staff-dashboard-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.staff-dashboard-kpi { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 64px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: var(--border-radius-md); background: var(--bg-surface); box-shadow: var(--shadow-xs); }
+.staff-dashboard-kpi.is-hero { border: 1.5px solid var(--color-primary-border); }
+.staff-kpi-icon { display: grid; place-items: center; width: 32px; height: 32px; flex: 0 0 32px; border-radius: 8px; }
+.staff-kpi-copy { min-width: 0; flex: 1; }
+.staff-kpi-label { display: block; overflow: hidden; color: var(--text-muted); font-size: 10px; font-weight: 600; letter-spacing: .03em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+.staff-kpi-value { overflow: hidden; margin-top: 2px; color: var(--text-primary); font-size: 14px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.staff-kpi-value small { display: inline-block; padding: 2px 5px; border-radius: 4px; font-size: 9px; font-weight: 700; text-transform: uppercase; vertical-align: 2px; }
+.staff-kpi-note { display: block; overflow: hidden; margin-top: 2px; color: var(--text-secondary); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.staff-dashboard-panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.staff-dashboard-panel { display: flex; flex-direction: column; min-width: 0; min-height: 240px; padding: 12px; border: 1px solid var(--border-color); border-radius: var(--border-radius-md); background: var(--bg-surface); box-shadow: var(--shadow-xs); }
+.staff-panel-heading, .staff-panel-heading > div { display: flex; align-items: center; }
+.staff-panel-heading { justify-content: space-between; gap: 8px; min-height: 26px; color: var(--color-primary); }
+.staff-panel-heading > div { gap: 8px; min-width: 0; }
+.staff-panel-heading strong, .staff-panel-heading small { display: block; }
+.staff-panel-heading strong { color: var(--text-primary); font-size: 13px; }
+.staff-panel-heading small { margin-top: 2px; color: var(--text-muted); font-size: 10px; }
+.staff-panel-heading > a { display: inline-flex; align-items: center; gap: 4px; color: var(--color-accent); font-size: 10px; white-space: nowrap; text-decoration: none; }
+.staff-alert-count { padding: 3px 7px; border-radius: 999px; background: var(--color-primary-light); color: var(--color-primary); font-size: 10px; white-space: nowrap; }
+.staff-panel-empty { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; margin: 10px 0; padding: 16px; border: 1px dashed var(--border-color); border-radius: 8px; background: var(--bg-muted); color: var(--text-secondary); text-align: center; font-size: 11px; }
+.staff-panel-empty svg { color: #059669; }
+.staff-panel-empty strong { color: var(--text-primary); font-size: 12px; }
+.staff-panel-links { display: flex; justify-content: space-between; gap: 6px; padding-top: 9px; border-top: 1px solid var(--border-color); }
+.staff-panel-links a { display: inline-flex; align-items: center; gap: 3px; color: var(--color-accent); font-size: 10px; text-decoration: none; white-space: nowrap; }
+.staff-live-queue { min-width: 0; }
+.staff-live-queue > * { height: 100% !important; min-height: 240px; }
+.staff-requisition-list { flex: 1; display: flex; flex-direction: column; gap: 7px; margin: 12px 0; }
+.staff-requisition-list > div { display: flex; justify-content: space-between; gap: 8px; padding: 10px; border: 1px solid var(--border-color); border-radius: 7px; background: var(--bg-muted); font-size: 11px; }
+.staff-requisition-list > div span { color: var(--color-accent); }
+.staff-summary-list { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; margin: 12px 0; padding: 12px; border: 1px dashed var(--border-color); border-radius: 8px; background: var(--bg-muted); }
+.staff-summary-list > div { display: flex; justify-content: space-between; gap: 10px; color: var(--text-secondary); font-size: 12px; }
+.staff-summary-list strong { color: var(--text-primary); }
+.staff-summary-list strong.is-danger { color: var(--color-danger-text); }
+.staff-request-button { display: block; padding: 8px; border: 1px solid var(--border-color); border-radius: 7px; color: var(--color-accent); font-size: 11px; text-align: center; text-decoration: none; }
+.staff-dashboard-error { padding: 10px 14px; border: 1px solid var(--color-danger-border); border-radius: var(--border-radius-md); background: var(--color-danger-bg); color: var(--color-danger-text); font-size: 13px; }
+@media (max-width: 1180px) { .staff-dashboard-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .staff-dashboard-panels { grid-template-columns: 1fr; } }
+@media (max-width: 720px) { .staff-dashboard-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .staff-dashboard-title h1 { font-size: 18px; } }
 
 .canteen-cards-grid-3 > * {
   min-width: 0;

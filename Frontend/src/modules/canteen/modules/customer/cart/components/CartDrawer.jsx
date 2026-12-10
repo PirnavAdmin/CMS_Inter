@@ -150,11 +150,18 @@ export const CartDrawer = () => {
                             type="button"
                             onClick={() => updateQuantity(item.cartKey, item.quantity + 1)}
                             className={styles.counterBtn}
+                            disabled={item.remainingCapacity != null && item.quantity >= Number(item.remainingCapacity)}
+                            title={item.remainingCapacity != null && item.quantity >= Number(item.remainingCapacity) ? `Only ${item.remainingCapacity} left in stock` : 'Increase quantity'}
                             aria-label="Increase quantity"
                           >
                             <Plus size={13} />
                           </button>
                         </div>
+                        {item.remainingCapacity != null && item.quantity >= Number(item.remainingCapacity) && (
+                          <span style={{ fontSize: '10.5px', fontWeight: 600, color: '#b45309' }}>
+                            Only {item.remainingCapacity} left
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>

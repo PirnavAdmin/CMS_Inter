@@ -16,12 +16,12 @@ namespace CollegeManagement.API.Helpers
         /// Emits sub = user.UserId, ClaimTypes.NameIdentifier = user.UserId, ClaimTypes.Role = canonicalRoleName.
         /// Emits dedicated StudentId, StaffId, AdminId claims only when present and positive on the user record.
         /// </summary>
-        Task<string> GenerateTokenAsync(User user);
+        Task<string> GenerateTokenAsync(User user, IEnumerable<Claim>? extraClaims = null);
 
         /// <summary>
         /// Generates a standardized JWT access token with pre-resolved canonical role name.
         /// </summary>
-        string GenerateToken(User user, string canonicalRoleName);
+        string GenerateToken(User user, string canonicalRoleName, IEnumerable<Claim>? extraClaims = null);
 
         /// <summary>
         /// Extracts the authenticated UserId (from sub or ClaimTypes.NameIdentifier) from a ClaimsPrincipal.

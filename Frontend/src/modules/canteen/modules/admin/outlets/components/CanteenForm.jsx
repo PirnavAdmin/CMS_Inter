@@ -148,7 +148,7 @@ export const CanteenForm = ({
         return { ...prev, campus: activeCampusName };
       });
     }
-  }, [initialValues, isEdit, navbarCampus, selectedCanteenCampus, setSelectedCanteenCampus]);
+  }, [initialValues, isEdit, navbarCampus, navbarCampusId, selectedCanteenCampus, setSelectedCanteenCampus]);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;

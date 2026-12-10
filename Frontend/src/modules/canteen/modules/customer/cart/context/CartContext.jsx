@@ -67,9 +67,12 @@ export const CartProvider = ({ children }) => {
       const existingIdx = prev.findIndex(ci => ci.cartKey === cartKey);
       if (existingIdx > -1) {
         const updated = [...prev];
-        const newQty = updated[existingIdx].quantity + quantity;
+        const rawNext = updated[existingIdx].quantity + quantity;
+        const maxAllowed = remaining !== null ? remaining : (updated[existingIdx].remainingCapacity ?? null);
+        const newQty = maxAllowed !== null ? Math.min(rawNext, maxAllowed) : rawNext;
         updated[existingIdx] = {
           ...updated[existingIdx],
+          remainingCapacity: maxAllowed,
           quantity: newQty
         };
         return updated;
@@ -94,7 +97,8 @@ export const CartProvider = ({ children }) => {
         category: item.category,
         outletId: item.outletId || item.canteenId || (selectedOutlet && selectedOutlet.id !== 'ALL' ? selectedOutlet.id : 1),
         outletName: item.outletName || item.canteenName || (selectedOutlet && selectedOutlet.id !== 'ALL' && selectedOutlet.name && selectedOutlet.name !== 'All Outlets' && selectedOutlet.name !== 'All Campus Dining Halls' ? selectedOutlet.name : '') || 'Main Canteen',
-        quantity,
+        quantity: remaining !== null ? Math.min(quantity, remaining) : quantity,
+        remainingCapacity: remaining,
         variant,
         selectedAddOns,
         servingSize: item.servingSize || item.ServingSize || '1 Serving',
@@ -110,7 +114,14 @@ export const CartProvider = ({ children }) => {
       setCartItems(prev => prev.filter(ci => ci.cartKey !== cartKey));
       return;
     }
-    setCartItems(prev => prev.map(ci => ci.cartKey === cartKey ? { ...ci, quantity: newQuantity } : ci));
+    setCartItems(prev => prev.map(ci => {
+      if (ci.cartKey !== cartKey) return ci;
+      const maxAllowed = ci.remainingCapacity !== undefined && ci.remainingCapacity !== null
+        ? Number(ci.remainingCapacity)
+        : null;
+      const safeQty = maxAllowed !== null ? Math.min(newQuantity, maxAllowed) : newQuantity;
+      return { ...ci, quantity: safeQty };
+    }));
   }, []);
 
   const removeFromCart = useCallback((cartKey) => {

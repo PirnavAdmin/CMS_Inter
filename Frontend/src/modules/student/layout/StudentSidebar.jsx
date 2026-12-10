@@ -5,6 +5,7 @@ import logo from "@/assets/pirnav-colleges-logo.png";
 import dashboardIcon from "@/assets/sidebar-3d/dashboard.png";
 import profileIcon from "@/assets/dashboard-3d/total-students.png";
 import timetableIcon from "@/assets/sidebar-3d/timetable.png";
+import subjectsIcon from "@/assets/sidebar-3d/subjects.png";
 import attendanceIcon from "@/assets/dashboard-3d/mark-attendance.png";
 import examinationIcon from "@/assets/dashboard-3d/create-exam.png";
 import resultsIcon from "@/assets/sidebar-3d/results.png";
@@ -24,6 +25,7 @@ export const studentMenuGroups = [
   ["ACADEMICS", [
     ["My Profile", "profile", profileIcon, "profile"],
     ["My Timetable", "timetable", timetableIcon, "timetable"],
+    ["My Syllabus", "syllabus", subjectsIcon, "syllabus"],
     ["My Attendance", "attendance", attendanceIcon, "attendance"],
     ["Examinations", "examinations", examinationIcon, "examinations"],
     ["Question Papers", "question-papers", examinationIcon, "examinations"],
@@ -72,6 +74,8 @@ export default function StudentSidebar({ open, collapsed, mobile, onClose, onRes
               return canView(moduleKey);
             }
 
+            // Syllabus is a read-only student page and is available to all signed-in students.
+            if (path === "syllabus") return true;
             if (!moduleKey || moduleKey === "dashboard") return true;
             if (loading && (!Array.isArray(permissions) || permissions.length === 0)) return false;
             return canView(moduleKey);

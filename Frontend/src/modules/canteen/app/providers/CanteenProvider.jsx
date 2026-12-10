@@ -2,13 +2,13 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { canteenService } from '../../modules/admin/outlets/services/canteenService';
 import { CAMPUSES } from '../../modules/admin/outlets/constants/canteenConstants';
 import { useToast } from './ToastProvider';
+import { getAuthUser, getAuthItem } from '@/modules/auth/authStorage.js';
 
 const CanteenContext = createContext(null);
 
 const getScopedOutletStorageKey = () => {
   try {
-    const rawUser = localStorage.getItem('cms_user_data') || localStorage.getItem('cms_auth_user');
-    const user = rawUser ? JSON.parse(rawUser) : null;
+    const user = getAuthUser();
     const collegeId = Number(user?.collegeId || user?.CollegeId || 0);
     const suffix = collegeId > 0 ? `_c${collegeId}` : '';
     const campusId =
@@ -23,6 +23,8 @@ const getScopedOutletStorageKey = () => {
 
 export const CanteenProvider = ({ children }) => {
   const [canteens, setCanteens] = useState([]);
+  const [myAssignedOutlet, setMyAssignedOutlet] = useState(null);
+  const [myAssignedOutletLoaded, setMyAssignedOutletLoaded] = useState(false);
   const [selectedCampus, setSelectedCampus] = useState('Main Campus');
   const [selectedOutlet, setSelectedOutletState] = useState(() => {
     try {
@@ -71,9 +73,30 @@ export const CanteenProvider = ({ children }) => {
   const loadCanteens = useCallback(async () => {
     try {
       setLoading(true);
-      const data = await canteenService.getAll();
+      let shouldFetchAssigned = false;
+      try {
+        const parsedUser = getAuthUser();
+        const roleStr = `${parsedUser?.role || ''} ${parsedUser?.roleCode || ''} ${parsedUser?.roleType || ''} ${getAuthItem('role') || ''}`.toLowerCase();
+        const pathStr = typeof window !== 'undefined' ? (window.location?.pathname || '').toLowerCase() : '';
+        shouldFetchAssigned =
+          /chef|canteen.?staff|cashier/.test(roleStr) ||
+          pathStr.startsWith('/canteen-staff-dashboard') ||
+          pathStr.startsWith('/cashier-dashboard');
+      } catch {
+        shouldFetchAssigned = false;
+      }
+
+      const [data, assignedRes] = await Promise.all([
+        canteenService.getAll(),
+        shouldFetchAssigned ? canteenService.getMyAssigned() : Promise.resolve(null),
+      ]);
+
       const list = Array.isArray(data) ? data : [];
       setCanteens(list);
+      if (shouldFetchAssigned) {
+        setMyAssignedOutlet(assignedRes || null);
+        setMyAssignedOutletLoaded(true);
+      }
       setSelectedOutletState((prev) => {
         if (!prev || prev === 'ALL') return 'ALL';
         const stillExists = list.some((c) => String(c.outletId || c.id) === String(prev));
@@ -192,6 +215,8 @@ export const CanteenProvider = ({ children }) => {
     <CanteenContext.Provider
       value={{
         canteens,
+        myAssignedOutlet,
+        myAssignedOutletLoaded,
         selectedCampus,
         setSelectedCampus,
         availableCampuses,

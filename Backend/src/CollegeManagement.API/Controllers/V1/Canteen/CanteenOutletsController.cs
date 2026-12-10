@@ -38,6 +38,27 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         }
 
         /// <summary>
+        /// Retrieves the active canteen outlet assigned to the currently authenticated chef or cashier (or null if unassigned)
+        /// </summary>
+        [HttpGet("my-assigned")]
+        [Authorize]
+        [ProducesResponseType(typeof(CanteenApiResponse<CanteenOutletDto?>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetMyAssigned()
+        {
+            var userId = User.ResolveUserId();
+            if (userId <= 0)
+            {
+                return Unauthorized(CanteenApiResponse<CanteenOutletDto?>.Fail("User identity could not be verified.", statusCode: 401));
+            }
+            var campusId = User.ResolveCampusId(Request);
+            var userName = User.ResolveUserName();
+            var userEmail = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value
+                         ?? User.FindFirst("email")?.Value;
+            var response = await _service.GetMyAssignedOutletAsync(userId, campusId, userName, userEmail);
+            return Ok(response);
+        }
+
+        /// <summary>
         /// Retrieves all canteen outlets for the caller's institution, with optional status and search filters
         /// </summary>
         [HttpGet]

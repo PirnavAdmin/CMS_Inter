@@ -16,7 +16,7 @@ import styles from '../styles/staff.module.css';
 
 export const StaffStockAlertsPage = () => {
   const navigate = useNavigate();
-  const { lowStockItems, loading, error, refreshInventory, activeOutletName } = useStaffInventory();
+  const { lowStockItems, loading, error, inventoryRestricted, refreshInventory, activeOutletName } = useStaffInventory();
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
@@ -54,6 +54,13 @@ export const StaffStockAlertsPage = () => {
           </div>
         }
       />
+
+      {inventoryRestricted && !error && (
+        <div className={styles.infoBanner} role="status">
+          <AlertCircle size={16} />
+          <span>Stock alert data is restricted for your current role. Contact Canteen Admin to enable inventory access.</span>
+        </div>
+      )}
 
       {error && (
         <div className={styles.errorBanner} role="alert">

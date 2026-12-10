@@ -55,6 +55,7 @@ export const StaffHeader = ({ onOpenSidebar }) => {
     activeCampusName,
     changeOutlet,
     isStaffRestricted,
+    hasAssignedOutlet,
     availableCampuses,
     selectedCampus,
     setSelectedCampus
@@ -311,7 +312,7 @@ export const StaffHeader = ({ onOpenSidebar }) => {
               setIsCampusOpen(false);
               setIsProfileOpen(false);
             }}
-            title={isStaffRestricted ? `Assigned to ${activeOutletName || 'Outlet'}` : 'Active Canteen / Dining Outlet'}
+            title={isStaffRestricted ? (hasAssignedOutlet ? `Assigned to ${activeOutletName || 'Outlet'}` : 'Not assigned to any canteen outlet') : 'Active Canteen / Dining Outlet'}
             aria-label="Select Canteen Outlet"
             style={{
               display: 'flex',
@@ -342,7 +343,7 @@ export const StaffHeader = ({ onOpenSidebar }) => {
                 textOverflow: 'ellipsis'
               }}
             >
-              {activeOutletName || 'Select Outlet'}
+              {activeOutletName || (isStaffRestricted ? 'Not Assigned' : 'Select Outlet')}
             </span>
             {!isStaffRestricted && (
               <ChevronDown size={12} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />

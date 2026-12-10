@@ -77,10 +77,6 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             {
                 outletId = assignedOutletId.Value;
             }
-            if (await IsTodayOutsideSelectedAcademicYearAsync())
-            {
-                return Ok(CanteenApiResponse<IEnumerable<LiveOrderDto>>.SuccessResponse(Array.Empty<LiveOrderDto>()));
-            }
             var orders = await _dashboardService.GetLiveOrdersAsync(campusId, outletId);
             return Ok(CanteenApiResponse<IEnumerable<LiveOrderDto>>.SuccessResponse(orders));
         }

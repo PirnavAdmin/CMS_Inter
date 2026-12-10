@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { useTheme } from '../../../app/providers/ThemeProvider';
+import { useCanteensContext } from '../../../app/providers/CanteenProvider';
 import { NotificationDropdown } from '../../../components/common/NotificationDropdown';
 import '../styles/cashier.css';
 import '../styles/cashierLayout.css';
@@ -43,6 +44,10 @@ export default function CashierLayout() {
   const [profileOpen, setProfileOpen] = useState(false);
   const { user, logout } = useAuth();
   const { isDark, toggleTheme } = useTheme();
+  const { myAssignedOutlet, myAssignedOutletLoaded } = useCanteensContext();
+  const assignedOutletName = myAssignedOutletLoaded
+    ? (myAssignedOutlet?.name || 'Not Assigned')
+    : (user?.outletName || user?.assignedOutletName || user?.assignedOutlet?.name || 'Not Assigned');
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -110,7 +115,7 @@ export default function CashierLayout() {
             className="cashier-canteen"
             aria-label="Assigned canteen"
           >
-            {user?.outletName || user?.assignedOutlet?.name || 'Main Canteen'}
+            {assignedOutletName}
           </button>
           {!isDashboard && (
             <label className="cashier-search">
@@ -155,7 +160,7 @@ export default function CashierLayout() {
               <div className="cashier-profile-menu" role="menu">
                 <div>
                   <b>{user?.fullName || 'Cashier'}</b>
-                  <small>Cashier · {user?.outletName || user?.assignedOutlet?.name || 'Main Canteen'}</small>
+                  <small>Cashier · {assignedOutletName}</small>
                 </div>
                 <Link
                   to="/cashier-dashboard/profile"

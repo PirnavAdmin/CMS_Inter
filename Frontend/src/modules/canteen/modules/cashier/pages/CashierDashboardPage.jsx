@@ -4,6 +4,7 @@ import { dashboardService } from '../../admin/dashboard/services/dashboardServic
 import { orderService } from '../../admin/orders/services/orderService';
 import { formatCurrency } from '../../../utils/formatters';
 import { useAuth } from '../../../app/providers/AuthProvider';
+import { useCanteensContext } from '../../../app/providers/CanteenProvider';
 import { subscribeToOrderSync } from '../../../utils/orderSync';
 import { CanteenStaffCards } from '../../admin/dashboard/components/CanteenStaffCards';
 import '../styles/cashier.css';
@@ -16,8 +17,11 @@ const getTimeGreeting = (hour = new Date().getHours()) => {
 
 export default function CashierDashboardPage() {
   const { user } = useAuth();
+  const { myAssignedOutlet, myAssignedOutletLoaded, loading: canteensLoading } = useCanteensContext();
   const [now, setNow] = useState(() => new Date());
-  const assignedOutlet = user?.outletId ?? user?.assignedOutletId ?? user?.canteenOutletId ?? user?.assignedOutlet?.outletId ?? user?.assignedOutlet?.id;
+  const assignedOutlet = myAssignedOutletLoaded
+    ? (myAssignedOutlet?.outletId ?? myAssignedOutlet?.id ?? null)
+    : (user?.outletId ?? user?.assignedOutletId ?? user?.canteenOutletId ?? user?.assignedOutlet?.outletId ?? user?.assignedOutlet?.id ?? null);
   const displayName = String(user?.fullName || user?.name || user?.username || 'Cashier').replace(/\s+/g, ' ').trim();
   const greeting = getTimeGreeting(now.getHours());
 
@@ -34,9 +38,12 @@ export default function CashierDashboardPage() {
   const [queueFilter, setQueueFilter] = useState('all');
 
   const fetchDashboardData = useCallback(async (isRefresh = false) => {
+    if (!myAssignedOutletLoaded && canteensLoading && !assignedOutlet) {
+      return;
+    }
     if (!assignedOutlet) {
       setSummary(null); setLiveOrders([]); setTodayOrders([]);
-      setError('No canteen is assigned to this cashier. Please contact an administrator.');
+      setError('You are not assigned to any canteen outlet. Please contact an administrator.');
       setLoading(false); setRefreshing(false);
       return;
     }
@@ -73,7 +80,7 @@ export default function CashierDashboardPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [assignedOutlet]);
+  }, [assignedOutlet, myAssignedOutletLoaded, canteensLoading]);
 
   useEffect(() => {
     fetchDashboardData();
