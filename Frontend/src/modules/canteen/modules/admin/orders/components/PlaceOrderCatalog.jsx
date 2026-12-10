@@ -91,15 +91,39 @@ export const PlaceOrderCatalog = ({
     loadData();
   }, [loadData]);
 
+  const getMaxStock = (item) => {
+    if (!item) return null;
+    const raw =
+      item.remainingCapacity !== undefined && item.remainingCapacity !== null
+        ? item.remainingCapacity
+        : item.dailyCapacity;
+    if (raw === undefined || raw === null || raw === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? Math.max(0, n) : null;
+  };
+
   // Cart operations
   const handleAddToCart = (item) => {
+    const current = cart[item.id] ? cart[item.id].quantity : 0;
+    const maxStock = getMaxStock(item);
+    if (maxStock !== null && current + 1 > maxStock) {
+      toastError(
+        'Stock Limit Reached',
+        maxStock <= 0
+          ? `"${item.name}" is currently Sold Out (0 left).`
+          : `Only ${maxStock} of "${item.name}" left in stock.`
+      );
+      return;
+    }
+
     setCart(prev => {
-      const current = prev[item.id] ? prev[item.id].quantity : 0;
+      const prevQty = prev[item.id] ? prev[item.id].quantity : 0;
+      if (maxStock !== null && prevQty + 1 > maxStock) return prev;
       return {
         ...prev,
         [item.id]: {
           item,
-          quantity: current + 1
+          quantity: prevQty + 1
         }
       };
     });
@@ -124,6 +148,20 @@ export const PlaceOrderCatalog = ({
   };
 
   const handleUpdateQuantity = (itemId, newQty) => {
+    const existing = cart[itemId];
+    if (existing) {
+      const maxStock = getMaxStock(existing.item);
+      if (maxStock !== null && newQty > maxStock) {
+        toastError(
+          'Stock Limit Reached',
+          maxStock <= 0
+            ? `"${existing.item.name}" is currently Sold Out (0 left).`
+            : `Only ${maxStock} of "${existing.item.name}" left in stock.`
+        );
+        return;
+      }
+    }
+
     setCart(prev => {
       if (newQty <= 0) {
         const copy = { ...prev };
@@ -131,11 +169,13 @@ export const PlaceOrderCatalog = ({
         return copy;
       }
       if (!prev[itemId]) return prev;
+      const maxStock = getMaxStock(prev[itemId].item);
+      const safeQty = maxStock !== null ? Math.min(newQty, maxStock) : newQty;
       return {
         ...prev,
         [itemId]: {
           ...prev[itemId],
-          quantity: newQty
+          quantity: safeQty
         }
       };
     });

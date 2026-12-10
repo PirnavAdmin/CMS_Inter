@@ -71,6 +71,61 @@ const formatEmergencyContact = (val, altMobile = '') => {
   return String(val || altMobile || '');
 };
 
+const normalizeLeaveStatus = (rawStatus) => {
+  if (rawStatus === 1 || rawStatus === '1') return 'Pending';
+  if (rawStatus === 2 || rawStatus === '2') return 'Approved';
+  if (rawStatus === 3 || rawStatus === '3') return 'Rejected';
+  if (rawStatus === 4 || rawStatus === '4') return 'Cancelled';
+  const s = String(rawStatus || 'Pending').trim().toLowerCase();
+  if (s === 'approved') return 'Approved';
+  if (s === 'rejected') return 'Rejected';
+  if (s === 'cancelled' || s === 'canceled') return 'Cancelled';
+  return 'Pending';
+};
+
+const normalizeLeaveRecord = (item) => {
+  if (!item || typeof item !== 'object') return item;
+  const id = item.staffLeaveRequestId ?? item.StaffLeaveRequestId ?? item.id ?? item.Id ?? null;
+  const rejectionReason =
+    item.rejectionReason ??
+    item.RejectionReason ??
+    item.adminRemark ??
+    item.AdminRemark ??
+    item.remarks ??
+    item.Remarks ??
+    '';
+
+  return {
+    ...item,
+    id: item.id ?? item.Id ?? id,
+    staffLeaveRequestId: item.staffLeaveRequestId ?? item.StaffLeaveRequestId ?? id,
+    leaveType: item.leaveType ?? item.LeaveType ?? 'Leave',
+    leaveCategoryId: item.leaveCategoryId ?? item.LeaveCategoryId ?? null,
+    leaveCategoryName: item.leaveCategoryName ?? item.LeaveCategoryName ?? null,
+    startDate: item.startDate ?? item.StartDate ?? item.fromDate ?? null,
+    endDate: item.endDate ?? item.EndDate ?? item.toDate ?? null,
+    createdAt:
+      item.createdAt ??
+      item.CreatedAt ??
+      item.appliedDate ??
+      item.AppliedDate ??
+      item.submittedAt ??
+      null,
+    updatedAt: item.updatedAt ?? item.UpdatedAt ?? null,
+    totalDays: Number(item.totalDays ?? item.TotalDays ?? item.days ?? 0) || 0,
+    status: normalizeLeaveStatus(item.status ?? item.Status),
+    reason: item.reason ?? item.Reason ?? '',
+    rejectionReason: typeof rejectionReason === 'string' ? rejectionReason.trim() : '',
+    reviewedBy:
+      item.reviewedBy ??
+      item.ReviewedBy ??
+      item.approvedByUserName ??
+      item.ApprovedByUserName ??
+      '',
+    reviewedOn: item.reviewedOn ?? item.ReviewedOn ?? item.approvedAt ?? item.ApprovedAt ?? null,
+  };
+};
+
 export const staffHrService = {
   getErrorMessage: (err, fallback = 'Operation failed. Please try again.') =>
     getApiErrorMessage(err) || err?.message || fallback,
@@ -252,13 +307,13 @@ export const staffHrService = {
   getMyLeaveHistory: async () => {
     const res = await attendanceService.getMyLeaveHistory();
     const data = unwrap(res) || {};
-    const history = Array.isArray(data.history || data.History)
+    const rawHistory = Array.isArray(data.history || data.History)
       ? (data.history || data.History)
       : Array.isArray(data)
       ? data
       : [];
     return {
-      history,
+      history: rawHistory.map(normalizeLeaveRecord),
       balance: data.balance || data.Balance || null,
     };
   },

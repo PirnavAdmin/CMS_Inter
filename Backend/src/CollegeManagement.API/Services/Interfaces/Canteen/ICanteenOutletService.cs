@@ -15,6 +15,7 @@ namespace CollegeManagement.API.Services.Interfaces.Canteen
         Task<CanteenApiResponse<CanteenOutletSettingDto>> GetSettingsAsync(int outletId, int campusId);
         Task<CanteenApiResponse<CanteenOutletSettingDto>> UpdateSettingsAsync(int outletId, int campusId, UpdateOutletSettingsDto dto, int userId, string userName);
         Task<CanteenApiResponse<IEnumerable<CanteenStaffOptionDto>>> GetCanteenStaffOptionsAsync(int campusId);
+        Task<CanteenApiResponse<CanteenOutletDto?>> GetMyAssignedOutletAsync(int userId, int campusId, string? userFullName = null, string? userEmail = null);
     }
 }
 

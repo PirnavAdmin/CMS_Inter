@@ -238,7 +238,7 @@ export function isCanteenStaffRole(role, user) {
   ) {
     return false;
   }
-  if (user?.roleType === "canteen_staff") return true;
+  if (user?.roleType === "canteen_staff" || user?.roleType === "canteen_chef") return true;
 
   const hasCanteenStaffToken = collectRoleValues(role, user).some((val) => {
     const norm = normalizeRoleToken(val);

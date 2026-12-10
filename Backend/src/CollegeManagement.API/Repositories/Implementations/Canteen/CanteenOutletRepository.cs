@@ -39,14 +39,94 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                                          (o.Location != null && o.Location.ToLower().Contains(searchLower)));
             }
 
-            return await query.OrderByDescending(o => o.OutletId).ToListAsync();
+            var list = await query.OrderByDescending(o => o.OutletId).ToListAsync();
+            await EnrichOutletsFromStaffAssignmentsAsync(list);
+            return list;
         }
 
         public async Task<CanteenOutlet?> GetByIdAsync(int outletId, int campusId)
         {
-            return await _context.CanteenOutlets
+            var outlet = await _context.CanteenOutlets
                 .Include(o => o.Settings)
                 .FirstOrDefaultAsync(o => o.OutletId == outletId && o.CampusId == campusId);
+            if (outlet != null)
+            {
+                await EnrichOutletsFromStaffAssignmentsAsync(new[] { outlet });
+            }
+            return outlet;
+        }
+
+        private async Task EnrichOutletsFromStaffAssignmentsAsync(IEnumerable<CanteenOutlet> outlets)
+        {
+            var outletList = outlets.Where(o => o != null).ToList();
+            if (outletList.Count == 0) return;
+
+            var outletIds = outletList.Select(o => o.OutletId).Distinct().ToList();
+            var assignments = await (
+                from a in _context.CanteenStaffAssignments.AsNoTracking()
+                join u in _context.Users.AsNoTracking() on a.UserId equals u.UserId
+                where outletIds.Contains(a.OutletId) && a.IsActive
+                select new
+                {
+                    a.OutletId,
+                    a.Role,
+                    u.FullName,
+                    u.Email,
+                    u.PhoneNumber
+                }
+            ).ToListAsync();
+
+            if (assignments.Count == 0) return;
+
+            foreach (var outlet in outletList)
+            {
+                var outletAssignments = assignments.Where(a => a.OutletId == outlet.OutletId).ToList();
+                if (outletAssignments.Count == 0) continue;
+
+                var (chefs, cashiers) = ExtractStaffLabelsFromJson(outlet.AdminContactJson);
+                if (chefs.Count > 0 || cashiers.Count > 0) continue;
+
+                var chefAssign = outletAssignments.FirstOrDefault(a => (a.Role ?? "").ToLowerInvariant().Contains("chef"));
+                var cashierAssign = outletAssignments.FirstOrDefault(a => (a.Role ?? "").ToLowerInvariant().Contains("cashier"));
+
+                var assignedStaffPayload = new List<object>();
+                string chefLabel = chefAssign != null ? $"{chefAssign.FullName} (Canteen Chef)" : string.Empty;
+                string cashierLabel = cashierAssign != null ? $"{cashierAssign.FullName} (Cashier - Canteen Cashier)" : string.Empty;
+
+                if (!string.IsNullOrEmpty(chefLabel))
+                {
+                    assignedStaffPayload.Add(new { id = "STF-CHEF", name = chefLabel, role = "Lead Chef", phone = chefAssign?.PhoneNumber ?? "", status = "Active" });
+                }
+                if (!string.IsNullOrEmpty(cashierLabel))
+                {
+                    assignedStaffPayload.Add(new { id = "STF-CASH", name = cashierLabel, role = "Billing Cashier", phone = cashierAssign?.PhoneNumber ?? "", status = "Active" });
+                }
+
+                Dictionary<string, object?> jsonObj;
+                try
+                {
+                    jsonObj = !string.IsNullOrWhiteSpace(outlet.AdminContactJson)
+                        ? System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(outlet.AdminContactJson) ?? new()
+                        : new();
+                }
+                catch
+                {
+                    jsonObj = new();
+                }
+
+                if (!string.IsNullOrEmpty(chefLabel))
+                {
+                    jsonObj["assignedChef"] = chefLabel;
+                    jsonObj["chef"] = chefLabel;
+                }
+                if (!string.IsNullOrEmpty(cashierLabel))
+                {
+                    jsonObj["assignedCashier"] = cashierLabel;
+                    jsonObj["cashier"] = cashierLabel;
+                }
+                jsonObj["assignedStaff"] = assignedStaffPayload;
+                outlet.AdminContactJson = System.Text.Json.JsonSerializer.Serialize(jsonObj);
+            }
         }
 
         public async Task<CanteenOutlet?> GetByCodeAsync(string code, int campusId)
@@ -430,6 +510,58 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             }
 
             return (chefs, cashiers);
+        }
+
+        public async Task<CanteenOutlet?> GetAssignedOutletForUserAsync(int userId, int campusId, string? userFullName = null, string? userEmail = null)
+        {
+            if (userId > 0)
+            {
+                var assigned = await (
+                    from a in _context.CanteenStaffAssignments.AsNoTracking()
+                    join o in _context.CanteenOutlets.AsNoTracking().Include(x => x.Settings) on a.OutletId equals o.OutletId
+                    where a.UserId == userId
+                       && a.IsActive
+                       && o.Code != "WH-01"
+                    orderby (o.CampusId == campusId ? 0 : 1), (a.UpdatedAt ?? a.AssignedAt) descending
+                    select o
+                ).FirstOrDefaultAsync();
+
+                if (assigned != null)
+                {
+                    return assigned;
+                }
+            }
+
+            // Fallback: check AdminContactJson on campus outlets in case assignment predates CanteenStaffAssignments sync
+            var nameKey = NormalizeStaffNameKey(userFullName);
+            var emailKey = (userEmail ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrEmpty(nameKey) && string.IsNullOrEmpty(emailKey))
+            {
+                return null;
+            }
+
+            var campusOutlets = await _context.CanteenOutlets
+                .AsNoTracking()
+                .Include(o => o.Settings)
+                .Where(o => o.CampusId == campusId && o.Code != "WH-01")
+                .ToListAsync();
+
+            foreach (var o in campusOutlets)
+            {
+                if (string.IsNullOrWhiteSpace(o.AdminContactJson)) continue;
+                var (chefs, cashiers) = ExtractStaffLabelsFromJson(o.AdminContactJson);
+                var allLabels = chefs.Concat(cashiers);
+                if (!string.IsNullOrEmpty(nameKey) && allLabels.Any(l => NormalizeStaffNameKey(l) == nameKey))
+                {
+                    return o;
+                }
+                if (!string.IsNullOrEmpty(emailKey) && o.AdminContactJson.ToLowerInvariant().Contains(emailKey))
+                {
+                    return o;
+                }
+            }
+
+            return null;
         }
     }
 }

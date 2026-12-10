@@ -2035,13 +2035,11 @@ function HistoryDateRange({ fromDate, toDate, onChange }) {
 }
 
 function SinglePromotionScreen({ masters, preselectedStudent, allStudents = [], defaultNextYearId, onPromoteSuccess }) {
-  const { selectedBoard, selectedAcademicYear, selectedBoardId } = useAcademicContext();
+  const { selectedBoard, selectedAcademicYear, selectedBoardId, selectedAcademicYearId } = useAcademicContext();
   const { selectedCampus } = useCampusContext();
   const campusId = selectedCampus?.campusId ?? selectedCampus?.id;
   const [targetGroups, setTargetGroups] = useState([]);
-  const [targetSections, setTargetSections] = useState([]);
   const [groupsLoading, setGroupsLoading] = useState(false);
-  const [sectionsLoading, setSectionsLoading] = useState(false);
   const [currentStudent, setCurrentStudent] = useState(preselectedStudent || null);
   const [searchTerm, setSearchTerm] = useState("");
   const [target, setTarget] = useState({
@@ -2081,9 +2079,23 @@ function SinglePromotionScreen({ masters, preselectedStudent, allStudents = [], 
     setGroupsLoading(enabled);
     if (!enabled) return () => controller.abort();
     setError("");
-    fetchAdminGroups({ boardId: selectedBoardId, academicYearId: target.year, academicLevelId: target.level, campusId }, { signal: controller.signal }).then((rows) => {
+    fetchAdminGroups({ boardId: selectedBoardId, academicYearId: target.year, academicLevelId: target.level, campusId }, { signal: controller.signal }).then(async (rows) => {
+      const groups = await Promise.all(rows.map(async (row) => {
+        const group = promotionGroupOption(row);
+        try {
+          const response = await apiClient.get(apiEndpoints.groups.programs(group.value), { signal: controller.signal });
+          const programs = uniqueOptions(unwrap(response.data)
+            .map((program) => option(
+              read(program, "programId", "ProgramId", "id", "Id", "groupProgramId", "GroupProgramId"),
+              read(program, "programName", "ProgramName", "programmeName", "ProgrammeName", "name", "Name"),
+            ))
+            .filter((program) => numericId(program.value)));
+          return { ...group, programs: programs.length ? programs : group.programs };
+        } catch {
+          return group;
+        }
+      }));
       if (!active) return;
-      const groups = rows.map(promotionGroupOption);
       setTargetGroups(groups);
       setTarget((current) => {
         const group = groups.find((group) => group.value === asString(current.group));
@@ -2100,6 +2112,19 @@ function SinglePromotionScreen({ masters, preselectedStudent, allStudents = [], 
   const availableGroups = targetGroups;
   const targetGroup = availableGroups.find((group) => asString(group.value) === asString(target.group));
   const targetPrograms = targetGroup?.programs || [];
+  const targetYearLabel = masters.years.find((year) => year.value === asString(target.year))?.label;
+  const targetSections = useMemo(() => {
+    const groupLabel = masters.groups.find((group) => group.value === asString(target.group))?.label || targetGroup?.label;
+    const yearValue = asString(selectedAcademicYear?.value || selectedAcademicYearId);
+    const sections = (masters.sections || []).filter((section) =>
+      (!section.group || section.group === asString(target.group) || section.group === groupLabel)
+      && (!section.level || section.level === asString(target.level))
+      && (!target.program || !section.program || section.program === asString(target.program))
+      && (!section.board || section.board === asString(selectedBoardId))
+      && (!section.year || section.year === yearValue)
+    ).map((section) => option(section.label || section.value));
+    return uniqueOptions(sections);
+  }, [masters.groups, masters.sections, selectedAcademicYear?.value, selectedAcademicYearId, selectedBoardId, target.group, target.level, target.program, targetGroup?.label]);
 
   // Auto-default Target Destination (Level, Group, Program) based on selected student
   useEffect(() => {
@@ -2178,54 +2203,6 @@ function SinglePromotionScreen({ masters, preselectedStudent, allStudents = [], 
     studentIds: currentStudent ? [numericId(currentStudent.id)] : [],
   }, Boolean(currentStudent && campusId && selectedBoardId && target.year && target.level && target.group));
 
-  // Load sections matching target configuration
-  useEffect(() => {
-    let active = true;
-    setTargetSections([]);
-    setSectionsLoading(false);
-    if (!campusId || !target.year || !target.level || !target.group || !target.program) return;
-    setSectionsLoading(true);
-    apiClient.get(apiEndpoints.sections.list, { params: {
-      CampusId: numericId(campusId), BoardId: numericId(selectedBoardId), AcademicYearId: numericId(target.year),
-      AcademicLevelId: numericId(target.level), GroupId: numericId(target.group), ProgramId: numericId(target.program),
-    } }).then(({ data }) => {
-      if (!active) return;
-      const filters = [["campusId", campusId], ["boardId", selectedBoardId], ["academicYearId", target.year],
-        ["academicLevelId", target.level], ["groupId", target.group], ["programId", target.program]];
-      const list = unwrap(data).filter((item) => filters.every(([key, value]) => {
-        const actual = read(item, key, key[0].toUpperCase() + key.slice(1));
-        return !isPresent(actual) || asString(actual) === asString(value);
-      })).map((item) => option(read(item, "sectionName", "SectionName", "name", "Name"))).filter((item) => item.value);
-
-      const uniqueList = uniqueOptions(list);
-      if (uniqueList.length > 0) {
-        setTargetSections(uniqueList);
-      } else {
-        const fallback = (masters?.sections || []).filter((s) =>
-          (!s.campus || s.campus === asString(campusId))
-          && (!s.board || s.board === asString(selectedBoardId))
-          && (!s.year || s.year === asString(target.year))
-          && (!s.level || s.level === asString(target.level))
-          && (!s.group || s.group === asString(target.group))
-          && (!s.program || s.program === asString(target.program))
-        ).map((s) => option(s.label || s.value));
-        setTargetSections(uniqueOptions(fallback));
-      }
-    }).catch((err) => {
-      if (!active) return;
-      const fallback = (masters?.sections || []).filter((s) =>
-        (!s.campus || s.campus === asString(campusId))
-        && (!s.board || s.board === asString(selectedBoardId))
-        && (!s.year || s.year === asString(target.year))
-        && (!s.level || s.level === asString(target.level))
-        && (!s.group || s.group === asString(target.group))
-        && (!s.program || s.program === asString(target.program))
-      ).map((s) => option(s.label || s.value));
-      setTargetSections(uniqueOptions(fallback));
-    }).finally(() => { if (active) setSectionsLoading(false); });
-    return () => { active = false; };
-  }, [campusId, selectedBoardId, target.year, target.level, target.group, target.program, masters?.sections]);
-
   // Auto-select section if matches current student's section or if single option available
   useEffect(() => {
     if (targetSections.length > 0 && !target.section) {
@@ -2238,14 +2215,12 @@ function SinglePromotionScreen({ masters, preselectedStudent, allStudents = [], 
     }
   }, [targetSections, target.section, currentStudent?.section]);
 
-  const targetYearLabel = masters.years.find((year) => year.value === asString(target.year))?.label;
-
   const fields = [
     { name: "year", label: "Target Academic Year", type: "select", options: uniqueAcademicYearsByName(masters.years, (year) => year.label), required: true },
     { name: "level", label: "Target Academic Level", type: "select", options: targetLevels, required: true, disabled: !selectedBoardId || !target.year },
     { name: "group", label: "Target Group", type: "select", options: availableGroups, required: true, disabled: !target.level || groupsLoading },
     { name: "program", label: "Target Program", type: "select", options: targetPrograms, required: true, disabled: !target.group || groupsLoading },
-    { name: "section", label: "Target Section", type: "select", options: targetSections, required: true, disabled: !target.program || sectionsLoading },
+    { name: "section", label: "Target Section", type: "select", options: targetSections, required: true, disabled: !target.program },
     { name: "medium", label: "Target Medium", type: "select", options: [option("English")], required: true },
   ];
 

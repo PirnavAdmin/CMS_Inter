@@ -27,6 +27,7 @@ import { SearchInput } from '../../../components/common/SearchInput';
 import { Modal } from '../../../components/modals/Modal';
 import { calculateReimbursementSummary, CLAIM_STATUSES, PAYMENT_METHODS } from '@/services/reimbursementService.js';
 import { staffHrService } from '../services/staffHrService';
+import styles from '../styles/staff.module.css';
 
 const CANTEEN_EXPENSE_CATEGORIES = [
   'Kitchen Supplies',
@@ -77,8 +78,8 @@ export const StaffReimbursementPage = () => {
 
   const [statusFilter, setStatusFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeTab, setActiveTab] = useState('Claims');
 
-  const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [detailClaim, setDetailClaim] = useState(null);
 
@@ -93,6 +94,7 @@ export const StaffReimbursementPage = () => {
     notes: '',
   });
   const [proofFile, setProofFile] = useState(null);
+  const [declarationAccepted, setDeclarationAccepted] = useState(false);
 
   const staffMatchesClaim = useCallback(
     (claim) => {
@@ -202,6 +204,7 @@ export const StaffReimbursementPage = () => {
       notes: '',
     });
     setProofFile(null);
+    setDeclarationAccepted(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -221,6 +224,10 @@ export const StaffReimbursementPage = () => {
       toastError('Receipt Required', 'Please upload a bill or receipt document (PDF/JPG/PNG).');
       return;
     }
+    if (!declarationAccepted) {
+      toastError('Declaration Required', 'Please confirm that the claimed expense and supporting receipt are accurate.');
+      return;
+    }
 
     const category =
       form.category === 'Other' ? form.otherCategory.trim() || 'Other' : form.category;
@@ -230,8 +237,8 @@ export const StaffReimbursementPage = () => {
     const staffId = Number(profile?.staffId || user?.staffId || user?.id || 0);
     const employeeId = profile?.employeeId || user?.employeeId || (staffId ? String(staffId) : '');
     const staffName = profile?.fullName || user?.fullName || user?.name || '';
-    const department = profile?.department || user?.department || 'Canteen';
-    const designation = profile?.designation || user?.designation || 'Canteen Staff';
+    const department = profile?.department || user?.department || '';
+    const designation = profile?.designation || user?.designation || '';
     const email = profile?.email || user?.email || '';
     const campusId = Number(profile?.campusId || user?.campusId || 0) || undefined;
 
@@ -277,7 +284,6 @@ export const StaffReimbursementPage = () => {
       await staffHrService.submitReimbursement(payload, proofFile);
       success('Claim Submitted', 'Your reimbursement claim and receipt have been submitted.');
       resetForm();
-      setSubmitModalOpen(false);
       await loadClaims();
     } catch (err) {
       toastError('Submission Failed', staffHrService.getErrorMessage(err, 'Unable to submit reimbursement claim.'));
@@ -287,59 +293,46 @@ export const StaffReimbursementPage = () => {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+    <div className={styles.reimbursementPage}>
       <PageHeader
-        title="Reimbursement"
-        description={`Submit canteen expense claims, attach bills, and track payout status${activeOutletName ? ` • ${activeOutletName}` : ''}.`}
+        title="Reimbursements"
+        description="Manage reimbursement claims, track approvals, and view payment history."
         actions={
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <Button variant="secondary" size="sm" icon={RefreshCw} loading={loading} onClick={loadClaims}>
               Refresh
             </Button>
-            <Button variant="primary" size="sm" icon={Plus} onClick={() => setSubmitModalOpen(true)}>
-              Submit Reimbursement
-            </Button>
           </div>
         }
       />
 
-      {/* Reimbursement KPIs */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '14px' }}>
-        <StatCard
-          title="Pending Claims"
-          value={summary.pendingCount || 0}
-          description={formatCurrency(summary.pendingAmount)}
-          icon={Clock}
-          color="var(--color-warning)"
-          bgColor="var(--color-warning-bg)"
-        />
-        <StatCard
-          title="Approved Claims"
-          value={summary.approvedCount || 0}
-          description={formatCurrency(summary.approvedAmount)}
-          icon={CheckCircle2}
-          color="var(--color-success)"
-          bgColor="var(--color-success-bg)"
-        />
-        <StatCard
-          title="Rejected Claims"
-          value={summary.rejectedCount || 0}
-          description="Declined requests"
-          icon={XCircle}
-          color="var(--color-danger)"
-          bgColor="var(--color-danger-bg)"
-        />
-        <StatCard
-          title="Paid Disbursals"
-          value={summary.paidCount || 0}
-          description={formatCurrency(summary.paidAmount)}
-          icon={Banknote}
-        />
-      </div>
+      <section className={styles.reimbursementStats} aria-label="Reimbursement summary">
+        <StatCard title="Total Claims" value={summary.total || 0} description={`Total: ${formatCurrency(summary.totalClaimedAmount)}`} icon={ReceiptIndianRupee} />
+        <StatCard title="Pending Claims" value={(summary.pending || 0) + (summary.underReview || 0)} description="Awaiting review" icon={Clock} color="var(--color-warning)" bgColor="var(--color-warning-bg)" />
+        <StatCard title="Approved Claims" value={summary.approved || 0} description="Payables in account" icon={CheckCircle2} color="var(--color-success)" bgColor="var(--color-success-bg)" />
+        <StatCard title="Rejected Claims" value={summary.rejectedCount || 0} description="Declined claims" icon={XCircle} color="var(--color-danger)" bgColor="var(--color-danger-bg)" />
+      </section>
 
+      <div className={styles.reimbursementToolbar}>
+        <div className={styles.reimbursementTabs} role="tablist" aria-label="Reimbursement sections">
+          {[
+            { label: 'Claims', icon: ReceiptIndianRupee },
+            { label: `My Claims (${myClaims.length})`, value: 'My Claims', icon: FileText },
+            { label: `Claims History (${myClaims.length})`, value: 'Claims History', icon: Clock },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const value = tab.value || tab.label;
+            return <button key={value} type="button" role="tab" aria-selected={activeTab === value}
+              className={activeTab === value ? styles.reimbursementTabActive : styles.reimbursementTab}
+              onClick={() => setActiveTab(value)}><Icon size={16} />{tab.label}</button>;
+          })}
+        </div>
+        <span className={styles.reimbursementLedger}><CheckCircle2 size={16} /> Account Ledger: {(summary.approved || 0) + (summary.paid || 0)} Integrated Payables</span>
+      </div>
       {/* Claims History */}
+      {activeTab !== 'Claims' && <>
       <Card
-        title="Reimbursement History"
+        title={activeTab === 'My Claims' ? 'My Claims' : 'Claims History'}
         subtitle={`${filteredClaims.length} claim(s)`}
         actions={
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -402,7 +395,7 @@ export const StaffReimbursementPage = () => {
             title="No reimbursement claims found"
             description="Submit an expense reimbursement with your bill or receipt to start tracking approval and payout."
             action={
-              <Button variant="primary" size="sm" icon={Plus} onClick={() => setSubmitModalOpen(true)}>
+              <Button variant="primary" size="sm" icon={Plus} onClick={() => setActiveTab('Claims')}>
                 Submit Reimbursement
               </Button>
             }
@@ -454,16 +447,22 @@ export const StaffReimbursementPage = () => {
           </div>
         )}
       </Card>
+      </>}
 
-      {/* Submit Claim Modal */}
-      <Modal
-        isOpen={submitModalOpen}
-        onClose={() => !submitting && setSubmitModalOpen(false)}
-        title="Submit Expense Reimbursement"
-        subtitle="Attach your original bill or receipt (PDF, JPG, PNG up to 5 MB)"
-        maxWidth="620px"
-      >
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      {activeTab === 'Claims' && <Card title="Submit Reimbursement Claim" subtitle="Complete the three sections below and attach supporting receipts or invoices." className={styles.reimbursementFormCard} actions={<Button variant="secondary" onClick={resetForm}>Clear Form</Button>}>
+        <form onSubmit={handleSubmit} className={styles.claimForm}>
+          <section className={styles.claimFormSection}>
+            <h3><span>1</span> Section 1: Staff Details</h3>
+            <div className={styles.claimProfileGrid}>
+              <label>Staff ID<input readOnly value={profile?.employeeId || profile?.staffId || user?.employeeId || user?.staffId || user?.id || ''} /></label>
+              <label>Staff Name<input readOnly value={profile?.fullName || user?.fullName || user?.name || ''} /></label>
+              <label>Department<input readOnly value={profile?.department || user?.department || 'Canteen'} /></label>
+              <label>Designation<input readOnly value={profile?.designation || user?.designation || 'Canteen Staff'} /></label>
+              <label>Email Address<input readOnly value={profile?.email || user?.email || ''} /></label>
+            </div>
+          </section>
+          <section className={styles.claimFormSection}>
+            <h3><span>2</span> Section 2: Expense Details</h3>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '6px' }}>
@@ -569,6 +568,10 @@ export const StaffReimbursementPage = () => {
             />
           </div>
 
+          </section>
+          <section className={styles.claimFormSection}>
+          <div>
+            <h3><span>3</span> Section 3: Supporting Documents & Submission</h3>
           <div>
             <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '6px' }}>
               Bill / Receipt Upload *
@@ -619,16 +622,20 @@ export const StaffReimbursementPage = () => {
             </div>
           </div>
 
+          <label className={styles.claimDeclaration}>
+            <input type="checkbox" checked={declarationAccepted} onChange={(e) => setDeclarationAccepted(e.target.checked)} />
+            <span>I confirm this expense was incurred for official canteen purposes and the supporting receipt is authentic.</span>
+          </label>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '4px' }}>
-            <Button variant="secondary" onClick={() => setSubmitModalOpen(false)} disabled={submitting}>
-              Cancel
-            </Button>
+            <Button variant="secondary" onClick={resetForm} disabled={submitting}>Reset Form</Button>
             <Button type="submit" icon={Send} loading={submitting}>
               Submit Claim
             </Button>
           </div>
+          </div>
+          </section>
         </form>
-      </Modal>
+      </Card>}
 
       {/* Claim Detail Modal */}
       <Modal

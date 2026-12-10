@@ -4617,7 +4617,7 @@ export default function ExaminationPage() {
       isMounted = false;
       controller.abort();
     };
-  }, [showToast, fetchStudentsList]);
+  }, [showToast, fetchStudentsList, effectiveCampusId, selectedBoardId]);
 
   // Reactive refresh when navbar campus, board or year changes
   useEffect(() => {
@@ -5623,7 +5623,7 @@ export default function ExaminationPage() {
       }
       return [];
     }
-  }, [effectiveCampusId, currentExam?.id]);
+  }, [effectiveCampusId, currentExam]);
 
   // Load examination schedules from backend whenever examId changes
   useEffect(() => {
@@ -6482,7 +6482,7 @@ export default function ExaminationPage() {
             const baseName = singleExam
               ? (singleExam.name || singleExam.code || "Examination")
               : "Examination_Schedules";
-            const safeFileName = `${baseName.replace(/[\/\\?%*:|"<>]/g, "_")}${isSingle ? "_Schedule" : ""}`;
+            const safeFileName = `${baseName.replaceAll("/", "_").replace(/[\\?%*:|"<>]/g, "_")}${isSingle ? "_Schedule" : ""}`;
 
             directExportScheduleExcel(
               globalPreviewModal.targetExams,
@@ -6505,7 +6505,7 @@ export default function ExaminationPage() {
             const baseName = singleExam
               ? (singleExam.name || singleExam.code || "Examination")
               : "Examination_Schedules";
-            const safeFileName = `${baseName.replace(/[\/\\?%*:|"<>]/g, "_")}${isSingle ? "_Schedule" : ""}`;
+            const safeFileName = `${baseName.replaceAll("/", "_").replace(/[\\?%*:|"<>]/g, "_")}${isSingle ? "_Schedule" : ""}`;
 
             try {
               await directExportSchedulePdf(
@@ -7685,7 +7685,7 @@ function ExamForm({
     };
     fetchFreshExamData();
     return () => { active = false; };
-  }, [editId]);
+  }, [editId, campusId, defaultBoardId, defaultYearId, existing, initialGroupPatterns, initialGroupProgramSelections, initialLevelIds]);
 
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -8132,7 +8132,7 @@ function ExamForm({
     });
 
     return () => { active = false; };
-  }, [groupIdsToFetchKey, groupIdsToFetchPrograms, form.boardId, showToast]);
+  }, [groupIdsToFetchKey, groupIdsToFetchPrograms, form.boardId, showToast, existing]);
 
     const getProgramsForGroup = useCallback((group) => {
     if (!group) return [];
@@ -9443,7 +9443,7 @@ function ScheduleSection({
         }),
       }));
     }
-  }, [selectedGroupId, sch.groupId, editing, isCombined, exam?.startDate, exam?.totalMarks, setSch]);
+  }, [selectedGroupId, sch.groupId, editing, isCombined, exam?.startDate, exam?.totalMarks, setSch, sch.totalMarks, sch.passPercentage, exam?.passingMarks, exam?.passPercentage]);
 
   // Auto-fetch active classrooms and examination halls if not yet loaded
   useEffect(() => {
@@ -9599,7 +9599,7 @@ function ScheduleSection({
           passPercentage: prev.passPercentage !== undefined && prev.passPercentage !== "" ? prev.passPercentage : (exam?.passPercentage ? String(exam.passPercentage) : "28"),
       }));
     }
-  }, [isCombined, exam?.startDate, exam?.totalMarks, anyCombinedSessionForExam, defaultSessionStartTime, defaultSessionEndTime, editing, activeGroupSubjects, setSch]);
+  }, [isCombined, exam?.startDate, exam?.totalMarks, anyCombinedSessionForExam, defaultSessionStartTime, defaultSessionEndTime, editing, activeGroupSubjects, setSch, exam?.passingMarks, exam?.passPercentage]);
 
   useEffect(() => {
     if (isCombined && activeGroupSubjects.length > 0) {
@@ -9636,7 +9636,7 @@ function ScheduleSection({
     return () => {
       active = false;
     };
-  }, [sch.date, sch.startTime, sch.endTime, exam?.id, effectiveCampusId]);
+  }, [sch.date, sch.startTime, sch.endTime, exam?.id, effectiveCampusId, editing]);
 
   const eligibleInvigilators = getEligibleInvigilators(schedules, sch, editing, faculty, sectionSubjects, exam);
   const eligibleRooms = useMemo(() => {
@@ -9700,7 +9700,7 @@ function ScheduleSection({
         setSch((prev) => ({ ...prev, hallAssignments: autoAssigned }));
       }
     }
-  }, [exam, selectedGroupId, sch.date, sch.startTime, sch.endTime, sch.subjectId, isCombined, activeGroupSubjects, sectionSubjects, editing, rooms, faculty, programs, students, sch.hallAssignments, sch.includedSubjectIds, schedules, setSch, backendAvailableHallsForSlot]);
+  }, [exam, selectedGroupId, sch.date, sch.startTime, sch.endTime, sch.subjectId, isCombined, activeGroupSubjects, sectionSubjects, editing, rooms, faculty, programs, students, sch.hallAssignments, sch.includedSubjectIds, schedules, setSch, backendAvailableHallsForSlot, sch.patternName]);
 
   const handleManualAutoAssignTopForm = async () => {
     if (!exam) return;

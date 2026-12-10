@@ -675,6 +675,25 @@
   overscroll-behavior: contain
 }
 
+/* The embedded canteen owns its page spacing; avoid centering it inside a
+   second padded, max-width container in the student portal. */
+.sp-content:has(> .student-canteen-host) {
+  padding: 0;
+}
+
+.student-canteen-host {
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+}
+
+.student-canteen-host :is([class*="contentArea"]) {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  padding: 18px 20px 28px;
+}
+
 .sp-page {
   display: grid;
   gap: 12px;
@@ -1146,6 +1165,50 @@
   background: #fff1f2;
   color: #b42336
 }
+
+.sp-syllabus-filters { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.sp-syllabus-filters label { display: grid; gap: 5px; min-width: min(100%, 220px); color: var(--sp-muted); font-size: 11px; font-weight: 700; }
+.sp-syllabus-filters input, .sp-syllabus-filters select { min-width: 220px; min-height: 38px; border: 1px solid var(--sp-border); border-radius: 8px; padding: 7px 10px; background: var(--sp-surface); color: var(--sp-text); font: inherit; }
+.sp-syllabus-card > .sp-card-body { padding: 17px 20px 16px; }
+.sp-syllabus-filters { align-items: end; gap: 14px; margin-bottom: 16px; }
+.sp-syllabus-filters label { min-width: 250px; }
+.sp-syllabus-filters label:first-child { width: min(360px, 100%); }
+.sp-syllabus-filters label:nth-child(2) { width: min(270px, 100%); }
+.sp-syllabus-filters input, .sp-syllabus-filters select { width: 100%; min-width: 0; font-size: 12px; font-weight: 500; }
+.sp-syllabus-search-field { padding-top: 20px; }
+.sp-syllabus-search-control { display: flex; align-items: center; gap: 9px; min-height: 38px; padding: 0 11px; border: 1px solid var(--sp-border); border-radius: 8px; background: var(--sp-surface); color: var(--sp-primary); }
+.sp-syllabus-search-control:focus-within { outline: 2px solid color-mix(in srgb, var(--sp-primary) 22%, transparent); outline-offset: 1px; border-color: var(--sp-primary); }
+.sp-syllabus-search-control input { min-height: 0; padding: 0; border: 0; outline: 0; background: transparent; box-shadow: none; color: var(--sp-text); }
+.sp-syllabus-search-control input:focus { outline: 0; border-color: transparent; box-shadow: none; }
+.sp-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.sp-syllabus-filters input:focus, .sp-syllabus-filters select:focus { outline: 2px solid color-mix(in srgb, var(--sp-primary) 22%, transparent); outline-offset: 1px; border-color: var(--sp-primary); }
+.sp-syllabus-page .sp-table td:first-child small { display: block; margin-top: 3px; color: var(--sp-muted); }
+.sp-syllabus-page .sp-table-wrap { border: 1px solid var(--sp-border); border-radius: 9px; }
+.sp-syllabus-page .sp-table th:first-child, .sp-syllabus-page .sp-table td:first-child { padding-left: 14px; }
+.sp-syllabus-page .sp-table th:last-child, .sp-syllabus-page .sp-table td:last-child { padding-right: 14px; }
+.sp-syllabus-detail { margin-top: 16px; }
+.sp-syllabus-chapters { display: grid; gap: 9px; margin-top: 14px; }
+.sp-syllabus-chapters details { border: 1px solid var(--sp-border); border-radius: 9px; padding: 12px 14px; background: var(--sp-surface); }
+.sp-syllabus-chapters summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; color: var(--sp-text); }
+.sp-syllabus-chapters summary span { color: var(--sp-muted); font-size: 11px; white-space: nowrap; }
+.sp-syllabus-chapters p { color: var(--sp-muted); }
+.sp-syllabus-chapters ol { margin: 10px 0 0; padding-left: 23px; color: var(--sp-text); }
+.sp-syllabus-chapters li { padding: 3px 0; }
+.sp-syllabus-page .sp-table td:last-child .sp-btn { min-height: 32px; padding: 5px 9px; }
+.sp-syllabus-tabs { display: flex; gap: 8px; margin: 0 0 14px; padding: 4px; width: fit-content; max-width: 100%; border: 1px solid var(--sp-border); border-radius: 10px; background: var(--sp-soft); }
+.sp-syllabus-tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 7px 13px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--sp-muted); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.sp-syllabus-tabs button.is-active { border-color: var(--sp-border); background: var(--sp-surface); color: var(--sp-primary); box-shadow: 0 1px 3px rgba(28, 36, 22, .06); }
+.sp-progress-summary { display: grid; grid-template-columns: repeat(5, minmax(120px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.sp-progress-summary article { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--sp-border); border-radius: 9px; background: var(--sp-surface); }
+.sp-progress-summary span { color: var(--sp-muted); font-size: 11px; }
+.sp-progress-summary strong { color: var(--sp-text); font-size: 20px; }
+.sp-progress-cell { display: grid; grid-template-columns: 34px minmax(70px, 1fr); align-items: center; gap: 8px; min-width: 115px; }
+.sp-progress-cell > span { color: var(--sp-text); font-size: 11px; font-weight: 700; }
+.sp-progress-cell > div { height: 7px; overflow: hidden; border-radius: 999px; background: var(--sp-soft); }
+.sp-progress-cell i { display: block; height: 100%; border-radius: inherit; background: var(--sp-primary); }
+.sp-page-heading-icon-vector { display: grid; place-items: center; border-radius: 9px; background: var(--sp-primary-soft); color: var(--sp-primary); }
+@media (max-width: 900px) { .sp-progress-summary { grid-template-columns: repeat(3, minmax(120px, 1fr)); } }
+@media (max-width: 650px) { .sp-syllabus-card > .sp-card-body { padding: 14px; } .sp-syllabus-filters { flex-direction: column; align-items: stretch; } .sp-syllabus-filters label, .sp-syllabus-filters input, .sp-syllabus-filters select { width: 100%; min-width: 0; } .sp-syllabus-tabs { width: 100%; } .sp-syllabus-tabs button { flex: 1; padding-inline: 8px; } .sp-progress-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sp-syllabus-chapters summary { align-items: flex-start; flex-direction: column; } }
 
 .sp-pagination {
   display: flex;

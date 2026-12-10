@@ -5,8 +5,8 @@ import { FormSelect } from '../../../../components/forms/FormSelect';
 import { TimeInput } from '../../../../components/forms/TimeInput';
 import { WorkingDaysSelector } from '../../../../components/forms/WorkingDaysSelector';
 import { Button } from '../../../../components/common/Button';
-import { CAMPUSES } from '../constants/canteenConstants';
 import { useCanteens } from '../hooks/useCanteens';
+import { useCampusContext } from '@/context/CampusContext';
 import { canteenService } from '../services/canteenService';
 import { validateCanteenForm, findChefConflictOutlet } from '../utils/canteenValidators';
 import { Save, Building, MapPin, Phone, Mail, Hash, ShieldCheck, Clock, FileCheck, Users } from 'lucide-react';
@@ -21,12 +21,25 @@ export const CanteenForm = ({
   allCanteens = []
 }) => {
   const navigate = useNavigate();
-  const { selectedCampus, setSelectedCampus } = useCanteens();
+  const { selectedCampus: selectedCanteenCampus, setSelectedCampus: setSelectedCanteenCampus } = useCanteens();
+  const {
+    campuses,
+    activeCampuses,
+    selectedCampus: navbarCampus,
+    setSelectedCampus: setNavbarCampus
+  } = useCampusContext();
+  const campusOptions = activeCampuses.length > 0 ? activeCampuses : campuses;
+  const campusName = (campus) => campus?.name || campus?.campusName || campus?.campusCode || '';
+  const campusSelectOptions = campusOptions.map(campus => ({
+    value: campusName(campus),
+    label: campusName(campus)
+  })).filter(option => option.value);
+  const navbarCampusId = navbarCampus?.id ?? navbarCampus?.campusId;
 
   const [formData, setFormData] = useState({
     name: '',
     code: '',
-    campus: selectedCampus || 'Main Campus',
+    campus: campusName(navbarCampus) || selectedCanteenCampus || '',
     location: '',
     contactPhone: '',
     contactEmail: '',
@@ -109,7 +122,9 @@ export const CanteenForm = ({
       setFormData({
         name: initialValues.name || '',
         code: initialValues.code || '',
-        campus: initialValues.campus || selectedCampus || 'Main Campus',
+        campus: (initialValues.campusId != null && String(initialValues.campusId) === String(navbarCampusId)
+          ? campusName(navbarCampus)
+          : initialValues.campus) || campusName(navbarCampus) || selectedCanteenCampus || '',
         location: initialValues.location || '',
         contactPhone: initialValues.contactPhone || '',
         contactEmail: initialValues.contactEmail || '',
@@ -123,16 +138,17 @@ export const CanteenForm = ({
         status: initialValues.status || 'Active',
         isOrderAcceptanceEnabled: initialValues.isOrderAcceptanceEnabled ?? true
       });
-      if (initialValues.campus && initialValues.campus !== selectedCampus) {
-        setSelectedCampus(initialValues.campus);
+      if (initialValues.campus && initialValues.campus !== selectedCanteenCampus) {
+        setSelectedCanteenCampus(initialValues.campus);
       }
-    } else if (!isEdit && selectedCampus) {
+    } else if (!isEdit && (navbarCampus || selectedCanteenCampus)) {
+      const activeCampusName = campusName(navbarCampus) || selectedCanteenCampus;
       setFormData(prev => {
-        if (prev.campus === selectedCampus) return prev;
-        return { ...prev, campus: selectedCampus };
+        if (prev.campus === activeCampusName) return prev;
+        return { ...prev, campus: activeCampusName };
       });
     }
-  }, [initialValues, isEdit, selectedCampus, setSelectedCampus]);
+  }, [initialValues, isEdit, navbarCampus, navbarCampusId, selectedCanteenCampus, setSelectedCanteenCampus]);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -142,7 +158,9 @@ export const CanteenForm = ({
     }));
 
     if (name === 'campus' && value) {
-      setSelectedCampus(value);
+      setSelectedCanteenCampus(value);
+      const campus = campusOptions.find(option => campusName(option) === value);
+      if (campus) setNavbarCampus(campus);
     }
 
     if (errors[name]) {
@@ -250,7 +268,7 @@ export const CanteenForm = ({
               name="campus"
               value={formData.campus}
               onChange={handleChange}
-              options={CAMPUSES}
+              options={campusSelectOptions}
               placeholder="Select Campus..."
               required
               error={errors.campus}

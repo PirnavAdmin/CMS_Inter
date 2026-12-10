@@ -76,8 +76,26 @@ export const LogKitchenUsageModal = ({
       title={usageType === 'WASTAGE' ? 'Record Kitchen Wastage' : 'Log Kitchen Consumption'}
       subtitle="Deduct ingredient stock used in cooking or discarded"
       maxWidth="480px"
+      respectNavbar
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={loading}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="log-kitchen-usage-form"
+            variant={usageType === 'WASTAGE' ? 'danger' : 'primary'}
+            icon={ArrowDownRight}
+            loading={loading}
+            disabled={!currentItem || isOver || enteredQty <= 0}
+          >
+            Record Deduction
+          </Button>
+        </>
+      }
     >
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      <form id="log-kitchen-usage-form" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
         {error && (
           <div className={styles.errorBanner} role="alert">
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -242,21 +260,6 @@ export const LogKitchenUsageModal = ({
             placeholder={usageType === 'WASTAGE' ? 'e.g. Expired batch, container leak' : 'e.g. Lunch preparation'}
             className={styles.formInput}
           />
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', paddingTop: '8px', borderTop: '1px solid var(--border-color)' }}>
-          <Button variant="secondary" onClick={onClose} disabled={loading}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            variant={usageType === 'WASTAGE' ? 'danger' : 'primary'}
-            icon={ArrowDownRight}
-            loading={loading}
-            disabled={!currentItem || isOver || enteredQty <= 0}
-          >
-            Record Deduction
-          </Button>
         </div>
       </form>
     </Modal>

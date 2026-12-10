@@ -119,8 +119,8 @@ export const STAFF_NAV_CONFIG = [
 ];
 
 export const STAFF_APP_CONFIG = {
-  institutionName: 'Apex Institute of Technology & Sciences',
-  portalName: 'Canteen Chef Portal'
+  institutionName: 'Canteen Staff Portal',
+  portalName: 'Canteen Staff Portal'
 };
 
 export default STAFF_NAV_CONFIG;
