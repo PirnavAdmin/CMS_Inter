@@ -67,7 +67,7 @@ function isExamCellRole(roleLower) {
 }
 
 function isAdminRole(roleLower) {
-  if (isSuperAdminRole(roleLower) || isCanteenAdminRole(roleLower)) return false;
+  if (isSuperAdminRole(roleLower) || isCanteenManagerRole(roleLower)) return false;
   return roleLower === "admin" || roleLower === "administrator" || roleLower === "college admin" || roleLower === "principal" || roleLower === "dean";
 }
 

@@ -105,7 +105,8 @@ export const useStaffOutlet = () => {
   }, [outlets]);
 
   const activeOutletName = selectedOutletObj?.name || '';
-  const activeCampusName = selectedOutletObj?.campus || outlets[0]?.campus || '';
+  const activeCampusName =
+    selectedOutletObj?.campus || (!isStaffRestricted ? (outlets[0]?.campus || '') : '');
 
   const changeOutlet = useCallback(
     (outletId) => {
