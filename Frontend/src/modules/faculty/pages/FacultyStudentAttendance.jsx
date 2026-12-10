@@ -26,6 +26,7 @@ import { getAuthUser } from "@/modules/auth/authStorage.js";
 import Search3DIcon from "@/shared/components/Search3DIcon.jsx";
 import "../styles/FacultyStudentAttendance.css";
 import FacultySearchableSelect from "../components/FacultySearchableSelect.jsx";
+import { consumePendingChatAction } from "@/components/chatbot/useChatActions.js";
 
 const MONTHLY_PAGE_SIZE = 5;
 
@@ -174,6 +175,32 @@ export default function FacultyStudentAttendance({ initialView = "daily" }) {
   const [defaulterThreshold, setDefaulterThreshold] = useState(75);
   const [defaultersData, setDefaultersData] = useState([]);
   const [defaultersLoading, setDefaultersLoading] = useState(false);
+
+  useEffect(() => {
+    const applyFilter = (detail) => {
+      if (!detail || detail.target !== "attendance") return;
+      const t = String(detail.tab || "").toLowerCase();
+      if (t === "daily" || t === "monthly" || t === "defaulters") {
+        setAttView(t);
+      }
+      if (typeof detail.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(detail.date)) {
+        setAttDate(detail.date);
+      }
+      if (typeof detail.month === "string" && /^\d{4}-\d{2}$/.test(detail.month)) {
+        setMonthlyDateValue(detail.month);
+      }
+      if (typeof detail.search === "string" && detail.search.trim()) {
+        setMonthlySearch(detail.search.trim());
+      }
+    };
+
+    const pending = consumePendingChatAction("cms:chatbot-filter");
+    if (pending) applyFilter(pending);
+
+    const onFilterEvent = (e) => applyFilter(e?.detail);
+    window.addEventListener("cms:chatbot-filter", onFilterEvent);
+    return () => window.removeEventListener("cms:chatbot-filter", onFilterEvent);
+  }, []);
 
   // Timetable Slots for the logged-in Faculty
   const [timetableSlots, setTimetableSlots] = useState([]);
@@ -416,8 +443,8 @@ export default function FacultyStudentAttendance({ initialView = "daily" }) {
         setAllocatedSections(list);
         if (validSlots.length > 0) {
           const first = validSlots[0];
-          if (first.boardId && !attBoard) setAttBoard(first.boardId);
-          if (first.academicYearId && !attYear) setAttYear(first.academicYearId);
+          if (first.boardId) setAttBoard(first.boardId);
+          if (first.academicYearId) setAttYear(first.academicYearId);
         }
       })
       .catch((err) => {
@@ -443,7 +470,10 @@ export default function FacultyStudentAttendance({ initialView = "daily" }) {
         // Boards
         if (academicCtx.boards && academicCtx.boards.length > 0) {
           if (isMounted) setAttBoards(academicCtx.boards);
-          if (isMounted && !attBoard) setAttBoard(academicCtx.selectedBoardId || academicCtx.boards[0].id || academicCtx.boards[0].boardId);
+          if (isMounted) {
+            const nextBoard = academicCtx.selectedBoardId || academicCtx.boards[0].id || academicCtx.boards[0].boardId;
+            if (nextBoard) setAttBoard(nextBoard);
+          }
         } else {
           const bRes = await apiClient.get("/api/v1/boards");
           const bList = bRes.data?.data || bRes.data || [];
@@ -458,7 +488,10 @@ export default function FacultyStudentAttendance({ initialView = "daily" }) {
         // Academic Years
         if (academicCtx.academicYears && academicCtx.academicYears.length > 0) {
           if (isMounted) setAttYears(academicCtx.academicYears);
-          if (isMounted && !attYear) setAttYear(academicCtx.selectedAcademicYearId || academicCtx.academicYears[0].id || academicCtx.academicYears[0].academicYearId);
+          if (isMounted) {
+            const nextYear = academicCtx.selectedAcademicYearId || academicCtx.academicYears[0].id || academicCtx.academicYears[0].academicYearId;
+            if (nextYear) setAttYear(nextYear);
+          }
         } else {
           const yRes = await apiClient.get("/api/v1/academic-years");
           const yList = yRes.data?.data || yRes.data || [];

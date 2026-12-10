@@ -1,7 +1,7 @@
 import React from 'react';
 import { SearchInput } from '../../../../components/common/SearchInput';
 import { FilterDropdown } from '../../../../components/common/FilterDropdown';
-import { CAMPUSES, STATUS_OPTIONS } from '../constants/canteenConstants';
+import { STATUS_OPTIONS } from '../constants/canteenConstants';
 import { Button } from '../../../../components/common/Button';
 import { RotateCcw, MapPin, CheckCircle2 } from 'lucide-react';
 
@@ -9,16 +9,19 @@ export const CanteenFilters = ({
   searchTerm,
   onSearchChange,
   selectedCampus,
+  campuses = [],
   onCampusChange,
   selectedStatus,
   onStatusChange,
   onReset
 }) => {
-  const isFiltered = Boolean(searchTerm || selectedCampus !== 'ALL' || selectedStatus !== 'ALL');
+  const isFiltered = Boolean(searchTerm || selectedStatus !== 'ALL');
 
   const campusOptions = [
-    { value: 'ALL', label: 'All Campuses' },
-    ...CAMPUSES.map(c => ({ value: c, label: c }))
+    ...campuses.map(c => ({
+      value: String(c.id ?? c.campusId ?? ''),
+      label: c.name || c.campusName || c.campusCode || String(c.id ?? c.campusId ?? '')
+    })).filter(c => c.value)
   ];
 
   return (

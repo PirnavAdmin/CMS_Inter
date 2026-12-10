@@ -1,16 +1,81 @@
+import * as signalR from "@microsoft/signalr";
 import apiClient from "./apiClient.js";
 import apiEndpoints from "./apiEndpoints.js";
+import { env } from "../config/env.js";
+import { getAuthToken } from "../modules/auth/authStorage.js";
 
 /**
- * Role-aware fallback profiles used only when the backend API is unreachable
- * or the user is in offline/mock session mode.
+ * Portal-specific fallback personas (CampusAI for CMS Central).
+ * Mirrors ChatbotService portal headers strictly.
  */
 const LOCAL_ROLE_FALLBACKS = {
-  student: {
-    role: "Student",
-    personaTitle: "Student Study & Campus Assistant",
+  superadmin: {
+    role: "Super Admin",
+    personaTitle: "Platform AI",
     welcomeMessage:
-      "Hi! I can summarize your study topics, clear subject doubts, or navigate your student portal.",
+      "Hi! I'm **Platform AI** (`CampusAI`). Ask me about tenant colleges, subscriptions, audit trails, system architecture, or ask me to open any governance module.",
+    routes: {
+      college: { route: "/super-admin/colleges", label: "Colleges Registry" },
+      subscription: { route: "/super-admin/subscriptions", label: "Subscriptions" },
+      admin: { route: "/super-admin/admins", label: "College Admins" },
+      enquiry: { route: "/super-admin/enquiries", label: "Demo Enquiries" },
+      audit: { route: "/super-admin/platform/audit-logs", label: "Platform Audit Logs" },
+      setting: { route: "/super-admin/platform/settings", label: "Global Settings" },
+    },
+  },
+  principal: {
+    role: "Principal Portal",
+    personaTitle: "Executive AI",
+    welcomeMessage:
+      "Good day! I'm **Executive AI** (`CampusAI`). Ask for live campus KPIs, payroll, hostel or transport snapshots, upcoming exams, or ask me to stage an announcement.",
+    routes: {
+      student: { route: "/admin-dashboard/students", label: "Student Directory" },
+      attendance: { route: "/admin-dashboard/attendance", label: "Campus Attendance" },
+      exam: { route: "/admin-dashboard/examinations", label: "Examinations" },
+      result: { route: "/admin-dashboard/results", label: "Exam Results" },
+      report: { route: "/admin-dashboard/reports", label: "Reports & Analytics" },
+      leave: { route: "/admin-dashboard/leave-management", label: "Leave Approvals" },
+    },
+  },
+  admin: {
+    role: "Admin Portal",
+    personaTitle: "Operations AI",
+    welcomeMessage:
+      "Hello Admin! I'm **Operations AI** (`CampusAI`). Ask me for live student/staff KPIs, hostel, transport, inventory, payroll summaries, campus notices, or anything about CMS Central.",
+    routes: {
+      student: { route: "/admin-dashboard/students", label: "Student Management" },
+      staff: { route: "/admin-dashboard/staff", label: "Staff Management" },
+      attendance: { route: "/admin-dashboard/attendance", label: "Attendance" },
+      exam: { route: "/admin-dashboard/examinations", label: "Examinations" },
+      mark: { route: "/admin-dashboard/marks-entry", label: "Marks Entry" },
+      result: { route: "/admin-dashboard/results", label: "Results" },
+      fee: { route: "/admin-dashboard/fees", label: "Fee Management" },
+      leave: { route: "/admin-dashboard/leave-management", label: "Leave Management" },
+      report: { route: "/admin-dashboard/reports", label: "Reports & Analytics" },
+      setting: { route: "/admin-dashboard/settings", label: "Settings" },
+    },
+  },
+  faculty: {
+    role: "Faculty Portal",
+    personaTitle: "Faculty Copilot",
+    welcomeMessage:
+      "Hello! I'm **Faculty Copilot** (`CampusAI`). Ask me about your teaching timetable, today's classes, exam duties, attendance, leave balance, payslips, syllabus topics, or attach a file anytime.",
+    routes: {
+      timetable: { route: "/faculty-dashboard/timetable", label: "Teaching Timetable" },
+      class: { route: "/faculty-dashboard/classes", label: "My Classes" },
+      syllabus: { route: "/faculty-dashboard/syllabus", label: "Syllabus Management" },
+      attendance: { route: "/faculty-dashboard/attendance", label: "Student Attendance" },
+      mark: { route: "/faculty-dashboard/marks", label: "Marks Entry" },
+      duty: { route: "/faculty-dashboard/exam-duties", label: "Exam Duties" },
+      leave: { route: "/faculty-dashboard/leave", label: "Staff Leave" },
+      payslip: { route: "/faculty-dashboard/payslips", label: "Salary & Payslips" },
+    },
+  },
+  student: {
+    role: "Student Portal",
+    personaTitle: "Study Mentor",
+    welcomeMessage:
+      "Hi! I'm **Study Mentor** (`CampusAI`). Ask about your attendance, class timetable, fees, exams, holidays, syllabus concepts, or upload study notes for help.",
     routes: {
       timetable: { route: "/student-dashboard/timetable", label: "Class Timetable" },
       attendance: { route: "/student-dashboard/attendance", label: "My Attendance" },
@@ -22,38 +87,12 @@ const LOCAL_ROLE_FALLBACKS = {
       certificate: { route: "/student-dashboard/certificates", label: "Certificates" },
       profile: { route: "/student-dashboard/profile", label: "Student Profile" },
     },
-    quickActions: [
-      { label: "Open my timetable", prompt: "Open my class timetable" },
-      { label: "Check attendance", prompt: "Take me to my attendance page" },
-      { label: "View exam results", prompt: "Open exam results" },
-      { label: "Summarize a topic", prompt: "Summarize Newton's Laws of Motion in simple bullet points" },
-    ],
-  },
-  faculty: {
-    role: "Faculty",
-    personaTitle: "Faculty Teaching Assistant",
-    welcomeMessage:
-      "Hello! I can help you draft lesson outlines, practice quizzes, or jump directly to attendance and marks entry.",
-    routes: {
-      timetable: { route: "/faculty-dashboard/timetable", label: "Teaching Timetable" },
-      class: { route: "/faculty-dashboard/classes", label: "My Classes" },
-      attendance: { route: "/faculty-dashboard/attendance", label: "Student Attendance" },
-      mark: { route: "/faculty-dashboard/marks", label: "Marks Entry" },
-      exam: { route: "/faculty-dashboard/exam-duties", label: "Exam Duties" },
-      leave: { route: "/faculty-dashboard/leave", label: "Leave Management" },
-      payslip: { route: "/faculty-dashboard/payslips", label: "Payslips" },
-    },
-    quickActions: [
-      { label: "Mark attendance", prompt: "Open student attendance page" },
-      { label: "Enter marks", prompt: "Open marks entry" },
-      { label: "View timetable", prompt: "Open my teaching timetable" },
-    ],
   },
   parent: {
-    role: "Parent",
-    personaTitle: "Parent Portal Assistant",
+    role: "Parent Portal",
+    personaTitle: "Parent Advisor",
     welcomeMessage:
-      "Welcome! I can help you check your child's attendance, academic results, fee payments, and announcements.",
+      "Welcome! I'm **Parent Advisor** (`CampusAI`). Ask anytime about your child's live attendance, fee balances, upcoming exams, or academic calendar.",
     routes: {
       attendance: { route: "/parent-dashboard/attendance", label: "Child Attendance" },
       result: { route: "/parent-dashboard/academics", label: "Academics & Results" },
@@ -62,47 +101,155 @@ const LOCAL_ROLE_FALLBACKS = {
       timetable: { route: "/parent-dashboard/timetable", label: "Timetable" },
       announcement: { route: "/parent-dashboard/announcements", label: "Announcements" },
     },
-    quickActions: [
-      { label: "View attendance", prompt: "Open attendance page" },
-      { label: "Check fees", prompt: "Open fee payments" },
-      { label: "Academic results", prompt: "Open academics and results" },
-    ],
   },
-  admin: {
-    role: "Admin",
-    personaTitle: "CMS Operations Assistant",
+  accountant: {
+    role: "Accountant Portal",
+    personaTitle: "Finance Copilot",
     welcomeMessage:
-      "Hello Admin! I can help summarize operational workflows, draft notices, or navigate directly to any CMS module.",
+      "Hello! I'm **Finance Copilot** (`CampusAI`). Ask for monthly payroll summaries, your personal leave/attendance/payslips, holidays, or jump straight to fee & accounts pages.",
     routes: {
-      student: { route: "/admin-dashboard/students", label: "Student Management" },
-      faculty: { route: "/admin-dashboard/faculty", label: "Faculty Management" },
-      attendance: { route: "/admin-dashboard/attendance", label: "Attendance" },
-      exam: { route: "/admin-dashboard/examinations", label: "Examinations" },
-      mark: { route: "/admin-dashboard/marks-entry", label: "Marks Entry" },
-      result: { route: "/admin-dashboard/results", label: "Results" },
-      fee: { route: "/admin-dashboard/fees", label: "Fee Management" },
-      report: { route: "/admin-dashboard/reports", label: "Reports & Analytics" },
-      setting: { route: "/admin-dashboard/settings", label: "Settings" },
+      fee: { route: "/accountant-dashboard/fees", label: "Fee Management" },
+      leave: { route: "/accountant-dashboard/leave", label: "Staff Leave" },
+      payslip: { route: "/accountant-dashboard/payslips", label: "Payslips" },
+      holiday: { route: "/accountant-dashboard/holidays", label: "Holidays" },
     },
-    quickActions: [
-      { label: "Open students", prompt: "Go to student management" },
-      { label: "Fee management", prompt: "Open fee management" },
-      { label: "Reports", prompt: "Open reports and analytics" },
-    ],
+  },
+  cashier: {
+    role: "Cashier Portal",
+    personaTitle: "Counter Copilot",
+    welcomeMessage:
+      "Welcome! I'm **Counter Copilot** (`CampusAI`). Ask about orders, daily reports, your attendance/leave status, or upcoming holidays.",
+    routes: {
+      order: { route: "/cashier-dashboard/orders", label: "Counter Orders" },
+      report: { route: "/cashier-dashboard/reports", label: "Daily Reports" },
+    },
+  },
+  examcell: {
+    role: "Exam Cell",
+    personaTitle: "Exam Cell AI",
+    welcomeMessage:
+      "Hello! I'm **Exam Cell AI** (`CampusAI`). Ask for upcoming scheduled examinations, leave/attendance status, holidays, or jump to marks verification and results.",
+    routes: {
+      exam: { route: "/exam-cell-dashboard/examinations", label: "Exam Schedules" },
+      mark: { route: "/exam-cell-dashboard/marks-entry", label: "Marks Verification" },
+      result: { route: "/exam-cell-dashboard/results", label: "Results Publishing" },
+      leave: { route: "/exam-cell-dashboard/leave", label: "Staff Leave" },
+    },
+  },
+  warden: {
+    role: "Warden Portal",
+    personaTitle: "Hostel Copilot",
+    welcomeMessage:
+      "Hello Warden! I'm **Hostel Copilot** (`CampusAI`). Ask for live bed/room occupancy stats, leave balance, holidays, or open student allocations and leave requests.",
+    routes: {
+      room: { route: "/warden-dashboard/rooms", label: "Hostel Rooms" },
+      allocation: { route: "/warden-dashboard/allocations", label: "Bed Allocations" },
+      leave: { route: "/warden-dashboard/leave-requests", label: "Student Leave Requests" },
+      attendance: { route: "/warden-dashboard/attendance", label: "Hostel Attendance" },
+    },
+  },
+  driver: {
+    role: "Driver Portal",
+    personaTitle: "Route Companion",
+    welcomeMessage:
+      "Hello! I'm **Route Companion** (`CampusAI`). Ask for today's punch status, leave balance, payslips, or college holidays.",
+    routes: {
+      home: { route: "/driver", label: "Driver Home" },
+    },
+  },
+  transport: {
+    role: "Transport Portal",
+    personaTitle: "Fleet Copilot",
+    welcomeMessage:
+      "Hello! I'm **Fleet Copilot** (`CampusAI`). Ask for live vehicle/route/driver stats, your leave balance, or open fleet maintenance and assignments.",
+    routes: {
+      vehicle: { route: "/transport-manager/vehicles", label: "Fleet Vehicles" },
+      driver: { route: "/transport-manager/drivers", label: "Drivers Directory" },
+      assignment: { route: "/transport-manager/assignments", label: "Route Assignments" },
+      maintenance: { route: "/transport-manager/maintenance", label: "Vehicle Maintenance" },
+    },
+  },
+  canteen_manager: {
+    role: "Canteen Manager",
+    personaTitle: "Canteen Copilot",
+    welcomeMessage:
+      "Hello! I'm **Canteen Copilot** (`CampusAI`). Ask about canteen operations, holidays, or your personal attendance, leave balance, and payslips.",
+    routes: {
+      dashboard: { route: "/canteen-manager", label: "Canteen Dashboard" },
+    },
+  },
+  canteen_staff: {
+    role: "Canteen Staff",
+    personaTitle: "Kitchen Desk AI",
+    welcomeMessage:
+      "Hello! I'm **Kitchen Desk AI** (`CampusAI`). Ask about holidays or your personal attendance, leave balance, and payslips.",
+    routes: {
+      dashboard: { route: "/canteen-staff-dashboard", label: "Canteen Counter" },
+    },
+  },
+  inventory: {
+    role: "Inventory Portal",
+    personaTitle: "Store Copilot",
+    welcomeMessage:
+      "Hello! I'm **Store Copilot** (`CampusAI`). Ask for live stock counts, low-stock alerts, pending orders, or your personal leave and attendance.",
+    routes: {
+      inventory: { route: "/inventory-dashboard", label: "Inventory Dashboard" },
+    },
+  },
+  general: {
+    role: "Staff Portal",
+    personaTitle: "Staff Companion",
+    welcomeMessage:
+      "Hello! I'm **Staff Companion** (`CampusAI`). Ask about your attendance, leave balance, payslips, upcoming exams and holidays, or CMS Central modules.",
+    routes: {
+      dashboard: { route: "/non-teaching-dashboard", label: "Staff Dashboard" },
+      leave: { route: "/non-teaching-dashboard/leave", label: "Staff Leave" },
+    },
   },
 };
 
+const CONFIRMED_ENDPOINT_WHITELIST = new Set([
+  "/api/v1/staff-attendance/leave",
+  "/api/v1/dashboard/notices",
+]);
+
 function resolveFallbackKey(role = "") {
-  const lower = String(role || "").toLowerCase();
-  if (lower.includes("student")) return "student";
+  const lower = String(role || "").trim().toLowerCase();
+  if (!lower) return "general";
+  if (lower.includes("super")) return "superadmin";
+  if (lower.includes("principal")) return "principal";
+  if (lower.includes("canteen") && (lower.includes("manager") || lower.includes("admin"))) return "canteen_manager";
+  if (lower.includes("canteen") || lower.includes("chef") || lower.includes("kitchen")) return "canteen_staff";
+  if (lower.includes("cashier")) return "cashier";
+  if (lower.includes("warden") || lower.includes("hostel")) return "warden";
+  if (lower.includes("driver")) return "driver";
+  if (lower.includes("transport")) return "transport";
+  if (lower.includes("inventory") || lower.includes("store")) return "inventory";
+  if (lower.includes("exam")) return "examcell";
+  if (lower.includes("accountant") || lower.includes("accounts")) return "accountant";
+  if (lower.includes("admin") || lower.includes("dean")) return "admin";
+  if (lower.includes("non-teaching") || lower.includes("non teaching") || lower.includes("reception") || lower.includes("librarian")) return "general";
+  if (lower.includes("teacher") || lower.includes("faculty") || lower.includes("lecturer") || lower.includes("professor")) return "faculty";
   if (lower.includes("parent")) return "parent";
-  if (lower.includes("teacher") || lower.includes("faculty") || lower.includes("lecturer")) return "faculty";
-  return "admin";
+  if (lower.includes("student")) return "student";
+  return "general";
+}
+
+function normalizeMessageResponse(data, payload, fallbackRole) {
+  return {
+    sessionId: data.sessionId ?? data.SessionId ?? payload.sessionId ?? "default",
+    resolvedRole: data.resolvedRole ?? data.ResolvedRole ?? fallbackRole,
+    usedAiModel: Boolean(data.usedAiModel ?? data.UsedAiModel),
+    dataSourcesUsed: data.dataSourcesUsed ?? data.DataSourcesUsed ?? [],
+    reply: data.reply ?? data.Reply ?? "",
+    actions: data.actions ?? data.Actions ?? [],
+    suggestions: data.suggestions ?? data.Suggestions ?? [],
+  };
 }
 
 function buildOfflineReply(message, role) {
   const key = resolveFallbackKey(role);
-  const profile = LOCAL_ROLE_FALLBACKS[key];
+  const profile = LOCAL_ROLE_FALLBACKS[key] || LOCAL_ROLE_FALLBACKS.general;
   const lower = String(message || "").toLowerCase();
 
   for (const [keyword, target] of Object.entries(profile.routes)) {
@@ -113,7 +260,7 @@ function buildOfflineReply(message, role) {
         usedAiModel: false,
         reply: `Opening **${target.label}** (\`${target.route}\`) for you.`,
         actions: [{ type: "NAVIGATE", payload: target }],
-        suggestions: profile.quickActions,
+        suggestions: [],
       };
     }
   }
@@ -123,9 +270,9 @@ function buildOfflineReply(message, role) {
     resolvedRole: profile.role,
     usedAiModel: false,
     reply:
-      "Backend AI service is offline or not configured yet. I can still navigate you around your portal—try clicking one of the quick actions below!",
+      "CampusAI can't reach the server right now. Check your connection and try again, or ask to open a page in your portal.",
     actions: [],
-    suggestions: profile.quickActions,
+    suggestions: [],
   };
 }
 
@@ -149,14 +296,67 @@ export async function fetchChatbotCapabilities(fallbackRole = "") {
     // Fallback below if backend is unreachable
   }
 
-  const profile = LOCAL_ROLE_FALLBACKS[resolveFallbackKey(fallbackRole)];
+  const profile = LOCAL_ROLE_FALLBACKS[resolveFallbackKey(fallbackRole)] || LOCAL_ROLE_FALLBACKS.general;
   return {
     role: profile.role,
     personaTitle: profile.personaTitle,
     welcomeMessage: profile.welcomeMessage,
     aiConfigured: false,
-    quickActions: profile.quickActions,
+    quickActions: [],
   };
+}
+
+export async function fetchChatSessions(limit = 20) {
+  try {
+    const response = await apiClient.get(apiEndpoints.chatbot.sessions, {
+      params: { limit },
+      skipGlobalLoader: true,
+      silentAuth: true,
+    });
+    const list = response.data?.data ?? response.data?.Data ?? [];
+    if (!Array.isArray(list)) return [];
+    return list.map((s) => ({
+      sessionId: s.sessionId ?? s.SessionId,
+      title: s.title ?? s.Title ?? "Conversation",
+      resolvedRole: s.resolvedRole ?? s.ResolvedRole ?? "",
+      createdAt: s.createdAt ?? s.CreatedAt,
+      lastMessageAt: s.lastMessageAt ?? s.LastMessageAt,
+      messageCount: Number(s.messageCount ?? s.MessageCount ?? 0),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchChatHistory(sessionId) {
+  if (!sessionId) return null;
+  try {
+    const response = await apiClient.get(apiEndpoints.chatbot.history, {
+      params: { sessionId },
+      skipGlobalLoader: true,
+      silentAuth: true,
+    });
+    const data = response.data?.data ?? response.data?.Data;
+    if (!data) return null;
+    const rawMsgs = data.messages ?? data.Messages ?? [];
+    return {
+      sessionId: data.sessionId ?? data.SessionId ?? sessionId,
+      title: data.title ?? data.Title ?? "Conversation",
+      messages: rawMsgs.map((m, idx) => ({
+        id: `hist-${m.messageId ?? m.MessageId ?? idx}`,
+        role: m.role ?? m.Role ?? "user",
+        content: m.content ?? m.Content ?? "",
+        usedAiModel: Boolean(m.usedAiModel ?? m.UsedAiModel),
+        dataSourcesUsed: m.dataSourcesUsed ?? m.DataSourcesUsed ?? [],
+        actions: (m.actions ?? m.Actions ?? []).map((a) => ({
+          type: a.type ?? a.Type,
+          payload: a.payload ?? a.Payload ?? {},
+        })),
+      })),
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function sendChatbotMessage(payload, fallbackRole = "") {
@@ -167,19 +367,109 @@ export async function sendChatbotMessage(payload, fallbackRole = "") {
     });
     const data = response.data?.data ?? response.data?.Data ?? response.data;
     if (data?.reply !== undefined || data?.Reply !== undefined) {
+      return normalizeMessageResponse(data, payload, fallbackRole);
+    }
+  } catch (err) {
+    if (err?.response?.status === 429) {
       return {
-        sessionId: data.sessionId ?? data.SessionId ?? payload.sessionId ?? "default",
-        resolvedRole: data.resolvedRole ?? data.ResolvedRole ?? fallbackRole,
-        usedAiModel: Boolean(data.usedAiModel ?? data.UsedAiModel),
-        dataSourcesUsed: data.dataSourcesUsed ?? data.DataSourcesUsed ?? [],
-        reply: data.reply ?? data.Reply,
-        actions: data.actions ?? data.Actions ?? [],
-        suggestions: data.suggestions ?? data.Suggestions ?? [],
+        sessionId: payload.sessionId || "rate-limited",
+        resolvedRole: fallbackRole || "User",
+        usedAiModel: false,
+        rateLimited: true,
+        reply:
+          err.response?.data?.message ||
+          "Rate limit exceeded (20 requests/minute). Please wait a moment and try again.",
+        actions: [],
+        suggestions: [],
       };
     }
-  } catch {
-    // Graceful offline navigation fallback
   }
 
   return buildOfflineReply(payload.message, fallbackRole);
+}
+
+/**
+ * Streams chatbot reply chunks over SignalR (/hubs/chatbot) when available,
+ * seamlessly falling back to POST /api/v1/chatbot/message only on transport errors.
+ */
+export async function sendChatbotMessageStreaming(payload, fallbackRole = "", onChunk = null) {
+  const token = String(getAuthToken() || "").replace(/^Bearer\s+/i, "").trim();
+  if (!token || typeof onChunk !== "function") {
+    return sendChatbotMessage(payload, fallbackRole);
+  }
+
+  const hubUrl = env.useDevProxy
+    ? "/hubs/chatbot"
+    : `${String(env.apiBaseUrl || "").replace(/\/$/, "")}/hubs/chatbot`;
+
+  const connection = new signalR.HubConnectionBuilder()
+    .withUrl(hubUrl, {
+      accessTokenFactory: () => token,
+    })
+    .configureLogging(signalR.LogLevel.None)
+    .build();
+
+  let serverValidationOrRateLimit = null;
+
+  try {
+    let streamedText = "";
+    const completedPromise = new Promise((resolve, reject) => {
+      const timeoutId = setTimeout(() => {
+        reject(new Error("SignalR stream timed out"));
+      }, 28000);
+
+      connection.on("ReceiveChunk", (_sessionKey, chunk) => {
+        streamedText += chunk || "";
+        onChunk(streamedText);
+      });
+
+      connection.on("StreamCompleted", (rawResult) => {
+        clearTimeout(timeoutId);
+        resolve(normalizeMessageResponse(rawResult || {}, payload, fallbackRole));
+      });
+
+      connection.on("StreamError", (msg) => {
+        clearTimeout(timeoutId);
+        serverValidationOrRateLimit = String(msg || "Request rejected.");
+        reject(new Error(serverValidationOrRateLimit));
+      });
+    });
+
+    await connection.start();
+    await connection.invoke("StreamMessage", payload);
+    const result = await completedPromise;
+    await connection.stop().catch(() => {});
+    return result;
+  } catch {
+    await connection.stop().catch(() => {});
+    if (serverValidationOrRateLimit) {
+      const isRateLimited = serverValidationOrRateLimit.toLowerCase().includes("too many");
+      return {
+        sessionId: payload.sessionId || "rejected",
+        resolvedRole: fallbackRole || "User",
+        usedAiModel: false,
+        rateLimited: isRateLimited,
+        reply: serverValidationOrRateLimit,
+        actions: [],
+        suggestions: [],
+      };
+    }
+    return sendChatbotMessage(payload, fallbackRole);
+  }
+}
+
+export async function executeConfirmedChatAction({ endpoint, method = "POST", body = {} }) {
+  const normalizedEndpoint = String(endpoint || "").trim();
+  if (!CONFIRMED_ENDPOINT_WHITELIST.has(normalizedEndpoint)) {
+    throw new Error("This action endpoint is not permitted for direct chatbot execution.");
+  }
+
+  const response = await apiClient.request({
+    url: normalizedEndpoint,
+    method: String(method || "POST").toUpperCase(),
+    data: body,
+    skipGlobalLoader: true,
+  });
+
+  return response.data;
 }

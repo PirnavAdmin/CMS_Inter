@@ -320,6 +320,8 @@ function KpiCard({ label, value, subtext, badge, tone, icon, tooltip, onClick, l
 const facultyDashboardCache = {
   authToken: null,
   facultyId: null,
+  campusId: null,
+  academicYearId: null,
   timetableSlots: null,
   sectionAttendanceMap: null,
   myAttToday: null,
@@ -338,8 +340,8 @@ export default function FacultyDashboardHome() {
   const { profileData, punchState, setPunchState, setActiveModule, notify } = useFaculty();
   const authUser = getAuthUser();
   const currentAuthToken = getAuthToken();
-  const { selectedCampus, selectedCampusId } = useCampusContext?.() || {};
-  const { selectedBoard, selectedAcademicYear, selectedAcademicYearId } = useAcademicContext?.() || {};
+  const { selectedCampus, selectedCampusId, loading: campusLoading } = useCampusContext?.() || {};
+  const { selectedBoard, selectedAcademicYear, selectedAcademicYearId, academicYearsLoading } = useAcademicContext?.() || {};
 
   const campusId = selectedCampus?.id ?? selectedCampus?.campusId ?? selectedCampusId;
   const boardId = selectedBoard?.id ?? selectedBoard?.boardId;
@@ -351,6 +353,8 @@ export default function FacultyDashboardHome() {
     currentAuthToken &&
     facultyDashboardCache.authToken === currentAuthToken &&
     facultyDashboardCache.facultyId === facultyId &&
+    String(facultyDashboardCache.campusId ?? "") === String(campusId ?? "") &&
+    String(facultyDashboardCache.academicYearId ?? "") === String(academicYearId ?? "") &&
     facultyDashboardCache.timetableSlots !== null &&
     facultyDashboardCache.sectionAttendanceMap !== null &&
     facultyDashboardCache.myAttMetrics !== null &&
@@ -803,8 +807,8 @@ export default function FacultyDashboardHome() {
         : `/api/v1/timetable/faculty/${facultyId}`;
 
       const params = {};
-      if (selectedCampusId) params.campusId = selectedCampusId;
-      if (selectedAcademicYearId) params.academicYearId = selectedAcademicYearId;
+      if (campusId) params.campusId = campusId;
+      if (academicYearId) params.academicYearId = academicYearId;
 
       let res = await apiClient.get(endpoint, { params }).catch(() => null);
 
@@ -820,6 +824,8 @@ export default function FacultyDashboardHome() {
       facultyDashboardCache.timetableSlots = data;
       facultyDashboardCache.authToken = getAuthToken();
       facultyDashboardCache.facultyId = facultyId;
+      facultyDashboardCache.campusId = campusId ?? null;
+      facultyDashboardCache.academicYearId = academicYearId ?? null;
       facultyDashboardCache.timestamp = Date.now();
       facultyDashboardCache.lastUpdated = formattedTimestamp();
       return data;
@@ -829,7 +835,7 @@ export default function FacultyDashboardHome() {
     } finally {
       setTimetableLoading(false);
     }
-  }, [facultyId, selectedCampusId, selectedAcademicYearId]);
+  }, [facultyId, campusId, academicYearId]);
 
   const [liveExamDuties, setLiveExamDuties] = useState(() =>
     isCacheValid && facultyDashboardCache.liveExamDuties ? facultyDashboardCache.liveExamDuties : []
@@ -925,6 +931,8 @@ export default function FacultyDashboardHome() {
         sectionId: sec.sectionId,
         date: todayIso,
         attendanceDate: todayIso,
+        ...(campusId ? { campusId } : {}),
+        ...(academicYearId ? { academicYearId } : {}),
       };
 
       const unwrapList = (res) => {
@@ -1056,7 +1064,7 @@ export default function FacultyDashboardHome() {
     } finally {
       setAttendanceLoading(false);
     }
-  }, [facultySections]);
+  }, [facultySections, campusId, academicYearId]);
 
   const overallAttendance = useMemo(() => {
     const sections = Object.values(sectionAttendanceMap);
@@ -1303,18 +1311,23 @@ export default function FacultyDashboardHome() {
     loadAllDashboardData(true);
   }, [loadAllDashboardData]);
 
-  // Master initial loader: triggers on mount if cache is not valid or when facultyId changes
-  const lastLoadedFacultyIdRef = useRef(null);
+  // Master initial loader: wait for campus/academic year contexts so Dashboard matches other modules, and refresh on scope change
+  const lastLoadedScopeRef = useRef(null);
   useEffect(() => {
     if (isCacheValid) {
       setIsInitialLoading(false);
       return;
     }
-    if (facultyId && lastLoadedFacultyIdRef.current !== facultyId) {
-      lastLoadedFacultyIdRef.current = facultyId;
+    if (!facultyId) return;
+    if ((campusLoading && !campusId) || (academicYearsLoading && !academicYearId)) {
+      return;
+    }
+    const scopeKey = `${facultyId}|${campusId ?? ""}|${academicYearId ?? ""}`;
+    if (lastLoadedScopeRef.current !== scopeKey) {
+      lastLoadedScopeRef.current = scopeKey;
       loadAllDashboardData(false);
     }
-  }, [facultyId, isCacheValid, loadAllDashboardData]);
+  }, [facultyId, campusId, academicYearId, campusLoading, academicYearsLoading, isCacheValid, loadAllDashboardData]);
 
   const kpis = [
     {

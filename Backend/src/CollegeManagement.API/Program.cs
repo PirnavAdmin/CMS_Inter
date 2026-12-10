@@ -1,6 +1,8 @@
 using System.Data;
 using System.Text;
 using System.Reflection;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using Asp.Versioning;
 using CollegeManagement.API.Data;
 using CollegeManagement.API.Helpers;
@@ -360,6 +362,34 @@ builder.Services.AddHttpClient("GeminiChatbot", client =>
     client.Timeout = TimeSpan.FromSeconds(30);
 });
 builder.Services.AddScoped<IChatbotService, ChatbotService>();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, token) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json";
+        await context.HttpContext.Response.WriteAsync(
+            "{\"status\":false,\"message\":\"Too many chatbot requests. Please wait a moment and try again.\"}",
+            token);
+    };
+    options.AddPolicy("ChatbotUserPolicy", httpContext =>
+    {
+        var userKey = httpContext.User?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+            ?? httpContext.User?.FindFirst("UserId")?.Value
+            ?? httpContext.User?.FindFirst("sub")?.Value
+            ?? httpContext.Connection.RemoteIpAddress?.ToString()
+            ?? "anonymous";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"chatbot:{userKey}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+});
 
 builder.Services.AddScoped<IJwtTokenHelper, JwtTokenHelper>();
 builder.Services.AddScoped<IAuthService, AuthService>();
@@ -1756,10 +1786,12 @@ app.Use(async (context, next) =>
 #endregion
 
 app.UseAuthorization();
+app.UseRateLimiter();
 app.UseMiddleware<CollegeManagement.API.Middleware.AuditRequestMiddleware>();
 app.MapControllers();
 app.MapHub<CollegeManagement.API.Hubs.DriverNotificationHub>("/hubs/driverNotifications");
 app.MapHub<CollegeManagement.API.Hubs.NotificationHub>("/hubs/notifications");
+app.MapHub<CollegeManagement.API.Hubs.ChatbotHub>("/hubs/chatbot");
 app.MapGet("/", () => Results.Redirect("/swagger"));
 #endregion
 
@@ -2668,6 +2700,60 @@ catch (Exception ex)
     catch (Exception roleEx)
     {
         app.Logger.LogWarning(roleEx, "Failed to align Roles department and designation schema on startup.");
+    }
+
+    try
+    {
+        const string chatbotTablesSql = @"
+            CREATE TABLE IF NOT EXISTS `ChatSessions` (
+                `ChatSessionId` INT NOT NULL AUTO_INCREMENT,
+                `SessionKey` VARCHAR(64) NOT NULL,
+                `UserId` INT NOT NULL,
+                `CollegeId` INT NULL,
+                `ResolvedRole` VARCHAR(50) NOT NULL DEFAULT 'User',
+                `Title` VARCHAR(160) NOT NULL DEFAULT 'New Conversation',
+                `CreatedAt` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+                `LastMessageAt` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+                `IsActive` TINYINT(1) NOT NULL DEFAULT 1,
+                PRIMARY KEY (`ChatSessionId`),
+                UNIQUE KEY `UX_ChatSessions_SessionKey` (`SessionKey`),
+                KEY `IX_ChatSessions_UserId_LastMessageAt` (`UserId`, `LastMessageAt`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+            CREATE TABLE IF NOT EXISTS `ChatMessages` (
+                `ChatMessageId` BIGINT NOT NULL AUTO_INCREMENT,
+                `ChatSessionId` INT NOT NULL,
+                `Role` VARCHAR(20) NOT NULL,
+                `Content` LONGTEXT NOT NULL,
+                `UsedAiModel` TINYINT(1) NOT NULL DEFAULT 0,
+                `DataSourcesJson` TEXT NULL,
+                `ActionsJson` TEXT NULL,
+                `CreatedAt` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+                PRIMARY KEY (`ChatMessageId`),
+                KEY `IX_ChatMessages_Session_CreatedAt` (`ChatSessionId`, `CreatedAt`),
+                CONSTRAINT `FK_ChatMessages_ChatSessions_ChatSessionId`
+                    FOREIGN KEY (`ChatSessionId`) REFERENCES `ChatSessions` (`ChatSessionId`)
+                    ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+        ";
+
+        using var chatScope = app.Services.CreateScope();
+        var defaultChatDb = chatScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await defaultChatDb.Database.ExecuteSqlRawAsync(chatbotTablesSql);
+
+        var tenantJobRunner = chatScope.ServiceProvider.GetService<ITenantJobRunner>();
+        if (tenantJobRunner != null)
+        {
+            await tenantJobRunner.RunForAllTenantsAsync("EnsureChatbotHistoryTables", async (tenantSp, collegeId, ct) =>
+            {
+                var tenantDb = tenantSp.GetRequiredService<AppDbContext>();
+                await tenantDb.Database.ExecuteSqlRawAsync(chatbotTablesSql, ct);
+            });
+        }
+    }
+    catch (Exception chatDbEx)
+    {
+        app.Logger.LogWarning(chatDbEx, "Failed to ensure Chatbot history tables on startup.");
     }
 
     app.Run();

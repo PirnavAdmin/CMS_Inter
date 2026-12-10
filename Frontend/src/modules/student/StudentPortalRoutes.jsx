@@ -32,7 +32,7 @@ export default function StudentPortalRoutes() {
         <Route path="fees" element={<ProtectedRoute requiredModule="fee-management"><StudentFees /></ProtectedRoute>} />
         <Route path="transport" element={<ProtectedRoute requiredModule="transport"><StudentTransport /></ProtectedRoute>} />
         <Route path="hostel" element={<ProtectedRoute requiredModule="hostel-management"><StudentHostel /></ProtectedRoute>} />
-        <Route path="canteen/*" element={<ProtectedRoute requiredModule="canteen-ordering"><CustomerCanteenRoutes /></ProtectedRoute>} />
+        <Route path="canteen/*" element={<ProtectedRoute requiredModule="canteen-ordering"><div className="student-canteen-host"><CustomerCanteenRoutes /></div></ProtectedRoute>} />
         <Route path="certificates" element={<ProtectedRoute requiredModule="certificates"><StudentCertificates /></ProtectedRoute>} />
         <Route path="holidays" element={<ProtectedRoute requiredModule="holiday-management"><StudentHolidays /></ProtectedRoute>} />
         <Route path="settings" element={<ProtectedRoute requiredModule="settings"><StudentSettings /></ProtectedRoute>} />

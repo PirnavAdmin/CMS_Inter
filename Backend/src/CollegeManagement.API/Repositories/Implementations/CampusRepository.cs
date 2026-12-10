@@ -21,17 +21,29 @@ namespace CollegeManagement.API.Repositories.Implementations
         private readonly AppDbContext _context;
         private readonly string _connectionString;
         private readonly ILogger<CampusRepository> _logger;
+        private readonly CollegeManagement.API.Services.Interfaces.ITenantContext? _tenantContext;
 
-        public CampusRepository(AppDbContext context, IConfiguration configuration, ILogger<CampusRepository> logger)
+        public CampusRepository(
+            AppDbContext context,
+            IConfiguration configuration,
+            ILogger<CampusRepository> logger,
+            CollegeManagement.API.Services.Interfaces.ITenantContext? tenantContext = null)
         {
             _context = context;
             _connectionString = configuration.GetConnectionString("DefaultConnection") 
                 ?? configuration["DatabaseSettings:ConnectionString"] 
                 ?? string.Empty;
             _logger = logger;
+            _tenantContext = tenantContext;
         }
 
-        private MySqlConnection CreateConnection() => new MySqlConnection(_connectionString);
+        private MySqlConnection CreateConnection()
+        {
+            var effectiveConnStr = !string.IsNullOrWhiteSpace(_tenantContext?.ConnectionString)
+                ? _tenantContext.ConnectionString!
+                : _connectionString;
+            return new MySqlConnection(effectiveConnStr);
+        }
 
         public async Task<IEnumerable<CampusDto>> GetAllCampusesAsync(string? search = null, bool? isActive = null, int? boardId = null, CancellationToken cancellationToken = default)
         {
@@ -127,7 +139,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 parameters.Add("p_CampusCode", dto.CampusCode.Trim().ToUpper(), DbType.String);
                 parameters.Add("p_Address", dto.Address?.Trim(), DbType.String);
                 parameters.Add("p_ContactPhone", dto.ContactPhone?.Trim(), DbType.String);
-                parameters.Add("p_Email", dto.Email?.Trim(), DbType.String);
+                parameters.Add("p_Email", dto.Email?.Trim().ToLowerInvariant(), DbType.String);
                 parameters.Add("p_IsHQ", dto.IsHQ ? (byte)1 : (byte)0, DbType.Byte);
                 parameters.Add("p_IsActive", dto.IsActive ? (byte)1 : (byte)0, DbType.Byte);
                 parameters.Add("p_BoardIds", boardIdsCsv, DbType.String);
@@ -165,7 +177,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 parameters.Add("p_CampusCode", dto.CampusCode.Trim().ToUpper(), DbType.String);
                 parameters.Add("p_Address", dto.Address?.Trim(), DbType.String);
                 parameters.Add("p_ContactPhone", dto.ContactPhone?.Trim(), DbType.String);
-                parameters.Add("p_Email", dto.Email?.Trim(), DbType.String);
+                parameters.Add("p_Email", dto.Email?.Trim().ToLowerInvariant(), DbType.String);
                 parameters.Add("p_IsHQ", dto.IsHQ ? (byte)1 : (byte)0, DbType.Byte);
                 parameters.Add("p_IsActive", dto.IsActive ? (byte)1 : (byte)0, DbType.Byte);
                 parameters.Add("p_BoardIds", boardIdsCsv, DbType.String);
@@ -529,7 +541,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 CampusCode = dto.CampusCode.Trim().ToUpper(),
                 Address = dto.Address?.Trim(),
                 ContactPhone = dto.ContactPhone?.Trim(),
-                Email = dto.Email?.Trim(),
+                Email = dto.Email?.Trim().ToLowerInvariant(),
                 IsHQ = dto.IsHQ,
                 IsActive = dto.IsActive,
                 CreatedAt = DateTime.UtcNow
@@ -561,7 +573,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             campus.CampusCode = dto.CampusCode.Trim().ToUpper();
             campus.Address = dto.Address?.Trim();
             campus.ContactPhone = dto.ContactPhone?.Trim();
-            campus.Email = dto.Email?.Trim();
+            campus.Email = dto.Email?.Trim().ToLowerInvariant();
             campus.IsHQ = dto.IsHQ;
             campus.IsActive = dto.IsActive;
             campus.UpdatedAt = DateTime.UtcNow;

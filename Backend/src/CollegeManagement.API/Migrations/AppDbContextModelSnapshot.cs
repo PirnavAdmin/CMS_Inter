@@ -22,6 +22,117 @@ namespace CollegeManagement.API.Migrations
 
             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
 
+            modelBuilder.Entity("CollegeManagement.API.Models.AcademicCalendarEvent", b =>
+                {
+                    b.Property<int>("EventId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("EventId"));
+
+                    b.Property<int?>("AcademicLevelId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AcademicYearId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BoardId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime>("EndDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("EndTime")
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int?>("GroupId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsAllDay")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("IsPublished")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<int?>("ProgramId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("PublishedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("PublishedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("SectionId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("StartTime")
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("EventId");
+
+                    b.HasIndex("AcademicLevelId");
+
+                    b.HasIndex("AcademicYearId");
+
+                    b.HasIndex("BoardId");
+
+                    b.HasIndex("CampusId");
+
+                    b.HasIndex("GroupId");
+
+                    b.HasIndex("ProgramId");
+
+                    b.HasIndex("SectionId");
+
+                    b.ToTable("AcademicCalendarEvents", (string)null);
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.AcademicLevel", b =>
                 {
                     b.Property<int>("AcademicLevelId")
@@ -181,6 +292,9 @@ namespace CollegeManagement.API.Migrations
                         .HasColumnType("int");
 
                     b.Property<int?>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CollegeId")
                         .HasColumnType("int");
 
                     b.Property<string>("Description")
@@ -767,6 +881,9 @@ namespace CollegeManagement.API.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
 
+                    b.Property<int?>("CollegeId")
+                        .HasColumnType("int");
+
                     b.Property<int>("CountryId")
                         .HasColumnType("int");
 
@@ -928,6 +1045,9 @@ namespace CollegeManagement.API.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("varchar(150)");
 
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
                     b.Property<string>("ContactPhone")
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
@@ -985,6 +1105,1373 @@ namespace CollegeManagement.API.Migrations
                     b.ToTable("CampusBoards");
                 });
 
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenCategory", b =>
+                {
+                    b.Property<int>("CategoryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("CategoryId"));
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("CategoryId");
+
+                    b.HasIndex("CampusId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("CanteenCategories", (string)null);
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenFeedbackHistory", b =>
+                {
+                    b.Property<int>("HistoryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("HistoryId"));
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("TicketId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime>("Timestamp")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("HistoryId");
+
+                    b.HasIndex("TicketId");
+
+                    b.ToTable("CanteenFeedbackHistories");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenFeedbackTicket", b =>
+                {
+                    b.Property<string>("TicketId")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Comments")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)");
+
+                    b.Property<string>("ComplaintCategory")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("CustomerEmail")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("CustomerRole")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("OrderId")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("OrderToken")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("OutletId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ResolutionNotes")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ResolvedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("TicketId");
+
+                    b.HasIndex("OutletId");
+
+                    b.ToTable("CanteenFeedbackTickets");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenInventoryItem", b =>
+                {
+                    b.Property<int>("ItemId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("ItemId"));
+
+                    b.Property<decimal>("AvailableQuantity")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("BatchNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("CostPerUnit")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("ExpiryDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("IngredientName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<int?>("OutletId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("ReorderLevel")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("StoreType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("WarehouseId")
+                        .HasColumnType("int");
+
+                    b.HasKey("ItemId");
+
+                    b.HasIndex("WarehouseId");
+
+                    b.HasIndex("OutletId", "IngredientName");
+
+                    b.ToTable("CanteenInventoryItems", (string)null);
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenMenuItem", b =>
+                {
+                    b.Property<int>("MenuItemId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("MenuItemId"));
+
+                    b.Property<string>("AllergensJson")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Availability")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Calories")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("DailyCapacity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<decimal>("DiscountPercent")
+                        .HasColumnType("decimal(5,2)");
+
+                    b.Property<string>("EndTime")
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<string>("FoodType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("HistoricalOrderCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ImageUrl")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("LastResetDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<int>("OutletId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Price")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("PublicationStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("RemainingCapacity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ServingSize")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("StartTime")
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("WorkingDaysJson")
+                        .HasColumnType("longtext");
+
+                    b.HasKey("MenuItemId");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("OutletId");
+
+                    b.HasIndex("CampusId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("CanteenMenuItems", (string)null);
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenMenuItemAddon", b =>
+                {
+                    b.Property<int>("AddonId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("AddonId"));
+
+                    b.Property<int>("MenuItemId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<decimal>("Price")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.HasKey("AddonId");
+
+                    b.HasIndex("MenuItemId");
+
+                    b.ToTable("CanteenMenuItemAddons");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenMenuItemVariant", b =>
+                {
+                    b.Property<int>("VariantId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("VariantId"));
+
+                    b.Property<int>("MenuItemId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<decimal>("Price")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.HasKey("VariantId");
+
+                    b.HasIndex("MenuItemId");
+
+                    b.ToTable("CanteenMenuItemVariants");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenOrder", b =>
+                {
+                    b.Property<string>("OrderId")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CancellationReason")
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CustomerEmail")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("CustomerPhone")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("CustomerRole")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("Department")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<DateTime>("OrderDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("OutletId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("PackagingFee")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("RollNo")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int?>("SlotId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("OrderId");
+
+                    b.HasIndex("OrderDate");
+
+                    b.HasIndex("OutletId");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("Token");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("CanteenOrders", (string)null);
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenOrderItem", b =>
+                {
+                    b.Property<int>("OrderItemId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("OrderItemId"));
+
+                    b.Property<string>("ItemName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<int>("MenuItemId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OrderId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TotalPrice")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("VariantName")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.HasKey("OrderItemId");
+
+                    b.HasIndex("OrderId");
+
+                    b.ToTable("CanteenOrderItems");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenOrderTimeline", b =>
+                {
+                    b.Property<int>("TimelineId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("TimelineId"));
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("OrderId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<DateTime>("Timestamp")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("TimelineId");
+
+                    b.HasIndex("OrderId");
+
+                    b.ToTable("CanteenOrderTimelines");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenOutlet", b =>
+                {
+                    b.Property<int>("OutletId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("OutletId"));
+
+                    b.Property<string>("AdminContactJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CloseTime")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ContactNumber")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("FssaiLicenseNo")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime?>("FssaiValidTill")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsOrderAcceptanceEnabled")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("OpenTime")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("WorkingDays")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("OutletId");
+
+                    b.HasIndex("CampusId", "Code")
+                        .IsUnique();
+
+                    b.ToTable("CanteenOutlets", (string)null);
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenOutletSetting", b =>
+                {
+                    b.Property<int>("SettingId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("SettingId"));
+
+                    b.Property<bool>("AllowCards")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("AllowCash")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("AllowUpi")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("AllowWallet")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("AutoExpireUnpaidMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CancellationPolicy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int>("OutletId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PickupHoldMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("SettingId");
+
+                    b.HasIndex("OutletId")
+                        .IsUnique();
+
+                    b.ToTable("CanteenOutletSettings");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenPaymentTransaction", b =>
+                {
+                    b.Property<string>("TransactionId")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("OrderId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.HasKey("TransactionId");
+
+                    b.HasIndex("OrderId");
+
+                    b.ToTable("CanteenPaymentTransactions");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenPurchaseOrder", b =>
+                {
+                    b.Property<int>("PurchaseOrderId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("PurchaseOrderId"));
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("ExpectedDelivery")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ItemsJson")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime>("OrderDate")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("OutletId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PoNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int?>("SupplierId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SupplierName")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("WarehouseId")
+                        .HasColumnType("int");
+
+                    b.HasKey("PurchaseOrderId");
+
+                    b.HasIndex("SupplierId");
+
+                    b.HasIndex("WarehouseId");
+
+                    b.ToTable("CanteenPurchaseOrders");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenSetting", b =>
+                {
+                    b.Property<int>("SettingId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("SettingId"));
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SettingKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("SettingValueJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("SettingId");
+
+                    b.HasIndex("CampusId", "Category", "SettingKey")
+                        .IsUnique();
+
+                    b.ToTable("CanteenSettings", (string)null);
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenStaffAssignment", b =>
+                {
+                    b.Property<int>("AssignmentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("AssignmentId"));
+
+                    b.Property<DateTime>("AssignedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("OutletId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("AssignmentId");
+
+                    b.HasIndex("OutletId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("CanteenStaffAssignments");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenStockMovement", b =>
+                {
+                    b.Property<int>("MovementId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("MovementId"));
+
+                    b.Property<string>("BatchNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime>("DateTime")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("ExpiryDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MovementType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("PerformedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.HasKey("MovementId");
+
+                    b.HasIndex("ItemId");
+
+                    b.ToTable("CanteenStockMovements");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenStockRequest", b =>
+                {
+                    b.Property<string>("RequestId")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("AdminNotes")
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("DispatchedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("DispatchedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<decimal?>("IssuedQuantity")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("ItemCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int?>("ItemId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ItemName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("OutletId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ReceivedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ReceivedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("RejectionReason")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("RequestedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<decimal>("RequestedQuantity")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<DateTime?>("RequiredByDate")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("SourceOutletId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Urgency")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int?>("WarehouseId")
+                        .HasColumnType("int");
+
+                    b.HasKey("RequestId");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("OutletId");
+
+                    b.ToTable("CanteenStockRequests");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenSupplier", b =>
+                {
+                    b.Property<int>("SupplierId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("SupplierId"));
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ContactPerson")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("FssaiNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("Gstin")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("SuppliedCategories")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.HasKey("SupplierId");
+
+                    b.ToTable("CanteenSuppliers");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenWallet", b =>
+                {
+                    b.Property<int>("WalletId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("WalletId"));
+
+                    b.Property<decimal>("Balance")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<decimal>("TotalCredited")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<decimal>("TotalDebited")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("WalletId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("CampusId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("CanteenWallets", (string)null);
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenWalletTopUpRequest", b =>
+                {
+                    b.Property<int>("TopUpRequestId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("TopUpRequestId"));
+
+                    b.Property<string>("ActiveUtrLock")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasComputedColumnSql("CASE WHEN `Status` IN ('Pending', 'Approved') THEN `UtrNumber` ELSE NULL END", true);
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PaymentMode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("ProofContentType")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("ProofFileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("ProofStoragePath")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("varchar(300)");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(300)
+                        .HasColumnType("varchar(300)");
+
+                    b.Property<string>("RequestCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ReviewedByName")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("ReviewedByRole")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)");
+
+                    b.Property<int?>("ReviewedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<DateTime>("SubmittedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UtrNumber")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("WalletId")
+                        .HasColumnType("int");
+
+                    b.HasKey("TopUpRequestId");
+
+                    b.HasIndex("RequestCode")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("WalletId");
+
+                    b.HasIndex("CampusId", "ActiveUtrLock")
+                        .IsUnique();
+
+                    b.ToTable("CanteenWalletTopUpRequests", (string)null);
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenWalletTransaction", b =>
+                {
+                    b.Property<int>("TransactionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("TransactionId"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<decimal>("BalanceAfter")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<decimal>("BalanceBefore")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("PerformedByName")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("PerformedByRole")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)");
+
+                    b.Property<int?>("PerformedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReferenceId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ReferenceType")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("TransactionCode")
+                        .IsRequired()
+                        .HasMaxLength(45)
+                        .HasColumnType("varchar(45)");
+
+                    b.Property<string>("TransactionType")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<string>("UsedFor")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("varchar(300)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UtrNumber")
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("WalletId")
+                        .HasColumnType("int");
+
+                    b.HasKey("TransactionId");
+
+                    b.HasIndex("TransactionCode")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("WalletId");
+
+                    b.HasIndex("ReferenceType", "ReferenceId", "Category")
+                        .IsUnique();
+
+                    b.ToTable("CanteenWalletTransactions", (string)null);
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenWarehouse", b =>
+                {
+                    b.Property<int>("WarehouseId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("WarehouseId"));
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("WarehouseId");
+
+                    b.ToTable("CanteenWarehouses");
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.Certificate", b =>
                 {
                     b.Property<int>("CertificateId")
@@ -1026,8 +2513,27 @@ namespace CollegeManagement.API.Migrations
                     b.Property<DateTime?>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<string>("FileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("FilePath")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<long?>("FileSize")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("FileType")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
                     b.Property<DateTime?>("GeneratedAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<string>("GeneratedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
 
                     b.Property<string>("GroupName")
                         .HasMaxLength(100)
@@ -1092,6 +2598,93 @@ namespace CollegeManagement.API.Migrations
                     b.ToTable("certificates", (string)null);
                 });
 
+            modelBuilder.Entity("CollegeManagement.API.Models.Chatbot.ChatMessage", b =>
+                {
+                    b.Property<long>("ChatMessageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("ChatMessageId"));
+
+                    b.Property<string>("ActionsJson")
+                        .HasColumnType("text");
+
+                    b.Property<int>("ChatSessionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("DataSourcesJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<bool>("UsedAiModel")
+                        .HasColumnType("tinyint(1)");
+
+                    b.HasKey("ChatMessageId");
+
+                    b.HasIndex("ChatSessionId", "CreatedAt");
+
+                    b.ToTable("ChatMessages", (string)null);
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Chatbot.ChatSession", b =>
+                {
+                    b.Property<int>("ChatSessionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("ChatSessionId"));
+
+                    b.Property<int?>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime>("LastMessageAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ResolvedRole")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("SessionKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("ChatSessionId");
+
+                    b.HasIndex("SessionKey")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "LastMessageAt");
+
+                    b.ToTable("ChatSessions", (string)null);
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.Country", b =>
                 {
                     b.Property<int>("CountryId")
@@ -1154,6 +2747,9 @@ namespace CollegeManagement.API.Migrations
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("DepartmentId"));
 
                     b.Property<int?>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CollegeId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
@@ -1322,6 +2918,9 @@ namespace CollegeManagement.API.Migrations
                     b.Property<int?>("CampusId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("CollegeId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -1390,6 +2989,223 @@ namespace CollegeManagement.API.Migrations
                     b.ToTable("Examinations");
                 });
 
+            modelBuilder.Entity("CollegeManagement.API.Models.Examinations.PreviousYearPaper", b =>
+                {
+                    b.Property<int>("PaperRecordId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("PaperRecordId"));
+
+                    b.Property<int?>("AcademicYearId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AcademicYearName")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("BaseFileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<int?>("BoardId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ExamCategory")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("ExamCategoryType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("ExaminationCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("ExaminationName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<int>("ExaminationYear")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("GroupId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("GroupName")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime>("LastUploadedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("SubjectCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int?>("SubjectId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SubjectName")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UploadStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.HasKey("PaperRecordId");
+
+                    b.HasIndex("CollegeId", "GroupId", "SubjectId");
+
+                    b.HasIndex("CollegeId", "IsDeleted", "LastUploadedAt");
+
+                    b.HasIndex("CollegeId", "BoardId", "AcademicYearId", "ExaminationYear");
+
+                    b.ToTable("PreviousYearPapers");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Examinations.PreviousYearPaperAcademicLevel", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AcademicLevelId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AcademicLevelName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<int>("PaperRecordId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaperRecordId", "AcademicLevelId");
+
+                    b.ToTable("PreviousYearPaperAcademicLevels");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Examinations.PreviousYearPaperFile", b =>
+                {
+                    b.Property<int>("FileId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("FileId"));
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DisplayOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<long>("FileSizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("MimeType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("OriginalName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<int>("PaperRecordId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Sha256Hash")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("StoredRelativePath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("UploadedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("FileId");
+
+                    b.HasIndex("CollegeId", "FileId");
+
+                    b.HasIndex("PaperRecordId", "IsDeleted");
+
+                    b.ToTable("PreviousYearPaperFiles");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Examinations.PreviousYearPaperProgram", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("PaperRecordId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ProgramId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ProgramName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaperRecordId", "ProgramId");
+
+                    b.ToTable("PreviousYearPaperPrograms");
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.Faculty.Designation", b =>
                 {
                     b.Property<int>("Id")
@@ -1399,6 +3215,9 @@ namespace CollegeManagement.API.Migrations
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
                     b.Property<int?>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CollegeId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
@@ -1414,6 +3233,9 @@ namespace CollegeManagement.API.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
+
+                    b.Property<int?>("ReportsToDesignationId")
+                        .HasColumnType("int");
 
                     b.Property<string>("StaffType")
                         .IsRequired()
@@ -1431,6 +3253,8 @@ namespace CollegeManagement.API.Migrations
 
                     b.HasIndex("Name")
                         .IsUnique();
+
+                    b.HasIndex("ReportsToDesignationId");
 
                     b.ToTable("Designations");
                 });
@@ -1558,6 +3382,141 @@ namespace CollegeManagement.API.Migrations
                     b.HasIndex("SubjectId");
 
                     b.ToTable("FacultySubjectAllocations");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Fee.CampusBankAccount", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AccountHolderName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("AccountNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("AccountType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("BankName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("BranchName")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime(6)")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP(6)");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("IfscCode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampusId");
+
+                    b.HasIndex("CampusId", "IsActive");
+
+                    b.ToTable("CampusBankAccounts");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Fee.FacilityTransitionHistory", b =>
+                {
+                    b.Property<int>("TransitionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("TransitionId"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<decimal>("ExcessCreditTransferred")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("FromFacility")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int>("MonthsUsedFromFacility")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MonthsUsedToFacility")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("NewBalance")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("NewTotalFee")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("PerformedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<decimal>("PreviousBalance")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("PreviousTotalFee")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("ProratedFromFee")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("ProratedToFee")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ToFacility")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime>("TransitionDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("TransitionId");
+
+                    b.HasIndex("StudentId");
+
+                    b.ToTable("facility_transition_histories");
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.Fee.FeeConcession", b =>
@@ -1718,6 +3677,134 @@ namespace CollegeManagement.API.Migrations
                     b.ToTable("FeePayments");
                 });
 
+            modelBuilder.Entity("CollegeManagement.API.Models.Fee.FeePaymentAllocation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("AllocatedAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("AllocationDate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime(6)")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP(6)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime(6)")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP(6)");
+
+                    b.Property<int>("FeeInstallmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FeePaymentId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FeeInstallmentId");
+
+                    b.HasIndex("FeePaymentId");
+
+                    b.ToTable("FeePaymentAllocations");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Fee.FeePaymentEmailOutbox", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("EventEntityId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("FeePaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("LastAttemptAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<DateTime?>("LockedUntilUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("MaxAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("NextAttemptAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("NotificationType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("PayloadJson")
+                        .HasColumnType("longtext");
+
+                    b.Property<int?>("PaymentGatewayTransactionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RecipientEmail")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("RecipientType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<DateTime?>("SentAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FeePaymentId")
+                        .HasDatabaseName("IX_FeePaymentEmailOutbox_FeePaymentId");
+
+                    b.HasIndex("StudentId", "CampusId")
+                        .HasDatabaseName("IX_FeePaymentEmailOutbox_StudentCampus");
+
+                    b.HasIndex("NotificationType", "EventEntityId", "RecipientEmail")
+                        .IsUnique()
+                        .HasDatabaseName("UX_FeePaymentEmailOutbox_Dedup");
+
+                    b.HasIndex("Status", "NextAttemptAtUtc", "LockedUntilUtc")
+                        .HasDatabaseName("IX_FeePaymentEmailOutbox_Dispatch");
+
+                    b.ToTable("FeePaymentEmailOutbox");
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.Fee.FeePaymentPlan", b =>
                 {
                     b.Property<int>("FeePaymentPlanId")
@@ -1812,6 +3899,11 @@ namespace CollegeManagement.API.Migrations
                     b.Property<int?>("CampusId")
                         .HasColumnType("int");
 
+                    b.Property<int>("CollegeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime(6)")
@@ -1824,10 +3916,20 @@ namespace CollegeManagement.API.Migrations
                     b.Property<int>("GroupId")
                         .HasColumnType("int");
 
+                    b.Property<string>("IncrementType")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<decimal?>("IncrementValue")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("tinyint(1)")
                         .HasDefaultValue(true);
+
+                    b.Property<int?>("PairedStructureId")
+                        .HasColumnType("int");
 
                     b.Property<int?>("ProgramId")
                         .HasColumnType("int");
@@ -1839,6 +3941,10 @@ namespace CollegeManagement.API.Migrations
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<string>("YearFeeMode")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
 
                     b.HasKey("FeeStructureId");
 
@@ -1852,7 +3958,7 @@ namespace CollegeManagement.API.Migrations
 
                     b.HasIndex("ProgramId");
 
-                    b.HasIndex("BoardId", "AcademicYearId", "GroupId", "ProgramId")
+                    b.HasIndex("BoardId", "AcademicYearId", "AcademicLevelId", "GroupId", "ProgramId", "StructureName")
                         .IsUnique();
 
                     b.ToTable("FeeStructures");
@@ -1884,8 +3990,7 @@ namespace CollegeManagement.API.Migrations
                         .HasColumnType("int");
 
                     b.Property<int>("FeeTypeId")
-                        .HasColumnType("int")
-                        .HasColumnName("FeeComponentId");
+                        .HasColumnType("int");
 
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
@@ -1931,6 +4036,9 @@ namespace CollegeManagement.API.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
 
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime(6)")
@@ -1958,13 +4066,567 @@ namespace CollegeManagement.API.Migrations
 
                     b.HasIndex("Category");
 
-                    b.HasIndex("FeeTypeCode")
+                    b.HasIndex("CollegeId", "FeeTypeCode")
                         .IsUnique();
 
-                    b.HasIndex("FeeTypeName")
+                    b.HasIndex("CollegeId", "FeeTypeName")
                         .IsUnique();
 
                     b.ToTable("FeeTypes");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Fee.PaymentCommunicationSetting", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AccentColor")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("AdditionalInstructions")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<bool>("AttachPdfOnSuccess")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("CampusDisplayName")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<int?>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CollegeAddress")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("CollegeDisplayName")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("varchar(254)");
+
+                    b.Property<string>("ContactNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("EmailTemplatesJson")
+                        .HasColumnType("longtext");
+
+                    b.Property<bool>("EnablePaymentRejectedEmail")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("EnablePaymentReminderEmail")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("EnablePendingVerificationEmail")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("FooterMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("Layout")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("ReceiptTitle")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("ReceiptVisibilityJson")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("RecipientPreference")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("ReplyToEmailAddress")
+                        .HasMaxLength(254)
+                        .HasColumnType("varchar(254)");
+
+                    b.Property<string>("SenderDisplayName")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("SignatureDesignation")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("SignatureName")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Website")
+                        .HasMaxLength(300)
+                        .HasColumnType("varchar(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampusId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_PaymentCommSettings_Campus");
+
+                    b.ToTable("PaymentCommunicationSettings");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Fee.PaymentGatewayConfig", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("AccountHolderName")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("AccountNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("AccountType")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<bool>("AutoCapture")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("BankName")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("BaseAppUrl")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("BranchName")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<int?>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime(6)")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP(6)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<bool>("EnableCounterUpiQr")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("EnableOfflineUtr")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("EnableRazorpay")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("FrontendPort")
+                        .HasColumnType("int");
+
+                    b.Property<string>("IfscCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<bool>("IsLiveMode")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Mcc")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<int>("MonitoringTimeoutSeconds")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PayeeName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("PayeeVpa")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<int>("PollingIntervalMs")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("RazorpayKeyId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("RazorpayKeySecret")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("RazorpayWebhookSecret")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampusId");
+
+                    b.ToTable("PaymentGatewayConfigs");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Fee.PaymentGatewayTransaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("BankName")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<int?>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ClientIdempotencyKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<int?>("CollectedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime(6)")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP(6)");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<int?>("FeeInstallmentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FeeInstallmentIdsJson")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<int?>("FeePaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("GatewayPaymentId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("GatewayQrCodeId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(256)
+                        .HasColumnType("varchar(256)");
+
+                    b.Property<DateTime?>("LastGatewaySyncAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("OrderId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTime?>("PaymentDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("ReceiptNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("RequestPayloadHash")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)");
+
+                    b.Property<DateTime>("RowVersion")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("SettledAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("StudentFeeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UpiUri")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<string>("UtrNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CampusId");
+
+                    b.HasIndex("ClientIdempotencyKey");
+
+                    b.HasIndex("FeePaymentId");
+
+                    b.HasIndex("GatewayQrCodeId");
+
+                    b.HasIndex("IdempotencyKey");
+
+                    b.HasIndex("OrderId")
+                        .IsUnique();
+
+                    b.HasIndex("RequestPayloadHash");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("StudentFeeId");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("UtrNumber");
+
+                    b.ToTable("PaymentGatewayTransactions");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Fee.PaymentLedgerEntryRecord", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("AcademicYearId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AdmissionNo")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int?>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Course")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime(6)")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP(6)");
+
+                    b.Property<string>("EntryType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int?>("FeePaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("PaymentDateUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("PaymentGatewayTransactionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("ReceiptNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("ReferenceNumber")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int?>("StudentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("StudentName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AcademicYearId");
+
+                    b.HasIndex("PaymentGatewayTransactionId");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("CampusId", "CreatedAt");
+
+                    b.ToTable("PaymentLedgerEntries");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Fee.PaymentProofAttachment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int?>("ActiveTransactionKey")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime(6)")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP(6)");
+
+                    b.Property<long>("FileSizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("OrderId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<int>("PaymentGatewayTransactionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Sha256Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("StorageRelativePath")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("StoredFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<int>("StudentFeeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("UploadedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActiveTransactionKey")
+                        .IsUnique();
+
+                    b.HasIndex("CampusId");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("StoredFileName")
+                        .IsUnique();
+
+                    b.HasIndex("StudentFeeId");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("PaymentGatewayTransactionId", "IsActive");
+
+                    b.ToTable("PaymentProofAttachments");
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.Fee.Scholarship", b =>
@@ -1982,6 +4644,9 @@ namespace CollegeManagement.API.Migrations
                         .HasColumnType("int");
 
                     b.Property<int?>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CollegeId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
@@ -2012,7 +4677,7 @@ namespace CollegeManagement.API.Migrations
 
                     b.HasKey("ScholarshipId");
 
-                    b.HasIndex("ScholarshipName")
+                    b.HasIndex("CollegeId", "ScholarshipName")
                         .IsUnique();
 
                     b.ToTable("Scholarships");
@@ -2234,14 +4899,19 @@ namespace CollegeManagement.API.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("GroupId"));
 
-                    b.Property<int>("AcademicLevelId")
+                    b.Property<int?>("AcademicLevelId")
                         .HasColumnType("int");
 
-                    b.Property<int>("AcademicYearId")
+                    b.Property<int?>("AcademicYearId")
                         .HasColumnType("int");
 
                     b.Property<int>("BoardId")
                         .HasColumnType("int");
+
+                    b.Property<int>("CollegeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
 
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
@@ -2419,6 +5089,540 @@ namespace CollegeManagement.API.Migrations
                     b.ToTable("Holidays");
                 });
 
+            modelBuilder.Entity("CollegeManagement.API.Models.Inventory.InventoryActivity", b =>
+                {
+                    b.Property<int>("ActivityId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("ActivityId"));
+
+                    b.Property<DateTime>("ActivityDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ActivityText")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UserName")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.HasKey("ActivityId");
+
+                    b.ToTable("InventoryActivities");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Inventory.InventoryCategory", b =>
+                {
+                    b.Property<int>("CategoryId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("CategoryId"));
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Department")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("CategoryId");
+
+                    b.ToTable("InventoryCategories");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Inventory.InventoryItem", b =>
+                {
+                    b.Property<int>("ItemId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("ItemId"));
+
+                    b.Property<string>("Brand")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Department")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("longtext");
+
+                    b.Property<decimal>("IssueValue")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<DateTime?>("LastPurchaseDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<decimal?>("MaxStock")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<decimal>("MinStock")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<decimal>("OpeningCost")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<decimal>("OpeningQuantity")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<DateTime?>("PurchaseDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<string>("Rack")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("longtext");
+
+                    b.Property<decimal>("ReorderQty")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<string>("Sku")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int?>("SupplierId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SupplierItemCode")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("WarrantyDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("ItemId");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("SupplierId");
+
+                    b.ToTable("InventoryItems");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Inventory.InventoryPurchaseOrder", b =>
+                {
+                    b.Property<int>("OrderId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("OrderId"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime(6)")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP(6)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ExpectedDeliveryDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("OrderDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("OrderNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int>("SupplierId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("decimal(14,2)");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("OrderId");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("OrderNumber")
+                        .IsUnique();
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("SupplierId");
+
+                    b.ToTable("InventoryPurchaseOrders");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Inventory.InventorySupplier", b =>
+                {
+                    b.Property<int>("SupplierId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("SupplierId"));
+
+                    b.Property<string>("AccountHolder")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("AccountNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Address1")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("Address2")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("AlternatePhone")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("BankName")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("City")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("ContactPerson")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Country")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Gstin")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Ifsc")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("Pan")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("PaymentTerms")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("PostalCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("State")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("SupplierId");
+
+                    b.ToTable("InventorySuppliers");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Inventory.InventorySupplierCategory", b =>
+                {
+                    b.Property<int>("SupplierId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("int");
+
+                    b.HasKey("SupplierId", "CategoryId");
+
+                    b.HasIndex("CategoryId");
+
+                    b.ToTable("InventorySupplierCategories");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Inventory.InventoryTransaction", b =>
+                {
+                    b.Property<int>("TransactionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("TransactionId"));
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("BatchNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Condition")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int?>("CorrectionOfId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Department")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Destination")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTime?>("ExpectedReturnDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("ExpiryDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("InvoiceNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<bool>("IsReturnable")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("IssueType")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("MovementType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("PerformedBy")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<decimal>("PreviousUnitCost")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<string>("PurchaseOrderNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Purpose")
+                        .HasColumnType("longtext");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.Property<string>("RecipientId")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("RecipientName")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.Property<string>("ReferenceNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("longtext");
+
+                    b.Property<int?>("ReturnOfId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int?>("SupplierId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SupplierInvoice")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("decimal(14,2)");
+
+                    b.Property<DateTime>("TransactionDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("TransactionNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasColumnType("decimal(12,2)");
+
+                    b.HasKey("TransactionId");
+
+                    b.HasIndex("CorrectionOfId");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("ReturnOfId");
+
+                    b.HasIndex("SupplierId");
+
+                    b.ToTable("InventoryTransactions");
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.InvigilatorAssignment", b =>
                 {
                     b.Property<int>("InvigilatorAssignmentId")
@@ -2547,6 +5751,9 @@ namespace CollegeManagement.API.Migrations
                     b.Property<int?>("BoardId")
                         .HasColumnType("int");
 
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -2590,6 +5797,9 @@ namespace CollegeManagement.API.Migrations
                         .HasMaxLength(250)
                         .HasColumnType("varchar(250)");
 
+                    b.Property<int>("ResubmissionCount")
+                        .HasColumnType("int");
+
                     b.Property<string>("RollNo")
                         .HasColumnType("longtext");
 
@@ -2607,6 +5817,9 @@ namespace CollegeManagement.API.Migrations
 
                     b.Property<int>("SubjectId")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<int>("TheoryMarks")
                         .HasColumnType("int");
@@ -2645,6 +5858,66 @@ namespace CollegeManagement.API.Migrations
                     b.HasIndex("SubjectId");
 
                     b.ToTable("Marks");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Notification", b =>
+                {
+                    b.Property<int>("NotificationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("NotificationId"));
+
+                    b.Property<string>("ActionUrl")
+                        .HasMaxLength(250)
+                        .HasColumnType("varchar(250)");
+
+                    b.Property<int?>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CollegeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("GroupKey")
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("ReferenceId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("varchar(250)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("NotificationId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Notifications", (string)null);
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.OTP", b =>
@@ -2843,6 +6116,18 @@ namespace CollegeManagement.API.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
 
+                    b.Property<string>("ActorType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<int?>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime(6)")
@@ -2850,7 +6135,14 @@ namespace CollegeManagement.API.Migrations
 
                     b.Property<string>("Description")
                         .HasMaxLength(1000)
-                        .HasColumnType("varchar(1000)");
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("DeviceId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<double?>("DurationMs")
+                        .HasColumnType("double");
 
                     b.Property<int?>("EntityId")
                         .HasColumnType("int");
@@ -2860,11 +6152,52 @@ namespace CollegeManagement.API.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
 
+                    b.Property<string>("EventId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("ForwardedClientIp")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int?>("HttpStatusCode")
+                        .HasColumnType("int");
+
                     b.Property<string>("IpAddress")
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
 
+                    b.Property<string>("IpConfidence")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("IpSource")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)");
+
                     b.Property<string>("Module")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("RemoteIpAddress")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("RequestId")
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("RequestMethod")
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)");
+
+                    b.Property<string>("RouteTemplate")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("SessionId")
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
 
@@ -3064,11 +6397,19 @@ namespace CollegeManagement.API.Migrations
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("RoleId"));
 
                     b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime(6)");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime(6)")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<int?>("DepartmentId")
+                        .HasColumnType("int");
 
                     b.Property<string>("Description")
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)");
+
+                    b.Property<int?>("DesignationId")
+                        .HasColumnType("int");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
@@ -3081,15 +6422,58 @@ namespace CollegeManagement.API.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
 
+                    b.Property<string>("StaffType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
                     b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("datetime(6)");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime(6)")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
                     b.HasKey("RoleId");
+
+                    b.HasIndex("DepartmentId");
+
+                    b.HasIndex("DesignationId");
 
                     b.HasIndex("RoleName")
                         .IsUnique();
 
                     b.ToTable("Roles");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.RoleModule", b =>
+                {
+                    b.Property<int>("RoleModuleId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("RoleModuleId"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ModuleKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<int>("RoleId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SubModule")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.HasKey("RoleModuleId");
+
+                    b.HasIndex("RoleId", "SubModule")
+                        .IsUnique();
+
+                    b.ToTable("RoleModules");
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.RolePermission", b =>
@@ -3204,6 +6588,9 @@ namespace CollegeManagement.API.Migrations
                     b.Property<int?>("CampusId")
                         .HasColumnType("int");
 
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -3248,8 +6635,7 @@ namespace CollegeManagement.API.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SeriesCode")
-                        .IsUnique();
+                    b.HasIndex("CollegeId", "SeriesCode", "CampusId");
 
                     b.ToTable("NumberSeriesConfigurations", (string)null);
                 });
@@ -3273,6 +6659,15 @@ namespace CollegeManagement.API.Migrations
                         .HasColumnType("varchar(50)")
                         .HasColumnName("Category");
 
+                    b.Property<string>("CertificateType")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("CertificateType");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int")
+                        .HasColumnName("CollegeId");
+
                     b.Property<string>("ContentBody")
                         .IsRequired()
                         .HasColumnType("longtext")
@@ -3282,9 +6677,23 @@ namespace CollegeManagement.API.Migrations
                         .HasColumnType("datetime(6)")
                         .HasColumnName("CreatedAt");
 
+                    b.Property<string>("DocumentFilePath")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("DocumentFilePath");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)")
                         .HasColumnName("IsActive");
+
+                    b.Property<bool?>("IsDefault")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("IsDefault");
+
+                    b.Property<string>("LogoPath")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("LogoPath");
 
                     b.Property<string>("PlaceholdersJson")
                         .IsRequired()
@@ -3459,6 +6868,9 @@ namespace CollegeManagement.API.Migrations
                     b.Property<bool>("IsDriver")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<bool>("IsTransferred")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<DateTime>("JoiningDate")
                         .HasColumnType("datetime(6)");
 
@@ -3483,6 +6895,14 @@ namespace CollegeManagement.API.Migrations
                     b.Property<string>("Nationality")
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
+
+                    b.Property<string>("OfferLetterNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("OfferLetterPath")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
 
                     b.Property<string>("PanNumber")
                         .HasMaxLength(20)
@@ -3540,6 +6960,19 @@ namespace CollegeManagement.API.Migrations
                     b.Property<DateTime?>("SubmittedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<string>("TransferStatus")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime?>("TransferredAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("TransferredFromCampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("TransferredToCampusId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime(6)");
 
@@ -3552,6 +6985,10 @@ namespace CollegeManagement.API.Migrations
                     b.HasIndex("DepartmentId");
 
                     b.HasIndex("DesignationId");
+
+                    b.HasIndex("TransferredFromCampusId");
+
+                    b.HasIndex("TransferredToCampusId");
 
                     b.ToTable("Staff", (string)null);
                 });
@@ -3598,6 +7035,14 @@ namespace CollegeManagement.API.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<DateTime>("AssignedDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("AssignmentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
                     b.Property<int>("CampusId")
                         .HasColumnType("int");
 
@@ -3608,7 +7053,33 @@ namespace CollegeManagement.API.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
 
+                    b.Property<int?>("DepartmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("DesignationId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("EndDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("IsPrimary")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<int>("StaffId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int?>("TransferId")
                         .HasColumnType("int");
 
                     b.Property<DateTime?>("UpdatedAt")
@@ -3618,103 +7089,9 @@ namespace CollegeManagement.API.Migrations
 
                     b.HasIndex("CampusId");
 
-                    b.HasIndex("StaffId", "CampusId")
-                        .IsUnique();
+                    b.HasIndex("StaffId", "CampusId");
 
                     b.ToTable("StaffCampusAssignments", (string)null);
-                });
-
-            modelBuilder.Entity("CollegeManagement.API.Models.Staff.StaffReimbursement", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("AcademicYear")
-                        .HasMaxLength(20)
-                        .HasColumnType("varchar(20)");
-
-                    b.Property<string>("AccountantNotes")
-                        .HasMaxLength(500)
-                        .HasColumnType("varchar(500)");
-
-                    b.Property<DateTime?>("AccountantProcessedAt")
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<int?>("AccountantProcessedBy")
-                        .HasColumnType("int");
-
-                    b.Property<string>("AdminNotes")
-                        .HasMaxLength(500)
-                        .HasColumnType("varchar(500)");
-
-                    b.Property<DateTime?>("AdminReviewedAt")
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<int?>("AdminReviewedBy")
-                        .HasColumnType("int");
-
-                    b.Property<decimal?>("ApprovedAmount")
-                        .HasColumnType("decimal(10,2)");
-
-                    b.Property<int?>("CampusId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("ClaimCategory")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("varchar(100)");
-
-                    b.Property<string>("ClaimNumber")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("varchar(50)");
-
-                    b.Property<decimal>("ClaimedAmount")
-                        .HasColumnType("decimal(10,2)");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasColumnType("longtext");
-
-                    b.Property<bool>("IsDeleted")
-                        .HasColumnType("tinyint(1)");
-
-                    b.Property<DateTime?>("PaidAt")
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<string>("PaymentReference")
-                        .HasMaxLength(100)
-                        .HasColumnType("varchar(100)");
-
-                    b.Property<string>("ProofDocumentPath")
-                        .HasMaxLength(500)
-                        .HasColumnType("varchar(500)");
-
-                    b.Property<int>("StaffId")
-                        .HasColumnType("int");
-
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("varchar(30)");
-
-                    b.Property<DateTime>("SubmittedAt")
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("datetime(6)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("StaffId");
-
-                    b.ToTable("StaffReimbursements");
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.Staff.StaffSubjectAllocation", b =>
@@ -3751,6 +7128,99 @@ namespace CollegeManagement.API.Migrations
                     b.ToTable("StaffSubjectAllocations");
                 });
 
+            modelBuilder.Entity("CollegeManagement.API.Models.Staff.StaffTransfer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ApprovalRemarks")
+                        .HasColumnType("longtext");
+
+                    b.Property<int?>("ApprovedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("EffectiveDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("FromCampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("FromDepartmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("FromDesignationId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("GeneratedDocumentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("JoiningDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<DateTime?>("RelievingDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime>("RequestDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("RequestedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StaffId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int>("ToCampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ToDepartmentId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ToDesignationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TransferOrderNumber")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<string>("TransferType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FromCampusId");
+
+                    b.HasIndex("StaffId");
+
+                    b.HasIndex("ToCampusId");
+
+                    b.HasIndex("TransferOrderNumber")
+                        .IsUnique();
+
+                    b.ToTable("StaffTransfers", (string)null);
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.StaffAttendance", b =>
                 {
                     b.Property<int>("StaffAttendanceId")
@@ -3782,6 +7252,9 @@ namespace CollegeManagement.API.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<bool>("IsMissedCheckoutResolved")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<TimeSpan?>("OutTime")
                         .HasColumnType("time(6)");
 
@@ -3797,6 +7270,13 @@ namespace CollegeManagement.API.Migrations
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedByRole")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
 
                     b.Property<byte>("VerificationMethod")
                         .HasColumnType("tinyint unsigned");
@@ -3831,10 +7311,28 @@ namespace CollegeManagement.API.Migrations
                     b.Property<int?>("FacultyId")
                         .HasColumnType("int");
 
+                    b.Property<string>("OriginalAttendanceStatus")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<TimeSpan?>("OriginalInTime")
+                        .HasColumnType("time(6)");
+
+                    b.Property<TimeSpan?>("OriginalOutTime")
+                        .HasColumnType("time(6)");
+
+                    b.Property<byte?>("OriginalStatusCode")
+                        .HasColumnType("tinyint unsigned");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
+
+                    b.Property<string>("RequestType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
 
                     b.Property<TimeSpan?>("RequestedInTime")
                         .HasColumnType("time(6)");
@@ -3845,7 +7343,14 @@ namespace CollegeManagement.API.Migrations
                     b.Property<DateTime?>("ReviewedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<string>("ReviewedByAdminName")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
                     b.Property<int?>("ReviewedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("StaffAttendanceId")
                         .HasColumnType("int");
 
                     b.Property<int?>("StaffId")
@@ -3862,6 +7367,8 @@ namespace CollegeManagement.API.Migrations
                     b.HasKey("RegularizationId");
 
                     b.HasIndex("FacultyId");
+
+                    b.HasIndex("StaffAttendanceId");
 
                     b.HasIndex("StaffId");
 
@@ -4775,6 +8282,12 @@ namespace CollegeManagement.API.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
 
+                    b.Property<int?>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("EffectiveFrom")
                         .HasColumnType("datetime(6)");
 
@@ -4838,6 +8351,15 @@ namespace CollegeManagement.API.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("StudyMaterialId"));
 
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("Faculty")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -4847,6 +8369,9 @@ namespace CollegeManagement.API.Migrations
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
+
+                    b.Property<int?>("GroupId")
+                        .HasColumnType("int");
 
                     b.Property<string>("Subject")
                         .IsRequired()
@@ -4860,6 +8385,9 @@ namespace CollegeManagement.API.Migrations
 
                     b.Property<DateTime>("UploadedAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("UploadedByStaffId")
+                        .HasColumnType("int");
 
                     b.HasKey("StudyMaterialId");
 
@@ -4968,6 +8496,298 @@ namespace CollegeManagement.API.Migrations
                     b.HasIndex("SubjectCode");
 
                     b.ToTable("Subjects");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Syllabus.Syllabus", b =>
+                {
+                    b.Property<int>("SyllabusId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("SyllabusId"));
+
+                    b.Property<int>("AcademicLevelId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AcademicYearId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("BoardId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("PdfFileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("PdfFilePath")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<long?>("PdfFileSizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("ProgramId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("SubjectId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TextbookReference")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)");
+
+                    b.HasKey("SyllabusId");
+
+                    b.HasIndex("CollegeId", "CampusId", "BoardId", "AcademicYearId", "IsDeleted");
+
+                    b.ToTable("Syllabi", (string)null);
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Syllabus.SyllabusChapter", b =>
+                {
+                    b.Property<int>("ChapterId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("ChapterId"));
+
+                    b.Property<string>("ChapterName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<int>("EstimatedPeriods")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("SequenceNo")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SyllabusId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("ChapterId");
+
+                    b.HasIndex("SyllabusId");
+
+                    b.ToTable("SyllabusChapters", (string)null);
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Syllabus.SyllabusTeachingPlan", b =>
+                {
+                    b.Property<int>("TeachingPlanId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("TeachingPlanId"));
+
+                    b.Property<DateTime?>("ActualCompletionDate")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("ActualPeriods")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CampusId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("ChapterCompleted")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("ChapterId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CollegeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EstimatedPeriods")
+                        .HasColumnType("int");
+
+                    b.Property<int>("FacultyStaffId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime>("PlannedCompletionDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("PlannedStartDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("ProgressPercentage")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<int>("SectionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<int>("SyllabusId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TeachingRemarks")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("TeachingPlanId");
+
+                    b.HasIndex("ChapterId");
+
+                    b.HasIndex("SyllabusId");
+
+                    b.ToTable("SyllabusTeachingPlans", (string)null);
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Syllabus.SyllabusTeachingPlanTopicProgress", b =>
+                {
+                    b.Property<int>("ProgressId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("ProgressId"));
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("IsCompleted")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("TeachingPlanId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TopicId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("ProgressId");
+
+                    b.HasIndex("TopicId");
+
+                    b.HasIndex("TeachingPlanId", "TopicId")
+                        .IsUnique();
+
+                    b.ToTable("SyllabusTeachingPlanTopicProgress", (string)null);
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Syllabus.SyllabusTopic", b =>
+                {
+                    b.Property<int>("TopicId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("TopicId"));
+
+                    b.Property<int>("ChapterId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("varchar(1000)");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("SequenceNo")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SyllabusId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TopicName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("TopicId");
+
+                    b.HasIndex("ChapterId");
+
+                    b.ToTable("SyllabusTopics", (string)null);
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.Timetable.BreakType", b =>
@@ -5283,16 +9103,23 @@ namespace CollegeManagement.API.Migrations
                         .HasMaxLength(250)
                         .HasColumnType("varchar(250)");
 
-                    b.Property<int>("RoomId")
+                    b.Property<int?>("RoomId")
                         .HasColumnType("int");
 
                     b.Property<int>("SectionId")
                         .HasColumnType("int");
 
-                    b.Property<int>("StaffId")
+                    b.Property<string>("SlotType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasDefaultValue("Teaching");
+
+                    b.Property<int?>("StaffId")
                         .HasColumnType("int");
 
-                    b.Property<int>("SubjectId")
+                    b.Property<int?>("SubjectId")
                         .HasColumnType("int");
 
                     b.Property<DateTime?>("UpdatedAt")
@@ -5427,17 +9254,24 @@ namespace CollegeManagement.API.Migrations
                         .HasMaxLength(250)
                         .HasColumnType("varchar(250)");
 
-                    b.Property<int>("RoomId")
+                    b.Property<int?>("RoomId")
                         .HasColumnType("int");
 
                     b.Property<int>("SectionId")
                         .HasColumnType("int");
 
-                    b.Property<int>("StaffId")
+                    b.Property<string>("SlotType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasDefaultValue("Teaching");
+
+                    b.Property<int?>("StaffId")
                         .HasColumnType("int")
                         .HasColumnName("StaffId");
 
-                    b.Property<int>("SubjectId")
+                    b.Property<int?>("SubjectId")
                         .HasColumnType("int");
 
                     b.Property<int>("TimetableBackupId")
@@ -5926,9 +9760,15 @@ namespace CollegeManagement.API.Migrations
                         .HasColumnType("decimal(10,2)")
                         .HasColumnName("Distance");
 
+                    b.Property<decimal?>("EndLatitude")
+                        .HasColumnType("decimal(65,30)");
+
                     b.Property<string>("EndLocation")
                         .HasMaxLength(150)
                         .HasColumnType("varchar(150)");
+
+                    b.Property<decimal?>("EndLongitude")
+                        .HasColumnType("decimal(65,30)");
 
                     b.Property<int>("EstimatedDurationMinutes")
                         .HasColumnType("int");
@@ -5956,14 +9796,23 @@ namespace CollegeManagement.API.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)");
 
+                    b.Property<string>("RouteGeometryJson")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("RouteName")
                         .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("varchar(150)");
 
+                    b.Property<decimal?>("StartLatitude")
+                        .HasColumnType("decimal(65,30)");
+
                     b.Property<string>("StartLocation")
                         .HasMaxLength(150)
                         .HasColumnType("varchar(150)");
+
+                    b.Property<decimal?>("StartLongitude")
+                        .HasColumnType("decimal(65,30)");
 
                     b.Property<bool>("Status")
                         .ValueGeneratedOnAdd()
@@ -6061,6 +9910,11 @@ namespace CollegeManagement.API.Migrations
 
                     b.Property<string>("ChassisNumber")
                         .HasColumnType("longtext");
+
+                    b.Property<int>("CollegeId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
@@ -6162,6 +10016,9 @@ namespace CollegeManagement.API.Migrations
                     b.Property<string>("EveningTripTime")
                         .HasColumnType("longtext");
 
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<bool>("IsDeleted")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("tinyint(1)")
@@ -6191,6 +10048,8 @@ namespace CollegeManagement.API.Migrations
 
                     b.HasKey("AssignmentId");
 
+                    b.HasIndex("AttendantId");
+
                     b.HasIndex("DriverId");
 
                     b.HasIndex("RouteId");
@@ -6214,6 +10073,9 @@ namespace CollegeManagement.API.Migrations
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("UserId"));
 
                     b.Property<int?>("AdminId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CollegeId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAt")
@@ -6326,6 +10188,33 @@ namespace CollegeManagement.API.Migrations
                     b.ToTable("UserPermissions");
                 });
 
+            modelBuilder.Entity("CollegeManagement.API.Models.UserPreference", b =>
+                {
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CustomColor")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("Palette")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("ThemeMode")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("UserPreferences");
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.VehicleMaintenance", b =>
                 {
                     b.Property<long>("MaintenanceId")
@@ -6395,6 +10284,55 @@ namespace CollegeManagement.API.Migrations
                         .HasDatabaseName("IX_VehMaint_Vehicle_ServiceDate_Deleted");
 
                     b.ToTable("VehicleMaintenances", (string)null);
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.AcademicCalendarEvent", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.AcademicLevel", "AcademicLevel")
+                        .WithMany()
+                        .HasForeignKey("AcademicLevelId");
+
+                    b.HasOne("CollegeManagement.API.Models.AcademicYear", "AcademicYear")
+                        .WithMany()
+                        .HasForeignKey("AcademicYearId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Board", "Board")
+                        .WithMany()
+                        .HasForeignKey("BoardId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Campus", "Campus")
+                        .WithMany()
+                        .HasForeignKey("CampusId");
+
+                    b.HasOne("CollegeManagement.API.Models.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("GroupId");
+
+                    b.HasOne("CollegeManagement.API.Models.AcademicProgram", "Program")
+                        .WithMany()
+                        .HasForeignKey("ProgramId");
+
+                    b.HasOne("CollegeManagement.API.Models.Section", "Section")
+                        .WithMany()
+                        .HasForeignKey("SectionId");
+
+                    b.Navigation("AcademicLevel");
+
+                    b.Navigation("AcademicYear");
+
+                    b.Navigation("Board");
+
+                    b.Navigation("Campus");
+
+                    b.Navigation("Group");
+
+                    b.Navigation("Program");
+
+                    b.Navigation("Section");
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.AcademicYear", b =>
@@ -6627,6 +10565,257 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("Campus");
                 });
 
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenFeedbackHistory", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenFeedbackTicket", "Ticket")
+                        .WithMany("History")
+                        .HasForeignKey("TicketId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Ticket");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenFeedbackTicket", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenOutlet", "Outlet")
+                        .WithMany()
+                        .HasForeignKey("OutletId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Outlet");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenInventoryItem", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenOutlet", "Outlet")
+                        .WithMany()
+                        .HasForeignKey("OutletId");
+
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenWarehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId");
+
+                    b.Navigation("Outlet");
+
+                    b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenMenuItem", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenCategory", "Category")
+                        .WithMany("MenuItems")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenOutlet", "Outlet")
+                        .WithMany()
+                        .HasForeignKey("OutletId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Outlet");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenMenuItemAddon", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenMenuItem", "MenuItem")
+                        .WithMany("AddOns")
+                        .HasForeignKey("MenuItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MenuItem");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenMenuItemVariant", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenMenuItem", "MenuItem")
+                        .WithMany("Variants")
+                        .HasForeignKey("MenuItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MenuItem");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenOrder", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenOutlet", "Outlet")
+                        .WithMany()
+                        .HasForeignKey("OutletId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Outlet");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenOrderItem", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenOrder", "Order")
+                        .WithMany("Items")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenOrderTimeline", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenOrder", "Order")
+                        .WithMany("Timeline")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenOutletSetting", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenOutlet", "Outlet")
+                        .WithOne("Settings")
+                        .HasForeignKey("CollegeManagement.API.Models.Canteen.CanteenOutletSetting", "OutletId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Outlet");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenPaymentTransaction", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenOrder", "Order")
+                        .WithMany("Payments")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenPurchaseOrder", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenSupplier", "Supplier")
+                        .WithMany()
+                        .HasForeignKey("SupplierId");
+
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenWarehouse", "Warehouse")
+                        .WithMany()
+                        .HasForeignKey("WarehouseId");
+
+                    b.Navigation("Supplier");
+
+                    b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenStaffAssignment", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenOutlet", "Outlet")
+                        .WithMany()
+                        .HasForeignKey("OutletId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Outlet");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenStockMovement", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenInventoryItem", "Item")
+                        .WithMany("Movements")
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Item");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenStockRequest", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenInventoryItem", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId");
+
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenOutlet", "Outlet")
+                        .WithMany()
+                        .HasForeignKey("OutletId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Item");
+
+                    b.Navigation("Outlet");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenWallet", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenWalletTopUpRequest", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenWallet", "Wallet")
+                        .WithMany("TopUpRequests")
+                        .HasForeignKey("WalletId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+
+                    b.Navigation("Wallet");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenWalletTransaction", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Canteen.CanteenWallet", "Wallet")
+                        .WithMany("Transactions")
+                        .HasForeignKey("WalletId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+
+                    b.Navigation("Wallet");
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.Certificate", b =>
                 {
                     b.HasOne("CollegeManagement.API.Models.Campus", "Campus")
@@ -6642,6 +10831,17 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("Campus");
 
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Chatbot.ChatMessage", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Chatbot.ChatSession", "ChatSession")
+                        .WithMany("Messages")
+                        .HasForeignKey("ChatSessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ChatSession");
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.Department", b =>
@@ -6722,6 +10922,39 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("Program");
                 });
 
+            modelBuilder.Entity("CollegeManagement.API.Models.Examinations.PreviousYearPaperAcademicLevel", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Examinations.PreviousYearPaper", "PaperRecord")
+                        .WithMany("AcademicLevels")
+                        .HasForeignKey("PaperRecordId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PaperRecord");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Examinations.PreviousYearPaperFile", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Examinations.PreviousYearPaper", "PaperRecord")
+                        .WithMany("Files")
+                        .HasForeignKey("PaperRecordId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PaperRecord");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Examinations.PreviousYearPaperProgram", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Examinations.PreviousYearPaper", "PaperRecord")
+                        .WithMany("Programs")
+                        .HasForeignKey("PaperRecordId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PaperRecord");
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.Faculty.Designation", b =>
                 {
                     b.HasOne("CollegeManagement.API.Models.Campus", "Campus")
@@ -6732,9 +10965,15 @@ namespace CollegeManagement.API.Migrations
                         .WithMany()
                         .HasForeignKey("DepartmentId");
 
+                    b.HasOne("CollegeManagement.API.Models.Faculty.Designation", "ReportsToDesignation")
+                        .WithMany()
+                        .HasForeignKey("ReportsToDesignationId");
+
                     b.Navigation("Campus");
 
                     b.Navigation("Department");
+
+                    b.Navigation("ReportsToDesignation");
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.Faculty.Faculty", b =>
@@ -6764,6 +11003,17 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("Faculty");
 
                     b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Fee.FacilityTransitionHistory", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Student");
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.Fee.FeeConcession", b =>
@@ -6827,6 +11077,25 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("Student");
 
                     b.Navigation("StudentFee");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Fee.FeePaymentAllocation", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Fee.FeeInstallment", "FeeInstallment")
+                        .WithMany()
+                        .HasForeignKey("FeeInstallmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Fee.FeePayment", "FeePayment")
+                        .WithMany()
+                        .HasForeignKey("FeePaymentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("FeeInstallment");
+
+                    b.Navigation("FeePayment");
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.Fee.FeePaymentPlan", b =>
@@ -6918,6 +11187,58 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("FeeType");
                 });
 
+            modelBuilder.Entity("CollegeManagement.API.Models.Fee.PaymentGatewayTransaction", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Fee.FeePayment", "FeePayment")
+                        .WithMany()
+                        .HasForeignKey("FeePaymentId");
+
+                    b.HasOne("CollegeManagement.API.Models.Fee.StudentFee", "StudentFee")
+                        .WithMany()
+                        .HasForeignKey("StudentFeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("FeePayment");
+
+                    b.Navigation("Student");
+
+                    b.Navigation("StudentFee");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Fee.PaymentProofAttachment", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Fee.PaymentGatewayTransaction", "PaymentGatewayTransaction")
+                        .WithMany("ProofAttachments")
+                        .HasForeignKey("PaymentGatewayTransactionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Fee.StudentFee", "StudentFee")
+                        .WithMany()
+                        .HasForeignKey("StudentFeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PaymentGatewayTransaction");
+
+                    b.Navigation("Student");
+
+                    b.Navigation("StudentFee");
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.Fee.StudentFee", b =>
                 {
                     b.HasOne("CollegeManagement.API.Models.Fee.FeeStructure", "FeeStructure")
@@ -6972,14 +11293,12 @@ namespace CollegeManagement.API.Migrations
                     b.HasOne("CollegeManagement.API.Models.AcademicLevel", "AcademicLevelNavigation")
                         .WithMany()
                         .HasForeignKey("AcademicLevelId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("CollegeManagement.API.Models.AcademicYear", "AcademicYear")
                         .WithMany()
                         .HasForeignKey("AcademicYearId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("CollegeManagement.API.Models.Board", "BoardNavigation")
                         .WithMany()
@@ -7030,6 +11349,90 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("Examination");
 
                     b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Inventory.InventoryItem", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Inventory.InventoryCategory", "Category")
+                        .WithMany("Items")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Inventory.InventorySupplier", "Supplier")
+                        .WithMany("Items")
+                        .HasForeignKey("SupplierId");
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Supplier");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Inventory.InventoryPurchaseOrder", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Inventory.InventoryItem", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Inventory.InventorySupplier", "Supplier")
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Item");
+
+                    b.Navigation("Supplier");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Inventory.InventorySupplierCategory", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Inventory.InventoryCategory", "Category")
+                        .WithMany("SupplierCategories")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Inventory.InventorySupplier", "Supplier")
+                        .WithMany("SupplierCategories")
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Supplier");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Inventory.InventoryTransaction", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Inventory.InventoryTransaction", "CorrectionOf")
+                        .WithMany()
+                        .HasForeignKey("CorrectionOfId");
+
+                    b.HasOne("CollegeManagement.API.Models.Inventory.InventoryItem", "Item")
+                        .WithMany("Transactions")
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Inventory.InventoryTransaction", "ReturnOf")
+                        .WithMany()
+                        .HasForeignKey("ReturnOfId");
+
+                    b.HasOne("CollegeManagement.API.Models.Inventory.InventorySupplier", "Supplier")
+                        .WithMany("Transactions")
+                        .HasForeignKey("SupplierId");
+
+                    b.Navigation("CorrectionOf");
+
+                    b.Navigation("Item");
+
+                    b.Navigation("ReturnOf");
+
+                    b.Navigation("Supplier");
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.InvigilatorAssignment", b =>
@@ -7118,6 +11521,17 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("Student");
 
                     b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Notification", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.ParentStudentMapping", b =>
@@ -7234,6 +11648,34 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("CollegeManagement.API.Models.Role", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Department", "Department")
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("CollegeManagement.API.Models.Faculty.Designation", "Designation")
+                        .WithMany()
+                        .HasForeignKey("DesignationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Department");
+
+                    b.Navigation("Designation");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.RoleModule", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Role", "Role")
+                        .WithMany("RoleModules")
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Role");
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.RolePermission", b =>
                 {
                     b.HasOne("CollegeManagement.API.Models.Permission", "Permission")
@@ -7341,6 +11783,14 @@ namespace CollegeManagement.API.Migrations
                         .HasForeignKey("DesignationId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("CollegeManagement.API.Models.Campus", "TransferredFromCampus")
+                        .WithMany()
+                        .HasForeignKey("TransferredFromCampusId");
+
+                    b.HasOne("CollegeManagement.API.Models.Campus", "TransferredToCampus")
+                        .WithMany()
+                        .HasForeignKey("TransferredToCampusId");
+
                     b.Navigation("BoardRef");
 
                     b.Navigation("Campus");
@@ -7348,6 +11798,10 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("DepartmentRef");
 
                     b.Navigation("DesignationRef");
+
+                    b.Navigation("TransferredFromCampus");
+
+                    b.Navigation("TransferredToCampus");
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.Staff.StaffBoardAssignment", b =>
@@ -7388,17 +11842,6 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("Staff");
                 });
 
-            modelBuilder.Entity("CollegeManagement.API.Models.Staff.StaffReimbursement", b =>
-                {
-                    b.HasOne("CollegeManagement.API.Models.Staff.Staff", "Staff")
-                        .WithMany()
-                        .HasForeignKey("StaffId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Staff");
-                });
-
             modelBuilder.Entity("CollegeManagement.API.Models.Staff.StaffSubjectAllocation", b =>
                 {
                     b.HasOne("CollegeManagement.API.Models.Staff.Staff", "Staff")
@@ -7416,6 +11859,33 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("Staff");
 
                     b.Navigation("Subject");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Staff.StaffTransfer", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Campus", "FromCampus")
+                        .WithMany()
+                        .HasForeignKey("FromCampusId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Staff.Staff", "Staff")
+                        .WithMany()
+                        .HasForeignKey("StaffId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Campus", "ToCampus")
+                        .WithMany()
+                        .HasForeignKey("ToCampusId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("FromCampus");
+
+                    b.Navigation("Staff");
+
+                    b.Navigation("ToCampus");
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.StaffAttendance", b =>
@@ -7443,6 +11913,10 @@ namespace CollegeManagement.API.Migrations
                         .WithMany()
                         .HasForeignKey("FacultyId");
 
+                    b.HasOne("CollegeManagement.API.Models.StaffAttendance", "StaffAttendance")
+                        .WithMany()
+                        .HasForeignKey("StaffAttendanceId");
+
                     b.HasOne("CollegeManagement.API.Models.Staff.Staff", "Staff")
                         .WithMany()
                         .HasForeignKey("StaffId");
@@ -7450,6 +11924,8 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("Faculty");
 
                     b.Navigation("Staff");
+
+                    b.Navigation("StaffAttendance");
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.StaffAttendanceSession", b =>
@@ -7656,6 +12132,66 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("GroupNavigation");
                 });
 
+            modelBuilder.Entity("CollegeManagement.API.Models.Syllabus.SyllabusChapter", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Syllabus.Syllabus", "Syllabus")
+                        .WithMany("Chapters")
+                        .HasForeignKey("SyllabusId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Syllabus");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Syllabus.SyllabusTeachingPlan", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Syllabus.SyllabusChapter", "Chapter")
+                        .WithMany()
+                        .HasForeignKey("ChapterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Syllabus.Syllabus", "Syllabus")
+                        .WithMany("TeachingPlans")
+                        .HasForeignKey("SyllabusId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Chapter");
+
+                    b.Navigation("Syllabus");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Syllabus.SyllabusTeachingPlanTopicProgress", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Syllabus.SyllabusTeachingPlan", "TeachingPlan")
+                        .WithMany("TopicProgressItems")
+                        .HasForeignKey("TeachingPlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CollegeManagement.API.Models.Syllabus.SyllabusTopic", "Topic")
+                        .WithMany()
+                        .HasForeignKey("TopicId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("TeachingPlan");
+
+                    b.Navigation("Topic");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Syllabus.SyllabusTopic", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.Syllabus.SyllabusChapter", "Chapter")
+                        .WithMany("Topics")
+                        .HasForeignKey("ChapterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Chapter");
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.Timetable.Period", b =>
                 {
                     b.HasOne("CollegeManagement.API.Models.Campus", "Campus")
@@ -7778,9 +12314,7 @@ namespace CollegeManagement.API.Migrations
 
                     b.HasOne("CollegeManagement.API.Models.Timetable.Room", "Room")
                         .WithMany()
-                        .HasForeignKey("RoomId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .HasForeignKey("RoomId");
 
                     b.HasOne("CollegeManagement.API.Models.Section", "Section")
                         .WithMany()
@@ -7790,15 +12324,11 @@ namespace CollegeManagement.API.Migrations
 
                     b.HasOne("CollegeManagement.API.Models.Staff.Staff", "Staff")
                         .WithMany()
-                        .HasForeignKey("StaffId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .HasForeignKey("StaffId");
 
                     b.HasOne("CollegeManagement.API.Models.Subject", "Subject")
                         .WithMany()
-                        .HasForeignKey("SubjectId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .HasForeignKey("SubjectId");
 
                     b.Navigation("AcademicLevel");
 
@@ -7899,8 +12429,7 @@ namespace CollegeManagement.API.Migrations
                     b.HasOne("CollegeManagement.API.Models.Timetable.Room", "Room")
                         .WithMany()
                         .HasForeignKey("RoomId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("CollegeManagement.API.Models.Section", "Section")
                         .WithMany()
@@ -7911,14 +12440,12 @@ namespace CollegeManagement.API.Migrations
                     b.HasOne("CollegeManagement.API.Models.Staff.Staff", "Staff")
                         .WithMany()
                         .HasForeignKey("StaffId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("CollegeManagement.API.Models.Subject", "Subject")
                         .WithMany()
                         .HasForeignKey("SubjectId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("CollegeManagement.API.Models.Timetable.TimetableBackup", "TimetableBackup")
                         .WithMany("Slots")
@@ -8093,6 +12620,11 @@ namespace CollegeManagement.API.Migrations
 
             modelBuilder.Entity("CollegeManagement.API.Models.TransportVehicleAssignment", b =>
                 {
+                    b.HasOne("CollegeManagement.API.Models.TransportAttendant", "Attendant")
+                        .WithMany()
+                        .HasForeignKey("AttendantId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("CollegeManagement.API.Models.TransportDriver", "Driver")
                         .WithMany()
                         .HasForeignKey("DriverId")
@@ -8110,6 +12642,8 @@ namespace CollegeManagement.API.Migrations
                         .HasForeignKey("VehicleId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("Attendant");
 
                     b.Navigation("Driver");
 
@@ -8169,6 +12703,17 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("CollegeManagement.API.Models.UserPreference", b =>
+                {
+                    b.HasOne("CollegeManagement.API.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.VehicleMaintenance", b =>
                 {
                     b.HasOne("CollegeManagement.API.Models.TransportVehicle", "Vehicle")
@@ -8214,6 +12759,54 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("Students");
                 });
 
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenCategory", b =>
+                {
+                    b.Navigation("MenuItems");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenFeedbackTicket", b =>
+                {
+                    b.Navigation("History");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenInventoryItem", b =>
+                {
+                    b.Navigation("Movements");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenMenuItem", b =>
+                {
+                    b.Navigation("AddOns");
+
+                    b.Navigation("Variants");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenOrder", b =>
+                {
+                    b.Navigation("Items");
+
+                    b.Navigation("Payments");
+
+                    b.Navigation("Timeline");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenOutlet", b =>
+                {
+                    b.Navigation("Settings");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Canteen.CanteenWallet", b =>
+                {
+                    b.Navigation("TopUpRequests");
+
+                    b.Navigation("Transactions");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Chatbot.ChatSession", b =>
+                {
+                    b.Navigation("Messages");
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.Country", b =>
                 {
                     b.Navigation("Boards");
@@ -8229,6 +12822,15 @@ namespace CollegeManagement.API.Migrations
             modelBuilder.Entity("CollegeManagement.API.Models.Examination", b =>
                 {
                     b.Navigation("ExamSchedules");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Examinations.PreviousYearPaper", b =>
+                {
+                    b.Navigation("AcademicLevels");
+
+                    b.Navigation("Files");
+
+                    b.Navigation("Programs");
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.Faculty.Designation", b =>
@@ -8275,6 +12877,11 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("StructureComponents");
                 });
 
+            modelBuilder.Entity("CollegeManagement.API.Models.Fee.PaymentGatewayTransaction", b =>
+                {
+                    b.Navigation("ProofAttachments");
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.Fee.Scholarship", b =>
                 {
                     b.Navigation("Concessions");
@@ -8301,6 +12908,27 @@ namespace CollegeManagement.API.Migrations
                     b.Navigation("GroupPrograms");
                 });
 
+            modelBuilder.Entity("CollegeManagement.API.Models.Inventory.InventoryCategory", b =>
+                {
+                    b.Navigation("Items");
+
+                    b.Navigation("SupplierCategories");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Inventory.InventoryItem", b =>
+                {
+                    b.Navigation("Transactions");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Inventory.InventorySupplier", b =>
+                {
+                    b.Navigation("Items");
+
+                    b.Navigation("SupplierCategories");
+
+                    b.Navigation("Transactions");
+                });
+
             modelBuilder.Entity("CollegeManagement.API.Models.Permission", b =>
                 {
                     b.Navigation("RolePermissions");
@@ -8310,6 +12938,8 @@ namespace CollegeManagement.API.Migrations
 
             modelBuilder.Entity("CollegeManagement.API.Models.Role", b =>
                 {
+                    b.Navigation("RoleModules");
+
                     b.Navigation("RolePermissions");
 
                     b.Navigation("Users");
@@ -8332,6 +12962,23 @@ namespace CollegeManagement.API.Migrations
             modelBuilder.Entity("CollegeManagement.API.Models.State", b =>
                 {
                     b.Navigation("Boards");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Syllabus.Syllabus", b =>
+                {
+                    b.Navigation("Chapters");
+
+                    b.Navigation("TeachingPlans");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Syllabus.SyllabusChapter", b =>
+                {
+                    b.Navigation("Topics");
+                });
+
+            modelBuilder.Entity("CollegeManagement.API.Models.Syllabus.SyllabusTeachingPlan", b =>
+                {
+                    b.Navigation("TopicProgressItems");
                 });
 
             modelBuilder.Entity("CollegeManagement.API.Models.Timetable.PeriodStructure", b =>
