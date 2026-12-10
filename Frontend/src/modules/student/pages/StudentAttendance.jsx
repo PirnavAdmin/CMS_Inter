@@ -8,6 +8,7 @@ import StudentPageHeader from "../components/StudentPageHeader.jsx";
 import StudentSummaryCard from "../components/StudentSummaryCard.jsx";
 import { useStudentProfile, useStudentNavigation, studentRouteValue, validStudentDate } from "../context/StudentProfileContext.jsx";
 import { getStudentAttendance } from "../services/studentAcademicService.js";
+import { consumePendingChatAction } from "@/components/chatbot/useChatActions.js";
 
 const STATUS = { 1: "Present", 2: "Absent", 4: "Half Day", 5: "Holiday" };
 const CURRENT_MONTH = new Date().toISOString().slice(0, 7);
@@ -68,6 +69,28 @@ export default function StudentAttendance() {
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, []);
+
+  useEffect(() => {
+    const applyFilter = (detail) => {
+      if (!detail || detail.target !== "attendance") return;
+      if (detail.tab && ["daily", "monthly"].includes(String(detail.tab).toLowerCase())) {
+        setView(String(detail.tab).toLowerCase());
+      }
+      if (detail.month && validStudentDate(`${detail.month}-01`) && detail.month <= CURRENT_MONTH) {
+        setSelectedMonth(detail.month);
+      }
+      if (detail.date && validStudentDate(detail.date)) {
+        setSelectedDate(detail.date);
+      }
+    };
+
+    const pending = consumePendingChatAction("cms:chatbot-filter");
+    if (pending) applyFilter(pending);
+
+    const onFilterEvent = (e) => applyFilter(e?.detail);
+    window.addEventListener("cms:chatbot-filter", onFilterEvent);
+    return () => window.removeEventListener("cms:chatbot-filter", onFilterEvent);
+  }, [setView, setSelectedMonth, setSelectedDate]);
 
   useEffect(() => {
     let active = true;

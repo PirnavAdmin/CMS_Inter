@@ -1066,6 +1066,8 @@ export const apiEndpoints = {
   chatbot: {
     capabilities: "/api/v1/chatbot/capabilities",
     message: "/api/v1/chatbot/message",
+    sessions: "/api/v1/chatbot/sessions",
+    history: "/api/v1/chatbot/history",
   },
 };
 
