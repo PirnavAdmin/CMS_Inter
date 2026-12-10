@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { subscribeToOrderSync } from '../../../utils/orderSync';
 import { soundService } from '../../../services/soundService';
+import notificationHubService from '@/services/notificationHubService.js';
 import { formatCurrency, parseUtcDate } from '../../../utils/formatters';
 import { useStaffOutlet } from './useStaffOutlet';
 import {
@@ -9,8 +10,7 @@ import {
   normalizeOrder,
   cleanOutletId,
   isStatusAccepted,
-  isStatusPlaced,
-  isOrderApprovedForStaff
+  isStatusPlaced
 } from '../services/staffOrderService';
 
 const DISPLAY_DURATION_MS = 9000;
@@ -87,7 +87,7 @@ const isCandidateNewerOrEqual = (candidateOrder, currentNotif) => {
 };
 
 /**
- * Monitors accepted orders for authenticated Canteen Staff across all Staff routes.
+ * Monitors new backend orders for authenticated Canteen Staff across all Staff routes.
  * Maintains a single bottom-right active notification popup: when multiple orders arrive
  * together or in quick succession, only the newest order (by backend timestamp) is displayed,
  * replacing any previous popup immediately while preserving all orders in KDS and Order Management.
@@ -111,8 +111,11 @@ export const useStaffOrderNotifications = () => {
   const [isExiting, setIsExiting] = useState(false);
 
   const activeNotificationRef = useRef(null);
+  const latestPresentedOrderRef = useRef(null);
   const statusByOrderIdRef = useRef(new Map());
   const notifiedOrderIdsRef = useRef(new Set());
+  const handledBackendEventIdsRef = useRef(new Set());
+  const processingOrderIdsRef = useRef(new Set());
   const baselineInitializedRef = useRef(false);
   const prevOutletRef = useRef(selectedOutlet);
   const isFetchingRef = useRef(false);
@@ -173,6 +176,13 @@ export const useStaffOrderNotifications = () => {
       const latestOrder = freshOrders[freshOrders.length - 1];
       if (!latestOrder) return;
 
+      if (
+        latestPresentedOrderRef.current &&
+        compareOrdersChronologically(latestOrder, latestPresentedOrderRef.current) < 0
+      ) {
+        return;
+      }
+
       // Guard against out-of-order delayed events overwriting an even newer visible notification
       if (
         activeNotificationRef.current &&
@@ -209,6 +219,7 @@ export const useStaffOrderNotifications = () => {
       };
 
       activeNotificationRef.current = nextNotification;
+      latestPresentedOrderRef.current = latestOrder;
       setActiveNotification(nextNotification);
       setSecondsLeft(DISPLAY_DURATION_SECONDS);
       setIsExiting(false);
@@ -239,7 +250,7 @@ export const useStaffOrderNotifications = () => {
     [clearDisplayTimers]
   );
 
-  const checkForNewAcceptedOrders = useCallback(async () => {
+  const checkForNewOrders = useCallback(async () => {
     if (!isAuthenticatedStaff) return;
     if (isStaffRestricted && !selectedOutlet) {
       clearDisplayTimers();
@@ -264,8 +275,8 @@ export const useStaffOrderNotifications = () => {
           const oid = String(order.id || '');
           if (!oid) return;
           statusByOrderIdRef.current.set(oid, order.status);
-          // Do not retroactively alert orders already Accepted or beyond before portal mount.
-          // Placed orders remain un-notified so Cashier acceptance triggers immediately.
+          // Treat existing active orders as the initial baseline; Placed orders can still
+          // alert later if they transition to Accepted while the staff session is open.
           if (!isStatusPlaced(order.status)) {
             notifiedOrderIdsRef.current.add(oid);
           }
@@ -274,28 +285,27 @@ export const useStaffOrderNotifications = () => {
         return;
       }
 
-      const newlyAccepted = [];
+      const newlyCreated = [];
       outletOrders.forEach((order) => {
         const oid = String(order.id || '');
         if (!oid) return;
         const prevStatus = statusByOrderIdRef.current.get(oid);
 
         if (
-          isOrderApprovedForStaff(order) &&
-          isStatusAccepted(order.status) &&
+          (isStatusPlaced(order.status) || isStatusAccepted(order.status)) &&
           !notifiedOrderIdsRef.current.has(oid) &&
           (prevStatus === undefined || isStatusPlaced(prevStatus) || !isStatusAccepted(prevStatus))
         ) {
-          newlyAccepted.push(order);
+          newlyCreated.push(order);
         }
 
         statusByOrderIdRef.current.set(oid, order.status);
       });
 
-      if (newlyAccepted.length > 0) {
-        presentOrders(newlyAccepted);
-        newlyAccepted.forEach((acceptedOrder) => {
-          window.dispatchEvent(new CustomEvent('cms:order_updated', { detail: acceptedOrder }));
+      if (newlyCreated.length > 0) {
+        presentOrders(newlyCreated);
+        newlyCreated.forEach((newOrder) => {
+          window.dispatchEvent(new CustomEvent('cms:order_updated', { detail: newOrder }));
         });
       }
     } catch {
@@ -325,7 +335,7 @@ export const useStaffOrderNotifications = () => {
       return undefined;
     }
 
-    checkForNewAcceptedOrders();
+    checkForNewOrders();
 
     const hasCompleteOrderPayload = (rawPayload, normalized) =>
       Boolean(
@@ -338,7 +348,7 @@ export const useStaffOrderNotifications = () => {
 
     const handleSyncedOrderCreate = (rawOrder) => {
       if (!rawOrder) {
-        checkForNewAcceptedOrders();
+        checkForNewOrders();
         return;
       }
 
@@ -346,15 +356,14 @@ export const useStaffOrderNotifications = () => {
       const order = normalizeOrder(candidate);
       const oid = String(order?.id || '');
       if (!oid) {
-        checkForNewAcceptedOrders();
+        checkForNewOrders();
         return;
       }
 
-      // If an order is created already approved/Accepted (e.g. auto-accepted prepaid booking),
-      // alert immediately; otherwise record Placed baseline quietly until approved.
-      if (isOrderApprovedForStaff(order) && isStatusAccepted(order.status)) {
+      // A successful backend creation is alertable whether its initial state is Placed or Accepted.
+      if (isStatusPlaced(order.status) || isStatusAccepted(order.status)) {
         if (!hasCompleteOrderPayload(candidate, order)) {
-          checkForNewAcceptedOrders();
+          checkForNewOrders();
           return;
         }
         if (isOrderInCurrentOutlet(order) && !notifiedOrderIdsRef.current.has(oid)) {
@@ -368,7 +377,7 @@ export const useStaffOrderNotifications = () => {
 
     const handleSyncedOrderUpdate = (rawOrder) => {
       if (!rawOrder) {
-        checkForNewAcceptedOrders();
+        checkForNewOrders();
         return;
       }
 
@@ -389,7 +398,7 @@ export const useStaffOrderNotifications = () => {
       const order = normalizeOrder(candidate);
       const oid = String(order?.id || '');
       if (!oid) {
-        checkForNewAcceptedOrders();
+        checkForNewOrders();
         return;
       }
 
@@ -397,7 +406,7 @@ export const useStaffOrderNotifications = () => {
       // trigger an immediate backend fetch to verify outlet & load ticket/item details right away.
       if (!hasCompleteOrderPayload(candidate, order)) {
         if (isStatusAccepted(order.status) || !rawOrder.status) {
-          checkForNewAcceptedOrders();
+          checkForNewOrders();
         }
         return;
       }
@@ -408,8 +417,7 @@ export const useStaffOrderNotifications = () => {
       statusByOrderIdRef.current.set(oid, order.status);
 
       if (
-        isOrderApprovedForStaff(order) &&
-        isStatusAccepted(order.status) &&
+        (isStatusPlaced(order.status) || isStatusAccepted(order.status)) &&
         !notifiedOrderIdsRef.current.has(oid) &&
         (prevStatus === undefined || isStatusPlaced(prevStatus) || !isStatusAccepted(prevStatus))
       ) {
@@ -417,27 +425,58 @@ export const useStaffOrderNotifications = () => {
       }
     };
 
+    const handleBackendOrderEvent = async (payload) => {
+      const eventTitle = String(payload?.title || '').trim().toLowerCase();
+      if (eventTitle && eventTitle !== 'new order received') return;
+      const orderId = payload?.orderId ?? payload?.id ?? payload?.entityId ?? payload?.referenceId;
+      if (orderId == null) {
+        checkForNewOrders();
+        return;
+      }
+      const oid = String(orderId);
+      if (handledBackendEventIdsRef.current.has(oid) || processingOrderIdsRef.current.has(oid)) return;
+      processingOrderIdsRef.current.add(oid);
+      try {
+        const order = await staffOrderService.getOrderById(orderId);
+        if (!order?.id || !isOrderInCurrentOutlet(order)) return;
+        if (!isStatusPlaced(order.status) && !isStatusAccepted(order.status)) return;
+        handledBackendEventIdsRef.current.add(oid);
+        // An initial API load may have raced ahead of this SignalR event and classified
+        // the just-created order as part of the baseline. The backend create event wins.
+        notifiedOrderIdsRef.current.delete(oid);
+        presentOrders([order]);
+        statusByOrderIdRef.current.set(oid, order.status);
+      } catch {
+        // The regular server resync will recover the order if its detail endpoint is temporarily unavailable.
+        checkForNewOrders();
+      } finally {
+        processingOrderIdsRef.current.delete(oid);
+      }
+    };
+
     const unsubscribeSync = subscribeToOrderSync(handleSyncedOrderUpdate, handleSyncedOrderCreate);
+    const unsubscribeBackendOrders = notificationHubService.subscribeCanteenOrderUpdates(handleBackendOrderEvent);
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        checkForNewAcceptedOrders();
+        checkForNewOrders();
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     const pollTimer = setInterval(() => {
-      checkForNewAcceptedOrders();
+      checkForNewOrders();
     }, POLL_INTERVAL_MS);
 
     return () => {
       clearInterval(pollTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       unsubscribeSync();
+      unsubscribeBackendOrders?.();
     };
   }, [
     isAuthenticatedStaff,
-    checkForNewAcceptedOrders,
+    checkForNewOrders,
     isOrderInCurrentOutlet,
     presentOrders,
     clearDisplayTimers

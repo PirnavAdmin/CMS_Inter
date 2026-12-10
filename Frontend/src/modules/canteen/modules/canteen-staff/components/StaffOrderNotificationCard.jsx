@@ -68,6 +68,10 @@ export const StaffOrderNotificationCard = () => {
                   </span>
                 </div>
 
+                {activeNotification.orderNumber && (
+                  <div className={styles.orderNotifToken}>Order: {activeNotification.orderNumber}</div>
+                )}
+
                 <div
                   style={{
                     fontSize: '11.5px',
@@ -79,6 +83,20 @@ export const StaffOrderNotificationCard = () => {
                   title={`${activeNotification.customerName} • ${activeNotification.orderDetails} — ${activeNotification.message}`}
                 >
                   {activeNotification.customerName} • {activeNotification.orderDetails}
+                </div>
+                <div
+                  style={{
+                    marginTop: 3,
+                    fontSize: '11px',
+                    color: 'var(--text-secondary, #475569)',
+                    overflowWrap: 'anywhere'
+                  }}
+                  title={activeNotification.itemsSummary}
+                >
+                  Items: {activeNotification.itemsSummary}
+                </div>
+                <div style={{ marginTop: 3, fontSize: '11px', color: 'var(--text-muted, #64748b)' }}>
+                  {activeNotification.message}
                 </div>
               </div>
             </div>

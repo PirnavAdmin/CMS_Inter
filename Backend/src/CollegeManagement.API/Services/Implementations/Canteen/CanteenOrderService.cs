@@ -427,7 +427,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 // 2. Notify Cashier at the outlet
                 await _notificationService.NotifyOutletAsync(
                     created.OutletId,
-                    "Cashier",
+                    null,
                     "New Order Received",
                     $"Order #{created.OrderId} placed by {created.CustomerName}. Token T-{created.Token}. Total: \u20B9{created.TotalAmount:F2}.",
                     "CanteenOrder",
