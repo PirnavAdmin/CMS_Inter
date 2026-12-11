@@ -34,6 +34,7 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly Microsoft.AspNetCore.Hosting.IWebHostEnvironment? _environment;
         private readonly ITenantCatalogService? _tenantCatalog;
         private readonly ITenantContext? _tenantContext;
+        private readonly IUserEmailSyncService? _userEmailSyncService;
 
         private static readonly HashSet<string> AllowedImageExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -52,7 +53,8 @@ namespace CollegeManagement.API.Services.Implementations
             IAuthService? authService = null,
             Microsoft.AspNetCore.Hosting.IWebHostEnvironment? environment = null,
             ITenantCatalogService? tenantCatalog = null,
-            ITenantContext? tenantContext = null)
+            ITenantContext? tenantContext = null,
+            IUserEmailSyncService? userEmailSyncService = null)
         {
             _adminRepository = adminRepository;
             _otpRepository = otpRepository;
@@ -66,6 +68,7 @@ namespace CollegeManagement.API.Services.Implementations
             _environment = environment;
             _tenantCatalog = tenantCatalog;
             _tenantContext = tenantContext;
+            _userEmailSyncService = userEmailSyncService;
         }
 
         public async Task<IEnumerable<AdminDto>> GetAllAdminsAsync()

@@ -58,6 +58,7 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor? _httpContextAccessor;
         private readonly ITenantCatalogService? _tenantCatalogService;
         private readonly ITenantContext? _tenantContext;
+        private readonly IUserEmailSyncService? _userEmailSyncService;
 
         private const decimal HoursPerClassPeriod = 1.0m;
         private const long MaxPhotoFileSizeBytes = 5 * 1024 * 1024; // 5 MB
@@ -86,7 +87,8 @@ namespace CollegeManagement.API.Services.Implementations
             IAuditLoggingService auditLogger,
             Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null,
             ITenantCatalogService? tenantCatalogService = null,
-            ITenantContext? tenantContext = null)
+            ITenantContext? tenantContext = null,
+            IUserEmailSyncService? userEmailSyncService = null)
         {
             _staffRepository = staffRepository;
             _allocationRepository = allocationRepository;
@@ -109,6 +111,7 @@ namespace CollegeManagement.API.Services.Implementations
             _httpContextAccessor = httpContextAccessor;
             _tenantCatalogService = tenantCatalogService;
             _tenantContext = tenantContext;
+            _userEmailSyncService = userEmailSyncService;
         }
 
         private async Task<int?> ResolveEffectiveCollegeIdAsync(int? campusId = null)
