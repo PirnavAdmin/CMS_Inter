@@ -1068,6 +1068,11 @@ export const apiEndpoints = {
     message: "/api/v1/chatbot/message",
     sessions: "/api/v1/chatbot/sessions",
     history: "/api/v1/chatbot/history",
+    pinSession: (sessionId) => `/api/v1/chatbot/sessions/${encodeURIComponent(sessionId)}/pin`,
+    deleteSession: (sessionId) => `/api/v1/chatbot/sessions/${encodeURIComponent(sessionId)}`,
+    imageQuota: "/api/v1/chatbot/images/quota",
+    enhanceImagePrompt: "/api/v1/chatbot/images/enhance-prompt",
+    generateImages: "/api/v1/chatbot/images/generate",
   },
 };
 

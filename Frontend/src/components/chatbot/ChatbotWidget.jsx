@@ -5,35 +5,42 @@ import remarkGfm from "remark-gfm";
 import {
   AlertCircle,
   ArrowUp,
-  Bot,
+  AudioLines,
   Check,
   CheckCircle2,
   Compass,
   Copy,
   FileText,
   Filter,
+  Globe,
   GripVertical,
-  History,
   Image as ImageIcon,
+  ImagePlus,
   Loader2,
-  Maximize2,
+  MessageSquare,
   Mic,
-  Minimize2,
+  MoreVertical,
   Paperclip,
+  Pin,
+  PinOff,
   Plus,
+  Share2,
   ShieldCheck,
   Sparkles,
   Square,
+  Trash2,
   Volume2,
   VolumeX,
   X,
 } from "lucide-react";
 import { getAuthItem, getAuthToken, getAuthUser } from "@/modules/auth/authStorage.js";
 import {
+  deleteChatSession,
   executeConfirmedChatAction,
   fetchChatbotCapabilities,
   fetchChatHistory,
   fetchChatSessions,
+  pinChatSession,
   sendChatbotMessageStreaming,
 } from "@/api/chatbotApi.js";
 import { useChatActions } from "./useChatActions.js";
@@ -49,6 +56,7 @@ const PUBLIC_PATHS = new Set([
 ]);
 
 const BOUNDS_STORAGE_KEY = "campusai-panel-bounds";
+const FAB_POS_STORAGE_KEY = "campusai-fab-position";
 
 const RESIZE_HANDLES = [
   { dir: "n", label: "Resize top edge" },
@@ -111,6 +119,43 @@ function clearLegacySavedBounds() {
     window.localStorage.removeItem(BOUNDS_STORAGE_KEY);
   } catch {
     // Ignore storage removal errors
+  }
+}
+
+function clampFabPosition(pos, size = { width: 140, height: 46 }) {
+  if (!pos || typeof pos.left !== "number" || typeof pos.top !== "number") return null;
+  const { vw, vh } = getViewportSize();
+  const margin = vw <= 640 ? 8 : 12;
+  const maxLeft = Math.max(margin, vw - (size.width || 140) - margin);
+  const maxTop = Math.max(margin, vh - (size.height || 46) - margin);
+  return {
+    left: Math.max(margin, Math.min(Math.round(pos.left), maxLeft)),
+    top: Math.max(margin, Math.min(Math.round(pos.top), maxTop)),
+  };
+}
+
+function loadSavedFabPosition() {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(FAB_POS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return clampFabPosition(parsed);
+  } catch {
+    return null;
+  }
+}
+
+function saveFabPosition(pos) {
+  if (typeof window === "undefined") return;
+  try {
+    if (!pos) {
+      window.sessionStorage.removeItem(FAB_POS_STORAGE_KEY);
+    } else {
+      window.sessionStorage.setItem(FAB_POS_STORAGE_KEY, JSON.stringify(pos));
+    }
+  } catch {
+    // Ignore storage write errors
   }
 }
 
@@ -227,7 +272,8 @@ export default function ChatbotWidget() {
   const { pathname } = useLocation();
   const { executeActions } = useChatActions();
   const [isOpen, setIsOpen] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
+  const [showSidebar, setShowSidebar] = useState(false);
+  const [isMinimized, setIsMinimized] = useState(false);
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [sessionId, setSessionId] = useState("");
@@ -238,18 +284,34 @@ export default function ChatbotWidget() {
   const [confirmStates, setConfirmStates] = useState({});
 
   const [attachments, setAttachments] = useState([]);
+  const [showPlusMenu, setShowPlusMenu] = useState(false);
+  const [isWebSearchActive, setIsWebSearchActive] = useState(false);
+  const [openSessionMenuId, setOpenSessionMenuId] = useState("");
+  const [confirmDeleteSessionId, setConfirmDeleteSessionId] = useState("");
   const [isListening, setIsListening] = useState(false);
+  const [voiceMode, setVoiceMode] = useState(null); // null | "prompt" | "assistant"
+  const [isVoiceSpeaking, setIsVoiceSpeaking] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState("");
   const [copiedId, setCopiedId] = useState("");
-  const [speakingId, setSpeakingId] = useState("");
+  const [sharedId, setSharedId] = useState("");
+  const [speakingMsgId, setSpeakingMsgId] = useState("");
 
   const [panelBounds, setPanelBounds] = useState(getDefaultPanelBounds);
+  const [fabPosition, setFabPosition] = useState(loadSavedFabPosition);
+  const [isDraggingFab, setIsDraggingFab] = useState(false);
   const [interactionMode, setInteractionMode] = useState(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
 
   const preExpandBoundsRef = useRef(null);
   const activeGestureRef = useRef(null);
+  const fabGestureRef = useRef(null);
+  const suppressFabClickRef = useRef(false);
+  const suppressGripClickRef = useRef(false);
+  const speakNextReplyRef = useRef(false);
+  const voiceAbortRef = useRef(false);
+  const voiceAssistantKeepAliveRef = useRef(false);
+  const plusMenuRef = useRef(null);
   const latestBoundsRef = useRef(panelBounds);
   latestBoundsRef.current = panelBounds;
 
@@ -286,6 +348,13 @@ export default function ChatbotWidget() {
     clearLegacySavedBounds();
     const handleViewportResize = () => {
       setPanelBounds((prev) => clampPanelBounds(prev));
+      setFabPosition((prev) => {
+        if (!prev) return null;
+        const rect = fabRef.current?.getBoundingClientRect();
+        const clamped = clampFabPosition(prev, rect ? { width: rect.width, height: rect.height } : undefined);
+        saveFabPosition(clamped);
+        return clamped;
+      });
     };
     window.addEventListener("resize", handleViewportResize);
     return () => window.removeEventListener("resize", handleViewportResize);
@@ -296,11 +365,15 @@ export default function ChatbotWidget() {
       setPanelBounds((prev) => clampPanelBounds(prev));
     } else {
       resetPanelBounds();
+      setIsMinimized(false);
+      setShowSidebar(false);
+      speakNextReplyRef.current = false;
       recognitionRef.current?.stop?.();
       setIsListening(false);
+      setVoiceMode(null);
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
-        setSpeakingId("");
+        setIsVoiceSpeaking(false);
       }
     }
   }, [isOpen, resetPanelBounds]);
@@ -312,7 +385,8 @@ export default function ChatbotWidget() {
     setSessions([]);
     setConfirmStates({});
     setAttachments([]);
-    setShowHistory(false);
+    setShowSidebar(false);
+    setIsMinimized(false);
   }, [token, storedRole]);
 
   useEffect(() => {
@@ -361,6 +435,8 @@ export default function ChatbotWidget() {
 
   const handleOpen = useCallback(() => {
     resetPanelBounds();
+    setIsMinimized(false);
+    setShowSidebar(false);
     setInteractionMode(null);
     activeGestureRef.current = null;
     setIsOpen(true);
@@ -368,6 +444,8 @@ export default function ChatbotWidget() {
 
   const handleClose = useCallback(() => {
     setIsOpen(false);
+    setIsMinimized(false);
+    setShowSidebar(false);
     setInteractionMode(null);
     activeGestureRef.current = null;
     resetPanelBounds();
@@ -379,6 +457,84 @@ export default function ChatbotWidget() {
       e.stopPropagation();
       handleClose();
     }
+  };
+
+  // ---------- Draggable Floating CampusAI Pill ----------
+  const beginFabDrag = (event) => {
+    if (event.button !== 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    fabGestureRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startLeft: rect.left,
+      startTop: rect.top,
+      width: rect.width,
+      height: rect.height,
+      moved: false,
+    };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+
+  const handleFabPointerMove = (event) => {
+    const g = fabGestureRef.current;
+    if (!g || g.pointerId !== event.pointerId) return;
+    const dx = event.clientX - g.startX;
+    const dy = event.clientY - g.startY;
+    if (!g.moved && Math.hypot(dx, dy) < 5) return;
+
+    if (!g.moved) {
+      g.moved = true;
+      setIsDraggingFab(true);
+    }
+
+    const clamped = clampFabPosition(
+      { left: g.startLeft + dx, top: g.startTop + dy },
+      { width: g.width, height: g.height }
+    );
+    setFabPosition(clamped);
+  };
+
+  const endFabDrag = (event) => {
+    const g = fabGestureRef.current;
+    if (!g) return;
+    if (event?.pointerId !== undefined && g.pointerId !== event.pointerId) return;
+    const wasMoved = g.moved;
+    fabGestureRef.current = null;
+    setIsDraggingFab(false);
+
+    if (wasMoved) {
+      suppressFabClickRef.current = true;
+      setTimeout(() => {
+        suppressFabClickRef.current = false;
+      }, 120);
+      setFabPosition((prev) => {
+        saveFabPosition(prev);
+        return prev;
+      });
+      announce("CampusAI button moved");
+    }
+  };
+
+  const handleFabKeyDown = (e) => {
+    const step = e.shiftKey ? 30 : 15;
+    let dx = 0;
+    let dy = 0;
+    if (e.key === "ArrowLeft") dx = -step;
+    else if (e.key === "ArrowRight") dx = step;
+    else if (e.key === "ArrowUp") dy = -step;
+    else if (e.key === "ArrowDown") dy = step;
+    else return;
+
+    e.preventDefault();
+    const rect = fabRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const next = clampFabPosition(
+      { left: rect.left + dx, top: rect.top + dy },
+      { width: rect.width, height: rect.height }
+    );
+    setFabPosition(next);
+    saveFabPosition(next);
   };
 
   // ---------- Pointer Dragging ----------
@@ -434,6 +590,13 @@ export default function ChatbotWidget() {
     const wasResize = g.type === "resize" && g.moved;
     activeGestureRef.current = null;
     setInteractionMode(null);
+
+    if (wasDrag) {
+      suppressGripClickRef.current = true;
+      setTimeout(() => {
+        suppressGripClickRef.current = false;
+      }, 100);
+    }
 
     if (wasDrag || wasResize) {
       announce(wasDrag ? "CampusAI moved" : "CampusAI resized");
@@ -533,7 +696,19 @@ export default function ChatbotWidget() {
     setPanelBounds(clampPanelBounds({ left, top, width, height }));
   };
 
+  const handleToggleMinimize = () => {
+    setIsMinimized((prev) => {
+      const next = !prev;
+      if (next) setShowSidebar(false);
+      announce(next ? "CampusAI minimized" : "CampusAI restored");
+      return next;
+    });
+  };
+
   const handleToggleExpand = () => {
+    if (isMinimized) {
+      setIsMinimized(false);
+    }
     if (!isExpanded) {
       preExpandBoundsRef.current = latestBoundsRef.current;
       const { vw, vh } = getViewportSize();
@@ -560,74 +735,247 @@ export default function ChatbotWidget() {
   };
 
   // ---------- File Attachments & Voice Dictation ----------
+  useEffect(() => {
+    if (!showPlusMenu && !openSessionMenuId) return undefined;
+    const handleOutside = (e) => {
+      if (showPlusMenu && plusMenuRef.current && !plusMenuRef.current.contains(e.target)) {
+        setShowPlusMenu(false);
+      }
+      if (openSessionMenuId && !e.target.closest?.(".cms-chatbot-session-menu-wrap")) {
+        setOpenSessionMenuId("");
+        setConfirmDeleteSessionId("");
+      }
+    };
+    window.addEventListener("pointerdown", handleOutside);
+    return () => window.removeEventListener("pointerdown", handleOutside);
+  }, [showPlusMenu, openSessionMenuId]);
+
   const handleFileChange = async (e) => {
     const files = Array.from(e.target.files || []);
     e.target.value = "";
     if (files.length === 0) return;
 
-    const remaining = Math.max(0, 3 - attachments.length);
+    const remaining = Math.max(0, 5 - attachments.length);
     const picked = files.slice(0, remaining);
     const parsed = await Promise.all(picked.map(readAttachmentFile));
-    setAttachments((prev) => [...prev, ...parsed].slice(0, 3));
+    setAttachments((prev) => [...prev, ...parsed].slice(0, 5));
+  };
+
+  const handlePinSession = async (s) => {
+    setOpenSessionMenuId("");
+    try {
+      await pinChatSession(s.sessionId, !s.isPinned);
+      const list = await fetchChatSessions(20);
+      setSessions(list);
+    } catch {
+      // Ignore pin errors
+    }
+  };
+
+  const handleShareSession = async (s) => {
+    setOpenSessionMenuId("");
+    const text = `CampusAI Conversation: ${s.title || "Conversation"}`;
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        await navigator.share({ title: s.title || "Conversation", text });
+      } else {
+        await navigator.clipboard?.writeText(text);
+      }
+    } catch {
+      // Ignore share cancellation
+    }
+  };
+
+  const handleDeleteSession = async (targetSessionId) => {
+    setConfirmDeleteSessionId("");
+    setOpenSessionMenuId("");
+    try {
+      await deleteChatSession(targetSessionId);
+      setSessions((prev) => prev.filter((item) => item.sessionId !== targetSessionId));
+      if (sessionId === targetSessionId) {
+        handleNewChat();
+      }
+    } catch {
+      // Ignore delete errors
+    }
   };
 
   const handleRemoveAttachment = (idx) => {
     setAttachments((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleToggleVoice = () => {
-    if (isListening) {
-      recognitionRef.current?.stop?.();
-      setIsListening(false);
-      setVoiceStatus("");
-      return;
+  const stopSpeakingVoice = useCallback(() => {
+    speakNextReplyRef.current = false;
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
     }
+    setIsVoiceSpeaking(false);
+    setSpeakingMsgId("");
+    setVoiceMode((prev) => (prev === "assistant" ? null : prev));
+    setVoiceStatus("");
+  }, []);
 
+  const speakAssistantReply = useCallback((text, msgId = "") => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    const clean = String(text || "").replace(/[#*`|>_-]/g, " ").trim();
+    if (!clean) return;
+    const utter = new SpeechSynthesisUtterance(clean);
+    utter.onend = () => {
+      setIsVoiceSpeaking(false);
+      setSpeakingMsgId("");
+      setVoiceMode((prev) => (prev === "assistant" ? null : prev));
+      setVoiceStatus("");
+    };
+    utter.onerror = () => {
+      setIsVoiceSpeaking(false);
+      setSpeakingMsgId("");
+      setVoiceMode((prev) => (prev === "assistant" ? null : prev));
+      setVoiceStatus("");
+    };
+    if (!msgId) {
+      setVoiceMode("assistant");
+      setVoiceStatus("Speaking reply...");
+    }
+    setSpeakingMsgId(msgId);
+    setIsVoiceSpeaking(true);
+    window.speechSynthesis.speak(utter);
+  }, []);
+
+  const startSpeechCapture = (mode) => {
     const SpeechRecognition =
       typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
     if (!SpeechRecognition) {
-      setVoiceStatus("Voice dictation is unavailable in this browser.");
+      setVoiceStatus(
+        mode === "prompt"
+          ? "Voice prompt is unavailable in this browser."
+          : "Voice Assistant is unavailable in this browser."
+      );
       setTimeout(() => setVoiceStatus(""), 3000);
       return;
     }
 
     try {
+      voiceAbortRef.current = false;
       const recognition = new SpeechRecognition();
       recognition.lang = "en-IN";
       recognition.interimResults = true;
-      recognition.continuous = false;
-      const baseText = input.trim();
+      recognition.continuous = true;
+      const baseText = mode === "prompt" ? input.trim() : "";
+      let finalTranscript = "";
+      let latestTranscript = "";
 
       recognition.onresult = (event) => {
+        if (voiceAbortRef.current) return;
         let transcript = "";
         for (let i = 0; i < event.results.length; i++) {
           transcript += event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalTranscript = transcript.trim();
+          }
         }
-        const combined = baseText ? `${baseText} ${transcript.trim()}` : transcript.trim();
+        latestTranscript = transcript.trim();
+        const combined = baseText ? `${baseText} ${latestTranscript}`.trim() : latestTranscript;
         setInput(combined);
       };
 
       recognition.onerror = () => {
         setIsListening(false);
-        setVoiceStatus("Microphone access denied or unavailable.");
-        setTimeout(() => setVoiceStatus(""), 3000);
+        setVoiceMode(null);
+        speakNextReplyRef.current = false;
+        if (!voiceAbortRef.current) {
+          setVoiceStatus("Microphone access denied or unavailable.");
+          setTimeout(() => setVoiceStatus(""), 3000);
+        }
       };
 
       recognition.onend = () => {
         setIsListening(false);
-        setVoiceStatus("");
-        inputRef.current?.focus();
+        if (voiceAbortRef.current) {
+          voiceAbortRef.current = false;
+          setVoiceMode(null);
+          setVoiceStatus("");
+          return;
+        }
+        const transcriptText = finalTranscript || latestTranscript;
+        const combined = baseText ? `${baseText} ${transcriptText}`.trim() : transcriptText;
+
+        if (mode === "assistant") {
+          if (transcriptText) {
+            speakNextReplyRef.current = true;
+            setVoiceStatus("Sending voice message...");
+            handleSend(transcriptText);
+          } else if (voiceAssistantKeepAliveRef.current) {
+            // Keep Voice Assistant open across silence pauses until user explicitly closes it
+            setTimeout(() => {
+              if (voiceAssistantKeepAliveRef.current) {
+                startSpeechCapture("assistant");
+              }
+            }, 150);
+          } else {
+            setVoiceMode(null);
+            setVoiceStatus("");
+            inputRef.current?.focus();
+          }
+        } else {
+          // Voice prompt mode: keep transcribed prompt in input box so user can edit or press Send
+          setVoiceMode(null);
+          setVoiceStatus("");
+          if (combined) {
+            setInput(combined);
+          }
+          inputRef.current?.focus();
+        }
       };
 
       recognitionRef.current = recognition;
+      setVoiceMode(mode);
       setIsListening(true);
-      setVoiceStatus("Listening...");
+      setVoiceStatus(mode === "prompt" ? "Dictating prompt..." : "Listening...");
       recognition.start();
     } catch {
       setIsListening(false);
-      setVoiceStatus("Could not start voice capture.");
+      setVoiceMode(null);
+      setVoiceStatus(
+        mode === "prompt" ? "Could not start Voice Prompt." : "Could not start Voice Assistant."
+      );
       setTimeout(() => setVoiceStatus(""), 3000);
     }
+  };
+
+  const handleToggleVoicePrompt = () => {
+    if (isVoiceSpeaking) {
+      stopSpeakingVoice();
+    }
+    if (isListening) {
+      const wasPrompt = voiceMode === "prompt";
+      recognitionRef.current?.stop?.();
+      setIsListening(false);
+      setVoiceMode(null);
+      setVoiceStatus("");
+      if (wasPrompt) return;
+    }
+    startSpeechCapture("prompt");
+  };
+
+  const handleToggleVoiceAssistant = () => {
+    if (isVoiceSpeaking || (isListening && voiceMode === "assistant") || voiceMode === "assistant") {
+      voiceAssistantKeepAliveRef.current = false;
+      voiceAbortRef.current = true;
+      recognitionRef.current?.abort?.();
+      setIsListening(false);
+      stopSpeakingVoice();
+      setVoiceMode(null);
+      setVoiceStatus("");
+      return;
+    }
+    if (isListening) {
+      voiceAbortRef.current = true;
+      recognitionRef.current?.abort?.();
+      setIsListening(false);
+    }
+    voiceAssistantKeepAliveRef.current = true;
+    startSpeechCapture("assistant");
   };
 
   const handleCopyMessage = async (msgId, text) => {
@@ -640,27 +988,40 @@ export default function ChatbotWidget() {
     }
   };
 
+  const handleShareMessage = async (msgId, text) => {
+    const content = String(text || "").trim();
+    if (!content) return;
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        await navigator.share({
+          title: capabilities?.personaTitle || "CampusAI Response",
+          text: content,
+        });
+      } else {
+        await navigator.clipboard?.writeText(content);
+      }
+      setSharedId(msgId);
+      setTimeout(() => setSharedId(""), 1600);
+    } catch {
+      // Ignore share cancellation
+    }
+  };
+
   const handleSpeakMessage = (msgId, text) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    if (speakingId === msgId) {
-      window.speechSynthesis.cancel();
-      setSpeakingId("");
+    if (isVoiceSpeaking && speakingMsgId === msgId) {
+      stopSpeakingVoice();
       return;
     }
-    window.speechSynthesis.cancel();
-    const clean = String(text || "").replace(/[#*`|>_-]/g, " ");
-    const utter = new SpeechSynthesisUtterance(clean);
-    utter.onend = () => setSpeakingId("");
-    utter.onerror = () => setSpeakingId("");
-    setSpeakingId(msgId);
-    window.speechSynthesis.speak(utter);
+    speakAssistantReply(text, msgId);
   };
 
   if (!isVisible) return null;
 
-  const handleToggleHistory = async () => {
-    const next = !showHistory;
-    setShowHistory(next);
+  const handleToggleSidebar = async () => {
+    if (suppressGripClickRef.current) return;
+    const next = !showSidebar;
+    if (next && isMinimized) setIsMinimized(false);
+    setShowSidebar(next);
     if (next) {
       setLoadingSessions(true);
       try {
@@ -688,14 +1049,19 @@ export default function ChatbotWidget() {
             },
           ]
     );
-    setShowHistory(false);
+    if (latestBoundsRef.current.width < 500) {
+      setShowSidebar(false);
+    }
   };
 
   const handleNewChat = () => {
     setSessionId("");
     setConfirmStates({});
     setAttachments([]);
-    setShowHistory(false);
+    stopSpeakingVoice();
+    if (latestBoundsRef.current.width < 500) {
+      setShowSidebar(false);
+    }
     setMessages([
       {
         id: "welcome",
@@ -770,16 +1136,14 @@ export default function ChatbotWidget() {
       .slice(-12)
       .map((m) => ({ role: m.role, content: m.content }));
 
-    setMessages((prev) => [...prev, userMsg]);
-    if (textToSend === undefined) {
-      setInput("");
-      setAttachments([]);
-    }
     if (isListening) {
-      recognitionRef.current?.stop?.();
+      voiceAbortRef.current = true;
+      recognitionRef.current?.abort?.();
       setIsListening(false);
     }
-    setShowHistory(false);
+    setMessages((prev) => [...prev, userMsg]);
+    setInput("");
+    setAttachments([]);
     setIsSending(true);
 
     try {
@@ -787,6 +1151,7 @@ export default function ChatbotWidget() {
         {
           message: trimmed,
           sessionId: sessionId || undefined,
+          webSearch: isWebSearchActive,
           pageContext: {
             currentRoute: pathname,
             pageTitle: typeof document !== "undefined" ? document.title : "",
@@ -819,12 +1184,17 @@ export default function ChatbotWidget() {
 
       if (result.sessionId && !result.rateLimited) {
         setSessionId(result.sessionId);
+        if (showSidebar) {
+          fetchChatSessions(20).then(setSessions).catch(() => {});
+        }
       }
 
       const finalBotMsg = {
         id: streamMsgId,
         role: "assistant",
         content: result.reply,
+        usedWebSearch: Boolean(result.usedWebSearch),
+        citations: result.citations || [],
         dataSourcesUsed: result.dataSourcesUsed || [],
         actions: result.actions || [],
       };
@@ -839,6 +1209,12 @@ export default function ChatbotWidget() {
 
       if (result.actions?.length) {
         executeActions(result.actions);
+      }
+      if (speakNextReplyRef.current && result.reply) {
+        speakNextReplyRef.current = false;
+        speakAssistantReply(result.reply);
+      } else {
+        setVoiceStatus("");
       }
     } finally {
       setIsSending(false);
@@ -864,7 +1240,10 @@ export default function ChatbotWidget() {
 
   const headerTitle = capabilities?.personaTitle || "CampusAI Copilot";
   const portalBadge = capabilities?.role || storedRole || "Campus Portal";
-  const canSend = !isSending && (Boolean(input.trim()) || attachments.length > 0);
+  const hasComposerContent = Boolean(input.trim()) || attachments.length > 0;
+  const canSend = !isSending && hasComposerContent;
+  const voicePromptActive = isListening && voiceMode === "prompt";
+  const voiceAssistantActive = isVoiceSpeaking || (isListening && voiceMode === "assistant");
 
   return (
     <>
@@ -876,8 +1255,30 @@ export default function ChatbotWidget() {
         <button
           ref={fabRef}
           type="button"
-          className="cms-chatbot-fab"
-          onClick={handleOpen}
+          className={`cms-chatbot-fab ${isDraggingFab ? "is-dragging" : ""}`}
+          style={
+            fabPosition
+              ? {
+                  left: `${fabPosition.left}px`,
+                  top: `${fabPosition.top}px`,
+                  right: "auto",
+                  bottom: "auto",
+                  insetBlockEnd: "auto",
+                  insetInlineEnd: "auto",
+                }
+              : undefined
+          }
+          onClick={() => {
+            if (suppressFabClickRef.current) return;
+            handleOpen();
+          }}
+          onPointerDown={beginFabDrag}
+          onPointerMove={handleFabPointerMove}
+          onPointerUp={endFabDrag}
+          onPointerCancel={endFabDrag}
+          onLostPointerCapture={endFabDrag}
+          onKeyDown={handleFabKeyDown}
+          title="Click to open CampusAI • Drag to move"
           aria-label="Open CampusAI Assistant"
         >
           <span className="cms-chatbot-fab-badge" aria-hidden="true">
@@ -889,29 +1290,32 @@ export default function ChatbotWidget() {
 
       {isOpen && (
         <section
-          className={`cms-chatbot-panel ${interactionMode ? "is-interacting" : ""}`}
+          className={`cms-chatbot-panel ${interactionMode ? "is-interacting" : ""} ${
+            isMinimized ? "is-minimized" : ""
+          }`}
           style={{
             left: `${panelBounds.left}px`,
             top: `${panelBounds.top}px`,
             width: `${panelBounds.width}px`,
-            height: `${panelBounds.height}px`,
+            height: isMinimized ? "auto" : `${panelBounds.height}px`,
           }}
           aria-labelledby="campus-ai-title"
           onKeyDown={handlePanelKeyDown}
         >
-          {RESIZE_HANDLES.map(({ dir, label }) => (
-            <div
-              key={dir}
-              role="presentation"
-              aria-label={label}
-              className={`cms-chatbot-resize cms-chatbot-resize-${dir}`}
-              onPointerDown={(e) => beginResize(dir, e)}
-              onPointerMove={handleResizePointerMove}
-              onPointerUp={endGesture}
-              onPointerCancel={endGesture}
-              onLostPointerCapture={endGesture}
-            />
-          ))}
+          {!isMinimized &&
+            RESIZE_HANDLES.map(({ dir, label }) => (
+              <div
+                key={dir}
+                role="presentation"
+                aria-label={label}
+                className={`cms-chatbot-resize cms-chatbot-resize-${dir}`}
+                onPointerDown={(e) => beginResize(dir, e)}
+                onPointerMove={handleResizePointerMove}
+                onPointerUp={endGesture}
+                onPointerCancel={endGesture}
+                onLostPointerCapture={endGesture}
+              />
+            ))}
 
           <header
             className={`cms-chatbot-header ${interactionMode === "drag" ? "is-dragging" : ""}`}
@@ -921,14 +1325,21 @@ export default function ChatbotWidget() {
             onPointerCancel={endGesture}
             onLostPointerCapture={endGesture}
             onDoubleClick={handleResetBounds}
-            title="Drag to move • Double-click to reset position and size"
+            title="Drag header to move • Double-click to reset position and size"
           >
             <div className="cms-chatbot-header-info">
               <button
                 type="button"
-                className={`cms-chatbot-drag-handle ${interactionMode === "drag" ? "is-dragging" : ""}`}
-                aria-label="Move CampusAI panel. Drag or use arrow keys to reposition."
-                title="Drag or use arrow keys to move"
+                className={`cms-chatbot-drag-handle ${interactionMode === "drag" ? "is-dragging" : ""} ${
+                  showSidebar ? "is-open" : ""
+                }`}
+                aria-label="Toggle conversations sidebar or drag to move"
+                aria-expanded={showSidebar}
+                title="Click for conversations • Drag to move"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleToggleSidebar();
+                }}
                 onKeyDown={handleGripKeyDown}
                 onPointerDown={(e) => {
                   e.stopPropagation();
@@ -941,307 +1352,603 @@ export default function ChatbotWidget() {
               >
                 <GripVertical size={15} />
               </button>
-              <div className="cms-chatbot-avatar" aria-hidden="true">
-                <Bot size={18} />
-              </div>
               <div className="cms-chatbot-header-text">
                 <h3 id="campus-ai-title" className="cms-chatbot-title">
                   {headerTitle}
                 </h3>
-                <span className="cms-chatbot-role-badge">
-                  CampusAI • {portalBadge}
-                </span>
               </div>
             </div>
-            <div className="cms-chatbot-header-actions">
+
+            <div
+              className="cms-chatbot-header-actions"
+              onPointerDown={(e) => e.stopPropagation()}
+            >
               <button
                 type="button"
-                className={`cms-chatbot-icon-btn ${showHistory ? "is-active" : ""}`}
-                onClick={handleToggleHistory}
-                title="Saved Conversations"
-                aria-label="Saved Conversations"
-                aria-expanded={showHistory}
+                className={`cms-chatbot-win-btn ${isMinimized ? "is-active" : ""}`}
+                onClick={handleToggleMinimize}
+                title={isMinimized ? "Restore panel" : "Minimize"}
+                aria-label={isMinimized ? "Restore panel" : "Minimize"}
+                aria-pressed={isMinimized}
               >
-                <History size={15} />
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                  <path
+                    d="M2.5 7H11.5"
+                    stroke="currentColor"
+                    strokeWidth="1.45"
+                    strokeLinecap="round"
+                  />
+                </svg>
               </button>
               <button
                 type="button"
-                className="cms-chatbot-icon-btn"
-                onClick={handleNewChat}
-                title="New Conversation"
-                aria-label="New Conversation"
-              >
-                <Plus size={15} />
-              </button>
-              <button
-                type="button"
-                className="cms-chatbot-icon-btn"
+                className="cms-chatbot-win-btn"
                 onClick={handleToggleExpand}
-                title={isExpanded ? "Restore size" : "Expand panel"}
-                aria-label={isExpanded ? "Restore size" : "Expand panel"}
+                title={isExpanded ? "Restore down" : "Maximize"}
+                aria-label={isExpanded ? "Restore down" : "Maximize"}
               >
-                {isExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+                {isExpanded ? (
+                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                    <path
+                      d="M4.5 4.25V2.75C4.5 2.34 4.84 2 5.25 2H11.25C11.66 2 12 2.34 12 2.75V8.75C12 9.16 11.66 9.5 11.25 9.5H9.75"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.3"
+                      strokeLinecap="round"
+                    />
+                    <rect
+                      x="2"
+                      y="4.5"
+                      width="7.75"
+                      height="7.75"
+                      rx="1.1"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.3"
+                    />
+                  </svg>
+                ) : (
+                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                    <rect
+                      x="2.75"
+                      y="2.75"
+                      width="8.5"
+                      height="8.5"
+                      rx="1.2"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.35"
+                    />
+                  </svg>
+                )}
               </button>
               <button
                 type="button"
-                className="cms-chatbot-close-btn"
+                className="cms-chatbot-win-btn is-close"
                 onClick={handleClose}
+                title="Close"
                 aria-label="Close CampusAI"
               >
-                <X size={17} />
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                  <path
+                    d="M3 3L11 11M11 3L3 11"
+                    stroke="currentColor"
+                    strokeWidth="1.45"
+                    strokeLinecap="round"
+                  />
+                </svg>
               </button>
             </div>
           </header>
 
-          {showHistory && (
-            <div className="cms-chatbot-history-drawer">
-              <div className="cms-chatbot-history-head">
-                <strong>Recent Conversations</strong>
-                <span>{sessions.length}</span>
-              </div>
-              {loadingSessions ? (
-                <div className="cms-chatbot-history-empty">
-                  <Loader2 size={14} className="animate-spin" style={{ display: "inline" }} /> Loading history...
-                </div>
-              ) : sessions.length === 0 ? (
-                <div className="cms-chatbot-history-empty">
-                  No saved conversations yet. Start chatting to save history automatically.
-                </div>
-              ) : (
-                <div className="cms-chatbot-history-list">
-                  {sessions.map((s) => (
-                    <button
-                      key={s.sessionId}
-                      type="button"
-                      className={`cms-chatbot-history-item ${s.sessionId === sessionId ? "is-active" : ""}`}
-                      onClick={() => handleSelectSession(s.sessionId)}
-                    >
-                      <span className="cms-chatbot-history-title">{s.title}</span>
-                      <small>{s.messageCount} msgs</small>
-                    </button>
-                  ))}
-                </div>
+          {!isMinimized && (
+            <div className={`cms-chatbot-body ${panelBounds.width < 500 ? "is-compact" : ""}`}>
+              {showSidebar && panelBounds.width < 500 && (
+                <div
+                  className="cms-chatbot-sidebar-backdrop"
+                  aria-hidden="true"
+                  onClick={() => setShowSidebar(false)}
+                />
               )}
-            </div>
-          )}
 
-          <div className="cms-chatbot-messages">
-            {messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`cms-chatbot-msg ${
-                  msg.role === "user" ? "cms-chatbot-msg-user" : "cms-chatbot-msg-assistant"
-                }`}
+              <aside
+                className={`cms-chatbot-sidebar ${showSidebar ? "is-open" : ""}`}
+                aria-hidden={!showSidebar}
+                aria-label="Conversation navigation"
               >
-                <div className="cms-chatbot-markdown">
-                  <ReactMarkdown
-                    remarkPlugins={[remarkGfm]}
-                    urlTransform={sanitizeMarkdownUrl}
-                    components={MARKDOWN_COMPONENTS}
+                <div className="cms-chatbot-sidebar-inner">
+                  <button
+                    type="button"
+                    className="cms-chatbot-new-chat-btn"
+                    onClick={handleNewChat}
+                    tabIndex={showSidebar ? 0 : -1}
                   >
-                    {String(msg.content || "")}
-                  </ReactMarkdown>
+                    <Plus size={15} />
+                    <span>New Conversations</span>
+                  </button>
+
+                  <div className="cms-chatbot-sidebar-section-head">
+                    <span>Fast Conversations</span>
+                  </div>
+
+                  {loadingSessions ? (
+                    <div className="cms-chatbot-history-empty">
+                      <Loader2 size={14} className="animate-spin" style={{ display: "inline" }} /> Loading...
+                    </div>
+                  ) : sessions.length === 0 ? (
+                    <div className="cms-chatbot-history-empty">
+                      No saved conversations yet.
+                    </div>
+                  ) : (
+                    <div className="cms-chatbot-history-list">
+                      {sessions.map((s) => (
+                        <div
+                          key={s.sessionId}
+                          className={`cms-chatbot-history-row ${s.sessionId === sessionId ? "is-active" : ""}`}
+                        >
+                          <button
+                            type="button"
+                            className="cms-chatbot-history-name-btn"
+                            onClick={() => handleSelectSession(s.sessionId)}
+                            tabIndex={showSidebar ? 0 : -1}
+                            title={s.title}
+                          >
+                            {s.isPinned && <Pin size={11} className="cms-chatbot-pin-dot" aria-label="Pinned" />}
+                            <span className="cms-chatbot-history-title">{s.title}</span>
+                          </button>
+
+                          <div className="cms-chatbot-session-menu-wrap">
+                            <button
+                              type="button"
+                              className="cms-chatbot-session-dots-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setConfirmDeleteSessionId("");
+                                setOpenSessionMenuId((prev) => (prev === s.sessionId ? "" : s.sessionId));
+                              }}
+                              aria-label={`Options for ${s.title}`}
+                              tabIndex={showSidebar ? 0 : -1}
+                            >
+                              <MoreVertical size={14} />
+                            </button>
+
+                            {openSessionMenuId === s.sessionId && (
+                              <div className="cms-chatbot-session-menu" role="menu">
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="cms-chatbot-session-menu-item"
+                                  onClick={() => handlePinSession(s)}
+                                >
+                                  {s.isPinned ? <PinOff size={13} /> : <Pin size={13} />}
+                                  <span>{s.isPinned ? "Unpin" : "Pin"}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  className="cms-chatbot-session-menu-item"
+                                  onClick={() => handleShareSession(s)}
+                                >
+                                  <Share2 size={13} />
+                                  <span>Share</span>
+                                </button>
+                                {confirmDeleteSessionId === s.sessionId ? (
+                                  <div className="cms-chatbot-delete-confirm">
+                                    <span>Delete?</span>
+                                    <button
+                                      type="button"
+                                      className="is-danger"
+                                      onClick={() => handleDeleteSession(s.sessionId)}
+                                    >
+                                      Yes
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteSessionId("")}
+                                    >
+                                      No
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="cms-chatbot-session-menu-item is-danger"
+                                    onClick={() => setConfirmDeleteSessionId(s.sessionId)}
+                                  >
+                                    <Trash2 size={13} />
+                                    <span>Delete</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </aside>
+
+              <div className="cms-chatbot-main">
+                <div className="cms-chatbot-messages">
+                  {messages.map((msg) => (
+                    <div
+                      key={msg.id}
+                      className={`cms-chatbot-msg ${
+                        msg.role === "user" ? "cms-chatbot-msg-user" : "cms-chatbot-msg-assistant"
+                      }`}
+                    >
+                      <div className="cms-chatbot-markdown">
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          urlTransform={sanitizeMarkdownUrl}
+                          components={MARKDOWN_COMPONENTS}
+                        >
+                          {String(msg.content || "")}
+                        </ReactMarkdown>
+                      </div>
+
+                      {msg.usedWebSearch && (
+                        <div className="cms-chatbot-action-pill" style={{ marginRight: 6 }}>
+                          <Globe size={12} />
+                          <span>Web Grounded</span>
+                        </div>
+                      )}
+
+                      {Array.isArray(msg.citations) && msg.citations.length > 0 && (
+                        <div className="cms-chatbot-citations" aria-label="Web sources">
+                          {msg.citations.map((c, cIdx) => (
+                            <a
+                              key={cIdx}
+                              href={c.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="cms-chatbot-citation-link"
+                              title={c.publishedDate ? `${c.source} • ${c.publishedDate}` : c.source}
+                            >
+                              <Globe size={11} />
+                              <span>{c.title || c.source}</span>
+                            </a>
+                          ))}
+                        </div>
+                      )}
+
+                      {Array.isArray(msg.dataSourcesUsed) && msg.dataSourcesUsed.length > 0 && (
+                        <div className="cms-chatbot-action-pill" style={{ marginRight: 6 }}>
+                          <Sparkles size={12} />
+                          <span>Live CMS: {msg.dataSourcesUsed.join(", ")}</span>
+                        </div>
+                      )}
+
+                      {Array.isArray(msg.actions) &&
+                        msg.actions.map((act, idx) => {
+                          if (act.type === "CONFIRM_ACTION") {
+                            const p = act.payload || {};
+                            const actionKey = `${msg.id}-${p.actionId || idx}`;
+                            const state = confirmStates[actionKey] || { status: "pending", message: "" };
+                            return (
+                              <div key={actionKey} className="cms-chatbot-confirm-card">
+                                <div className="cms-chatbot-confirm-head">
+                                  <ShieldCheck size={15} />
+                                  <strong>{p.title || "Confirm Action"}</strong>
+                                </div>
+                                {p.summary && <p className="cms-chatbot-confirm-summary">{p.summary}</p>}
+                                {Array.isArray(p.details) && p.details.length > 0 && (
+                                  <ul className="cms-chatbot-confirm-details">
+                                    {p.details.map((line, dIdx) => (
+                                      <li key={dIdx}>{line}</li>
+                                    ))}
+                                  </ul>
+                                )}
+                                {state.status === "pending" && (
+                                  <div className="cms-chatbot-confirm-buttons">
+                                    <button
+                                      type="button"
+                                      className="cms-chatbot-confirm-btn"
+                                      onClick={() => handleConfirmAction(actionKey, p)}
+                                    >
+                                      Confirm
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="cms-chatbot-cancel-btn"
+                                      onClick={() => handleCancelAction(actionKey)}
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                )}
+                                {state.status === "executing" && (
+                                  <div className="cms-chatbot-confirm-status">
+                                    <Loader2 size={14} className="animate-spin" /> Submitting...
+                                  </div>
+                                )}
+                                {state.status === "confirmed" && (
+                                  <div className="cms-chatbot-confirm-status is-success">
+                                    <CheckCircle2 size={14} /> {state.message}
+                                  </div>
+                                )}
+                                {state.status === "failed" && (
+                                  <div className="cms-chatbot-confirm-status is-error">
+                                    <AlertCircle size={14} /> {state.message}
+                                  </div>
+                                )}
+                                {state.status === "cancelled" && (
+                                  <div className="cms-chatbot-confirm-status is-muted">
+                                    {state.message}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          }
+                          return renderActionBadge(act, idx);
+                        })}
+
+                      {msg.role === "assistant" && msg.id !== "welcome" && (
+                        <div className="cms-chatbot-msg-footer">
+                          <button
+                            type="button"
+                            className="cms-chatbot-msg-action-btn"
+                            onClick={() => handleCopyMessage(msg.id, msg.content)}
+                            title="Copy response"
+                            aria-label="Copy response"
+                          >
+                            {copiedId === msg.id ? <Check size={12} /> : <Copy size={12} />}
+                            <span>{copiedId === msg.id ? "Copied" : "Copy"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="cms-chatbot-msg-action-btn"
+                            onClick={() => handleShareMessage(msg.id, msg.content)}
+                            title="Share response"
+                            aria-label="Share response"
+                          >
+                            {sharedId === msg.id ? <Check size={12} /> : <Share2 size={12} />}
+                            <span>{sharedId === msg.id ? "Shared" : "Share"}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="cms-chatbot-msg-action-btn"
+                            onClick={() => handleSpeakMessage(msg.id, msg.content)}
+                            title={isVoiceSpeaking && speakingMsgId === msg.id ? "Stop voice" : "Read response aloud"}
+                            aria-label={isVoiceSpeaking && speakingMsgId === msg.id ? "Stop voice" : "Read response aloud"}
+                          >
+                            {isVoiceSpeaking && speakingMsgId === msg.id ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                            <span>{isVoiceSpeaking && speakingMsgId === msg.id ? "Stop" : "Voice"}</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+
+                  {isSending && !messages.some((m) => m.id?.startsWith("bot-") && m === messages[messages.length - 1]) && (
+                    <div className="cms-chatbot-msg cms-chatbot-msg-assistant">
+                      <Loader2 size={16} className="animate-spin" style={{ display: "inline" }} />{" "}
+                      Thinking...
+                    </div>
+                  )}
+                  <div ref={bottomRef} />
                 </div>
 
-                {Array.isArray(msg.dataSourcesUsed) && msg.dataSourcesUsed.length > 0 && (
-                  <div className="cms-chatbot-action-pill" style={{ marginRight: 6 }}>
-                    <Sparkles size={12} />
-                    <span>Live CMS: {msg.dataSourcesUsed.join(", ")}</span>
-                  </div>
-                )}
-
-                {Array.isArray(msg.actions) &&
-                  msg.actions.map((act, idx) => {
-                    if (act.type === "CONFIRM_ACTION") {
-                      const p = act.payload || {};
-                      const actionKey = `${msg.id}-${p.actionId || idx}`;
-                      const state = confirmStates[actionKey] || { status: "pending", message: "" };
-                      return (
-                        <div key={actionKey} className="cms-chatbot-confirm-card">
-                          <div className="cms-chatbot-confirm-head">
-                            <ShieldCheck size={15} />
-                            <strong>{p.title || "Confirm Action"}</strong>
-                          </div>
-                          {p.summary && <p className="cms-chatbot-confirm-summary">{p.summary}</p>}
-                          {Array.isArray(p.details) && p.details.length > 0 && (
-                            <ul className="cms-chatbot-confirm-details">
-                              {p.details.map((line, dIdx) => (
-                                <li key={dIdx}>{line}</li>
-                              ))}
-                            </ul>
-                          )}
-                          {state.status === "pending" && (
-                            <div className="cms-chatbot-confirm-buttons">
-                              <button
-                                type="button"
-                                className="cms-chatbot-confirm-btn"
-                                onClick={() => handleConfirmAction(actionKey, p)}
-                              >
-                                Confirm
-                              </button>
-                              <button
-                                type="button"
-                                className="cms-chatbot-cancel-btn"
-                                onClick={() => handleCancelAction(actionKey)}
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          )}
-                          {state.status === "executing" && (
-                            <div className="cms-chatbot-confirm-status">
-                              <Loader2 size={14} className="animate-spin" /> Submitting...
-                            </div>
-                          )}
-                          {state.status === "confirmed" && (
-                            <div className="cms-chatbot-confirm-status is-success">
-                              <CheckCircle2 size={14} /> {state.message}
-                            </div>
-                          )}
-                          {state.status === "failed" && (
-                            <div className="cms-chatbot-confirm-status is-error">
-                              <AlertCircle size={14} /> {state.message}
-                            </div>
-                          )}
-                          {state.status === "cancelled" && (
-                            <div className="cms-chatbot-confirm-status is-muted">
-                              {state.message}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    }
-                    return renderActionBadge(act, idx);
-                  })}
-
-                {msg.role === "assistant" && msg.id !== "welcome" && (
-                  <div className="cms-chatbot-msg-footer">
+                {voiceMode === "assistant" && (
+                  <div className="cms-chatbot-jarvis-bar" role="status" aria-live="polite">
+                    <div
+                      className={`cms-chatbot-jarvis-orb ${isListening ? "is-listening" : ""} ${
+                        isVoiceSpeaking ? "is-speaking" : ""
+                      }`}
+                      aria-hidden="true"
+                    >
+                      <span className="cms-chatbot-jarvis-ring" />
+                      <span className="cms-chatbot-jarvis-core">
+                        <AudioLines size={16} />
+                      </span>
+                    </div>
+                    <div className="cms-chatbot-jarvis-meta">
+                      <strong>CampusAI Voice</strong>
+                      <span>
+                        {isListening
+                          ? "Listening to your voice..."
+                          : isVoiceSpeaking
+                            ? "Speaking response..."
+                            : "Processing..."}
+                      </span>
+                    </div>
                     <button
                       type="button"
-                      className="cms-chatbot-msg-action-btn"
-                      onClick={() => handleCopyMessage(msg.id, msg.content)}
-                      title="Copy response"
-                      aria-label="Copy response"
+                      className="cms-chatbot-jarvis-stop"
+                      onClick={handleToggleVoiceAssistant}
+                      title="Stop Voice Assistant"
+                      aria-label="Stop Voice Assistant"
                     >
-                      {copiedId === msg.id ? <Check size={12} /> : <Copy size={12} />}
-                      <span>{copiedId === msg.id ? "Copied" : "Copy"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="cms-chatbot-msg-action-btn"
-                      onClick={() => handleSpeakMessage(msg.id, msg.content)}
-                      title={speakingId === msg.id ? "Stop reading" : "Read aloud"}
-                      aria-label={speakingId === msg.id ? "Stop reading" : "Read aloud"}
-                    >
-                      {speakingId === msg.id ? <VolumeX size={12} /> : <Volume2 size={12} />}
-                      <span>{speakingId === msg.id ? "Stop" : "Listen"}</span>
+                      <X size={14} />
                     </button>
                   </div>
                 )}
-              </div>
-            ))}
 
-            {isSending && !messages.some((m) => m.id?.startsWith("bot-") && m === messages[messages.length - 1]) && (
-              <div className="cms-chatbot-msg cms-chatbot-msg-assistant">
-                <Loader2 size={16} className="animate-spin" style={{ display: "inline" }} />{" "}
-                Thinking...
-              </div>
-            )}
-            <div ref={bottomRef} />
-          </div>
+                <form
+                  className="cms-chatbot-composer-wrap"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleSend();
+                  }}
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    multiple
+                    accept=".txt,.md,.csv,.json,.log,.pdf,image/png,image/jpeg,image/webp"
+                    style={{ display: "none" }}
+                    onChange={handleFileChange}
+                  />
 
-          <form
-            className="cms-chatbot-composer-wrap"
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSend();
-            }}
-          >
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept=".txt,.md,.csv,.json,.log,.pdf,image/png,image/jpeg,image/webp"
-              style={{ display: "none" }}
-              onChange={handleFileChange}
-            />
-            <div className="cms-chatbot-composer">
-              {attachments.length > 0 && (
-                <div className="cms-chatbot-attachments">
-                  {attachments.map((att, idx) => (
-                    <span key={`${att.name}-${idx}`} className="cms-chatbot-attachment-chip">
-                      {att.contentType?.startsWith("image/") ? <ImageIcon size={12} /> : <FileText size={12} />}
-                      <span className="cms-chatbot-attachment-name">{att.name}</span>
+                  {isWebSearchActive && (
+                    <div className="cms-chatbot-websearch-pill" role="status">
+                      <Globe size={13} />
+                      <span>Web Search active</span>
                       <button
                         type="button"
                         className="cms-chatbot-attachment-remove"
-                        onClick={() => handleRemoveAttachment(idx)}
-                        aria-label={`Remove ${att.name}`}
+                        onClick={() => setIsWebSearchActive(false)}
+                        aria-label="Turn off Web Search"
                       >
                         <X size={12} />
                       </button>
-                    </span>
-                  ))}
-                </div>
-              )}
+                    </div>
+                  )}
 
-              <label htmlFor="campusai-composer-input" className="cms-chatbot-sr-only">
-                Message CampusAI
-              </label>
-              <textarea
-                id="campusai-composer-input"
-                ref={inputRef}
-                rows={1}
-                maxLength={4000}
-                className="cms-chatbot-textarea"
-                placeholder="Ask CampusAI anything..."
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onCompositionEnd={(e) => {
-                  lastCompositionEndRef.current = e.timeStamp;
-                }}
-                onKeyDown={handleTextareaKeyDown}
-                disabled={isSending}
-              />
+                  <div className="cms-chatbot-composer">
+                    {attachments.length > 0 && (
+                      <div className="cms-chatbot-attachments">
+                        {attachments.map((att, idx) => (
+                          <span key={`${att.name}-${idx}`} className="cms-chatbot-attachment-chip">
+                            {att.contentType?.startsWith("image/") ? <ImageIcon size={12} /> : <FileText size={12} />}
+                            <span className="cms-chatbot-attachment-name">{att.name}</span>
+                            <button
+                              type="button"
+                              className="cms-chatbot-attachment-remove"
+                              onClick={() => handleRemoveAttachment(idx)}
+                              aria-label={`Remove ${att.name}`}
+                            >
+                              <X size={12} />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
 
-              <div className="cms-chatbot-composer-bar">
-                <div className="cms-chatbot-composer-tools">
-                  <button
-                    type="button"
-                    className="cms-chatbot-tool-btn"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={isSending || attachments.length >= 3}
-                    title="Attach file or image (max 3)"
-                    aria-label="Attach file or image"
-                  >
-                    <Paperclip size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`cms-chatbot-tool-btn ${isListening ? "is-listening" : ""}`}
-                    onClick={handleToggleVoice}
-                    disabled={isSending}
-                    title={isListening ? "Stop voice input" : "Voice input"}
-                    aria-label={isListening ? "Stop voice input" : "Voice input"}
-                    aria-pressed={isListening}
-                  >
-                    {isListening ? <Square size={14} /> : <Mic size={16} />}
-                  </button>
-                  {voiceStatus && <span className="cms-chatbot-voice-note">{voiceStatus}</span>}
-                </div>
+                    <label htmlFor="campusai-composer-input" className="cms-chatbot-sr-only">
+                      Message CampusAI
+                    </label>
+                    <textarea
+                      id="campusai-composer-input"
+                      ref={inputRef}
+                      rows={1}
+                      maxLength={4000}
+                      className="cms-chatbot-textarea"
+                      placeholder="Ask CampusAI anything..."
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      onCompositionEnd={(e) => {
+                        lastCompositionEndRef.current = e.timeStamp;
+                      }}
+                      onKeyDown={handleTextareaKeyDown}
+                      disabled={isSending}
+                    />
 
-                <button
-                  type="submit"
-                  className="cms-chatbot-send-btn"
-                  disabled={!canSend}
-                  aria-label="Send message"
-                  title="Send message"
-                >
-                  <ArrowUp size={17} />
-                </button>
+                    <div className="cms-chatbot-composer-bar">
+                      <div className="cms-chatbot-composer-tools" ref={plusMenuRef}>
+                        <button
+                          type="button"
+                          className={`cms-chatbot-tool-btn ${showPlusMenu ? "is-open" : ""}`}
+                          onClick={() => setShowPlusMenu((v) => !v)}
+                          disabled={isSending}
+                          title="Add photos, files, or tools"
+                          aria-label="Add attachments or tools"
+                          aria-expanded={showPlusMenu}
+                        >
+                          <Plus size={17} />
+                        </button>
+
+                        {showPlusMenu && (
+                          <div className="cms-chatbot-plus-menu" role="menu" aria-label="Attachment and search options">
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="cms-chatbot-plus-item"
+                              disabled={attachments.length >= 5}
+                              onClick={() => {
+                                setShowPlusMenu(false);
+                                fileInputRef.current?.click();
+                              }}
+                            >
+                              <ImagePlus size={15} />
+                              <span>Add Photos and Files</span>
+                            </button>
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="cms-chatbot-plus-item"
+                              onClick={() => {
+                                setShowPlusMenu(false);
+                                setIsWebSearchActive((v) => !v);
+                                setTimeout(() => inputRef.current?.focus(), 40);
+                              }}
+                            >
+                              <Globe size={15} />
+                              <span>Web Search</span>
+                            </button>
+                          </div>
+                        )}
+
+                        {voiceStatus && <span className="cms-chatbot-voice-note">{voiceStatus}</span>}
+                      </div>
+
+                      <div className="cms-chatbot-composer-right">
+                        <button
+                          type="button"
+                          className={`cms-chatbot-tool-btn ${voicePromptActive ? "is-listening" : ""}`}
+                          onClick={handleToggleVoicePrompt}
+                          disabled={isSending}
+                          title={voicePromptActive ? "Stop voice prompt" : "Voice prompt"}
+                          aria-label={voicePromptActive ? "Stop voice prompt" : "Voice prompt"}
+                          aria-pressed={voicePromptActive}
+                        >
+                          <Mic size={16} />
+                        </button>
+
+                        {voicePromptActive ? (
+                          <button
+                            type="button"
+                            className="cms-chatbot-voice-btn is-active"
+                            onClick={handleToggleVoicePrompt}
+                            title="Stop voice prompt"
+                            aria-label="Stop voice prompt"
+                            aria-pressed="true"
+                          >
+                            <Square size={13} />
+                          </button>
+                        ) : voiceAssistantActive ? (
+                          <button
+                            type="button"
+                            className="cms-chatbot-voice-btn is-active"
+                            onClick={handleToggleVoiceAssistant}
+                            title="Stop voice assistant"
+                            aria-label="Stop voice assistant"
+                            aria-pressed="true"
+                          >
+                            <Square size={13} />
+                          </button>
+                        ) : hasComposerContent ? (
+                          <button
+                            type="submit"
+                            className="cms-chatbot-send-btn"
+                            disabled={!canSend}
+                            aria-label="Send message"
+                            title="Send message"
+                          >
+                            <ArrowUp size={17} />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="cms-chatbot-voice-btn"
+                            onClick={handleToggleVoiceAssistant}
+                            disabled={isSending}
+                            title="Voice Assistant"
+                            aria-label="Voice Assistant"
+                            aria-pressed="false"
+                          >
+                            <AudioLines size={16} />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </form>
               </div>
             </div>
-          </form>
+          )}
         </section>
       )}
     </>

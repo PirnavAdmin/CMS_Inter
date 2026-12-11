@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -46,7 +47,10 @@ export const StaffSettingsPage = () => {
   const [passwordSuccess, setPasswordSuccess] = useState(false);
 
   const [profileError, setProfileError] = useState('');
+  const [profileSuccess, setProfileSuccess] = useState('');
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [staffProfile, setStaffProfile] = useState({
+    staffId: user?.staffId || user?.id || null,
     fullName: user?.fullName || user?.name || '',
     employeeId: user?.employeeId || (user?.staffId ? String(user.staffId) : ''),
     designation: user?.designation || '',
@@ -63,6 +67,7 @@ export const StaffSettingsPage = () => {
       .then((data) => {
         if (!active || !data) return;
         setStaffProfile({
+          staffId: data.staffId || data.id || user?.staffId || user?.id || null,
           fullName: data.fullName || '',
           employeeId: data.employeeId || (data.staffId ? String(data.staffId) : ''),
           designation: data.designation || '',
@@ -107,21 +112,76 @@ export const StaffSettingsPage = () => {
   };
 
   const closeGeneralModal = () => {
-    if (isSubmitting) return;
+    if (isSubmitting || isSavingProfile) return;
     resetPasswordState();
+    setProfileError('');
+    setProfileSuccess('');
     setModalOpen(false);
   };
 
   useEffect(() => {
     if (!modalOpen) return undefined;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && !isSubmitting) {
+      if (e.key === 'Escape' && !isSubmitting && !isSavingProfile) {
         setModalOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [modalOpen, isSubmitting]);
+  }, [modalOpen, isSubmitting, isSavingProfile]);
+
+  const handleSaveProfile = async (e) => {
+    if (e) e.preventDefault();
+    if (isSavingProfile) return;
+
+    setProfileError('');
+    setProfileSuccess('');
+
+    const trimmedName = String(staffProfile.fullName || '').trim();
+    const trimmedEmail = String(staffProfile.email || '').trim();
+    const trimmedMobile = String(staffProfile.mobile || '').replace(/\D/g, '');
+
+    if (!trimmedName) {
+      setProfileError('Full Name is required.');
+      return;
+    }
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setProfileError('Please enter a valid email address.');
+      return;
+    }
+    if (!trimmedMobile || trimmedMobile.length !== 10) {
+      setProfileError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+
+    setIsSavingProfile(true);
+    try {
+      const payload = {
+        staffId: staffProfile.staffId || user?.staffId || user?.id,
+        fullName: trimmedName,
+        email: trimmedEmail,
+        mobile: trimmedMobile,
+        phone: trimmedMobile,
+      };
+      const res = await staffHrService.updateMyProfile(payload);
+      if (res?.success === false || res?.Success === false || res?.status === false) {
+        setProfileError(res?.message || res?.Message || 'Failed to update profile details.');
+        return;
+      }
+      setStaffProfile((prev) => ({
+        ...prev,
+        fullName: trimmedName,
+        email: trimmedEmail,
+        mobile: trimmedMobile,
+      }));
+      setProfileSuccess('Profile details updated successfully.');
+      success('Profile Updated', 'Your profile details have been saved.');
+    } catch (err) {
+      setProfileError(staffHrService.getErrorMessage(err, 'Failed to update profile details.'));
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
 
   const handleChangePassword = async (e) => {
     if (e) e.preventDefault();
@@ -266,11 +326,22 @@ export const StaffSettingsPage = () => {
       </div>
 
       {/* General Settings Management Modal */}
-      {modalOpen && (
-        <div className="faculty-settings-modal-overlay" onClick={closeGeneralModal}>
-          <div className="faculty-settings-modal" onClick={(e) => e.stopPropagation()}>
+      {modalOpen && typeof document !== 'undefined' && createPortal(
+        <div
+          className="faculty-settings-modal-overlay"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) closeGeneralModal();
+          }}
+        >
+          <div
+            className="faculty-settings-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="canteen-general-settings-title"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
             <div className="faculty-settings-modal-head">
-              <h2>
+              <h2 id="canteen-general-settings-title">
                 <ShieldCheck size={20} className="faculty-settings-shield-icon" />
                 General Settings Management
               </h2>
@@ -303,7 +374,11 @@ export const StaffSettingsPage = () => {
                 role="tab"
                 aria-selected={activeTab === 'profile'}
                 className={`faculty-settings-tab-btn ${activeTab === 'profile' ? 'is-active' : ''}`}
-                onClick={() => setActiveTab('profile')}
+                onClick={() => {
+                  setActiveTab('profile');
+                  setProfileError('');
+                  setProfileSuccess('');
+                }}
               >
                 <User size={15} /> Profile Details
               </button>
@@ -479,38 +554,79 @@ export const StaffSettingsPage = () => {
             )}
 
             {activeTab === 'profile' && (
-              <div>
+              <form onSubmit={handleSaveProfile} noValidate>
                 <div className="faculty-settings-modal-body">
                   {profileError && (
-                    <div className="faculty-settings-alert error" style={{ marginBottom: 14 }}>
-                      <AlertCircle size={16} />
+                    <div className="faculty-settings-alert error" role="alert" style={{ marginBottom: 14 }}>
+                      <AlertCircle size={16} style={{ flexShrink: 0 }} />
                       <span>{profileError}</span>
+                    </div>
+                  )}
+                  {profileSuccess && (
+                    <div className="faculty-settings-alert success" style={{ marginBottom: 14 }}>
+                      <CheckCircle2 size={16} style={{ flexShrink: 0 }} />
+                      <span>{profileSuccess}</span>
                     </div>
                   )}
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
                     <div className="faculty-settings-field">
-                      <label>Full Name</label>
-                      <input type="text" value={staffProfile.fullName || '—'} disabled />
+                      <label htmlFor="canteen-prof-name">Full Name</label>
+                      <input
+                        id="canteen-prof-name"
+                        type="text"
+                        value={staffProfile.fullName}
+                        onChange={(e) => {
+                          setStaffProfile((prev) => ({ ...prev, fullName: e.target.value }));
+                          if (profileError) setProfileError('');
+                          if (profileSuccess) setProfileSuccess('');
+                        }}
+                        disabled={isSavingProfile}
+                        required
+                      />
                     </div>
                     <div className="faculty-settings-field">
-                      <label>Staff ID</label>
-                      <input type="text" value={staffProfile.employeeId || '—'} disabled />
+                      <label htmlFor="canteen-prof-id">Staff ID</label>
+                      <input id="canteen-prof-id" type="text" value={staffProfile.employeeId || '—'} disabled />
                     </div>
                     <div className="faculty-settings-field">
-                      <label>Designation</label>
-                      <input type="text" value={staffProfile.designation || '—'} disabled />
+                      <label htmlFor="canteen-prof-desig">Designation</label>
+                      <input id="canteen-prof-desig" type="text" value={staffProfile.designation || '—'} disabled />
                     </div>
                     <div className="faculty-settings-field">
-                      <label>Assigned Outlet</label>
-                      <input type="text" value={staffProfile.outlet || '—'} disabled />
+                      <label htmlFor="canteen-prof-outlet">Assigned Outlet</label>
+                      <input id="canteen-prof-outlet" type="text" value={staffProfile.outlet || '—'} disabled />
                     </div>
                     <div className="faculty-settings-field">
-                      <label>Email</label>
-                      <input type="text" value={staffProfile.email || '—'} disabled />
+                      <label htmlFor="canteen-prof-email">Email</label>
+                      <input
+                        id="canteen-prof-email"
+                        type="email"
+                        value={staffProfile.email}
+                        onChange={(e) => {
+                          setStaffProfile((prev) => ({ ...prev, email: e.target.value }));
+                          if (profileError) setProfileError('');
+                          if (profileSuccess) setProfileSuccess('');
+                        }}
+                        disabled={isSavingProfile}
+                        required
+                      />
                     </div>
                     <div className="faculty-settings-field">
-                      <label>Mobile</label>
-                      <input type="text" value={staffProfile.mobile || '—'} disabled />
+                      <label htmlFor="canteen-prof-mobile">Mobile</label>
+                      <input
+                        id="canteen-prof-mobile"
+                        type="tel"
+                        maxLength={10}
+                        value={staffProfile.mobile}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                          setStaffProfile((prev) => ({ ...prev, mobile: digits }));
+                          if (profileError) setProfileError('');
+                          if (profileSuccess) setProfileSuccess('');
+                        }}
+                        disabled={isSavingProfile}
+                        required
+                      />
                     </div>
                   </div>
                 </div>
@@ -519,24 +635,34 @@ export const StaffSettingsPage = () => {
                     type="button"
                     className="cms-btn cms-btn-ghost"
                     onClick={closeGeneralModal}
+                    disabled={isSavingProfile}
                   >
                     Close
                   </button>
                   <button
                     type="button"
-                    className="cms-btn cms-btn-primary"
+                    className="cms-btn cms-btn-ghost"
                     onClick={() => {
                       closeGeneralModal();
                       navigate('/canteen-staff-dashboard/profile');
                     }}
+                    disabled={isSavingProfile}
                   >
                     Open My Profile <ArrowRight size={14} />
                   </button>
+                  <button
+                    type="submit"
+                    className="cms-btn cms-btn-primary"
+                    disabled={isSavingProfile}
+                  >
+                    {isSavingProfile ? 'Saving...' : 'Save Profile'}
+                  </button>
                 </div>
-              </div>
+              </form>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

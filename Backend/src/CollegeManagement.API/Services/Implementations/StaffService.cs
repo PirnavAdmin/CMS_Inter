@@ -62,7 +62,7 @@ namespace CollegeManagement.API.Services.Implementations
         private const long MaxPhotoFileSizeBytes = 5 * 1024 * 1024; // 5 MB
         private const long MaxDocFileSizeBytes = 10 * 1024 * 1024; // 10 MB
         private static readonly string[] AllowedPhotoExtensions = { ".jpg", ".jpeg", ".png", ".webp" };
-        private static readonly string[] AllowedDocExtensions = { ".pdf", ".jpg", ".jpeg", ".png" };
+        private static readonly string[] AllowedDocExtensions = { ".pdf", ".jpg", ".jpeg", ".png", ".doc", ".docx" };
 
         public StaffService(
             IStaffRepository staffRepository,
@@ -1899,21 +1899,41 @@ namespace CollegeManagement.API.Services.Implementations
                 if (!string.IsNullOrWhiteSpace(staff.Email))
                 {
                     string staffFullName = $"{staff.FirstName} {staff.LastName}".Trim();
-                    string subject = workflowConfig.EmailSubject ?? $"Official Appointment & Offer Letter - {staff.EmployeeId}";
+                    string subject = string.IsNullOrWhiteSpace(workflowConfig.EmailSubject)
+                        ? $"Official Appointment & Offer Letter - {staff.EmployeeId}"
+                        : workflowConfig.EmailSubject;
                     subject = subject.Replace("{{StaffName}}", staffFullName).Replace("{{EmployeeId}}", staff.EmployeeId ?? "");
+
+                    if (!string.IsNullOrWhiteSpace(workflowConfig.AttachPdfFilenamePattern))
+                    {
+                        var customName = workflowConfig.AttachPdfFilenamePattern
+                            .Replace("{{StaffName}}", staffFullName.Replace(" ", "_"))
+                            .Replace("{{EmployeeId}}", staff.EmployeeId ?? staff.Id.ToString());
+                        if (!customName.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                            customName += ".pdf";
+                        fileName = customName;
+                    }
 
                     var (_, institutionName) = await ResolveTenantInstitutionAsync(staff.CampusId);
                     var encodedInstitution = System.Net.WebUtility.HtmlEncode(institutionName);
-                    string body = workflowConfig.EmailBody ?? $@"
-                        <div style='font-family: Arial, sans-serif; line-height: 1.6; color: #1e293b;'>
+                    string rawBody = string.IsNullOrWhiteSpace(workflowConfig.EmailBody)
+                        ? $@"<div style='font-family: Arial, sans-serif; line-height: 1.6; color: #1e293b;'>
                             <h2>Welcome to {encodedInstitution}</h2>
                             <p>Dear {staffFullName},</p>
                             <p>Congratulations! Your faculty profile onboarding has been submitted and verified.</p>
-                            <p>Please find attached your official <strong>Letter of Appointment & Offer Letter</strong>.</p>
+                            <p>Please find attached your official <strong>Letter of Appointment &amp; Offer Letter</strong>.</p>
                             <p>Your full access to the faculty portal and academic management modules is now active.</p>
                             <p>Best regards,<br/><strong>Central HR Administration</strong><br/>{encodedInstitution}</p>
-                        </div>";
-                    body = body.Replace("{{StaffName}}", staffFullName).Replace("{{EmployeeId}}", staff.EmployeeId ?? "");
+                        </div>"
+                        : workflowConfig.EmailBody;
+
+                    rawBody = rawBody
+                        .Replace("{{StaffName}}", staffFullName)
+                        .Replace("{{EmployeeId}}", staff.EmployeeId ?? "");
+
+                    string body = rawBody.Contains("<div", StringComparison.OrdinalIgnoreCase) || rawBody.Contains("<p", StringComparison.OrdinalIgnoreCase)
+                        ? rawBody
+                        : $"<div style='font-family: Arial, sans-serif; line-height: 1.6; color: #1e293b;'>{System.Net.WebUtility.HtmlEncode(rawBody).Replace("\r\n", "<br/>").Replace("\n", "<br/>")}</div>";
 
                     await _emailService.SendEmailWithAttachmentAsync(staff.Email, subject, body, pdfBytes, fileName, contentType);
 
@@ -2108,6 +2128,8 @@ namespace CollegeManagement.API.Services.Implementations
                 ".jpg" or ".jpeg" => header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF,
                 ".png" => header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47,
                 ".webp" => header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46,
+                ".doc" => header[0] == 0xD0 && header[1] == 0xCF && header[2] == 0x11 && header[3] == 0xE0,
+                ".docx" => header[0] == 0x50 && header[1] == 0x4B && (header[2] == 0x03 || header[2] == 0x05),
                 _ => false
             };
 
@@ -3844,7 +3866,7 @@ namespace CollegeManagement.API.Services.Implementations
                 staff.EmergencyContactJson = JsonSerializer.Serialize(dto.Emergency);
             }
 
-            if (dto.Documents != null && (dto.Documents.Any() || string.Equals(dto.SectionName, "Documents", StringComparison.OrdinalIgnoreCase)))
+            if (dto.Documents != null && (dto.Documents.Any() || string.Equals(dto.SectionName, "DocumentsUpdate", StringComparison.OrdinalIgnoreCase)))
             {
                 var cleanedDocs = dto.Documents
                     .Where(d => d != null && (!string.IsNullOrWhiteSpace(d.type) || !string.IsNullOrWhiteSpace(d.name) || !string.IsNullOrWhiteSpace(d.url)))

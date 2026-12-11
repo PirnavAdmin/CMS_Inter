@@ -54,6 +54,7 @@ import { apiEndpoints } from "@/api/apiEndpoints.js";
 import * as staffApi from "@/api/staffApi.js";
 import { getAuthUser } from "@/modules/auth/authStorage.js";
 import { loadCachedDepartments, loadCachedDesignations } from "../AdminDepartments/DepartmentManagementPage.jsx";
+import { canteenService } from "@/modules/canteen/modules/admin/outlets/services/canteenService.js";
 import * as XLSX from "xlsx";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -941,11 +942,21 @@ const nonTeachingSteps = [
   ],
 ];
 
-export const getNonTeachingStepFields = (stepIndex, values = {}) => {
+export const getNonTeachingStepFields = (stepIndex, values = {}, options = {}) => {
   const dept = String(values?.department || "").trim().toLowerCase();
   const desig = String(values?.designation || "").trim().toLowerCase();
   const isTransport = dept.includes("transport");
   const isDriver = isTransport && desig.includes("driver");
+
+  if (stepIndex === 0 && options?.canteenMode) {
+    const baseStep0 = nonTeachingSteps[0] || [];
+    const roleIdx = baseStep0.findIndex((f) => f[0] === "role");
+    const outletField = ["assignedOutlet", "Outlet", "select", options.outletNames || [], true];
+    if (roleIdx !== -1) {
+      return [...baseStep0.slice(0, roleIdx + 1), outletField, ...baseStep0.slice(roleIdx + 1)];
+    }
+    return [outletField, ...baseStep0];
+  }
 
   if (stepIndex === 2) {
     const base = [
@@ -2832,6 +2843,7 @@ function Field({
   departmentOptions = null,
   designationOptions = null,
   roleOptions = null,
+  outletOptions = null,
   staffType = null,
 }) {
   const { boards, selectedBoard, selectedBoardId, selectedAcademicYearId, setSelectedBoard } = useAcademicContext();
@@ -3039,6 +3051,18 @@ function Field({
             boardName: boardNameVal,
             boardCode: boardCodeVal,
             ...(boardIdVal ? { boardId: Number(boardIdVal) || boardIdVal } : {}),
+          };
+        }
+        if (name === "assignedOutlet") {
+          const matchedOutlet = Array.isArray(outletOptions)
+            ? outletOptions.find((o) => (typeof o === "object" ? (o.name || o.outletName) : String(o)) === value)
+            : null;
+          const oId = matchedOutlet && typeof matchedOutlet === "object" ? (matchedOutlet.outletId ?? matchedOutlet.id) : undefined;
+          return {
+            ...prev,
+            assignedOutlet: value,
+            assignedOutletName: value,
+            ...(oId !== undefined && oId !== "" ? { assignedOutletId: Number(oId) || oId, outletId: Number(oId) || oId, canteenId: Number(oId) || oId } : {}),
           };
         }
         return { ...prev, [name]: value };
@@ -3406,6 +3430,30 @@ function Field({
         <small className="field-error" style={{ color: "#ef4444", fontSize: 11, display: "block", marginTop: 4, fontWeight: 500 }}>{error}</small>
       ) : null}
     </label>
+  );
+}
+
+function StaffPageShell({ canteenMode = false, title, subtitle, breadcrumb, actions, children }) {
+  if (canteenMode) {
+    return (
+      <div className="canteen-assign-staff-shell" style={{ width: "100%" }}>
+        <div className="cms-page-head" style={{ marginBottom: 12 }}>
+          <div className="cms-page-head-main">
+            <div>
+              <h1>{title}</h1>
+              {subtitle ? <p className="cms-page-sub">{subtitle}</p> : null}
+            </div>
+          </div>
+          {actions ? <div className="cms-page-actions">{actions}</div> : null}
+        </div>
+        {children}
+      </div>
+    );
+  }
+  return (
+    <DashboardLayout title={title} subtitle={subtitle} breadcrumb={breadcrumb} actions={actions}>
+      {children}
+    </DashboardLayout>
   );
 }
 
@@ -4105,7 +4153,7 @@ function StaffImportValidationModal({ state, onClose, onConfirm, isSubmitting })
 // ----------------------------------------------------------------------
 // SCREEN 2 — STAFF LIST (Connected to GET /api/v1/staff, Excel Export & Import)
 // ----------------------------------------------------------------------
-function StaffList({ records = [], setRecords, forced }) {
+function StaffList({ records = [], setRecords, forced, canteenMode = false }) {
   const n = useNavigate();
   const { boards, selectedBoard } = useAcademicContext();
   const { selectedCampus, campuses, loading: campusLoading } = useCampusContext();
@@ -4127,6 +4175,8 @@ function StaffList({ records = [], setRecords, forced }) {
   const [departmentFilter, setDepartmentFilter] = useState("");
   const [designationFilter, setDesignationFilter] = useState("");
   const [staffTypeFilter, setStaffTypeFilter] = useState("");
+  const [outletFilter, setOutletFilter] = useState("");
+  const [canteenOutlets, setCanteenOutlets] = useState([]);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [page, setPage] = useState(1);
@@ -4164,7 +4214,20 @@ function StaffList({ records = [], setRecords, forced }) {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedQ, departmentFilter, designationFilter, staffTypeFilter, tab]);
+  }, [debouncedQ, departmentFilter, designationFilter, staffTypeFilter, outletFilter, tab]);
+
+  useEffect(() => {
+    if (!canteenMode) return undefined;
+    let isMounted = true;
+    canteenService.getAll()
+      .then((list) => {
+        if (isMounted && Array.isArray(list)) setCanteenOutlets(list);
+      })
+      .catch(() => {
+        if (isMounted) setCanteenOutlets([]);
+      });
+    return () => { isMounted = false; };
+  }, [canteenMode, refreshKey]);
 
   // GET /api/v1/staff Live Fetch
   useEffect(() => {
@@ -4177,8 +4240,8 @@ function StaffList({ records = [], setRecords, forced }) {
         const activeBoardId = selectedBoard?.id || selectedBoard?.boardId;
         const activeCampusId = selectedCampus?.campusId ?? selectedCampus?.id;
         const params = {
-          PageNumber: page,
-          PageSize: size,
+          PageNumber: canteenMode ? 1 : page,
+          PageSize: canteenMode ? 1000 : size,
           SortBy: "Id",
           SortOrder: "DESC",
           SearchTerm: debouncedQ || undefined,
@@ -5124,7 +5187,41 @@ function StaffList({ records = [], setRecords, forced }) {
       }
     });
 
-    return mergedList.filter((r) => {
+    return mergedList
+      .map((r) => {
+        if (!canteenMode || !r) return r;
+        const rName = r.fullName || [r.firstName, r.middleName, r.lastName].filter(Boolean).join(" ") || r.name || "";
+        let resolvedOutlet = r.assignedOutletName || r.assignedOutlet?.name || r.outletName || "";
+        let resolvedOutletId = r.assignedOutletId || r.outletId || r.canteenId || "";
+        if (!resolvedOutlet && Array.isArray(canteenOutlets) && canteenOutlets.length > 0) {
+          const matchedOutlet = canteenOutlets.find((o) => {
+            if (!o) return false;
+            if (resolvedOutletId && (String(o.outletId) === String(resolvedOutletId) || String(o.id) === String(resolvedOutletId))) {
+              return true;
+            }
+            const staffArr = Array.isArray(o.assignedStaff) ? o.assignedStaff : [];
+            const inAssigned = staffArr.some((s) =>
+              (r.id && (String(s.staffId) === String(r.id) || String(s.id) === String(r.id))) ||
+              (r.employeeId && s.employeeId && String(s.employeeId).toLowerCase() === String(r.employeeId).toLowerCase())
+            );
+            if (inAssigned) return true;
+            if (rName && (String(o.assignedChef || "").toLowerCase() === rName.toLowerCase() || String(o.assignedCashier || "").toLowerCase() === rName.toLowerCase())) {
+              return true;
+            }
+            return false;
+          });
+          if (matchedOutlet) {
+            resolvedOutlet = matchedOutlet.name || matchedOutlet.outletName || "";
+            resolvedOutletId = matchedOutlet.outletId ?? matchedOutlet.id ?? resolvedOutletId;
+          }
+        }
+        return {
+          ...r,
+          assignedOutletName: resolvedOutlet,
+          assignedOutletId: resolvedOutletId,
+        };
+      })
+      .filter((r) => {
       if (!r) return false;
       if (!isStaffMatchingBoard(r, selectedBoard, boards)) return false;
       if (!isStaffMatchingCampus(r, selectedCampus)) return false;
@@ -5138,16 +5235,34 @@ function StaffList({ records = [], setRecords, forced }) {
       ) {
         return false;
       }
+      if (canteenMode) {
+        const deptStr = String(r.department || "").toLowerCase();
+        const desigStr = String(r.designation || "").toLowerCase();
+        const roleStr = String(r.role || r.roleName || "").toLowerCase();
+        const isCanteenStaff =
+          deptStr.includes("canteen") ||
+          desigStr.includes("canteen") ||
+          desigStr.includes("cashier") ||
+          desigStr.includes("chef") ||
+          roleStr.includes("canteen") ||
+          roleStr.includes("cashier") ||
+          roleStr.includes("chef") ||
+          Boolean(r.assignedOutletName || r.assignedOutletId);
+        if (!isCanteenStaff) return false;
+        if (outletFilter && String(r.assignedOutletName || "").toLowerCase() !== outletFilter.toLowerCase()) {
+          return false;
+        }
+      }
       if (departmentFilter && r.department !== departmentFilter) return false;
       if (designationFilter && r.designation !== designationFilter) return false;
       if (staffTypeFilter && r.staffType !== staffTypeFilter) return false;
 
       const staffFullName = r.fullName || [r.firstName, r.lastName].filter(Boolean).join(" ") || r.name || "";
-      return [staffFullName, r.firstName, r.lastName, r.name, r.employeeId, r.email, r.mobile, r.department, r.designation, r.board, r.boardCode].some((v) =>
+      return [staffFullName, r.firstName, r.lastName, r.name, r.employeeId, r.email, r.mobile, r.department, r.designation, r.board, r.boardCode, r.assignedOutletName].some((v) =>
         String(v || "").toLowerCase().includes((q || "").toLowerCase()),
       );
     }).sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
-  }, [apiItems, list, currentTab, q, departmentFilter, designationFilter, staffTypeFilter, selectedBoard, boards, selectedCampus]);
+  }, [apiItems, list, currentTab, q, departmentFilter, designationFilter, staffTypeFilter, outletFilter, canteenMode, canteenOutlets, selectedBoard, boards, selectedCampus]);
 
   const [apiFilterDepts, setApiFilterDepts] = useState([]);
   const [apiFilterDesigs, setApiFilterDesigs] = useState([]);
@@ -5314,9 +5429,9 @@ function StaffList({ records = [], setRecords, forced }) {
     }
   };
 
-  const showStaffType = forced !== "Teaching" && forced !== "Non-Teaching";
+  const showStaffType = !canteenMode && forced !== "Teaching" && forced !== "Non-Teaching";
   const shown = useMemo(() => {
-    if (apiItems !== null && Array.isArray(apiItems)) {
+    if (!canteenMode && apiItems !== null && Array.isArray(apiItems)) {
       return apiItems.map((r) => {
         let empId = r.employeeId;
         if (!empId || typeof empId === "object" || empId === "[object Object]") {
@@ -5329,20 +5444,27 @@ function StaffList({ records = [], setRecords, forced }) {
         };
       });
     }
-    return rows.slice((page - 1) * size, page * size);
-  }, [apiItems, rows, page, size]);
+    return rows.slice((page - 1) * size, page * size).map((r) => ({
+      ...r,
+      fullName: r.fullName || `${r.firstName || ""} ${r.middleName ? r.middleName + " " : ""}${r.lastName || ""}`.trim(),
+    }));
+  }, [canteenMode, apiItems, rows, page, size]);
 
-  const totalRowsCount = apiItems !== null ? totalApiCount : rows.length;
+  const totalRowsCount = !canteenMode && apiItems !== null ? totalApiCount : rows.length;
 
   return (
-    <DashboardLayout
-      title={forced === "Completed" ? "Completed Profiles" : forced === "All" ? "Total Staff" : forced ? `${forced} Staff` : "Total Staff"}
-      subtitle={forced === "Completed" ? "View staff members with completed profiles." : forced === "All" || !forced ? "View, edit and manage all staff members across the institution." : `View, edit and manage ${forced.toLowerCase()} staff members.`}
+    <StaffPageShell
+      canteenMode={canteenMode}
+      title={canteenMode ? "Assign Staff" : forced === "Completed" ? "Completed Profiles" : forced === "All" ? "Total Staff" : forced ? `${forced} Staff` : "Total Staff"}
+      subtitle={canteenMode ? "Assign and manage canteen cashiers, chefs, and outlet assignments." : forced === "Completed" ? "View staff members with completed profiles." : forced === "All" || !forced ? "View, edit and manage all staff members across the institution." : `View, edit and manage ${forced.toLowerCase()} staff members.`}
       breadcrumb={["People", "Staff Management"]}
       actions={null}
     >
       <main className="staff-mock-page">
-        <Back to="/admin-dashboard/staff" label="Back to Staff Management" />
+        <Back
+          to={canteenMode ? "/canteen-manager" : "/admin-dashboard/staff"}
+          label={canteenMode ? "Back to Canteen Dashboard" : "Back to Staff Management"}
+        />
         <section className="staff-panel">
           <input
             type="file"
@@ -5378,6 +5500,15 @@ function StaffList({ records = [], setRecords, forced }) {
                   }}
                 />
               </label>
+              {canteenMode ? (
+                <select value={outletFilter} onChange={(e) => { setOutletFilter(e.target.value); setPage(1); }} aria-label="Filter by outlet">
+                  <option value="">All Outlets</option>
+                  {canteenOutlets.map((o) => {
+                    const oName = o.name || o.outletName;
+                    return oName ? <option key={o.id || o.outletId || oName} value={oName}>{oName}</option> : null;
+                  })}
+                </select>
+              ) : null}
               <select value={departmentFilter} onChange={(e) => handleDepartmentFilterChange(e.target.value)} aria-label="Filter by department">
                 <option value="">Department</option>
                 {departmentOptions.map((department) => <option key={department} value={department}>{department}</option>)}
@@ -5435,11 +5566,13 @@ function StaffList({ records = [], setRecords, forced }) {
                 className="cms-btn cms-btn-primary"
                 onClick={() =>
                   n(
-                    forced === "Teaching" || tab === "Teaching"
-                      ? "/admin-dashboard/staff/add-teaching"
-                      : forced === "Non-Teaching" || tab === "Non-Teaching"
-                        ? "/admin-dashboard/staff/add-non-teaching"
-                        : "/admin-dashboard/staff/add",
+                    canteenMode
+                      ? "/canteen-manager/assign-staff/add"
+                      : forced === "Teaching" || tab === "Teaching"
+                        ? "/admin-dashboard/staff/add-teaching"
+                        : forced === "Non-Teaching" || tab === "Non-Teaching"
+                          ? "/admin-dashboard/staff/add-non-teaching"
+                          : "/admin-dashboard/staff/add",
                   )
                 }
               >
@@ -5456,6 +5589,7 @@ function StaffList({ records = [], setRecords, forced }) {
                   <th>Board Code</th>
                   <th>Department</th>
                   <th>Designation</th>
+                  {canteenMode ? <th>Outlet</th> : null}
                   {showStaffType ? <th>Staff Type</th> : null}
                   <th>Status</th>
                   <th>Actions</th>
@@ -5464,7 +5598,7 @@ function StaffList({ records = [], setRecords, forced }) {
               <tbody>
                 {loadingList ? (
                   Array.from({ length: 6 }, (_, index) => (
-                    <SkeletonRow key={index} columns={showStaffType ? 8 : 7} />
+                    <SkeletonRow key={index} columns={showStaffType ? 8 : canteenMode ? 8 : 7} />
                   ))
                 ) : shown.length > 0 ? (
                   shown.map((r, idx) => (
@@ -5520,6 +5654,7 @@ function StaffList({ records = [], setRecords, forced }) {
                       <td>{resolveBoardCode(r, boards)}</td>
                       <td>{r.department}</td>
                       <td>{r.designation}</td>
+                      {canteenMode ? <td>{r.assignedOutletName || "—"}</td> : null}
                       {showStaffType ? <td><Badge value={r.staffType} /></td> : null}
                       <td><Badge value={r.status || "Active"} record={r} currentCampusId={activeCampusId} /></td>
                       <td>
@@ -5527,7 +5662,7 @@ function StaffList({ records = [], setRecords, forced }) {
                           const isTransferredOut = r.status === "Transferred" || (activeCampusId && String(r.transferredFromCampusId) === String(activeCampusId));
                           return (
                             <div className="row-actions">
-                              <button title="View Details" aria-label={`View Details for ${r.fullName || r.employeeId}`} onClick={() => n(`/admin-dashboard/staff/${r.id}`)}>
+                              <button title="View Details" aria-label={`View Details for ${r.fullName || r.employeeId}`} onClick={() => n(canteenMode ? `/canteen-manager/assign-staff/${r.id}` : `/admin-dashboard/staff/${r.id}`)}>
                                 <Eye />
                               </button>
                               <button 
@@ -5545,7 +5680,7 @@ function StaffList({ records = [], setRecords, forced }) {
                                   const url = window.URL.createObjectURL(new Blob([response.data], { type: "application/pdf" }));
                                   window.open(url, "_blank");
                                 } catch {
-                                  n(`/admin-dashboard/staff/${r.id}`);
+                                  n(canteenMode ? `/canteen-manager/assign-staff/${r.id}` : `/admin-dashboard/staff/${r.id}`);
                                   setTimeout(() => window.print(), 300);
                                 }
                               }}>
@@ -5562,7 +5697,7 @@ function StaffList({ records = [], setRecords, forced }) {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={showStaffType ? 8 : 7} style={{ textAlign: "center", padding: "28px", color: "var(--cms-muted)" }}>
+                    <td colSpan={showStaffType ? 8 : canteenMode ? 8 : 7} style={{ textAlign: "center", padding: "28px", color: "var(--cms-muted)" }}>
                       No staff records found.
                     </td>
                   </tr>
@@ -5674,7 +5809,7 @@ function StaffList({ records = [], setRecords, forced }) {
           setRefreshKey((k) => k + 1);
         }}
       />
-    </DashboardLayout>
+    </StaffPageShell>
   );
 }
 
@@ -6159,12 +6294,42 @@ function TeachingForm({ records, setRecords, existing }) {
 // ----------------------------------------------------------------------
 // CREATE / EDIT NON-TEACHING FORM (POST /api/v1/staff & PUT /api/v1/staff/{id})
 // ----------------------------------------------------------------------
-function NonTeachingForm({ records, setRecords, existing }) {
+function NonTeachingForm({ records, setRecords, existing, canteenMode = false }) {
   const n = useNavigate();
   const { selectedCampus, loading: campusLoading } = useCampusContext();
   const { boards, selectedBoard } = useAcademicContext();
   const { departments: apiDepts, designations: apiDesigs } = useStaffTypeOptions("Non-Teaching");
   const { roles: apiRoles, roleObjects: apiRoleObjects } = useStaffRoles("Non-Teaching");
+  const [canteenOutlets, setCanteenOutlets] = useState([]);
+
+  useEffect(() => {
+    if (!canteenMode) return undefined;
+    let isMounted = true;
+    canteenService.getAll()
+      .then((list) => {
+        if (isMounted && Array.isArray(list)) setCanteenOutlets(list);
+      })
+      .catch(() => {
+        if (isMounted) setCanteenOutlets([]);
+      });
+    return () => { isMounted = false; };
+  }, [canteenMode]);
+
+  const outletNames = useMemo(
+    () => canteenOutlets.map((o) => o.name || o.outletName).filter(Boolean),
+    [canteenOutlets]
+  );
+
+  const effectiveRoleObjects = useMemo(() => {
+    if (!canteenMode) return apiRoleObjects;
+    return apiRoleObjects.filter((r) => /(cashier|chef)/i.test(String(r?.roleName || r?.name || "")));
+  }, [canteenMode, apiRoleObjects]);
+
+  const effectiveRoles = useMemo(() => {
+    if (!canteenMode) return apiRoles;
+    const filtered = apiRoles.filter((r) => /(cashier|chef)/i.test(String(r || "")));
+    return filtered.length > 0 ? filtered : ["Canteen Cashier", "Canteen Chef"];
+  }, [canteenMode, apiRoles]);
 
   const activeCampusId = selectedCampus?.campusId || selectedCampus?.id;
   const activeCampusName = selectedCampus?.name || selectedCampus?.campusName || "";
@@ -6280,7 +6445,7 @@ function NonTeachingForm({ records, setRecords, existing }) {
   }, [values.pin]);
 
   const next = () => {
-    const currentFields = getNonTeachingStepFields(step, values);
+    const currentFields = getNonTeachingStepFields(step, values, { canteenMode, outletNames });
     const stepErrors = validateStepFields(currentFields, values, activeBoardName);
 
     if (Object.keys(stepErrors).length > 0) {
@@ -6301,7 +6466,7 @@ function NonTeachingForm({ records, setRecords, existing }) {
   const save = async () => {
     if (submitting) return;
     for (let i = 0; i < labels.length - 1; i++) {
-      const stepFields = getNonTeachingStepFields(i, values);
+      const stepFields = getNonTeachingStepFields(i, values, { canteenMode, outletNames });
       const stepErrors = validateStepFields(stepFields, values, activeBoardName);
       if (Object.keys(stepErrors).length > 0) {
         setErrors(stepErrors);
@@ -6468,7 +6633,9 @@ function NonTeachingForm({ records, setRecords, existing }) {
       } catch { }
       setToast(successMsg);
 
-      if (existing) {
+      if (canteenMode) {
+        n(`/canteen-manager/assign-staff`, { state: { toast: successMsg } });
+      } else if (existing) {
         n(`/admin-dashboard/staff/non-teaching`, { state: { toast: successMsg } });
       } else {
         n(`/admin-dashboard/staff/${record.id}`, { state: { toast: successMsg } });
@@ -6522,14 +6689,18 @@ function NonTeachingForm({ records, setRecords, existing }) {
   };
 
   return (
-    <DashboardLayout
-      title={existing ? "Edit Non-Teaching Staff" : "Add Non-Teaching Staff"}
-      subtitle="Admin completes the entire profile."
+    <StaffPageShell
+      canteenMode={canteenMode}
+      title={canteenMode ? (existing ? "Edit Canteen Staff" : "Assign Canteen Staff") : (existing ? "Edit Non-Teaching Staff" : "Add Non-Teaching Staff")}
+      subtitle={canteenMode ? "Assign Cashier or Chef to a canteen outlet." : "Admin completes the entire profile."}
       breadcrumb={["People", "Staff Management"]}
     >
       {toast ? <Toast {...resolveToastProps(toast)} onClose={() => setToast("")} /> : null}
       <main className="staff-mock-page">
-        <Back />
+        <Back
+          to={canteenMode ? "/canteen-manager/assign-staff" : "/admin-dashboard/staff"}
+          label={canteenMode ? "Back to Assign Staff" : "Back"}
+        />
         <Steps labels={labels} step={step} />
         <section className="staff-form-panel non-teaching-form">
           <header>
@@ -6541,7 +6712,7 @@ function NonTeachingForm({ records, setRecords, existing }) {
           </header>
           {step < labels.length - 1 ? (
             <div className="staff-form-grid">
-              {getNonTeachingStepFields(step, values).map((f) => (
+              {getNonTeachingStepFields(step, values, { canteenMode, outletNames }).map((f) => (
                 <Field
                   key={f[0]}
                   item={f}
@@ -6552,7 +6723,8 @@ function NonTeachingForm({ records, setRecords, existing }) {
                   forceOptional={false}
                   departmentOptions={apiDepts}
                   designationOptions={apiDesigs}
-                  roleOptions={apiRoleObjects.length > 0 ? apiRoleObjects : apiRoles}
+                  roleOptions={effectiveRoleObjects.length > 0 ? effectiveRoleObjects : effectiveRoles}
+                  outletOptions={canteenOutlets}
                   staffType="Non-Teaching"
                 />
               ))}
@@ -6563,7 +6735,7 @@ function NonTeachingForm({ records, setRecords, existing }) {
                 ...values,
                 fullName: [values.firstName, values.middleName, values.lastName].filter(Boolean).join(" "),
               }}
-              groups={labels.slice(0, labels.length - 1).map((label, index) => [label, getNonTeachingStepFields(index, values)])}
+              groups={labels.slice(0, labels.length - 1).map((label, index) => [label, getNonTeachingStepFields(index, values, { canteenMode, outletNames })])}
               onSave={(updatedRecord) => {
                 setValues((prev) => ({ ...prev, ...updatedRecord }));
               }}
@@ -6593,7 +6765,7 @@ function NonTeachingForm({ records, setRecords, existing }) {
           </footer>
         </section>
       </main>
-    </DashboardLayout>
+    </StaffPageShell>
   );
 }
 
@@ -6727,7 +6899,10 @@ function SendLink({ record, update, activity }) {
       breadcrumb={["People", "Staff Management"]}
     >
       <main className="staff-mock-page">
-        <Back to="/admin-dashboard/staff/list" />
+        <Back
+          to={canteenMode ? "/canteen-manager/assign-staff" : "/admin-dashboard/staff/list"}
+          label={canteenMode ? "Back to Assign Staff" : "Back"}
+        />
         <Steps labels={["Basic Details", "Send Link"]} step={1} />
         <section className="send-grid">
           <article className="staff-form-panel">
@@ -8849,7 +9024,7 @@ function StaffTransferModal({ staff, campuses, isOpen, onClose, onSuccess }) {
 }
 
 // ----------------------------------------------------------------------
-function Details({ record, records, setRecords, id }) {
+function Details({ record, records, setRecords, id, canteenMode = false }) {
   const { campuses } = useCampusContext();
   const [showTransferModal, setShowTransferModal] = useState(false);
   const [transferRefreshKey, setTransferRefreshKey] = useState(0);
@@ -9069,7 +9244,8 @@ function Details({ record, records, setRecords, id }) {
   };
 
   return (
-    <DashboardLayout
+    <StaffPageShell
+      canteenMode={canteenMode}
       title="Staff Details"
       subtitle="View complete staff record and profile activity."
       breadcrumb={["People", "Staff Management"]}
@@ -9096,7 +9272,10 @@ function Details({ record, records, setRecords, id }) {
       }
     >
       <main className="staff-mock-page">
-        <Back to="/admin-dashboard/staff/list" />
+        <Back
+          to={canteenMode ? "/canteen-manager/assign-staff" : "/admin-dashboard/staff/list"}
+          label={canteenMode ? "Back to Assign Staff" : "Back"}
+        />
         <section className="staff-detail-head">
           {(() => {
             const rawPhoto = activeRecord.profilePhoto || activeRecord.photo || activeRecord.photoPath || activeRecord.photoUrl || activeRecord.avatar || activeRecord.profileImage;
@@ -9189,7 +9368,7 @@ function Details({ record, records, setRecords, id }) {
         />
       </main>
       {toast ? <Toast {...resolveToastProps(toast)} onClose={() => setToast(null)} /> : null}
-    </DashboardLayout>
+    </StaffPageShell>
   );
 }
 
@@ -11734,7 +11913,7 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
 // ----------------------------------------------------------------------
 // MAIN ROOT PAGE ROUTER COMPONENT
 // ----------------------------------------------------------------------
-export default function StaffManagementPage() {
+export default function StaffManagementPage({ canteenMode = false } = {}) {
   const loc = useLocation();
   const n = useNavigate();
   const { id } = useParams();
@@ -11887,7 +12066,34 @@ export default function StaffManagementPage() {
   const p = loc.pathname.replace(/\/$/, "");
 
   let page;
-  if (p === "/admin-dashboard/staff" || p === "/admin-dashboard/faculty")
+  if (canteenMode && (p === "/canteen-manager/assign-staff" || p === "/admin-dashboard/canteen/assign-staff"))
+    page = <StaffList records={safeRecords} setRecords={setRecords} forced="Non-Teaching" canteenMode />;
+  else if (canteenMode && (p === "/canteen-manager/assign-staff/add" || p === "/admin-dashboard/canteen/assign-staff/add"))
+    page = <NonTeachingForm records={safeRecords} setRecords={setRecords} canteenMode />;
+  else if (canteenMode && p.endsWith("/edit")) {
+    if (loadingStaff && !record) {
+      page = (
+        <StaffPageShell canteenMode title="Edit Canteen Staff" breadcrumb={["Campus Canteen", "Assign Staff"]}>
+          <main className="staff-mock-page">
+            <SkeletonPage variant="form" rows={8} />
+          </main>
+        </StaffPageShell>
+      );
+    } else if (record) {
+      page = <NonTeachingForm records={safeRecords} setRecords={setRecords} existing={record} canteenMode />;
+    } else {
+      page = (
+        <StaffPageShell canteenMode title="Staff Record Not Found" breadcrumb={["Campus Canteen", "Assign Staff"]}>
+          <main className="staff-mock-page">
+            <p style={{ margin: "20px 0" }}>The requested staff record could not be found for editing.</p>
+            <button className="cms-btn cms-btn-primary" onClick={() => n("/canteen-manager/assign-staff")}>Back to Assign Staff</button>
+          </main>
+        </StaffPageShell>
+      );
+    }
+  } else if (canteenMode && (id || record))
+    page = <Details record={record} id={id} records={safeRecords} setRecords={setRecords} canteenMode />;
+  else if (p === "/admin-dashboard/staff" || p === "/admin-dashboard/faculty")
     page = <Dashboard records={safeRecords} loadingRecords={loadingRecords} />;
   else if (p === "/admin-dashboard/staff/add") page = <TypeSelect />;
   else if (p === "/admin-dashboard/staff/add-teaching")

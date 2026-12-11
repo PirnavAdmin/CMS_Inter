@@ -84,6 +84,9 @@ export const StaffOrderNotificationCard = () => {
                 >
                   {activeNotification.customerName} • {activeNotification.orderDetails}
                 </div>
+                <div style={{ marginTop: 3, fontSize: '11px', color: 'var(--text-muted, #64748b)' }}>
+                  Ordered: {activeNotification.orderDateTime}
+                </div>
                 <div
                   style={{
                     marginTop: 3,

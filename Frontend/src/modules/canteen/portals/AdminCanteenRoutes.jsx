@@ -4,6 +4,7 @@ import DashboardLayout from '@/shared/layouts/DashboardLayout/DashboardLayout.js
 import { getAuthUser } from '@/modules/auth/authStorage.js';
 import { isCanteenManagerRole } from '@/routes/ProtectedRoute.jsx';
 import { CanteenProviders } from '../app/providers/CanteenProviders';
+import { CanteenNavbarOutletPill } from '../components/common/CanteenNavbarOutletPill';
 import { FacultyProvider } from '@/modules/faculty/FacultyContext.jsx';
 import './AdminCanteenRoutes.css';
 
@@ -29,6 +30,7 @@ const FacultyLeave = lazy(() => import('@/modules/faculty/pages/FacultyLeave.jsx
 const FacultyReimbursement = lazy(() => import('@/modules/faculty/pages/FacultyReimbursement.jsx'));
 const FacultyHolidays = lazy(() => import('@/modules/faculty/pages/FacultyHolidays.jsx'));
 const FacultyProfile = lazy(() => import('@/modules/faculty/pages/FacultyProfile.jsx'));
+const StaffManagementPage = lazy(() => import('@/modules/admin/AdminFaculty/StaffManagementPage.jsx'));
 
 const buildRouteHeaders = (basePath) => [
   { prefix: `${basePath}/my-attendance`, title: 'My Attendance', subtitle: 'Daily check-in, check-out, attendance history and regularization' },
@@ -67,15 +69,17 @@ export default function AdminCanteenRoutes({ managerPortal = false }) {
   };
 
   return (
-    <DashboardLayout
-      title={headerMeta.title}
-      subtitle={headerMeta.subtitle}
-      breadcrumb={[{ label: 'Campus Canteen' }, { label: headerMeta.title }]}
-      profilePath={isManagerRoute ? '/canteen-manager/profile' : '/admin-dashboard/settings/my-profile'}
-      showBoardSelector={!isManagerRoute}
-      hidePageHeader={isManagerRoute}
-    >
-      <CanteenProviders embedded>
+    <CanteenProviders embedded>
+      <DashboardLayout
+        title={headerMeta.title}
+        subtitle={headerMeta.subtitle}
+        breadcrumb={[{ label: 'Campus Canteen' }, { label: headerMeta.title }]}
+        profilePath={isManagerRoute ? '/canteen-manager/profile' : '/admin-dashboard/settings/my-profile'}
+        showBoardSelector={!isManagerRoute}
+        extraSelectorsSlot={isManagerRoute ? <CanteenNavbarOutletPill allowSwitch /> : null}
+        actions={!isManagerRoute ? <CanteenNavbarOutletPill allowSwitch alignRight /> : null}
+        hidePageHeader={isManagerRoute}
+      >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
           {!isManagerRoute && (
             <nav className="canteen-admin-tabs" aria-label="Canteen Management navigation">
@@ -106,6 +110,10 @@ export default function AdminCanteenRoutes({ managerPortal = false }) {
               <Route path="outlets/create" element={<AddCanteenPage />} />
               <Route path="outlets/:id" element={<CanteenDetailsPage />} />
               <Route path="outlets/:id/edit" element={<EditCanteenPage />} />
+              <Route path="assign-staff" element={<StaffManagementPage canteenMode />} />
+              <Route path="assign-staff/add" element={<StaffManagementPage canteenMode />} />
+              <Route path="assign-staff/:id/edit" element={<StaffManagementPage canteenMode />} />
+              <Route path="assign-staff/:id" element={<StaffManagementPage canteenMode />} />
               <Route path="categories" element={<CategoryListPage />} />
               <Route path="categories/create" element={<AddCategoryPage />} />
               <Route path="categories/:id" element={<CategoryDetailsPage />} />
@@ -156,7 +164,7 @@ export default function AdminCanteenRoutes({ managerPortal = false }) {
             </Routes>
           </Suspense>
         </div>
-      </CanteenProviders>
-    </DashboardLayout>
+      </DashboardLayout>
+    </CanteenProviders>
   );
 }
