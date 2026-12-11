@@ -211,6 +211,7 @@ const LOCAL_ROLE_FALLBACKS = {
 const CONFIRMED_ENDPOINT_WHITELIST = new Set([
   "/api/v1/staff-attendance/leave",
   "/api/v1/dashboard/notices",
+  "/api/v1/holidays",
 ]);
 
 function resolveFallbackKey(role = "") {
@@ -252,7 +253,10 @@ function normalizeMessageResponse(data, payload, fallbackRole) {
 function buildOfflineReply(message, role) {
   const key = resolveFallbackKey(role);
   const profile = LOCAL_ROLE_FALLBACKS[key] || LOCAL_ROLE_FALLBACKS.general;
-  const lower = String(message || "").toLowerCase();
+  const lower = String(message || "")
+    .toLowerCase()
+    .replace(/\battendence\b/g, "attendance")
+    .replace(/\bexaminaton\b/g, "examination");
 
   for (const [keyword, target] of Object.entries(profile.routes)) {
     if (lower.includes(keyword)) {

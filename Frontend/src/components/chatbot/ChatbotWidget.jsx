@@ -43,6 +43,8 @@ import {
   pinChatSession,
   sendChatbotMessageStreaming,
 } from "@/api/chatbotApi.js";
+import { useCampusContext } from "@/context/CampusContext.jsx";
+import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import { useChatActions } from "./useChatActions.js";
 import "./ChatbotWidget.css";
 
@@ -222,7 +224,54 @@ function renderActionBadge(act, idx) {
       </div>
     );
   }
+  if (act.type === "EXPORT_DATA") {
+    return (
+      <div key={idx} className="cms-chatbot-action-pill">
+        <FileText size={13} />
+        <span>{act.payload?.label || "Export Triggered"}</span>
+      </div>
+    );
+  }
   return null;
+}
+
+function captureActiveScreenSummary() {
+  if (typeof document === "undefined") return "";
+  try {
+    const root =
+      document.querySelector(".cms-page-content") ||
+      document.querySelector("main") ||
+      document.querySelector("[role='main']") ||
+      document.body;
+    if (!root) return "";
+
+    const clone = root.cloneNode(true);
+    clone.querySelectorAll?.(".cms-chatbot-panel, .cms-chatbot-fab, script, style, svg").forEach((el) => el.remove());
+
+    const lines = [];
+    clone.querySelectorAll?.("h1, h2, h3, [class*='stat'], [class*='kpi'], [class*='metric'], [class*='card-title']").forEach((el) => {
+      const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (txt && txt.length >= 2 && txt.length <= 180) lines.push(txt);
+    });
+
+    clone.querySelectorAll?.("table tr").forEach((tr, idx) => {
+      if (idx > 14) return;
+      const cells = Array.from(tr.querySelectorAll("th, td"))
+        .map((c) => (c.textContent || "").replace(/\s+/g, " ").trim())
+        .filter(Boolean);
+      if (cells.length > 0) lines.push(cells.join(" | "));
+    });
+
+    if (lines.length < 3) {
+      const fallbackText = (clone.textContent || "").replace(/\s+/g, " ").trim();
+      if (fallbackText) lines.push(fallbackText.slice(0, 1800));
+    }
+
+    const joined = Array.from(new Set(lines)).join("\n");
+    return joined.length > 2800 ? joined.slice(0, 2800) : joined;
+  } catch {
+    return "";
+  }
 }
 
 function readAttachmentFile(file) {
@@ -271,6 +320,8 @@ function readAttachmentFile(file) {
 export default function ChatbotWidget() {
   const { pathname } = useLocation();
   const { executeActions } = useChatActions();
+  const { selectedCampus, selectedCampusId } = useCampusContext();
+  const { selectedAcademicYear, selectedAcademicYearId, selectedBoard } = useAcademicContext();
   const [isOpen, setIsOpen] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
@@ -1091,8 +1142,14 @@ export default function ChatbotWidget() {
       });
       setConfirmStates((prev) => ({
         ...prev,
-        [actionKey]: { status: "confirmed", message: "Completed successfully." },
+        [actionKey]: { status: "confirmed", message: "Completed successfully & updated in CMS." },
       }));
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("cms:chatbot-refresh", { detail: payload }));
+      }
+      if (typeof payload.redirectRoute === "string" && payload.redirectRoute.startsWith("/")) {
+        executeActions([{ type: "NAVIGATE", payload: { route: payload.redirectRoute, label: payload.title || "Updated Page" } }]);
+      }
     } catch (err) {
       const msg =
         err?.response?.data?.message ||
@@ -1155,6 +1212,12 @@ export default function ChatbotWidget() {
           pageContext: {
             currentRoute: pathname,
             pageTitle: typeof document !== "undefined" ? document.title : "",
+            campusId: Number(selectedCampus?.id ?? selectedCampus?.campusId ?? selectedCampusId) || undefined,
+            campusName: selectedCampus?.name || selectedCampus?.campusName || undefined,
+            academicYearId: Number(selectedAcademicYear?.id ?? selectedAcademicYear?.academicYearId ?? selectedAcademicYearId) || undefined,
+            academicYearName: selectedAcademicYear?.name || selectedAcademicYear?.yearName || selectedAcademicYear?.label || undefined,
+            boardName: selectedBoard?.name || selectedBoard?.boardName || undefined,
+            screenSummary: captureActiveScreenSummary() || undefined,
           },
           history: nextHistory.slice(0, -1),
           attachments: currentAttachments,

@@ -260,13 +260,22 @@ namespace CollegeManagement.API.Services.Implementations
 
         public async Task<int> CreateCollegeAsync(CreateCollegeRequest request, string currentUserName)
         {
+            string? adminEmail = !string.IsNullOrWhiteSpace(request.AdminEmail) ? request.AdminEmail.Trim().ToLowerInvariant() : request.Email?.Trim().ToLowerInvariant();
+            if (!string.IsNullOrWhiteSpace(adminEmail) && _tenantCatalog != null && _tenantCatalog.IsMultiTenancyEnabled)
+            {
+                var globalConflict = await _tenantCatalog.FindGlobalEmailConflictAsync(adminEmail);
+                if (globalConflict != null)
+                {
+                    string collegeLabel = !string.IsNullOrWhiteSpace(globalConflict.CollegeName) ? globalConflict.CollegeName : $"College #{globalConflict.CollegeId}";
+                    throw new Exceptions.ConflictException($"Admin email '{adminEmail}' is already registered in '{collegeLabel}' ({globalConflict.RoleName ?? "Existing Account"}). Please use a unique email address.");
+                }
+            }
+
             string plainPassword = !string.IsNullOrWhiteSpace(request.AdminPassword)
                 ? request.AdminPassword.Trim()
                 : GenerateTemporaryPassword();
             string passwordHash = PasswordHasher.HashPassword(plainPassword);
             int newCollegeId = await _repository.CreateCollegeWithAdminAsync(request, passwordHash);
-
-            string? adminEmail = !string.IsNullOrWhiteSpace(request.AdminEmail) ? request.AdminEmail : request.Email;
 
             if (newCollegeId > 0 && _tenantProvisioning != null && _tenantCatalog != null &&
                 _tenantCatalog.IsMultiTenancyEnabled && await _tenantCatalog.IsMasterCatalogAvailableAsync())
@@ -341,6 +350,17 @@ namespace CollegeManagement.API.Services.Implementations
 
         public async Task<int> CreateCollegeAdminAsync(CreateCollegeAdminRequest request, string currentUserName)
         {
+            if (!string.IsNullOrWhiteSpace(request.Email) && _tenantCatalog != null && _tenantCatalog.IsMultiTenancyEnabled)
+            {
+                var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+                var globalConflict = await _tenantCatalog.FindGlobalEmailConflictAsync(normalizedEmail);
+                if (globalConflict != null)
+                {
+                    string collegeLabel = !string.IsNullOrWhiteSpace(globalConflict.CollegeName) ? globalConflict.CollegeName : $"College #{globalConflict.CollegeId}";
+                    throw new Exceptions.ConflictException($"Email '{normalizedEmail}' is already registered in '{collegeLabel}' ({globalConflict.RoleName ?? "Existing Account"}). Each email can only be used once.");
+                }
+            }
+
             string plainPassword = !string.IsNullOrWhiteSpace(request.Password)
                 ? request.Password.Trim()
                 : GenerateTemporaryPassword();

@@ -32,6 +32,8 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly ILogger<AdminService> _logger;
         private readonly IAuthService? _authService;
         private readonly Microsoft.AspNetCore.Hosting.IWebHostEnvironment? _environment;
+        private readonly ITenantCatalogService? _tenantCatalog;
+        private readonly ITenantContext? _tenantContext;
         private readonly IUserEmailSyncService? _userEmailSyncService;
 
         private static readonly HashSet<string> AllowedImageExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -50,6 +52,8 @@ namespace CollegeManagement.API.Services.Implementations
             ILogger<AdminService> logger,
             IAuthService? authService = null,
             Microsoft.AspNetCore.Hosting.IWebHostEnvironment? environment = null,
+            ITenantCatalogService? tenantCatalog = null,
+            ITenantContext? tenantContext = null,
             IUserEmailSyncService? userEmailSyncService = null)
         {
             _adminRepository = adminRepository;
@@ -62,6 +66,8 @@ namespace CollegeManagement.API.Services.Implementations
             _logger = logger;
             _authService = authService;
             _environment = environment;
+            _tenantCatalog = tenantCatalog;
+            _tenantContext = tenantContext;
             _userEmailSyncService = userEmailSyncService;
         }
 
@@ -323,7 +329,7 @@ namespace CollegeManagement.API.Services.Implementations
             if (request.RoleId <= 0)
                 throw new ValidationException("RoleId is required and must be greater than 0.");
 
-            var normalizedEmail = request.Email.Trim();
+            var normalizedEmail = request.Email.Trim().ToLowerInvariant();
 
             // 1. Dynamic Role Validation from Roles table
             var role = await _userRepository.GetRoleByIdAsync(request.RoleId);
@@ -338,7 +344,7 @@ namespace CollegeManagement.API.Services.Implementations
                 throw new ValidationException($"Role '{role.RoleName}' (RoleId: {role.RoleId}) cannot be assigned to an Administrator account. Please select a valid Admin-domain role.");
             }
 
-            // 2. Uniqueness checks in admins and Users
+            // 2. Uniqueness checks across admins, Users, Staff, Students, and global multi-tenant directory
             var existingAdmin = await _adminRepository.GetByEmailAsync(normalizedEmail);
             if (existingAdmin != null)
             {
@@ -349,6 +355,25 @@ namespace CollegeManagement.API.Services.Implementations
             if (existingUser != null)
             {
                 throw new InvalidOperationException($"Email address '{normalizedEmail}' is already registered to a user account.");
+            }
+
+            var activeStaffWithEmail = await _context.Staffs
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .AnyAsync(s => !s.IsDeleted && s.Email != null && s.Email.Trim().ToLower() == normalizedEmail);
+            if (activeStaffWithEmail)
+            {
+                throw new InvalidOperationException($"Email address '{normalizedEmail}' is already registered to a staff account. Each email can only be used once.");
+            }
+
+            if (_tenantCatalog != null && _tenantCatalog.IsMultiTenancyEnabled)
+            {
+                var globalConflict = await _tenantCatalog.FindGlobalEmailConflictAsync(normalizedEmail, _tenantContext?.CollegeId);
+                if (globalConflict != null)
+                {
+                    string collegeLabel = !string.IsNullOrWhiteSpace(globalConflict.CollegeName) ? globalConflict.CollegeName : $"College #{globalConflict.CollegeId}";
+                    throw new InvalidOperationException($"Email address '{normalizedEmail}' is already registered in '{collegeLabel}'. Each email can only be used once.");
+                }
             }
 
             // 3. Atomic Transaction: admins + Users
@@ -409,6 +434,17 @@ namespace CollegeManagement.API.Services.Implementations
 
             // 4. Post-Commit: Send initial credentials email with the EXACT provisioned temporary password
             var adminDisplayName = string.IsNullOrWhiteSpace(request.FullName) ? normalizedEmail.Split('@')[0] : request.FullName.Trim();
+            if (_tenantCatalog != null && _tenantCatalog.IsMultiTenancyEnabled && _tenantContext?.CollegeId is > 0)
+            {
+                await _tenantCatalog.UpsertUserDirectoryEntriesAsync(
+                    _tenantContext.CollegeId.Value,
+                    provisioningResult.UserId > 0 ? provisioningResult.UserId : null,
+                    normalizedEmail,
+                    role.RoleName,
+                    string.Equals(role.RoleName, "Super Admin", StringComparison.OrdinalIgnoreCase),
+                    true);
+            }
+
             if (!string.IsNullOrWhiteSpace(provisioningResult.TemporaryPassword))
             {
                 try
