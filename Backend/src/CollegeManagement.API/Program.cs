@@ -169,6 +169,7 @@ builder.Services.AddSingleton<ITenantCatalogService, TenantCatalogService>();
 builder.Services.AddSingleton<ITenantJobRunner, TenantJobRunner>();
 builder.Services.AddSingleton<ITenantProvisioningService, TenantProvisioningService>();
 builder.Services.AddSingleton<ITenantMigrationService, TenantMigrationService>();
+builder.Services.AddScoped<IUserEmailSyncService, UserEmailSyncService>();
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 var serverVersion = new MySqlServerVersion(new Version(8, 0, 30));

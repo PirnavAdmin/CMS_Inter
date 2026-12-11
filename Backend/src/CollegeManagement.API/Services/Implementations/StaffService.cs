@@ -56,6 +56,8 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly INotificationService _notificationService;
         private readonly IAuditLoggingService _auditLogger;
         private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor? _httpContextAccessor;
+        private readonly ITenantCatalogService? _tenantCatalogService;
+        private readonly ITenantContext? _tenantContext;
 
         private const decimal HoursPerClassPeriod = 1.0m;
         private const long MaxPhotoFileSizeBytes = 5 * 1024 * 1024; // 5 MB
@@ -82,7 +84,9 @@ namespace CollegeManagement.API.Services.Implementations
             INumberSeriesService numberSeriesService,
             INotificationService notificationService,
             IAuditLoggingService auditLogger,
-            Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null)
+            Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null,
+            ITenantCatalogService? tenantCatalogService = null,
+            ITenantContext? tenantContext = null)
         {
             _staffRepository = staffRepository;
             _allocationRepository = allocationRepository;
@@ -103,6 +107,166 @@ namespace CollegeManagement.API.Services.Implementations
             _notificationService = notificationService;
             _auditLogger = auditLogger;
             _httpContextAccessor = httpContextAccessor;
+            _tenantCatalogService = tenantCatalogService;
+            _tenantContext = tenantContext;
+        }
+
+        private async Task<int?> ResolveEffectiveCollegeIdAsync(int? campusId = null)
+        {
+            if (_tenantContext?.CollegeId is > 0)
+            {
+                return _tenantContext.CollegeId.Value;
+            }
+            var (resolvedCollegeId, _) = await ResolveTenantInstitutionAsync(campusId);
+            return resolvedCollegeId ?? ResolveCallerCollegeId();
+        }
+
+        private async Task<(bool Available, string? ConflictMessage)> CheckEmailConflictInternalAsync(
+            string? rawEmail,
+            int? excludeStaffId = null,
+            int? excludeUserId = null,
+            int? campusId = null)
+        {
+            if (string.IsNullOrWhiteSpace(rawEmail)) return (true, null);
+
+            var cleanEmail = rawEmail.Trim();
+            if (cleanEmail.EndsWith("@college.local", StringComparison.OrdinalIgnoreCase))
+            {
+                bool staffUnique = await _staffRepository.IsEmailUniqueAsync(cleanEmail, excludeStaffId);
+                if (!staffUnique)
+                    return (false, $"Email address '{cleanEmail}' is already registered to a staff record.");
+                var userExist = await _userRepository.GetByEmailAsync(cleanEmail);
+                if (userExist != null && (!excludeStaffId.HasValue || userExist.StaffId != excludeStaffId.Value) && (!excludeUserId.HasValue || userExist.UserId != excludeUserId.Value))
+                    return (false, $"Email address '{cleanEmail}' is already registered to an existing authentication account.");
+                return (true, null);
+            }
+
+            if (excludeStaffId.HasValue && !excludeUserId.HasValue)
+            {
+                var linkedUser = await _userRepository.GetByStaffIdAsync(excludeStaffId.Value);
+                if (linkedUser != null) excludeUserId = linkedUser.UserId;
+            }
+
+            var (hasLocalConflict, localMessage) = await _staffRepository.FindEmailConflictAsync(cleanEmail, excludeStaffId, excludeUserId);
+            if (hasLocalConflict)
+            {
+                return (false, localMessage ?? $"Email address '{cleanEmail}' is already registered.");
+            }
+
+            if (_tenantCatalogService != null && _tenantCatalogService.IsMultiTenancyEnabled)
+            {
+                var effectiveCollegeId = await ResolveEffectiveCollegeIdAsync(campusId);
+                var globalConflict = await _tenantCatalogService.FindGlobalEmailConflictAsync(cleanEmail, effectiveCollegeId, excludeUserId);
+                if (globalConflict != null)
+                {
+                    string collegeLabel = !string.IsNullOrWhiteSpace(globalConflict.CollegeName) ? globalConflict.CollegeName : $"College #{globalConflict.CollegeId}";
+                    string roleLabel = !string.IsNullOrWhiteSpace(globalConflict.RoleName) ? $" (Role: {globalConflict.RoleName})" : string.Empty;
+                    return (false, $"Email address '{cleanEmail}' is already registered in '{collegeLabel}'{roleLabel}. Each email can only be used once across all roles, campuses, and colleges.");
+                }
+            }
+
+            return (true, null);
+        }
+
+        private async Task ValidateEmailAvailableOrThrowAsync(
+            string? rawEmail,
+            int? excludeStaffId = null,
+            int? excludeUserId = null,
+            int? campusId = null)
+        {
+            var (available, message) = await CheckEmailConflictInternalAsync(rawEmail, excludeStaffId, excludeUserId, campusId);
+            if (!available)
+            {
+                throw new ConflictException(message ?? $"Email address '{rawEmail?.Trim()}' is already registered.");
+            }
+        }
+
+        private async Task SyncStaffDirectorySafeAsync(Staff staff, int? userId, string? roleName, bool isActive)
+        {
+            if (_tenantCatalogService == null || !_tenantCatalogService.IsMultiTenancyEnabled || staff == null)
+            {
+                return;
+            }
+
+            try
+            {
+                int? effectiveCollegeId = await ResolveEffectiveCollegeIdAsync(staff.CampusId);
+                if (!effectiveCollegeId.HasValue || effectiveCollegeId.Value <= 0)
+                {
+                    return;
+                }
+
+                if (!isActive)
+                {
+                    if (userId.HasValue && userId.Value > 0)
+                    {
+                        await _tenantCatalogService.RemoveUserDirectoryEntriesAsync(effectiveCollegeId.Value, userId.Value);
+                    }
+                    return;
+                }
+
+                if (string.IsNullOrWhiteSpace(staff.Email) || staff.Email.EndsWith("@college.local", StringComparison.OrdinalIgnoreCase))
+                {
+                    return;
+                }
+
+                var extras = new List<(string Identifier, string Type)>();
+                if (!string.IsNullOrWhiteSpace(staff.EmployeeId))
+                {
+                    extras.Add((staff.EmployeeId.Trim(), "EmployeeId"));
+                }
+
+                await _tenantCatalogService.UpsertUserDirectoryEntriesAsync(
+                    effectiveCollegeId.Value,
+                    userId,
+                    staff.Email.Trim().ToLowerInvariant(),
+                    roleName ?? staff.Designation ?? staff.StaffType ?? "Staff",
+                    false,
+                    true,
+                    extras);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Non-fatal directory sync skipped for StaffId {StaffId}", staff.Id);
+            }
+        }
+
+        public Task<(bool Available, string? Message)> CheckEmailAvailabilityAsync(string email, int? excludeStaffId = null)
+        {
+            return CheckEmailConflictInternalAsync(email, excludeStaffId, null, null);
+        }
+
+        public async Task<Dictionary<string, string>> CheckEmailsAvailabilityAsync(IEnumerable<string> emails, int? excludeStaffId = null)
+        {
+            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var cleanList = (emails ?? Array.Empty<string>())
+                .Where(e => !string.IsNullOrWhiteSpace(e))
+                .Select(e => e.Trim().ToLowerInvariant())
+                .Distinct()
+                .ToList();
+
+            if (cleanList.Count == 0) return result;
+
+            var localConflicts = await _staffRepository.FindBatchEmailConflictsAsync(cleanList, excludeStaffId);
+            foreach (var kv in localConflicts)
+            {
+                result[kv.Key] = kv.Value;
+            }
+
+            var remaining = cleanList.Where(e => !result.ContainsKey(e)).ToList();
+            if (remaining.Count > 0 && _tenantCatalogService != null && _tenantCatalogService.IsMultiTenancyEnabled)
+            {
+                var effectiveCollegeId = await ResolveEffectiveCollegeIdAsync();
+                var globalConflicts = await _tenantCatalogService.FindGlobalEmailConflictsAsync(remaining, effectiveCollegeId);
+                foreach (var kv in globalConflicts)
+                {
+                    string collegeLabel = !string.IsNullOrWhiteSpace(kv.Value.CollegeName) ? kv.Value.CollegeName : $"College #{kv.Value.CollegeId}";
+                    string roleLabel = !string.IsNullOrWhiteSpace(kv.Value.RoleName) ? $" (Role: {kv.Value.RoleName})" : string.Empty;
+                    result[kv.Key] = $"Already registered in '{collegeLabel}'{roleLabel}.";
+                }
+            }
+
+            return result;
         }
 
         private int? ResolveCallerCollegeId()
@@ -624,29 +788,17 @@ namespace CollegeManagement.API.Services.Implementations
 
             if (!string.IsNullOrWhiteSpace(dto.Email))
             {
-                if (!await _staffRepository.IsEmailUniqueAsync(dto.Email))
+                dto.Email = dto.Email.Trim().ToLowerInvariant();
+                if (dto.Email.EndsWith("@college.local", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (dto.Email.EndsWith("@college.local", StringComparison.OrdinalIgnoreCase))
+                    if (!await _staffRepository.IsEmailUniqueAsync(dto.Email) || await _userRepository.GetByEmailAsync(dto.Email) != null)
                     {
                         dto.Email = $"{Regex.Replace(employeeId.ToLowerInvariant(), @"[^a-z0-9]", "")}_{Guid.NewGuid().ToString("N").Substring(0, 4)}@college.local";
-                    }
-                    else
-                    {
-                        throw new ConflictException($"Email address '{dto.Email}' is already registered to a staff record.");
                     }
                 }
-
-                var existingUser = await _userRepository.GetByEmailAsync(dto.Email.Trim());
-                if (existingUser != null)
+                else
                 {
-                    if (dto.Email.EndsWith("@college.local", StringComparison.OrdinalIgnoreCase))
-                    {
-                        dto.Email = $"{Regex.Replace(employeeId.ToLowerInvariant(), @"[^a-z0-9]", "")}_{Guid.NewGuid().ToString("N").Substring(0, 4)}@college.local";
-                    }
-                    else
-                    {
-                        throw new ConflictException($"Email address '{dto.Email}' is already registered to an existing authentication account.");
-                    }
+                    await ValidateEmailAvailableOrThrowAsync(dto.Email, null, null, targetCampusId);
                 }
             }
 
@@ -958,8 +1110,10 @@ namespace CollegeManagement.API.Services.Implementations
             });
 
             // ==================================================================================
-            // POST-COMMIT: Initial Credential Onboarding Email Delivery
+            // POST-COMMIT: Initial Credential Onboarding Email Delivery + Tenant Directory Sync
             // ==================================================================================
+            await SyncStaffDirectorySafeAsync(staff, provResult.UserId, assignedRole?.RoleName ?? "Staff", true);
+
             var (initialEmailSent, initialEmailError) = await DispatchInitialStaffEmailAsync(
                 staff,
                 assignedRole?.RoleName ?? "Staff",
@@ -1003,20 +1157,18 @@ namespace CollegeManagement.API.Services.Implementations
             }
 
             // Uniqueness Validations - only check if fields are actually changed to avoid false conflicts with legacy records
-            var normalizedNewEmail = dto.Email?.Trim().ToUpperInvariant() ?? string.Empty;
-            var normalizedOldEmail = existingStaff.Email?.Trim().ToUpperInvariant() ?? string.Empty;
+            var normalizedNewEmail = dto.Email?.Trim().ToLowerInvariant() ?? string.Empty;
+            var normalizedOldEmail = existingStaff.Email?.Trim().ToLowerInvariant() ?? string.Empty;
             bool emailChanged = !string.IsNullOrWhiteSpace(normalizedNewEmail) && !string.Equals(normalizedNewEmail, normalizedOldEmail, StringComparison.OrdinalIgnoreCase);
+
+            if (!string.IsNullOrWhiteSpace(dto.Email))
+            {
+                dto.Email = normalizedNewEmail;
+            }
 
             if (emailChanged && !string.IsNullOrWhiteSpace(dto.Email))
             {
-                if (!await _staffRepository.IsEmailUniqueAsync(dto.Email, id))
-                    throw new ConflictException($"Email address '{dto.Email}' is already registered to another staff member.");
-
-                var existingUserWithNewEmail = await _userRepository.GetByEmailAsync(normalizedNewEmail);
-                if (existingUserWithNewEmail != null && existingUserWithNewEmail.StaffId != id)
-                {
-                    throw new ConflictException($"Email address '{dto.Email}' is already registered to another authentication account.");
-                }
+                await ValidateEmailAvailableOrThrowAsync(dto.Email, id, null, dto.CampusId ?? existingStaff.CampusId);
             }
 
             var cleanNewMobile = dto.Mobile?.Trim() ?? string.Empty;
@@ -1433,21 +1585,40 @@ namespace CollegeManagement.API.Services.Implementations
                 await transaction.CommitAsync();
             });
 
+            if (emailChanged && _userEmailSyncService != null)
+            {
+                await _userEmailSyncService.SyncEmailChangeAsync(new EmailChangeSyncRequest
+                {
+                    CollegeId = ResolveCallerCollegeId(),
+                    StaffId = existingStaff.Id,
+                    OldEmail = normalizedOldEmail,
+                    NewEmail = normalizedNewEmail,
+                    RoleName = updatedRole?.RoleName,
+                    EmployeeId = existingStaff.EmployeeId,
+                    Phone = existingStaff.Mobile
+                });
+            }
+
             var refreshedStaff = await _staffRepository.GetByIdAsync(existingStaff.Id) ?? existingStaff;
+            var linkedUserAfterUpdate = await _userRepository.GetByStaffIdAsync(id);
+            var resolvedRoleAfterUpdate = updatedRole?.RoleName ?? linkedUserAfterUpdate?.Role?.RoleName;
+            if (linkedUserAfterUpdate != null && string.IsNullOrWhiteSpace(resolvedRoleAfterUpdate) && linkedUserAfterUpdate.RoleId > 0)
+            {
+                resolvedRoleAfterUpdate = (await _userRepository.GetRoleByIdAsync(linkedUserAfterUpdate.RoleId))?.RoleName;
+            }
+            bool isStaffActiveAfterUpdate = !string.Equals(refreshedStaff.Status?.Trim(), "Inactive", StringComparison.OrdinalIgnoreCase);
+            await SyncStaffDirectorySafeAsync(refreshedStaff, linkedUserAfterUpdate?.UserId, resolvedRoleAfterUpdate, isStaffActiveAfterUpdate);
+
             var responseDto = _mapper.Map<StaffResponseDto>(refreshedStaff);
             if (updatedRole != null)
             {
                 responseDto.RoleId = updatedRole.RoleId;
                 responseDto.RoleName = updatedRole.RoleName;
             }
-            else
+            else if (linkedUserAfterUpdate != null && linkedUserAfterUpdate.RoleId > 0)
             {
-                var linkedUser = await _userRepository.GetByStaffIdAsync(id);
-                if (linkedUser != null && linkedUser.RoleId > 0)
-                {
-                    responseDto.RoleId = linkedUser.RoleId;
-                    responseDto.RoleName = linkedUser.Role?.RoleName ?? (await _userRepository.GetRoleByIdAsync(linkedUser.RoleId))?.RoleName;
-                }
+                responseDto.RoleId = linkedUserAfterUpdate.RoleId;
+                responseDto.RoleName = resolvedRoleAfterUpdate;
             }
             return responseDto;
         }
@@ -1457,6 +1628,8 @@ namespace CollegeManagement.API.Services.Implementations
             var staff = await _staffRepository.GetByIdAsync(id);
             if (staff == null)
                 throw new NotFoundException($"Staff record with ID {id} not found.");
+
+            var linkedUser = await _userRepository.GetByStaffIdAsync(id);
 
             var deleteStrategy = _context.Database.CreateExecutionStrategy();
             await deleteStrategy.ExecuteAsync(async () =>
@@ -1473,6 +1646,8 @@ namespace CollegeManagement.API.Services.Implementations
                 await transaction.CommitAsync();
             });
 
+            await SyncStaffDirectorySafeAsync(staff, linkedUser?.UserId, null, false);
+
             return true;
         }
 
@@ -1488,11 +1663,12 @@ namespace CollegeManagement.API.Services.Implementations
             var expiresAt = sentAt.AddHours(validityHours);
             var validityDays = (int)Math.Ceiling(validityHours / 24.0);
 
-            var toEmail = !string.IsNullOrWhiteSpace(dto.Email) ? dto.Email.Trim() : staff.Email;
+            var toEmail = !string.IsNullOrWhiteSpace(dto.Email) ? dto.Email.Trim().ToLowerInvariant() : staff.Email;
             var toMobile = !string.IsNullOrWhiteSpace(dto.Mobile) ? dto.Mobile.Trim() : staff.Mobile;
 
             if (!string.IsNullOrWhiteSpace(toEmail) && !string.Equals(staff.Email, toEmail, StringComparison.OrdinalIgnoreCase))
             {
+                await ValidateEmailAvailableOrThrowAsync(toEmail, staff.Id, null, staff.CampusId);
                 staff.Email = toEmail;
             }
             if (!string.IsNullOrWhiteSpace(toMobile) && !string.Equals(staff.Mobile, toMobile, StringComparison.OrdinalIgnoreCase))
@@ -1555,8 +1731,9 @@ namespace CollegeManagement.API.Services.Implementations
 
                         if (!string.Equals(existingUser.Email, toEmail, StringComparison.OrdinalIgnoreCase))
                         {
-                            await _userRepository.UpdateEmailByStaffIdAsync(staff.Id, toEmail.Trim().ToUpperInvariant());
-                            existingUser.Email = toEmail.Trim().ToUpperInvariant();
+                            var normalizedSendEmail = toEmail.Trim().ToLowerInvariant();
+                            await _userRepository.UpdateEmailByStaffIdAsync(staff.Id, normalizedSendEmail);
+                            existingUser.Email = normalizedSendEmail;
                         }
 
                         if (existingUser.IsActive && existingUser.IsFirstLogin && !staff.ProfileLinkSentAt.HasValue)
@@ -1642,6 +1819,9 @@ namespace CollegeManagement.API.Services.Implementations
                 staff.ProfileStatus = "PendingLink";
             }
             await _staffRepository.UpdateAsync(staff);
+
+            var syncedUser = await _userRepository.GetByStaffIdAsync(staff.Id);
+            await SyncStaffDirectorySafeAsync(staff, syncedUser?.UserId, syncedUser?.Role?.RoleName ?? staff.Designation ?? staff.StaffType, syncedUser?.IsActive ?? true);
 
             return new SendProfileLinkResponseDto
             {
@@ -2371,7 +2551,7 @@ namespace CollegeManagement.API.Services.Implementations
                         var cleanEmp = Regex.Replace((empId ?? fName).ToLowerInvariant(), @"[^a-z0-9]", "");
                         if (string.IsNullOrWhiteSpace(cleanEmp)) cleanEmp = "staff";
                         email = $"{cleanEmp}@college.local";
-                        while (toAdd.Any(x => x.Email.Equals(email, StringComparison.OrdinalIgnoreCase)) || !await _staffRepository.IsEmailUniqueAsync(email))
+                        while (toAdd.Any(x => x.Email.Equals(email, StringComparison.OrdinalIgnoreCase)) || !await _staffRepository.IsEmailUniqueAsync(email) || await _userRepository.GetByEmailAsync(email) != null)
                         {
                             email = $"{cleanEmp}_{Guid.NewGuid().ToString("N").Substring(0, 4)}@college.local";
                         }
@@ -2385,9 +2565,18 @@ namespace CollegeManagement.API.Services.Implementations
                 }
                 else
                 {
-                    if (toAdd.Any(x => x.Email.Equals(email, StringComparison.OrdinalIgnoreCase)) || !await _staffRepository.IsEmailUniqueAsync(email))
+                    email = email.Trim().ToLowerInvariant();
+                    if (toAdd.Any(x => x.Email.Equals(email, StringComparison.OrdinalIgnoreCase)))
                     {
-                        result.Errors.Add(new StaffImportRowError { RowNumber = rowNumber, StaffName = fName, ErrorMessage = $"Email '{email}' is already registered." });
+                        result.Errors.Add(new StaffImportRowError { RowNumber = rowNumber, StaffName = fName, ErrorMessage = $"Duplicate email '{email}' in this file." });
+                        result.FailedRowsCount++;
+                        continue;
+                    }
+
+                    var (emailAvailable, emailConflictMsg) = await CheckEmailConflictInternalAsync(email, null, null, campusId);
+                    if (!emailAvailable)
+                    {
+                        result.Errors.Add(new StaffImportRowError { RowNumber = rowNumber, StaffName = fName, ErrorMessage = emailConflictMsg ?? $"Email '{email}' is already registered." });
                         result.FailedRowsCount++;
                         continue;
                     }
@@ -2517,6 +2706,7 @@ namespace CollegeManagement.API.Services.Implementations
                 await _staffRepository.AddRangeAsync(toAdd);
                 var facultyRole = await _userRepository.GetRoleByNameAsync("Faculty") ?? await _userRepository.GetRoleByIdAsync(4);
                 var staffRole = await _userRepository.GetRoleByNameAsync("Staff") ?? facultyRole;
+                int provisionedCount = 0;
 
                 foreach (var importedStaff in toAdd)
                 {
@@ -2537,6 +2727,8 @@ namespace CollegeManagement.API.Services.Implementations
 
                         if (provRes.Success && !string.IsNullOrWhiteSpace(provRes.TemporaryPassword))
                         {
+                            provisionedCount++;
+                            await SyncStaffDirectorySafeAsync(importedStaff, provRes.UserId, assignedRole.RoleName, true);
                             var (sent, err) = await DispatchInitialStaffEmailAsync(importedStaff, assignedRole.RoleName, provRes.TemporaryPassword);
                             if (sent)
                             {
@@ -2549,12 +2741,33 @@ namespace CollegeManagement.API.Services.Implementations
                                     result.EmailWarnings.Add($"{importedStaff.EmployeeId} ({importedStaff.Email}): {err}");
                             }
                         }
+                        else
+                        {
+                            // Clean up unprovisioned orphan staff record so partial failures never leave duplicate emails
+                            try
+                            {
+                                await _staffRepository.SoftDeleteAsync(importedStaff);
+                            }
+                            catch { }
+                            if (string.Equals(importedStaff.StaffType, "Teaching", StringComparison.OrdinalIgnoreCase))
+                                result.TeachingImported = Math.Max(0, result.TeachingImported - 1);
+                            else
+                                result.NonTeachingImported = Math.Max(0, result.NonTeachingImported - 1);
+                            result.FailedRowsCount++;
+                            result.Errors.Add(new StaffImportRowError
+                            {
+                                EmployeeId = importedStaff.EmployeeId,
+                                StaffName = $"{importedStaff.FirstName} {importedStaff.LastName}".Trim(),
+                                ErrorMessage = provRes.ErrorMessage ?? $"Email '{importedStaff.Email}' could not be provisioned."
+                            });
+                        }
                     }
                 }
 
-                result.Success = true;
-                result.SummaryMessage = $"Successfully imported {toAdd.Count} staff members ({result.TeachingImported} Teaching, {result.NonTeachingImported} Non-Teaching). Credential emails sent: {result.EmailsSent}" +
-                    (result.EmailsFailed > 0 ? $", failed/skipped: {result.EmailsFailed}." : ".");
+                result.Success = provisionedCount > 0;
+                result.SummaryMessage = provisionedCount > 0
+                    ? $"Successfully imported {provisionedCount} staff members ({result.TeachingImported} Teaching, {result.NonTeachingImported} Non-Teaching). Credential emails sent: {result.EmailsSent}" + (result.EmailsFailed > 0 ? $", failed/skipped: {result.EmailsFailed}." : ".")
+                    : "No valid staff records could be imported due to validation/email conflicts.";
             }
             else
             {

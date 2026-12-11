@@ -812,7 +812,8 @@ namespace CollegeManagement.API.Services.Implementations
                 };
             }
 
-            var existingUser = await _userRepository.GetByEmailAsync(request.Email);
+            var normalizedRegEmail = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+            var existingUser = await _userRepository.GetByEmailAsync(normalizedRegEmail);
             if (existingUser != null)
             {
                 return new AuthResult
@@ -820,6 +821,19 @@ namespace CollegeManagement.API.Services.Implementations
                     Status = false,
                     Message = "Email address is already registered."
                 };
+            }
+
+            if (_tenantCatalogService != null && _tenantCatalogService.IsMultiTenancyEnabled)
+            {
+                var globalConflict = await _tenantCatalogService.FindGlobalEmailConflictAsync(normalizedRegEmail, _tenantContext?.CollegeId);
+                if (globalConflict != null)
+                {
+                    return new AuthResult
+                    {
+                        Status = false,
+                        Message = "Email address is already registered in another college account."
+                    };
+                }
             }
 
             var role = await _userRepository.GetRoleByNameAsync(request.Role);

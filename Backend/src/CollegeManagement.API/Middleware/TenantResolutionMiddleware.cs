@@ -153,7 +153,11 @@ namespace CollegeManagement.API.Middleware
                 || path.Equals("/api/auth/forgot-password", StringComparison.OrdinalIgnoreCase)
                 || path.Equals("/api/auth/verify-otp", StringComparison.OrdinalIgnoreCase)
                 || path.Equals("/api/auth/reset-password", StringComparison.OrdinalIgnoreCase)
-                || path.Equals("/api/auth/register", StringComparison.OrdinalIgnoreCase);
+                || path.Equals("/api/auth/register", StringComparison.OrdinalIgnoreCase)
+                || path.Equals("/api/admin/login", StringComparison.OrdinalIgnoreCase)
+                || path.Equals("/api/admin/forgot-password", StringComparison.OrdinalIgnoreCase)
+                || path.Equals("/api/admin/verify-otp", StringComparison.OrdinalIgnoreCase)
+                || path.Equals("/api/admin/reset-password", StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool IsSuperAdminUser(ClaimsPrincipal user)
