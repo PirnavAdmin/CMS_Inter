@@ -453,6 +453,7 @@ const canteenManagerMenu = [
       { to: "/canteen-manager/orders", label: "Orders", icon: attendanceIcon, moduleKey: "canteen-orders", legacyModuleKey: "canteen-management" },
       { to: "/canteen-manager/inventory", label: "Inventory", icon: Boxes, moduleKey: "canteen-inventory", legacyModuleKey: "canteen-management" },
       { to: "/canteen-manager/outlets", label: "Outlets", icon: sectionsIcon, moduleKey: "canteen-outlets", legacyModuleKey: "canteen-management" },
+      { to: "/canteen-manager/assign-staff", label: "Assign Staff", icon: staffIcon, moduleKey: "canteen-assign-staff", legacyModuleKey: "canteen-management" },
       { to: "/canteen-manager/categories", label: "Categories", icon: generatedSidebarIcons.groups, moduleKey: "canteen-categories", legacyModuleKey: "canteen-management" },
       { to: "/canteen-manager/reports", label: "Reports", icon: reportsAnalyticsIcon, moduleKey: "canteen-reports", legacyModuleKey: "canteen-management" },
       { to: "/canteen-manager/feedback", label: "Feedback", icon: settingsTemplatesIcon, moduleKey: "canteen-feedback", legacyModuleKey: "canteen-management" },
