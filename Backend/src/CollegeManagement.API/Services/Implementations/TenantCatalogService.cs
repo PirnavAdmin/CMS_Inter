@@ -643,6 +643,19 @@ namespace CollegeManagement.API.Services.Implementations
                 await using var conn = new MySqlConnection(MasterConnectionString);
                 await conn.OpenAsync(ct);
 
+                if (userId.HasValue && userId.Value > 0 && !string.IsNullOrWhiteSpace(canonicalEmail))
+                {
+                    var normalizedNewEmail = canonicalEmail.Trim().ToLowerInvariant();
+                    await conn.ExecuteAsync(new CommandDefinition(@"
+                        DELETE FROM UserTenantDirectory
+                        WHERE CollegeId = @CollegeId
+                          AND UserId = @UserId
+                          AND IdentifierType = 'Email'
+                          AND NormalizedIdentifier <> @NewEmail;",
+                        new { CollegeId = collegeId, UserId = userId.Value, NewEmail = normalizedNewEmail },
+                        cancellationToken: ct));
+                }
+
                 foreach (var (normId, idType) in items.Distinct())
                 {
                     await conn.ExecuteAsync(new CommandDefinition(@"
@@ -693,6 +706,272 @@ namespace CollegeManagement.API.Services.Implementations
             {
                 _logger.LogWarning(ex, "Failed deactivating UserTenantDirectory for CollegeId {CollegeId}, UserId {UserId}", collegeId, userId);
             }
+        }
+
+        public async Task<GlobalEmailConflict?> FindGlobalEmailConflictAsync(
+            string rawEmail,
+            int? excludeCollegeId = null,
+            int? excludeUserId = null,
+            CancellationToken ct = default)
+        {
+            if (string.IsNullOrWhiteSpace(rawEmail) || !IsMultiTenancyEnabled || !await IsMasterCatalogAvailableAsync(ct))
+            {
+                return null;
+            }
+
+            var norm = rawEmail.Trim().ToLowerInvariant();
+            if (norm.EndsWith("@college.local", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            try
+            {
+                await using var masterConn = new MySqlConnection(MasterConnectionString);
+                var dirMatch = await masterConn.QueryFirstOrDefaultAsync<dynamic>(new CommandDefinition(@"
+                    SELECT d.CollegeId, COALESCE(t.CollegeName, CASE WHEN d.CollegeId = 0 THEN 'Platform Super Admin' ELSE CONCAT('College #', d.CollegeId) END) AS CollegeName,
+                           d.UserId, d.RoleName, d.IsActive
+                    FROM UserTenantDirectory d
+                    LEFT JOIN Tenants t ON d.CollegeId = t.CollegeId
+                    WHERE d.NormalizedIdentifier = @Email
+                      AND d.IdentifierType = 'Email'
+                      AND (d.IsSuperAdmin = 1 OR t.IsActive = 1)
+                      AND (
+                            @ExcludeCollegeId IS NULL
+                            OR d.CollegeId <> @ExcludeCollegeId
+                            OR (@ExcludeUserId IS NOT NULL AND d.UserId IS NOT NULL AND d.UserId <> @ExcludeUserId)
+                          )
+                    ORDER BY d.IsActive DESC, d.Id ASC
+                    LIMIT 1;",
+                    new { Email = norm, ExcludeCollegeId = excludeCollegeId, ExcludeUserId = excludeUserId },
+                    cancellationToken: ct));
+
+                if (dirMatch != null)
+                {
+                    return new GlobalEmailConflict(
+                        Convert.ToInt32(dirMatch.CollegeId),
+                        (string?)dirMatch.CollegeName,
+                        dirMatch.UserId != null ? Convert.ToInt32(dirMatch.UserId) : null,
+                        (string?)dirMatch.RoleName,
+                        "UserTenantDirectory");
+                }
+
+                // Fallback probe across other active tenant DBs for un-indexed legacy/recently added users/staff/admins
+                var tenants = await GetAllActiveTenantsAsync(ct);
+                var targetTenants = tenants
+                    .Where(t => !excludeCollegeId.HasValue || t.CollegeId != excludeCollegeId.Value)
+                    .ToList();
+
+                if (targetTenants.Count == 0) return null;
+
+                var probes = targetTenants.Select(async tenant =>
+                {
+                    try
+                    {
+                        await using var conn = new MySqlConnection(tenant.ConnectionString);
+                        await conn.OpenAsync(ct);
+
+                        var uRow = await conn.QueryFirstOrDefaultAsync<dynamic>(new CommandDefinition(@"
+                            SELECT u.UserId, r.RoleName
+                            FROM Users u
+                            LEFT JOIN Roles r ON u.RoleId = r.RoleId
+                            WHERE LOWER(TRIM(u.Email)) = @Email
+                            LIMIT 1;",
+                            new { Email = norm }, cancellationToken: ct));
+
+                        if (uRow != null)
+                        {
+                            int? uid = uRow.UserId != null ? Convert.ToInt32(uRow.UserId) : null;
+                            string? rName = (string?)uRow.RoleName ?? "User";
+                            await UpsertUserDirectoryEntriesAsync(tenant.CollegeId, uid, norm, rName, string.Equals(rName, "Super Admin", StringComparison.OrdinalIgnoreCase), true, null, ct);
+                            return new GlobalEmailConflict(tenant.CollegeId, tenant.CollegeName, uid, rName, "Users");
+                        }
+
+                        var sRow = await conn.QueryFirstOrDefaultAsync<dynamic>(new CommandDefinition(@"
+                            SELECT Id, StaffType, Designation
+                            FROM Staff
+                            WHERE LOWER(TRIM(Email)) = @Email AND IsDeleted = 0
+                            LIMIT 1;",
+                            new { Email = norm }, cancellationToken: ct));
+
+                        if (sRow != null)
+                        {
+                            string? rName = (string?)sRow.Designation ?? (string?)sRow.StaffType ?? "Staff";
+                            await UpsertUserDirectoryEntriesAsync(tenant.CollegeId, null, norm, rName, false, true, null, ct);
+                            return new GlobalEmailConflict(tenant.CollegeId, tenant.CollegeName, null, rName, "Staff");
+                        }
+
+                        var aRow = await conn.QueryFirstOrDefaultAsync<dynamic>(new CommandDefinition(@"
+                            SELECT id
+                            FROM admins
+                            WHERE LOWER(TRIM(Email)) = @Email
+                            LIMIT 1;",
+                            new { Email = norm }, cancellationToken: ct));
+
+                        if (aRow != null)
+                        {
+                            await UpsertUserDirectoryEntriesAsync(tenant.CollegeId, null, norm, "Admin", false, true, null, ct);
+                            return new GlobalEmailConflict(tenant.CollegeId, tenant.CollegeName, null, "Admin", "Admins");
+                        }
+
+                        var stRow = await conn.QueryFirstOrDefaultAsync<dynamic>(new CommandDefinition(@"
+                            SELECT StudentId
+                            FROM Students
+                            WHERE LOWER(TRIM(Email)) = @Email AND IsDeleted = 0
+                            LIMIT 1;",
+                            new { Email = norm }, cancellationToken: ct));
+
+                        if (stRow != null)
+                        {
+                            await UpsertUserDirectoryEntriesAsync(tenant.CollegeId, null, norm, "Student", false, true, null, ct);
+                            return new GlobalEmailConflict(tenant.CollegeId, tenant.CollegeName, null, "Student", "Students");
+                        }
+
+                        return null;
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogDebug(ex, "Cross-tenant email probe skipped for CollegeId {CollegeId}", tenant.CollegeId);
+                        return null;
+                    }
+                });
+
+                var hits = await Task.WhenAll(probes);
+                return hits.FirstOrDefault(h => h != null);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Global email conflict lookup failed for {Email}", norm);
+                return null;
+            }
+        }
+
+        public async Task<Dictionary<string, GlobalEmailConflict>> FindGlobalEmailConflictsAsync(
+            IEnumerable<string> rawEmails,
+            int? excludeCollegeId = null,
+            CancellationToken ct = default)
+        {
+            var result = new Dictionary<string, GlobalEmailConflict>(StringComparer.OrdinalIgnoreCase);
+            if (!IsMultiTenancyEnabled || !await IsMasterCatalogAvailableAsync(ct))
+            {
+                return result;
+            }
+
+            var normalizedList = (rawEmails ?? Array.Empty<string>())
+                .Where(e => !string.IsNullOrWhiteSpace(e))
+                .Select(e => e.Trim().ToLowerInvariant())
+                .Where(e => !e.EndsWith("@college.local", StringComparison.OrdinalIgnoreCase))
+                .Distinct()
+                .ToList();
+
+            if (normalizedList.Count == 0) return result;
+
+            try
+            {
+                await using var masterConn = new MySqlConnection(MasterConnectionString);
+                var rows = await masterConn.QueryAsync<dynamic>(new CommandDefinition(@"
+                    SELECT d.NormalizedIdentifier, d.CollegeId,
+                           COALESCE(t.CollegeName, CASE WHEN d.CollegeId = 0 THEN 'Platform Super Admin' ELSE CONCAT('College #', d.CollegeId) END) AS CollegeName,
+                           d.UserId, d.RoleName
+                    FROM UserTenantDirectory d
+                    LEFT JOIN Tenants t ON d.CollegeId = t.CollegeId
+                    WHERE d.NormalizedIdentifier IN @Emails
+                      AND d.IdentifierType = 'Email'
+                      AND (d.IsSuperAdmin = 1 OR t.IsActive = 1)
+                      AND (@ExcludeCollegeId IS NULL OR d.CollegeId <> @ExcludeCollegeId);",
+                    new { Emails = normalizedList, ExcludeCollegeId = excludeCollegeId },
+                    cancellationToken: ct));
+
+                foreach (var r in rows)
+                {
+                    string key = ((string)r.NormalizedIdentifier).Trim().ToLowerInvariant();
+                    if (!result.ContainsKey(key))
+                    {
+                        result[key] = new GlobalEmailConflict(
+                            Convert.ToInt32(r.CollegeId),
+                            (string?)r.CollegeName,
+                            r.UserId != null ? Convert.ToInt32(r.UserId) : null,
+                            (string?)r.RoleName,
+                            "UserTenantDirectory");
+                    }
+                }
+
+                var remaining = normalizedList.Where(e => !result.ContainsKey(e)).ToList();
+                if (remaining.Count > 0)
+                {
+                    var tenants = await GetAllActiveTenantsAsync(ct);
+                    var targetTenants = tenants
+                        .Where(t => !excludeCollegeId.HasValue || t.CollegeId != excludeCollegeId.Value)
+                        .ToList();
+
+                    if (targetTenants.Count > 0)
+                    {
+                        var probes = targetTenants.Select(async tenant =>
+                        {
+                            var found = new List<(string Email, GlobalEmailConflict Conflict)>();
+                            try
+                            {
+                                await using var conn = new MySqlConnection(tenant.ConnectionString);
+                                await conn.OpenAsync(ct);
+
+                                var uRows = await conn.QueryAsync<dynamic>(new CommandDefinition(@"
+                                    SELECT LOWER(TRIM(u.Email)) AS NormEmail, u.UserId, r.RoleName
+                                    FROM Users u
+                                    LEFT JOIN Roles r ON u.RoleId = r.RoleId
+                                    WHERE LOWER(TRIM(u.Email)) IN @Emails;",
+                                    new { Emails = remaining }, cancellationToken: ct));
+                                foreach (var u in uRows)
+                                {
+                                    found.Add(((string)u.NormEmail, new GlobalEmailConflict(tenant.CollegeId, tenant.CollegeName, u.UserId != null ? Convert.ToInt32(u.UserId) : null, (string?)u.RoleName ?? "User", "Users")));
+                                }
+
+                                var sRows = await conn.QueryAsync<dynamic>(new CommandDefinition(@"
+                                    SELECT LOWER(TRIM(Email)) AS NormEmail, Designation, StaffType
+                                    FROM Staff
+                                    WHERE LOWER(TRIM(Email)) IN @Emails AND IsDeleted = 0;",
+                                    new { Emails = remaining }, cancellationToken: ct));
+                                foreach (var s in sRows)
+                                {
+                                    string rName = (string?)s.Designation ?? (string?)s.StaffType ?? "Staff";
+                                    found.Add(((string)s.NormEmail, new GlobalEmailConflict(tenant.CollegeId, tenant.CollegeName, null, rName, "Staff")));
+                                }
+
+                                var aRows = await conn.QueryAsync<dynamic>(new CommandDefinition(@"
+                                    SELECT LOWER(TRIM(Email)) AS NormEmail
+                                    FROM admins
+                                    WHERE LOWER(TRIM(Email)) IN @Emails;",
+                                    new { Emails = remaining }, cancellationToken: ct));
+                                foreach (var a in aRows)
+                                {
+                                    found.Add(((string)a.NormEmail, new GlobalEmailConflict(tenant.CollegeId, tenant.CollegeName, null, "Admin", "Admins")));
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                _logger.LogDebug(ex, "Batch cross-tenant email probe skipped for CollegeId {CollegeId}", tenant.CollegeId);
+                            }
+                            return found;
+                        });
+
+                        foreach (var tenantHits in await Task.WhenAll(probes))
+                        {
+                            foreach (var (emailKey, conflict) in tenantHits)
+                            {
+                                if (!result.ContainsKey(emailKey))
+                                {
+                                    result[emailKey] = conflict;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Batch global email conflict lookup failed.");
+            }
+
+            return result;
         }
 
         public async Task RecordMigrationAsync(int collegeId, string migrationKey, bool success, string? details = null, CancellationToken ct = default)

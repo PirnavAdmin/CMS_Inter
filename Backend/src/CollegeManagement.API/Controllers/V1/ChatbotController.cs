@@ -91,4 +91,92 @@ public class ChatbotController : ControllerBase
         var result = await _chatbotService.ProcessMessageAsync(request, User, cancellationToken);
         return Ok(new { Status = true, Data = result });
     }
+
+    [HttpPatch("sessions/{sessionId}/pin")]
+    public async Task<IActionResult> SetSessionPinned(
+        [FromRoute] string sessionId,
+        [FromBody] ChatSessionPinRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId) || sessionId.Trim().Length > 64)
+        {
+            return BadRequest(new { Status = false, Message = "A valid sessionId is required." });
+        }
+
+        var updated = await _chatbotService.SetSessionPinnedAsync(sessionId, request?.IsPinned ?? false, User, cancellationToken);
+        if (!updated)
+        {
+            return NotFound(new { Status = false, Message = "Chat session not found." });
+        }
+
+        return Ok(new { Status = true, Message = (request?.IsPinned ?? false) ? "Conversation pinned." : "Conversation unpinned." });
+    }
+
+    [HttpDelete("sessions/{sessionId}")]
+    public async Task<IActionResult> DeleteSession(
+        [FromRoute] string sessionId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId) || sessionId.Trim().Length > 64)
+        {
+            return BadRequest(new { Status = false, Message = "A valid sessionId is required." });
+        }
+
+        var deleted = await _chatbotService.DeleteSessionAsync(sessionId, User, cancellationToken);
+        if (!deleted)
+        {
+            return NotFound(new { Status = false, Message = "Chat session not found." });
+        }
+
+        return Ok(new { Status = true, Message = "Conversation deleted." });
+    }
+
+    [HttpGet("images/quota")]
+    public async Task<IActionResult> GetImageQuota(CancellationToken cancellationToken = default)
+    {
+        var quota = await _chatbotService.GetImageQuotaAsync(User, cancellationToken);
+        return Ok(new { Status = true, Data = quota });
+    }
+
+    [HttpPost("images/enhance-prompt")]
+    public async Task<IActionResult> EnhanceImagePrompt(
+        [FromBody] EnhanceImagePromptRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!ModelState.IsValid || string.IsNullOrWhiteSpace(request?.Prompt))
+        {
+            return BadRequest(new { Status = false, Message = "Prompt is required." });
+        }
+
+        try
+        {
+            var result = await _chatbotService.EnhanceImagePromptAsync(request.Prompt, User, cancellationToken);
+            return Ok(new { Status = true, Data = result });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { Status = false, Message = ex.Message });
+        }
+    }
+
+    [HttpPost("images/generate")]
+    public async Task<IActionResult> GenerateImages(
+        [FromBody] GenerateImageRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        if (!ModelState.IsValid || string.IsNullOrWhiteSpace(request?.Prompt))
+        {
+            return BadRequest(new { Status = false, Message = "Prompt is required." });
+        }
+
+        try
+        {
+            var result = await _chatbotService.GenerateImagesAsync(request, User, cancellationToken);
+            return Ok(new { Status = true, Data = result });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { Status = false, Message = ex.Message });
+        }
+    }
 }

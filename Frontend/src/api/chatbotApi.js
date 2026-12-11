@@ -57,9 +57,9 @@ const LOCAL_ROLE_FALLBACKS = {
   },
   faculty: {
     role: "Faculty Portal",
-    personaTitle: "Faculty Copilot",
+    personaTitle: "Faculty Co-Pilot",
     welcomeMessage:
-      "Hello! I'm **Faculty Copilot** (`CampusAI`). Ask me about your teaching timetable, today's classes, exam duties, attendance, leave balance, payslips, syllabus topics, or attach a file anytime.",
+      "Hello! I'm **Faculty Co-Pilot**. Ask me about your teaching timetable, today's classes, exam duties, attendance, leave balance, payslips, syllabus topics, or attach a file anytime.",
     routes: {
       timetable: { route: "/faculty-dashboard/timetable", label: "Teaching Timetable" },
       class: { route: "/faculty-dashboard/classes", label: "My Classes" },
@@ -240,6 +240,8 @@ function normalizeMessageResponse(data, payload, fallbackRole) {
     sessionId: data.sessionId ?? data.SessionId ?? payload.sessionId ?? "default",
     resolvedRole: data.resolvedRole ?? data.ResolvedRole ?? fallbackRole,
     usedAiModel: Boolean(data.usedAiModel ?? data.UsedAiModel),
+    usedWebSearch: Boolean(data.usedWebSearch ?? data.UsedWebSearch),
+    citations: data.citations ?? data.Citations ?? [],
     dataSourcesUsed: data.dataSourcesUsed ?? data.DataSourcesUsed ?? [],
     reply: data.reply ?? data.Reply ?? "",
     actions: data.actions ?? data.Actions ?? [],
@@ -322,6 +324,8 @@ export async function fetchChatSessions(limit = 20) {
       createdAt: s.createdAt ?? s.CreatedAt,
       lastMessageAt: s.lastMessageAt ?? s.LastMessageAt,
       messageCount: Number(s.messageCount ?? s.MessageCount ?? 0),
+      isPinned: Boolean(s.isPinned ?? s.IsPinned),
+      pinnedAt: s.pinnedAt ?? s.PinnedAt ?? null,
     }));
   } catch {
     return [];
@@ -472,4 +476,45 @@ export async function executeConfirmedChatAction({ endpoint, method = "POST", bo
   });
 
   return response.data;
+}
+
+export async function pinChatSession(sessionId, isPinned) {
+  const response = await apiClient.patch(
+    apiEndpoints.chatbot.pinSession(sessionId),
+    { isPinned: Boolean(isPinned) },
+    { skipGlobalLoader: true }
+  );
+  return response.data;
+}
+
+export async function deleteChatSession(sessionId) {
+  const response = await apiClient.delete(apiEndpoints.chatbot.deleteSession(sessionId), {
+    skipGlobalLoader: true,
+  });
+  return response.data;
+}
+
+export async function fetchImageQuota() {
+  const response = await apiClient.get(apiEndpoints.chatbot.imageQuota, {
+    skipGlobalLoader: true,
+  });
+  return response.data?.data ?? response.data?.Data ?? { dailyLimit: 5, usedToday: 0, remainingToday: 5 };
+}
+
+export async function enhanceImagePrompt(prompt) {
+  const response = await apiClient.post(
+    apiEndpoints.chatbot.enhanceImagePrompt,
+    { prompt },
+    { skipGlobalLoader: true }
+  );
+  return response.data?.data ?? response.data?.Data;
+}
+
+export async function generateChatbotImages({ prompt, quantity = 1, sessionId = null }) {
+  const response = await apiClient.post(
+    apiEndpoints.chatbot.generateImages,
+    { prompt, quantity, sessionId },
+    { skipGlobalLoader: true }
+  );
+  return response.data?.data ?? response.data?.Data;
 }
