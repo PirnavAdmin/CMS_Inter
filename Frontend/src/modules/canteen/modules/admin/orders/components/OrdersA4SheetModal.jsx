@@ -98,22 +98,20 @@ export const OrdersA4SheetModal = ({
       setIsGeneratingPDF(true);
       const sourceEl = document.getElementById('printable-orders-a4-sheet');
       if (!sourceEl) {
-        window.print();
+        handlePrint();
         return;
       }
 
       let html2canvasModule = null;
       let jsPDF = null;
       try {
-        const h2cPkg = 'html2canvas';
-        const jspdfPkg = 'jspdf';
-        const h2c = await import(/* @vite-ignore */ h2cPkg);
+        const h2c = await import('html2canvas');
         html2canvasModule = h2c.default || h2c;
-        const jspdfMod = await import(/* @vite-ignore */ jspdfPkg);
+        const jspdfMod = await import('jspdf');
         jsPDF = jspdfMod.jsPDF || jspdfMod.default;
       } catch (e) {
         console.warn('Direct PDF export library unavailable, using print fallback:', e);
-        window.print();
+        handlePrint();
         return;
       }
 
@@ -174,8 +172,8 @@ export const OrdersA4SheetModal = ({
       doc.addImage(imgData, 'PNG', margin, margin, printWidth, Math.min(printHeight, pageHeight - margin * 2), undefined, 'NONE');
       doc.save(filename);
     } catch (err) {
-      console.error('PDF generation error, falling back to window.print():', err);
-      window.print();
+      console.error('PDF generation error, falling back to print:', err);
+      handlePrint();
     } finally {
       setIsGeneratingPDF(false);
     }

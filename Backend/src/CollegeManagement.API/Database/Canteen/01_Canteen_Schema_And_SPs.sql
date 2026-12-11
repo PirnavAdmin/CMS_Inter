@@ -542,6 +542,9 @@ INSERT IGNORE INTO `Permissions` (`Module`, `SubModule`, `Screen`, `ScreenCode`,
 ('Canteen', 'Canteen Management', 'Canteen Feedback', 'canteen-feedback', 'Edit', 'canteen.feedback.edit', 'Resolve Feedback Tickets', 'Canteen', 647),
 ('Canteen', 'Canteen Management', 'Canteen Settings', 'canteen-settings', 'View', 'canteen.settings.view', 'View Canteen Settings', 'Canteen', 650),
 ('Canteen', 'Canteen Management', 'Canteen Settings', 'canteen-settings', 'Edit', 'canteen.settings.edit', 'Modify Canteen Rules & Payments', 'Canteen', 651),
+('Canteen', 'Canteen Management', 'Canteen Wallets', 'canteen-wallets', 'View', 'canteen.wallets.view', 'View Canteen Wallets & Balances', 'Canteen', 652),
+('Canteen', 'Canteen Management', 'Canteen Wallets', 'canteen-wallets', 'Add', 'canteen.wallets.add', 'Top Up & Credit Canteen Wallets', 'Canteen', 653),
+('Canteen', 'Canteen Management', 'Canteen Wallets', 'canteen-wallets', 'Edit', 'canteen.wallets.edit', 'Verify & Adjust Canteen Wallets', 'Canteen', 654),
 -- POS & Kitchen Operations
 ('Canteen', 'Canteen POS', 'Cashier POS Terminal', 'canteen-pos', 'View', 'canteen.pos.view', 'Access Cashier POS Terminal', 'Canteen', 660),
 ('Canteen', 'Canteen POS', 'Cashier POS Terminal', 'canteen-pos', 'Add', 'canteen.pos.add', 'Create Walk-in POS Orders', 'Canteen', 661),
@@ -561,6 +564,22 @@ FROM `Roles` r
 CROSS JOIN `Permissions` p
 WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Canteen Manager', 'Canteen Admin')
   AND p.`Module` = 'Canteen';
+
+-- Canteen Manager / Canteen Admin: Assign Staff (staff-management) + HR & Self Service
+INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)
+SELECT r.`RoleId`, p.`PermissionId`
+FROM `Roles` r
+CROSS JOIN `Permissions` p
+WHERE r.`RoleName` IN ('Canteen Manager', 'Canteen Admin')
+  AND p.`PermissionCode` IN (
+    'staff.management.view', 'staff.management.add', 'staff.management.edit', 'staff.management.delete',
+    'staff.records.nonteaching.view', 'staff.records.nonteaching.add', 'staff.records.nonteaching.edit', 'staff.records.nonteaching.delete',
+    'staff.records.onboarding.view', 'staff.records.onboarding.add', 'staff.records.onboarding.edit', 'staff.records.onboarding.delete',
+    'staff.records.profile.view', 'staff.records.profile.add', 'staff.records.profile.edit', 'staff.records.profile.delete',
+    'staff.attendance.my.view', 'staff.attendance.my.add',
+    'staff.leave.apply.view', 'staff.leave.apply.add', 'staff.leave.apply.edit',
+    'staff.reimbursement.submit.view', 'staff.reimbursement.submit.add'
+  );
 
 -- Principal (15): View Canteen Management + Ordering
 INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)
@@ -638,6 +657,16 @@ INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt
 SELECT r.`RoleId`, 'dashboard', 'Dashboard', UTC_TIMESTAMP()
 FROM `Roles` r
 WHERE r.`RoleName` IN ('Canteen Manager', 'Canteen Admin', 'Canteen Chef', 'Canteen Staff', 'Cashier');
+
+INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt`)
+SELECT r.`RoleId`, 'staff-management', 'Assign Staff', UTC_TIMESTAMP()
+FROM `Roles` r
+WHERE r.`RoleName` IN ('Canteen Manager', 'Canteen Admin');
+
+INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt`)
+SELECT r.`RoleId`, 'canteen-wallets', 'Canteen Wallets', UTC_TIMESTAMP()
+FROM `Roles` r
+WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Canteen Manager', 'Canteen Admin', 'Cashier');
 
 -- ------------------------------------------------------------------------------
 -- PART 4: CANTEEN STORED PROCEDURES (All prefixed with sp_Canteen_*)
