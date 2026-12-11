@@ -29,6 +29,7 @@ const FacultyLeave = lazy(() => import('@/modules/faculty/pages/FacultyLeave.jsx
 const FacultyReimbursement = lazy(() => import('@/modules/faculty/pages/FacultyReimbursement.jsx'));
 const FacultyHolidays = lazy(() => import('@/modules/faculty/pages/FacultyHolidays.jsx'));
 const FacultyProfile = lazy(() => import('@/modules/faculty/pages/FacultyProfile.jsx'));
+const StaffManagementPage = lazy(() => import('@/modules/admin/AdminFaculty/StaffManagementPage.jsx'));
 
 const buildRouteHeaders = (basePath) => [
   { prefix: `${basePath}/my-attendance`, title: 'My Attendance', subtitle: 'Daily check-in, check-out, attendance history and regularization' },
@@ -106,6 +107,10 @@ export default function AdminCanteenRoutes({ managerPortal = false }) {
               <Route path="outlets/create" element={<AddCanteenPage />} />
               <Route path="outlets/:id" element={<CanteenDetailsPage />} />
               <Route path="outlets/:id/edit" element={<EditCanteenPage />} />
+              <Route path="assign-staff" element={<StaffManagementPage canteenMode />} />
+              <Route path="assign-staff/add" element={<StaffManagementPage canteenMode />} />
+              <Route path="assign-staff/:id/edit" element={<StaffManagementPage canteenMode />} />
+              <Route path="assign-staff/:id" element={<StaffManagementPage canteenMode />} />
               <Route path="categories" element={<CategoryListPage />} />
               <Route path="categories/create" element={<AddCategoryPage />} />
               <Route path="categories/:id" element={<CategoryDetailsPage />} />

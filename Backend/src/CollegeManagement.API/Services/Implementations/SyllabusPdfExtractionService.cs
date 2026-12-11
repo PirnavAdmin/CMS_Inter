@@ -56,6 +56,10 @@ namespace CollegeManagement.API.Services.Implementations
             @"(?:[\(\[\-–—,:]\s*)?(\d{1,3})\s*(?:periods?|hrs?|hours?|classes|lectures?)\s*[\)\]]?\.?$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+        private static readonly Regex StandalonePeriodMetadataRegex = new(
+            @"^(?:(?:estimated|total|teaching)\s+)*(?:periods?|classes|lectures?)(?:\s*[:=\-]\s*|\s+)(\d{1,3})$|^(\d{1,3})\s*(?:periods?|classes|lectures?)$",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
         private static readonly Regex NoiseLineRegex = new(
             @"^(?:page\s*\d+(?:\s*(?:of|/)\s*\d+)?|\d+\s*/\s*\d+|[-_=~\.\s]{3,}|https?://\S+)$",
             RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -344,10 +348,16 @@ namespace CollegeManagement.API.Services.Implementations
                 if (currentChapter == null)
                 {
                     // Before first heading: ignore metadata headers unless nothing else gets parsed
-                    if (!IsDocumentHeaderMetadata(line))
+                    if (!IsDocumentHeaderMetadata(line) && !TryParseStandalonePeriodMetadata(line, out _))
                     {
                         looseLines.Add(line);
                     }
+                    continue;
+                }
+
+                if (TryParseStandalonePeriodMetadata(line, out int standalonePeriods))
+                {
+                    currentChapter.EstimatedPeriods = standalonePeriods;
                     continue;
                 }
 
@@ -522,6 +532,16 @@ namespace CollegeManagement.API.Services.Implementations
                 periods = Math.Clamp(parsed, 0, 1000);
                 text = text[..match.Index].Trim();
             }
+        }
+
+        private static bool TryParseStandalonePeriodMetadata(string line, out int periods)
+        {
+            periods = 0;
+            var match = StandalonePeriodMetadataRegex.Match(line.Trim());
+            var value = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
+            if (!match.Success || !int.TryParse(value, out int parsed)) return false;
+            periods = Math.Clamp(parsed, 0, 1000);
+            return true;
         }
 
         private static string CleanHeadingPunctuation(string value)

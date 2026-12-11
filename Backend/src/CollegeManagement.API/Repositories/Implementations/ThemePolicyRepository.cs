@@ -4,6 +4,7 @@ using System.Data.Common;
 using System.Threading.Tasks;
 using CollegeManagement.API.Data;
 using CollegeManagement.API.Repositories.Interfaces;
+using CollegeManagement.API.Services.Interfaces;
 using Dapper;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
@@ -16,17 +17,27 @@ namespace CollegeManagement.API.Repositories.Implementations
         private readonly AppDbContext _context;
         private readonly ILogger<ThemePolicyRepository> _logger;
         private readonly IHttpContextAccessor? _httpContextAccessor;
+        private readonly ITenantContext? _tenantContext;
         private static bool _tableEnsured = false;
 
-        public ThemePolicyRepository(AppDbContext context, ILogger<ThemePolicyRepository> logger, IHttpContextAccessor? httpContextAccessor = null)
+        public ThemePolicyRepository(
+            AppDbContext context,
+            ILogger<ThemePolicyRepository> logger,
+            IHttpContextAccessor? httpContextAccessor = null,
+            ITenantContext? tenantContext = null)
         {
             _context = context;
             _logger = logger;
             _httpContextAccessor = httpContextAccessor;
+            _tenantContext = tenantContext;
         }
 
         private int? ResolveCollegeId()
         {
+            if (_tenantContext is { IsResolved: true, CollegeId: > 0 })
+            {
+                return _tenantContext.CollegeId;
+            }
             var claim = _httpContextAccessor?.HttpContext?.User?.FindFirst("CollegeId")?.Value
                      ?? _httpContextAccessor?.HttpContext?.User?.FindFirst("collegeId")?.Value;
             if (int.TryParse(claim, out int cid) && cid > 0) return cid;
@@ -50,16 +61,16 @@ namespace CollegeManagement.API.Repositories.Implementations
             {
                 const string sql = @"
                     CREATE TABLE IF NOT EXISTS `ThemePolicy` (
-                        `Id` INT NOT NULL PRIMARY KEY DEFAULT 1,
+                        `Id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                        `CollegeId` INT NOT NULL DEFAULT 1,
                         `ThemeMode` VARCHAR(20) NOT NULL DEFAULT 'independent',
                         `AdminPalette` VARCHAR(30) NOT NULL DEFAULT 'olive',
                         `AdminCustomColor` VARCHAR(10) NULL,
                         `AdminDarkMode` VARCHAR(10) NOT NULL DEFAULT 'light',
                         `UpdatedBy` INT NULL,
-                        `UpdatedAt` DATETIME NULL
-                    );
-                    INSERT IGNORE INTO `ThemePolicy` (`Id`, `ThemeMode`, `AdminPalette`, `AdminCustomColor`, `AdminDarkMode`)
-                    VALUES (1, 'independent', 'olive', NULL, 'light');";
+                        `UpdatedAt` DATETIME NULL,
+                        UNIQUE KEY `ux_ThemePolicy_CollegeId` (`CollegeId`)
+                    );";
 
                 await conn.ExecuteAsync(sql);
                 _tableEnsured = true;

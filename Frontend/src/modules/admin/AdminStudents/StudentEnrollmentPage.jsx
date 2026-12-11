@@ -288,7 +288,14 @@ const validate = (form) => {
     else if (value && value.length > 100) errors[key] = `${label} cannot exceed 100 characters.`;
     else if (value && !personNamePattern.test(value)) errors[key] = required ? "Enter a valid student name." : `Enter a valid ${label.toLowerCase()}.`;
   };
-  const mobile = (key, label) => { if (form[key].trim() && !/^\d{10}$/.test(form[key].trim())) errors[key] = `${label} must be exactly 10 digits.`; };
+  const isValidIndianMobile = (val) => {
+    const digits = String(val ?? "").trim();
+    if (!/^[6-9]\d{9}$/.test(digits)) return false;
+    if (/^(\d)\1{9}$/.test(digits)) return false;
+    if (digits === "9876543210" || digits === "6789012345") return false;
+    return true;
+  };
+  const mobile = (key, label) => { if (form[key].trim() && !isValidIndianMobile(form[key])) errors[key] = `${label} must be a valid 10-digit number starting with 6-9.`; };
   person("studentName", "Student name", true);
   if (!form.gender) errors.gender = "Gender is required.";
   if (!form.dateOfBirth) errors.dateOfBirth = "Date of birth is required.";
@@ -318,6 +325,16 @@ const validate = (form) => {
   if (form.fatherEmail.trim() && !emailPattern.test(form.fatherEmail.trim())) errors.fatherEmail = "Enter a valid father email address.";
   if (form.motherEmail.trim() && !emailPattern.test(form.motherEmail.trim())) errors.motherEmail = "Enter a valid mother email address.";
   if (form.parentGuardianEmail.trim() && !emailPattern.test(form.parentGuardianEmail.trim())) errors.parentGuardianEmail = "Enter a valid guardian email address.";
+  if (form.previousSchool.trim().length > 100) errors.previousSchool = "Previous school cannot exceed 100 characters.";
+  if (form.previousBoard.trim().length > 80) errors.previousBoard = "Previous board cannot exceed 80 characters.";
+  if (String(form.previousYearOfPassing || "").trim()) {
+    const yearText = String(form.previousYearOfPassing).trim();
+    const yr = Number(yearText);
+    const currentYear = new Date().getFullYear();
+    if (!/^\d{4}$/.test(yearText) || !Number.isInteger(yr) || yr < 1950 || yr > currentYear) {
+      errors.previousYearOfPassing = `Year of passing must be between 1950 and ${currentYear}.`;
+    }
+  }
   if (form.previousPercentage && (Number(form.previousPercentage) < 0 || Number(form.previousPercentage) > 100)) errors.previousPercentage = "Percentage must be between 0 and 100.";
   return errors;
 };
@@ -713,7 +730,7 @@ export default function StudentEnrollmentPage({ id, embedded = false, onCancel, 
       {allocationLookupError && (form.studentType === "Residential" || (form.studentType === "Non-Residential" && form.transportRequired === "Yes")) ? <small className="student-allocation-lookup-error student-profile-full">{allocationLookupError}</small> : null}
     </ProfileSection>
     <ProfileSection title="Previous Education">
-      <Field label="Previous School"><input value={form.previousSchool} onChange={change("previousSchool")} /></Field><Field label="Previous Hall Ticket Number"><input value={form.previousHallTicketNumber} onChange={change("previousHallTicketNumber")} /></Field><Field label="Previous Board"><input value={form.previousBoard} onChange={change("previousBoard")} /></Field><Field label="Previous Year of Passing" {...field("previousYearOfPassing")}><input type="number" min="1900" max={new Date().getFullYear()} value={form.previousYearOfPassing} onChange={change("previousYearOfPassing")} /></Field><Field label="Previous Percentage" {...field("previousPercentage")}><input type="number" min="0" max="100" step="0.01" value={form.previousPercentage} onChange={change("previousPercentage")} /></Field>
+      <Field label="Previous School" {...field("previousSchool")}><input value={form.previousSchool} onChange={change("previousSchool")} maxLength="100" /></Field><Field label="Previous Hall Ticket Number"><input value={form.previousHallTicketNumber} onChange={change("previousHallTicketNumber")} maxLength="50" /></Field><Field label="Previous Board" {...field("previousBoard")}><input value={form.previousBoard} onChange={change("previousBoard")} maxLength="80" /></Field><Field label="Previous Year of Passing" {...field("previousYearOfPassing")}><input type="number" min="1950" max={new Date().getFullYear()} value={form.previousYearOfPassing} onChange={change("previousYearOfPassing")} /></Field><Field label="Previous Percentage" {...field("previousPercentage")}><input type="number" min="0" max="100" step="0.01" value={form.previousPercentage} onChange={change("previousPercentage")} /></Field>
     </ProfileSection>
     <ProfileSection title="Address"><Field label="Address" className="student-profile-full" {...field("address")}><textarea value={form.address} onChange={change("address")} rows="3" maxLength="250" /></Field><Field label="City" {...field("city")}><input value={form.city} onChange={change("city")} maxLength="100" /></Field><Field label="District" {...field("district")}><input value={form.district} onChange={change("district")} maxLength="100" /></Field><Field label="State" {...field("state")}><input value={form.state} onChange={change("state")} maxLength="100" /></Field><Field label="Pincode" {...field("pincode")}><input type="text" inputMode="numeric" maxLength="6" value={form.pincode} onChange={numericChange("pincode", 6)} /></Field></ProfileSection>
     <ProfileSection title="Parent Details"><Field label="Father Name" {...field("fatherName")}><input value={form.fatherName} onChange={change("fatherName")} maxLength="100" /></Field><Field label="Father Occupation" {...field("fatherOccupation")}><input value={form.fatherOccupation} onChange={change("fatherOccupation")} maxLength="100" /></Field><Field label="Father Mobile" {...field("fatherMobile")}><input type="tel" inputMode="numeric" maxLength="10" value={form.fatherMobile} onChange={numericChange("fatherMobile", 10)} /></Field><Field label="Mother Name" {...field("motherName")}><input value={form.motherName} onChange={change("motherName")} maxLength="100" /></Field><Field label="Mother Occupation" {...field("motherOccupation")}><input value={form.motherOccupation} onChange={change("motherOccupation")} maxLength="100" /></Field><Field label="Mother Mobile" {...field("motherMobile")}><input type="tel" inputMode="numeric" maxLength="10" value={form.motherMobile} onChange={numericChange("motherMobile", 10)} /></Field><Field label="Guardian Name" {...field("guardianName")}><input value={form.guardianName} onChange={change("guardianName")} maxLength="100" /></Field><Field label="Guardian Mobile" {...field("guardianMobile")}><input type="tel" inputMode="numeric" maxLength="10" value={form.guardianMobile} onChange={numericChange("guardianMobile", 10)} /></Field><Field label="Parent/Guardian Email" {...field("parentGuardianEmail")}><input type="email" value={form.parentGuardianEmail} onChange={change("parentGuardianEmail")} maxLength="254" /></Field></ProfileSection>

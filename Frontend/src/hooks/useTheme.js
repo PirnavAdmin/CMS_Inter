@@ -205,6 +205,14 @@ function readPalette() {
   return "purple";
 }
 
+function readEffectiveTheme() {
+  const policy = getThemePolicySnapshot();
+  if (policy && policy.themeMode === "admin") {
+    return policy.adminDarkMode === "dark" ? "dark" : "light";
+  }
+  return readTheme();
+}
+
 function readEffectivePalette() {
   const policy = getThemePolicySnapshot();
   if (policy && policy.themeMode === "admin") {
@@ -223,7 +231,7 @@ function readEffectiveCustomColor() {
 
 export function applyEffectiveTheme() {
   if (typeof document === "undefined") return;
-  const t = readTheme();
+  const t = readEffectiveTheme();
   document.documentElement.setAttribute("data-theme", t);
   const themeColor = document.querySelector('meta[name="theme-color"]');
   themeColor?.setAttribute("content", t === "dark" ? "#161916" : "#6F8400");
@@ -238,33 +246,36 @@ export function applyEffectiveTheme() {
 export function applyUserPreferenceTheme(prefs) {
   if (typeof document === "undefined" || !prefs) return;
   const policy = getThemePolicySnapshot();
-  const isPolicyLocked = policy?.themeMode === "admin" && !isUserAdmin();
 
-  // If theme is not centrally locked by admin, apply user's preference
-  if (!isPolicyLocked) {
-    if (prefs.themeMode && (prefs.themeMode === "dark" || prefs.themeMode === "light")) {
-      document.documentElement.setAttribute("data-theme", prefs.themeMode);
-      const themeColor = document.querySelector('meta[name="theme-color"]');
-      themeColor?.setAttribute("content", prefs.themeMode === "dark" ? "#161916" : "#6F8400");
+  // When Admin Enforced is active, always apply the global admin policy instead of user preferences
+  if (policy?.themeMode === "admin") {
+    applyEffectiveTheme();
+    listeners.forEach((l) => l());
+    return;
+  }
+
+  if (prefs.themeMode && (prefs.themeMode === "dark" || prefs.themeMode === "light")) {
+    document.documentElement.setAttribute("data-theme", prefs.themeMode);
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    themeColor?.setAttribute("content", prefs.themeMode === "dark" ? "#161916" : "#6F8400");
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, prefs.themeMode);
+    } catch {}
+  }
+
+  if (prefs.palette && VALID_PALETTES.includes(prefs.palette)) {
+    document.documentElement.setAttribute("data-theme-palette", prefs.palette);
+    try {
+      window.localStorage.setItem(PALETTE_STORAGE_KEY, prefs.palette);
+      window.localStorage.setItem("pirnav-palette", prefs.palette);
+    } catch {}
+
+    if (prefs.palette === "custom") {
+      const color = prefs.customColor || readCustomColor();
       try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, prefs.themeMode);
+        window.localStorage.setItem(CUSTOM_COLOR_STORAGE_KEY, color);
       } catch {}
-    }
-
-    if (prefs.palette && VALID_PALETTES.includes(prefs.palette)) {
-      document.documentElement.setAttribute("data-theme-palette", prefs.palette);
-      try {
-        window.localStorage.setItem(PALETTE_STORAGE_KEY, prefs.palette);
-        window.localStorage.setItem("pirnav-palette", prefs.palette);
-      } catch {}
-
-      if (prefs.palette === "custom") {
-        const color = prefs.customColor || readCustomColor();
-        try {
-          window.localStorage.setItem(CUSTOM_COLOR_STORAGE_KEY, color);
-        } catch {}
-        applyCustomThemeTokens(color);
-      }
+      applyCustomThemeTokens(color);
     }
   }
 
@@ -274,11 +285,16 @@ export function applyUserPreferenceTheme(prefs) {
 export async function syncUserTheme({ force = false } = {}) {
   if (typeof window === "undefined" || !hasAuthenticatedUser()) return null;
   try {
-    const prefs = await fetchUserPreferences({ force });
+    const [, prefs] = await Promise.all([
+      fetchThemePolicy(),
+      fetchUserPreferences({ force }),
+    ]);
+    applyEffectiveTheme();
     if (prefs) {
       applyUserPreferenceTheme(prefs);
       return prefs;
     }
+    listeners.forEach((l) => l());
   } catch {}
   return null;
 }
@@ -316,6 +332,13 @@ if (typeof window !== "undefined" && hasAuthenticatedUser()) {
 
 export function setTheme(theme) {
   if (typeof document === "undefined") return;
+  const policy = getThemePolicySnapshot();
+  const adminUser = isUserAdmin();
+
+  if (policy?.themeMode === "admin" && adminUser) {
+    updateThemePolicy({ themeMode: "admin", adminDarkMode: theme }).catch(() => {});
+  }
+
   document.documentElement.setAttribute("data-theme", theme);
   const themeColor = document.querySelector('meta[name="theme-color"]');
   themeColor?.setAttribute("content", theme === "dark" ? "#161916" : "#6F8400");
@@ -342,7 +365,11 @@ export function setPalette(palette) {
 
   // If in admin mode and user is admin, immediately update the policy in backend!
   if (policy?.themeMode === "admin" && adminUser) {
-    updateThemePolicy({ themeMode: "admin", adminPalette: p }).catch(() => {});
+    updateThemePolicy({
+      themeMode: "admin",
+      adminPalette: p,
+      adminCustomColor: p === "custom" ? readEffectiveCustomColor() : "",
+    }).catch(() => {});
   }
 
   document.documentElement.setAttribute("data-theme-palette", p);
@@ -424,7 +451,7 @@ function subscribe(cb) {
 }
 
 export function useTheme() {
-  const theme = useSyncExternalStore(subscribe, readTheme, () => "light");
+  const theme = useSyncExternalStore(subscribe, readEffectiveTheme, () => "light");
   const palette = useSyncExternalStore(subscribe, readEffectivePalette, () => "olive");
   const customColor = useSyncExternalStore(subscribe, readEffectiveCustomColor, () => "#00b4d8");
   const themePolicy = useSyncExternalStore(subscribe, getThemePolicySnapshot, () => ({
@@ -440,8 +467,14 @@ export function useTheme() {
 
   return {
     theme,
-    toggle: () => setTheme(theme === "dark" ? "light" : "dark"),
-    setTheme,
+    toggle: () => {
+      if (isThemeLocked) return;
+      setTheme(theme === "dark" ? "light" : "dark");
+    },
+    setTheme: (t) => {
+      if (isThemeLocked) return;
+      setTheme(t);
+    },
     palette,
     setPalette: (p) => {
       if (isThemeLocked) return;

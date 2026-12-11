@@ -76,7 +76,22 @@ function useLookups(scope, values, revision, enabled = true) {
   return { data: applyAcademicMappings(lookupData, { ...baseData, ...dependentData }, JSON.parse(query)), error: (base.key === baseQuery && base.error) || (dependent.key === dependentQuery && dependent.error) || (state.key === query && state.error) || "", ready: enabled && base.key === baseQuery && dependent.key === dependentQuery && state.key === query };
 }
 function Filters({ values, setValues, lookup, plan, filter, locked }) {
-  return <div className="cms-syllabus-grid">{fields.slice(0, plan ? 5 : 4).map(([key, label, collection]) => <Select key={key} label={label} value={values[key]} rows={lookup[collection] || []} idKey="id" nameKey="name" all={filter} disabled={locked} onChange={(v) => setValues((old) => ({ ...old, [key]: v }))} />)}{plan && <Select label="Faculty" value={values.facultyStaffId} rows={lookup.faculty || []} idKey="staffId" nameKey="fullName" all={filter} onChange={(v) => setValues((old) => ({ ...old, facultyStaffId: v }))} />}{filter && <label className="cms-field">Status<select value={values.status} onChange={(e) => setValues((old) => ({ ...old, status: e.target.value }))}><option value="">All Status</option>{(plan ? ["Not Started", "In Progress", "Completed", "Delayed"] : ["Draft", "Published", "Inactive"]).map((s) => <option key={s}>{s}</option>)}</select></label>}</div>;
+  // Keep list filters focused on the academic scope; subject, section and faculty
+  // remain visible in the results and are still selectable in the plan editor.
+  const visibleFields = fields.slice(0, plan ? (filter ? 3 : 5) : 4);
+  const updateField = (key, value) => setValues((old) => {
+    const next = { ...old, [key]: value };
+    const downstream = {
+      academicLevelId: ["groupId", "programId", "subjectId", "sectionId", "facultyStaffId", "syllabusId", "chapterId"],
+      groupId: ["programId", "subjectId", "sectionId", "facultyStaffId", "syllabusId", "chapterId"],
+      programId: ["subjectId", "sectionId", "facultyStaffId", "syllabusId", "chapterId"],
+      subjectId: ["sectionId", "facultyStaffId"],
+      sectionId: ["facultyStaffId"],
+    }[key] || [];
+    downstream.forEach((dependentKey) => { next[dependentKey] = ""; });
+    return next;
+  });
+  return <div className="cms-syllabus-grid">{visibleFields.map(([key, label, collection]) => <Select key={key} label={label} value={values[key]} rows={lookup[collection] || []} idKey="id" nameKey="name" all={filter} disabled={locked} onChange={(v) => updateField(key, v)} />)}{plan && !filter && <Select label="Faculty" value={values.facultyStaffId} rows={lookup.faculty || []} idKey="staffId" nameKey="fullName" onChange={(v) => updateField("facultyStaffId", v)} />}{filter && <label className="cms-field">Status<select value={values.status} onChange={(e) => updateField("status", e.target.value)}><option value="">All Status</option>{(plan ? ["Not Started", "In Progress", "Completed", "Delayed"] : ["Draft", "Published", "Inactive"]).map((s) => <option key={s}>{s}</option>)}</select></label>}</div>;
 }
 function useReconcileSelections(values, setValues, lookup, plan, enabled) {
   useEffect(() => {
@@ -144,6 +159,24 @@ export function applySyllabusReview(chapters) {
     topics: chapter.topics.map((topic) => ({ topicId: null, topicName: topic.topicName.trim(), description: topic.description ?? "", sequenceNo: topic.sequenceNo })),
   }));
 }
+export function buildTeachingPlanPayloads(form, chapters) {
+  return chapters.map((chapter) => {
+    const chapterId = id(chapter.chapterId);
+    const estimatedPeriods = form.allChapters
+      ? form.chapterPeriods?.[String(chapterId)] ?? chapter.estimatedPeriods ?? chapter.EstimatedPeriods ?? ""
+      : form.estimatedPeriods;
+    return {
+      syllabusId: id(form.syllabusId),
+      chapterId,
+      sectionId: id(form.sectionId),
+      facultyStaffId: id(form.facultyStaffId),
+      plannedStartDate: form.plannedStartDate,
+      plannedCompletionDate: form.plannedCompletionDate,
+      estimatedPeriods: Number(estimatedPeriods),
+      remarks: form.remarks || "",
+    };
+  });
+}
 export function isValidExtractedTopicName(value) {
   if (typeof value !== "string") return false;
   const title = value.trim().replace(/\s+/g, " ");
@@ -181,7 +214,7 @@ export function normalizeExtractedSyllabus(result) {
     return {
       chapterName: chapter.chapterName,
       description: chapter.description ?? "",
-      estimatedPeriods: chapter.estimatedPeriods ?? "",
+      estimatedPeriods: chapter.estimatedPeriods ?? chapter.EstimatedPeriods ?? "",
       sequenceNo: Number.isFinite(Number(chapter.sequenceNo)) && Number(chapter.sequenceNo) > 0 ? Number(chapter.sequenceNo) : chapterIndex + 1,
       topics: chapter.topics.filter((topic) => isValidExtractedTopicName(topic?.topicName)).map((topic, topicIndex) => ({
         topicName: stripRedundantTopicOrdinal(topic.topicName.trim().replace(/\s+/g, " "), topicIndex),
@@ -256,15 +289,17 @@ function Workspace({ scope, names }) {
   const query = JSON.stringify(clean({ ...scope, ...Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, key === "programId" && !filterProgramValid ? null : ["subjectId", "sectionId", "facultyStaffId"].includes(key) && !filterSubjectValid ? null : key.endsWith("Id") ? id(value) : value])), pageNumber: page, pageSize: 5, ...(tab === "setup" ? { search: searchTerm } : {}) }));
   const requestQuery = tab === "overview" ? JSON.stringify({ ...scope, sectionPage, sectionPageSize: 5, delayedPage: delayPage, delayedPageSize: 5 }) : query;
   const dataKey = tab + ":" + requestQuery;
-  const data = loaded?.key === dataKey ? loaded.value : null;
+  const scopeKey = JSON.stringify(scope);
+  const data = loaded?.key === dataKey ? loaded.value : loaded?.tab === tab && loaded?.scopeKey === scopeKey ? loaded.value : null;
+  const showingPreviousData = Boolean(data && loaded?.key !== dataKey);
   useEffect(() => {
     if (editorMode) { setLoading(false); return undefined; }
     const controller = new AbortController(); const sequence = ++request.current; setLoading(true); setLoadError("");
     const requestParams = JSON.parse(requestQuery);
     const operation = tab === "overview" ? syllabusApi.overview(requestParams, controller.signal) : (tab === "setup" ? syllabusApi.list : tab === "teaching-plan" ? syllabusApi.plans : syllabusApi.progress)(requestParams, controller.signal);
-    operation.then((result) => { if (controller.signal.aborted || sequence !== request.current) return; const paged = tab === "setup" ? result : tab === "teaching-plan" ? result?.plans : tab === "progress" ? result?.items : null; if (paged && requestParams.pageNumber > Math.max(1, paged.totalPages || 1)) setPage(Math.max(1, paged.totalPages || 1)); else setLoaded({ key: dataKey, value: result }); }).catch((err) => { if (!controller.signal.aborted && sequence === request.current && err?.code !== "ERR_CANCELED" && err?.name !== "CanceledError") setLoadError(message(err)); }).finally(() => { if (!controller.signal.aborted && sequence === request.current) setLoading(false); });
+    operation.then((result) => { if (controller.signal.aborted || sequence !== request.current) return; const paged = tab === "setup" ? result : tab === "teaching-plan" ? result?.plans : tab === "progress" ? result?.items : null; if (paged && requestParams.pageNumber > Math.max(1, paged.totalPages || 1)) setPage(Math.max(1, paged.totalPages || 1)); else setLoaded({ key: dataKey, tab, scopeKey, value: result }); }).catch((err) => { if (!controller.signal.aborted && sequence === request.current && err?.code !== "ERR_CANCELED" && err?.name !== "CanceledError") setLoadError(message(err)); }).finally(() => { if (!controller.signal.aborted && sequence === request.current) setLoading(false); });
     return () => { controller.abort(); request.current += 1; };
-  }, [tab, requestQuery, dataKey, revision, editorMode]);
+  }, [tab, requestQuery, dataKey, revision, editorMode, scopeKey]);
   const run = async (operation, success, close) => { if (inFlight.current) return; inFlight.current = true; setBusy(true); setError(""); try { await operation(); close?.(); setRevision((v) => v + 1); setToast(success); } catch (err) { setError(message(err)); setToast(message(err)); } finally { inFlight.current = false; setBusy(false); } };
   const beginAddSyllabus = () => { setError(""); setEditorLoadError(""); setExtraction({ status: "idle", chapters: [], error: "", warnings: [], extractionMode: "", pageCount: null }); setExpandedChapter(null); setExpandedExtractionChapter(null); setForm(newSyllabus()); setParams((old) => { const next = new URLSearchParams(old); next.set("tab", "setup"); next.set("syllabusMode", "add"); next.delete("syllabusId"); return next; }); };
   const exitSyllabusEditor = () => { setForm(null); setExpandedChapter(null); setParams((old) => { const next = new URLSearchParams(old); next.delete("syllabusMode"); next.delete("syllabusId"); next.set("tab", "setup"); return next; }); };
@@ -283,13 +318,42 @@ function Workspace({ scope, names }) {
       setForm(null); setRevision((v) => v + 1); setToast("Syllabus saved successfully. Refreshing the list."); exitSyllabusEditor();
     } catch (err) { setError(message(err)); } finally { inFlight.current = false; setBusy(false); }
   };
-  const savePlan = () => {
-    if (!["syllabusId", "chapterId", "sectionId", "facultyStaffId"].every((key) => id(planForm[key])) || !planForm.plannedStartDate || !planForm.plannedCompletionDate || planForm.estimatedPeriods === "" || Number(planForm.estimatedPeriods) < 0) return setError("Complete all required teaching plan fields.");
+  const savePlan = async () => {
+    const selectedChapters = planForm.allChapters ? (selectedSyllabus?.chapters || []) : (selectedSyllabus?.chapters || []).filter((chapter) => String(chapter.chapterId) === String(planForm.chapterId));
+    if (!id(planForm.syllabusId) || (!planForm.allChapters && !id(planForm.chapterId)) || !id(planForm.sectionId) || !id(planForm.facultyStaffId) || !planForm.plannedStartDate || !planForm.plannedCompletionDate || !selectedChapters.length) return setError("Complete all required teaching plan fields and select a chapter or all chapters.");
     if (modalLookup.error || fields.some(([key, , collection]) => !(modalLookup.data[collection] || []).some((row) => String(row.id) === String(planForm[key]))) || !(modalLookup.data.faculty || []).some((row) => String(row.staffId) === String(planForm.facultyStaffId))) return setError("The selected academic options could not be verified for this context. Wait for the mappings to load or select valid options.");
-    if (!planForm.teachingPlanId && (!(modalLookup.data.publishedSyllabi || []).some((row) => String(row.syllabusId) === String(planForm.syllabusId)) || !(selectedSyllabus?.chapters || []).some((row) => String(row.chapterId) === String(planForm.chapterId)))) return setError("Select an applicable published syllabus and chapter.");
+    if (!planForm.teachingPlanId && (!(modalLookup.data.publishedSyllabi || []).some((row) => String(row.syllabusId) === String(planForm.syllabusId)) || selectedChapters.some((chapter) => !(selectedSyllabus?.chapters || []).some((row) => String(row.chapterId) === String(chapter.chapterId))))) return setError("Select an applicable published syllabus and chapter.");
     if (planForm.plannedCompletionDate < planForm.plannedStartDate) return setError("The completion date cannot be earlier than the start date.");
-    const payload = { ...Object.fromEntries(["syllabusId", "chapterId", "sectionId", "facultyStaffId"].map((key) => [key, id(planForm[key])])), plannedStartDate: planForm.plannedStartDate, plannedCompletionDate: planForm.plannedCompletionDate, estimatedPeriods: Number(planForm.estimatedPeriods), remarks: planForm.remarks || "" };
-    run(() => planForm.teachingPlanId ? syllabusApi.updatePlan(planForm.teachingPlanId, payload) : syllabusApi.createPlan(payload), "Teaching plan saved. Refreshing the list.", () => setPlanForm(null));
+    const payloads = buildTeachingPlanPayloads(planForm, selectedChapters);
+    if (payloads.some((payload) => !Number.isInteger(payload.estimatedPeriods) || payload.estimatedPeriods < 0)) return setError("Enter valid estimated periods for every selected chapter.");
+    if (!planForm.allChapters) {
+      const payload = payloads[0];
+      return run(() => planForm.teachingPlanId ? syllabusApi.updatePlan(planForm.teachingPlanId, payload) : syllabusApi.createPlan(payload), "Teaching plan saved. Refreshing the list.", () => setPlanForm(null));
+    }
+    if (inFlight.current) return;
+    inFlight.current = true; setBusy(true); setError("");
+    const completedIds = new Set((planForm.completedChapterIds || []).map(String));
+    const failures = [];
+    try {
+      for (const payload of payloads) {
+        if (completedIds.has(String(payload.chapterId))) continue;
+        const chapter = selectedChapters.find((item) => String(item.chapterId) === String(payload.chapterId));
+        try {
+          await syllabusApi.createPlan(payload);
+          completedIds.add(String(payload.chapterId));
+          setPlanForm((current) => current && ({ ...current, completedChapterIds: [...completedIds] }));
+        } catch (err) {
+          failures.push(`${chapter?.chapterName || `Chapter ${payload.chapterId}`}: ${message(err)}`);
+        }
+      }
+      setRevision((value) => value + 1);
+      if (failures.length) {
+        const summary = `${completedIds.size} of ${payloads.length} chapter plans were created. Failed plans remain available to retry. ${failures.join("; ")}`;
+        setError(summary); setToast(summary);
+      } else {
+        setPlanForm(null); setToast(`${payloads.length} teaching plans saved successfully. Refreshing the list.`);
+      }
+    } finally { inFlight.current = false; setBusy(false); }
   };
   const saveProgress = () => {
     if (tracking.actualPeriods !== "" && (!Number.isFinite(Number(tracking.actualPeriods)) || Number(tracking.actualPeriods) < 0)) return setError("Enter valid actual periods.");
@@ -340,6 +404,31 @@ function Workspace({ scope, names }) {
   const moveFormTopic = (chapterIndex, fromIndex, toIndex) => chapterUpdate(chapterIndex, (chapter) => ({ ...chapter, topics: moveSyllabusItem(chapter.topics, fromIndex, toIndex) }));
   const topicCount = (form?.chapters || []).reduce((total, chapter) => total + (chapter.topics || []).length, 0);
   const estimatedPeriodTotal = (form?.chapters || []).reduce((total, chapter) => total + (Number(chapter.estimatedPeriods) || 0), 0);
+  if (planForm) return <div className="cms-syllabus-editor cms-syllabus-plan-editor">
+    <header className="cms-syllabus-editor-header">
+      <button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => { setError(""); setPlanForm(null); }}><ChevronRight className="cms-syllabus-back-icon" size={17} /> Back to Syllabus Management</button>
+      <div><h1>{planForm.teachingPlanId ? "Edit Teaching Plan" : "Add Teaching Plan"}</h1><p className="cms-syllabus-editor-subtitle">Select the published syllabus, assign teaching details, and review the plan before saving.</p></div>
+      <div className="cms-syllabus-context-pills"><span>{names.campus}</span><span>{names.board}</span><span>{names.year}</span></div>
+    </header>
+    {error && <p className="cms-alert cms-alert-error" role="alert">{error}</p>}
+    {modalLookup.error && <p className="cms-alert cms-alert-error" role="alert">{modalLookup.error}</p>}
+    <section className="cms-card cms-syllabus-editor-section">
+      <div className="cms-syllabus-section-title"><BookOpen size={19} /><div><h2>Teaching Plan Details</h2><p>Select a published syllabus, chapter, section and faculty. You can also create plans for every chapter in one save.</p></div></div>
+      <Filters values={planForm} setValues={setPlanForm} lookup={modalLookup.data} plan locked={Boolean(planForm.teachingPlanId)} />
+      <div className="cms-syllabus-grid">
+        {["academicLevelId", "groupId", "programId", "subjectId"].every((key) => id(planForm[key])) && Array.isArray(modalLookup.data.publishedSyllabi) && !modalLookup.data.publishedSyllabi.length && !modalLookup.error && <p>No published syllabi are available for the selected academic context.</p>}
+        <Select label="Published Syllabus" value={planForm.syllabusId} rows={modalLookup.data.publishedSyllabi || []} idKey="syllabusId" nameKey="title" disabled={Boolean(planForm.teachingPlanId)} onChange={(value) => setPlanForm((current) => ({ ...current, syllabusId: value, chapterId: "", estimatedPeriods: "", allChapters: false, chapterPeriods: {}, completedChapterIds: [] }))} />
+        {!planForm.teachingPlanId && selectedSyllabus?.chapters?.length > 1 && <label className="cms-syllabus-bulk-toggle"><input type="checkbox" checked={Boolean(planForm.allChapters)} onChange={(event) => setPlanForm((current) => ({ ...current, allChapters: event.target.checked, chapterId: "", estimatedPeriods: "", chapterPeriods: {} }))} /><span>Create a teaching plan for all {selectedSyllabus.chapters.length} chapters</span></label>}
+        {planForm.allChapters ? <div className="cms-syllabus-bulk-chapters"><p>Each chapter gets its own plan using the selected section, faculty and dates. Verify the estimated periods shown for each chapter.</p>{selectedSyllabus?.chapters?.map((chapter) => { const created = (planForm.completedChapterIds || []).includes(String(chapter.chapterId)); return <label key={chapter.chapterId}><span>{chapter.chapterName}</span><span>{created ? "Plan created" : `${chapter.topicCount ?? 0} topics`}</span><input aria-label={`Estimated periods for ${chapter.chapterName}`} type="number" min="0" disabled={busy || created} value={planForm.chapterPeriods?.[String(chapter.chapterId)] ?? chapter.estimatedPeriods ?? chapter.EstimatedPeriods ?? ""} onChange={(event) => setPlanForm((current) => ({ ...current, chapterPeriods: { ...current.chapterPeriods, [String(chapter.chapterId)]: event.target.value } }))} /></label>; })}</div> : <>
+          <Select label="Chapter" value={planForm.chapterId} rows={selectedSyllabus?.chapters || []} idKey="chapterId" nameKey="chapterName" disabled={Boolean(planForm.teachingPlanId)} onChange={(value) => { const chapter = selectedSyllabus?.chapters?.find((row) => String(row.chapterId) === value); setPlanForm((current) => ({ ...current, chapterId: value, estimatedPeriods: chapter?.estimatedPeriods ?? chapter?.EstimatedPeriods ?? "" })); }} />
+          <label className="cms-field">Estimated Periods<input type="number" min="0" value={planForm.estimatedPeriods ?? ""} onChange={(event) => setPlanForm((current) => ({ ...current, estimatedPeriods: event.target.value }))} /></label>
+        </>}
+        {[ ["plannedStartDate", "Planned Start Date", "date"], ["plannedCompletionDate", "Planned Completion Date", "date"], ["remarks", "Remarks", "text"] ].map(([key, label, type]) => <label className="cms-field" key={key}>{label}<input type={type} value={planForm[key] ?? ""} onChange={(event) => setPlanForm((current) => ({ ...current, [key]: event.target.value }))} /></label>)}
+      </div>
+    </section>
+    <div className="cms-syllabus-save-bar"><span>Review the teaching plan details before saving.</span><div><button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => { setError(""); setPlanForm(null); }}>Cancel</button><button type="button" className="cms-btn cms-btn-primary" disabled={busy} onClick={savePlan}>{busy ? "Saving…" : "Save Plan"}</button></div></div>
+    <Toast message={toast} onClose={() => setToast("")} />
+  </div>;
   if (editorMode) return <div className="cms-syllabus-editor">
     <header className="cms-syllabus-editor-header">
       <button type="button" className="cms-btn cms-btn-ghost" onClick={exitSyllabusEditor}><ChevronRight className="cms-syllabus-back-icon" size={17} /> Back to Syllabus Management</button>
@@ -403,18 +492,15 @@ function Workspace({ scope, names }) {
     </>}
   </div>;
   return <><div className="cms-fee-tabs" role="tablist" aria-label="Syllabus Management">{tabs.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={"cms-fee-tab " + (tab === key ? "is-active" : "")} onClick={() => switchTab(key)}>{label}</button>)}</div><div className="cms-syllabus-stack">
-    {loading && <p>Loading syllabus data...</p>}{loadError && <p className="cms-alert cms-alert-error" role="alert">Could not refresh syllabus data: {loadError}</p>}
+    {loadError && <p className="cms-alert cms-alert-error" role="alert">Could not refresh syllabus data: {loadError}{showingPreviousData ? " Previous results are still displayed." : ""}</p>}
     {tab === "overview" && data && <><Cards items={[["Total Subjects", k.totalSubjects], ["Total Chapters", k.totalChapters], ["Completed Planned Chapters", k.completedPlannedChapters], ["Pending Planned Chapters", k.pendingPlannedChapters], ["Overall Syllabus Completion", (k.overallSyllabusCompletionPercentage ?? 0) + "%"], ["Delayed Teaching Plans", k.delayedTeachingPlans]]} /><div className="cms-card cms-card-body"><h2>Subject-wise Syllabus Completion</h2><div className="cms-syllabus-subjects">{(data.subjectCompletion || []).map((s) => <div key={s.subjectId}><strong>{s.subjectName}</strong><span>{s.completedChapters} / {s.totalPlannedChapters} chapters</span><Bar value={s.completionPercentage} /></div>)}</div></div><div className="cms-card cms-card-body"><h2>Section-wise Progress</h2><Table page={sectionPage} setPage={setSectionPage} result={data.sectionProgress} columns={[{ label: "Academic Level", key: "academicLevelName" }, { label: "Group", key: "groupName" }, { label: "Program", key: "programName" }, { label: "Section", key: "sectionName" }, { label: "Subject", key: "subjectName" }, { label: "Faculty", key: "facultyName" }, { label: "Total Chapters", key: "totalChapters" }, { label: "Completed", key: "completedChapters" }, { label: "Progress", render: (r) => <Bar value={r.progressPercentage} /> }, { label: "Status", key: "status" }]} /></div><div className="cms-card cms-card-body"><h2>Delayed Teaching Plans</h2><Table page={delayPage} setPage={setDelayPage} result={data.delayedPlans} columns={[...planColumns.filter((c) => ["Subject", "Chapter", "Section", "Faculty", "Planned Completion", "Progress", "Status"].includes(c.label)), { label: "Days Overdue", key: "daysOverdue" }]} /></div></>}
-    {tab !== "overview" && <div className="cms-card"><div className="cms-card-head"><h2>{tabs.find(([key]) => key === tab)?.[1]}</h2>{tab === "setup" && <button className="cms-btn cms-btn-primary" onClick={beginAddSyllabus}><Plus size={15} /> Add Syllabus</button>}{tab === "teaching-plan" && <button className="cms-btn cms-btn-primary" onClick={() => { setError(""); setPlanForm({ ...blank(), syllabusId: "", chapterId: "", plannedStartDate: "", plannedCompletionDate: "", estimatedPeriods: "", remarks: "" }); }}><Plus size={15} /> Add Teaching Plan</button>}</div><div className="cms-card-body">{tab === "setup" && <label className="cms-field cms-syllabus-search">Search<input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search syllabus or subject" /></label>}{lookup.error && <p className="cms-alert cms-alert-error">{lookup.error}</p>}<Filters values={filters} setValues={(fn) => { setFilters(fn); setPage(1); }} lookup={lookup.data} plan={tab !== "setup"} filter />
+    {tab !== "overview" && <div className="cms-card" aria-busy={loading}><div className="cms-card-head"><h2>{tabs.find(([key]) => key === tab)?.[1]}</h2>{loading && <span className="cms-syllabus-refresh-status" role="status">{data ? "Updating results…" : "Loading…"}</span>}{tab === "setup" && <button className="cms-btn cms-btn-primary" onClick={beginAddSyllabus}><Plus size={15} /> Add Syllabus</button>}{tab === "teaching-plan" && <button className="cms-btn cms-btn-primary" onClick={() => { setError(""); setPlanForm({ ...blank(), syllabusId: "", chapterId: "", plannedStartDate: "", plannedCompletionDate: "", estimatedPeriods: "", remarks: "", allChapters: false, chapterPeriods: {}, completedChapterIds: [] }); }}><Plus size={15} /> Add Teaching Plan</button>}</div><div className="cms-card-body">{tab === "setup" && <label className="cms-field cms-syllabus-search">Search<input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search syllabus or subject" /></label>}{lookup.error && <p className="cms-alert cms-alert-error">{lookup.error}</p>}<Filters values={filters} setValues={(fn) => { setFilters(fn); setPage(1); }} lookup={lookup.data} plan={tab !== "setup"} filter />
       {data && tab === "setup" && <Table page={page} setPage={setPage} result={data} columns={[{ label: "Subject", key: "subjectName" }, { label: "Academic Level", key: "academicLevelName" }, { label: "Group", key: "groupName" }, { label: "Program", key: "programName" }, { label: "Version", key: "version" }, { label: "Chapters", key: "chapterCount" }, { label: "Topics", key: "topicCount" }, { label: "Periods", key: "totalEstimatedPeriods" }, { label: "Last Updated", key: "lastUpdated" }, { label: "Status", key: "status" }, { label: "Actions", render: (r) => action(r, "syllabus") }]} />}
       {data && tab === "teaching-plan" && <><Cards items={[["Total Teaching Plans", k.totalTeachingPlans], ["Not Started", k.notStartedCount], ["In Progress", k.inProgressCount], ["Completed", k.completedCount], ["Delayed", k.delayedCount]]} /><Table page={page} setPage={setPage} result={data.plans} columns={[...planColumns, { label: "Actions", render: (r) => action(r, "plan") }]} /></>}
       {data && tab === "progress" && <><Cards items={[["Total Planned Chapters", k.totalPlannedChapters], ["Completed", k.completedCount], ["In Progress", k.inProgressCount], ["Not Started", k.notStartedCount], ["Overall Completion", (k.overallCompletionPercentage ?? 0) + "%"]]} /><Table page={page} setPage={setPage} result={data.items} columns={[{ label: "No.", key: "chapterSequenceNo" }, { label: "Chapter", key: "chapterName" }, { label: "Subject", key: "subjectName" }, { label: "Section", key: "sectionName" }, { label: "Faculty", key: "facultyName" }, { label: "Topics", key: "topicCount" }, { label: "Completed", key: "completedTopicCount" }, { label: "Planned", key: "plannedCompletionDate" }, { label: "Actual", key: "actualCompletionDate" }, { label: "Progress", render: (r) => <Bar value={r.progressPercentage} /> }, { label: "Status", render: (r) => r.displayStatus || r.status }, { label: "Actions", render: (r) => <button className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => open("progress", r.teachingPlanId)}>Update Progress</button> }]} /></>}
     </div></div>}
   </div>
   {view && <Modal title={view.type === "syllabus" ? "Syllabus Details" : "Teaching Plan"} onClose={() => setView(null)}>{view.type === "syllabus" ? <><h3>{view.row.title}</h3><p>{names.campus} · {names.board} · {names.year}</p><p>{view.row.academicLevelName} · {view.row.groupName} · {view.row.programName} · {view.row.subjectName}</p><p>{view.row.version} · {view.row.status}</p><p>{view.row.description}</p><p>Reference: {view.row.textbookReference || "—"}</p>{ordered(view.row.chapters).map((c) => <details key={c.chapterId}><summary>{c.chapterName} · {c.estimatedPeriods} periods</summary><p>{c.description}</p><ol>{ordered(c.topics).map((t) => <li key={t.topicId}>{t.topicName} {t.description}</li>)}</ol></details>)}{view.row.hasPdf && <p>{view.row.pdfFileName} <button className="cms-btn cms-btn-ghost" onClick={() => pdfAction(view.row, true)}>Preview</button><button className="cms-btn cms-btn-ghost" onClick={() => pdfAction(view.row, false)}>Download</button></p>}</> : <><p>{view.row.subjectName} · {view.row.chapterName} · {view.row.sectionName} · {view.row.facultyName}</p><p>{date(view.row.plannedStartDate)} to {date(view.row.plannedCompletionDate)} · {view.row.estimatedPeriods} periods</p><Bar value={view.row.progressPercentage} /><p>{view.row.remarks}</p></>}</Modal>}
-  {planForm && <Modal title="Teaching Plan" className="cms-syllabus-modal" onClose={() => !busy && setPlanForm(null)} footer={<><button className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => setPlanForm(null)}>Cancel</button><button className="cms-btn cms-btn-primary" disabled={busy} onClick={savePlan}>Save Plan</button></>}>
-    {error && <p className="cms-alert cms-alert-error" role="alert">{error}</p>}{modalLookup.error && <p className="cms-alert cms-alert-error">{modalLookup.error}</p>}<p>Select a published syllabus, chapter, section and faculty.</p><Filters values={planForm} setValues={setPlanForm} lookup={modalLookup.data} plan locked={Boolean(planForm.teachingPlanId)} /><div className="cms-syllabus-grid">{["academicLevelId", "groupId", "programId", "subjectId"].every((key) => id(planForm[key])) && Array.isArray(modalLookup.data.publishedSyllabi) && !modalLookup.data.publishedSyllabi.length && !modalLookup.error && <p>No published syllabi are available for the selected academic context.</p>}<Select label="Published Syllabus" value={planForm.syllabusId} rows={modalLookup.data.publishedSyllabi || []} idKey="syllabusId" nameKey="title" disabled={Boolean(planForm.teachingPlanId)} onChange={(v) => setPlanForm((p) => ({ ...p, syllabusId: v, chapterId: "" }))} /><Select label="Chapter" value={planForm.chapterId} rows={selectedSyllabus?.chapters || []} idKey="chapterId" nameKey="chapterName" disabled={Boolean(planForm.teachingPlanId)} onChange={(v) => { const c = selectedSyllabus?.chapters?.find((row) => String(row.chapterId) === v); setPlanForm((p) => ({ ...p, chapterId: v, estimatedPeriods: c?.estimatedPeriods ?? "" })); }} />{[["plannedStartDate", "Planned Start Date", "date"], ["plannedCompletionDate", "Planned Completion Date", "date"], ["estimatedPeriods", "Estimated Periods", "number"], ["remarks", "Remarks", "text"]].map(([key, label, type]) => <label className="cms-field" key={key}>{label}<input type={type} min={type === "number" ? 0 : undefined} value={planForm[key] ?? ""} onChange={(e) => setPlanForm((old) => ({ ...old, [key]: e.target.value }))} /></label>)}</div>
-  </Modal>}
   {tracking && <Modal title="Update Progress" className="cms-syllabus-modal" onClose={() => !busy && setTracking(null)} footer={<><button className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => setTracking(null)}>Cancel</button><button className="cms-btn cms-btn-primary" disabled={busy} onClick={saveProgress}>Save Progress</button></>}>
     {error && <p className="cms-alert cms-alert-error" role="alert">{error}</p>}<p><strong>{tracking.subjectName} · {tracking.chapterName}</strong><br />{tracking.sectionName} · {tracking.facultyName} · Planned {date(tracking.plannedCompletionDate)}</p>{tracking.topics.length ? tracking.topics.map((t) => <label className="cms-syllabus-check" key={t.topicId}><input type="checkbox" checked={tracking.completedTopicIds.includes(t.topicId)} onChange={(e) => setTracking((old) => ({ ...old, completedTopicIds: e.target.checked ? [...old.completedTopicIds, t.topicId] : old.completedTopicIds.filter((v) => v !== t.topicId) }))} /> {t.topicName}</label>) : <label className="cms-syllabus-check"><input type="checkbox" checked={Boolean(tracking.chapterCompleted)} onChange={(e) => setTracking((old) => ({ ...old, chapterCompleted: e.target.checked }))} /> Chapter completed</label>}<p>Completed topics: {tracking.completedTopicIds.length} / {tracking.topics.length}</p><Bar value={tracking.topics.length ? Math.round(tracking.completedTopicIds.length * 100 / tracking.topics.length) : tracking.chapterCompleted ? 100 : 0} /><div className="cms-syllabus-grid">{[["actualPeriods", "Actual Teaching Periods", "number"], ["actualCompletionDate", "Actual Completion Date", "date"], ["teachingRemarks", "Teaching Remarks", "text"]].map(([key, label, type]) => <label className="cms-field" key={key}>{label}<input type={type} value={tracking[key] ?? ""} onChange={(e) => setTracking((old) => ({ ...old, [key]: e.target.value }))} /></label>)}</div>
   </Modal>}
