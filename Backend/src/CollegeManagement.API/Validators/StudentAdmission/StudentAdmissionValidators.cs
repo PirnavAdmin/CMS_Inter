@@ -5,6 +5,22 @@ using FluentValidation;
 
 namespace CollegeManagement.API.Validators.StudentAdmission
 {
+    internal static class AdmissionMobileValidationHelper
+    {
+        private static readonly Regex IndianMobileRegex = new(@"^[6-9][0-9]{9}$", RegexOptions.Compiled);
+        private static readonly Regex RepeatedDigitRegex = new(@"^(\d)\1{9}$", RegexOptions.Compiled);
+
+        public static bool IsValid(string? mobile)
+        {
+            if (string.IsNullOrWhiteSpace(mobile)) return true;
+            var trimmed = mobile.Trim();
+            if (!IndianMobileRegex.IsMatch(trimmed)) return false;
+            if (RepeatedDigitRegex.IsMatch(trimmed)) return false;
+            if (trimmed is "9876543210" or "6789012345") return false;
+            return true;
+        }
+    }
+
     public class CreateStudentAdmissionRequestValidator : AbstractValidator<CreateStudentAdmissionRequest>
     {
         public CreateStudentAdmissionRequestValidator()
@@ -50,19 +66,19 @@ namespace CollegeManagement.API.Validators.StudentAdmission
                 .When(x => !string.IsNullOrWhiteSpace(x.ParentGuardianEmail));
 
             RuleFor(x => x.StudentMobileNumber)
-                .Matches(@"^[0-9]{10}$").WithMessage("Student mobile number must be exactly 10 digits.")
+                .Must(AdmissionMobileValidationHelper.IsValid).WithMessage("Student mobile number must be a valid 10-digit number starting with 6-9.")
                 .When(x => !string.IsNullOrWhiteSpace(x.StudentMobileNumber));
 
             RuleFor(x => x.FatherMobile)
-                .Matches(@"^[0-9]{10}$").WithMessage("Father mobile number must be exactly 10 digits.")
+                .Must(AdmissionMobileValidationHelper.IsValid).WithMessage("Father mobile number must be a valid 10-digit number starting with 6-9.")
                 .When(x => !string.IsNullOrWhiteSpace(x.FatherMobile));
 
             RuleFor(x => x.MotherMobile)
-                .Matches(@"^[0-9]{10}$").WithMessage("Mother mobile number must be exactly 10 digits.")
+                .Must(AdmissionMobileValidationHelper.IsValid).WithMessage("Mother mobile number must be a valid 10-digit number starting with 6-9.")
                 .When(x => !string.IsNullOrWhiteSpace(x.MotherMobile));
 
             RuleFor(x => x.GuardianMobile)
-                .Matches(@"^[0-9]{10}$").WithMessage("Guardian mobile number must be exactly 10 digits.")
+                .Must(AdmissionMobileValidationHelper.IsValid).WithMessage("Guardian mobile number must be a valid 10-digit number starting with 6-9.")
                 .When(x => !string.IsNullOrWhiteSpace(x.GuardianMobile));
 
             RuleFor(x => x.AadhaarNumber)
@@ -80,6 +96,46 @@ namespace CollegeManagement.API.Validators.StudentAdmission
             RuleFor(x => x.PreviousPercentage)
                 .InclusiveBetween(0, 100).WithMessage("Previous percentage must be between 0 and 100.")
                 .When(x => x.PreviousPercentage.HasValue);
+
+            RuleFor(x => x.PreviousYearOfPassing)
+                .InclusiveBetween(1950, DateTime.UtcNow.Year)
+                .WithMessage($"Previous year of passing must be between 1950 and {DateTime.UtcNow.Year}.")
+                .When(x => x.PreviousYearOfPassing.HasValue);
+
+            RuleFor(x => x.PreviousSchool)
+                .MaximumLength(100)
+                .WithMessage("Previous school name cannot exceed 100 characters.")
+                .When(x => !string.IsNullOrWhiteSpace(x.PreviousSchool));
+
+            RuleFor(x => x.PreviousBoard)
+                .MaximumLength(80)
+                .WithMessage("Previous board cannot exceed 80 characters.")
+                .When(x => !string.IsNullOrWhiteSpace(x.PreviousBoard));
+
+            RuleFor(x => x.FatherName)
+                .MaximumLength(100)
+                .WithMessage("Father name cannot exceed 100 characters.")
+                .When(x => !string.IsNullOrWhiteSpace(x.FatherName));
+
+            RuleFor(x => x.MotherName)
+                .MaximumLength(100)
+                .WithMessage("Mother name cannot exceed 100 characters.")
+                .When(x => !string.IsNullOrWhiteSpace(x.MotherName));
+
+            RuleFor(x => x.GuardianName)
+                .MaximumLength(100)
+                .WithMessage("Guardian name cannot exceed 100 characters.")
+                .When(x => !string.IsNullOrWhiteSpace(x.GuardianName));
+
+            RuleFor(x => x.FatherOccupation)
+                .MaximumLength(100)
+                .WithMessage("Father occupation cannot exceed 100 characters.")
+                .When(x => !string.IsNullOrWhiteSpace(x.FatherOccupation));
+
+            RuleFor(x => x.MotherOccupation)
+                .MaximumLength(100)
+                .WithMessage("Mother occupation cannot exceed 100 characters.")
+                .When(x => !string.IsNullOrWhiteSpace(x.MotherOccupation));
         }
     }
 
@@ -119,12 +175,64 @@ namespace CollegeManagement.API.Validators.StudentAdmission
                 .When(x => !string.IsNullOrWhiteSpace(x.ParentGuardianEmail));
 
             RuleFor(x => x.StudentMobileNumber)
-                .Matches(@"^[0-9]{10}$").WithMessage("Student mobile number must be exactly 10 digits.")
+                .Must(AdmissionMobileValidationHelper.IsValid).WithMessage("Student mobile number must be a valid 10-digit number starting with 6-9.")
                 .When(x => !string.IsNullOrWhiteSpace(x.StudentMobileNumber));
+
+            RuleFor(x => x.FatherMobile)
+                .Must(AdmissionMobileValidationHelper.IsValid).WithMessage("Father mobile number must be a valid 10-digit number starting with 6-9.")
+                .When(x => !string.IsNullOrWhiteSpace(x.FatherMobile));
+
+            RuleFor(x => x.MotherMobile)
+                .Must(AdmissionMobileValidationHelper.IsValid).WithMessage("Mother mobile number must be a valid 10-digit number starting with 6-9.")
+                .When(x => !string.IsNullOrWhiteSpace(x.MotherMobile));
+
+            RuleFor(x => x.GuardianMobile)
+                .Must(AdmissionMobileValidationHelper.IsValid).WithMessage("Guardian mobile number must be a valid 10-digit number starting with 6-9.")
+                .When(x => !string.IsNullOrWhiteSpace(x.GuardianMobile));
 
             RuleFor(x => x.Pincode)
                 .Matches(@"^[0-9]{6}$").WithMessage("Pincode must be exactly 6 digits.")
                 .When(x => !string.IsNullOrWhiteSpace(x.Pincode));
+
+            RuleFor(x => x.PreviousYearOfPassing)
+                .InclusiveBetween(1950, DateTime.UtcNow.Year)
+                .WithMessage($"Previous year of passing must be between 1950 and {DateTime.UtcNow.Year}.")
+                .When(x => x.PreviousYearOfPassing.HasValue);
+
+            RuleFor(x => x.PreviousSchool)
+                .MaximumLength(100)
+                .WithMessage("Previous school name cannot exceed 100 characters.")
+                .When(x => !string.IsNullOrWhiteSpace(x.PreviousSchool));
+
+            RuleFor(x => x.PreviousBoard)
+                .MaximumLength(80)
+                .WithMessage("Previous board cannot exceed 80 characters.")
+                .When(x => !string.IsNullOrWhiteSpace(x.PreviousBoard));
+
+            RuleFor(x => x.FatherName)
+                .MaximumLength(100)
+                .WithMessage("Father name cannot exceed 100 characters.")
+                .When(x => !string.IsNullOrWhiteSpace(x.FatherName));
+
+            RuleFor(x => x.MotherName)
+                .MaximumLength(100)
+                .WithMessage("Mother name cannot exceed 100 characters.")
+                .When(x => !string.IsNullOrWhiteSpace(x.MotherName));
+
+            RuleFor(x => x.GuardianName)
+                .MaximumLength(100)
+                .WithMessage("Guardian name cannot exceed 100 characters.")
+                .When(x => !string.IsNullOrWhiteSpace(x.GuardianName));
+
+            RuleFor(x => x.FatherOccupation)
+                .MaximumLength(100)
+                .WithMessage("Father occupation cannot exceed 100 characters.")
+                .When(x => !string.IsNullOrWhiteSpace(x.FatherOccupation));
+
+            RuleFor(x => x.MotherOccupation)
+                .MaximumLength(100)
+                .WithMessage("Mother occupation cannot exceed 100 characters.")
+                .When(x => !string.IsNullOrWhiteSpace(x.MotherOccupation));
         }
     }
 

@@ -191,7 +191,9 @@ export const CanteenProvider = ({ children }) => {
   const updateCanteen = useCallback(async (id, formData) => {
     try {
       const updated = await canteenService.update(id, formData);
-      setCanteens(prev => prev.map(c => c.id === id ? updated : c));
+      setCanteens(prev => prev.map(c =>
+        (String(c.id) === String(id) || String(c.outletId) === String(id)) ? updated : c
+      ));
       success('Canteen Updated', `Updated configuration for "${updated.name}".`);
       return updated;
     } catch (err) {

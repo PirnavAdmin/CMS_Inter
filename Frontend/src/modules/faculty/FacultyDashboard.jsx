@@ -12,6 +12,7 @@ import FacultyClasses from "./pages/FacultyClasses.jsx";
 import FacultyStudentAttendance from "./pages/FacultyStudentAttendance.jsx";
 import FacultyMarks from "./pages/FacultyMarks.jsx";
 import FacultyExamDuties from "./pages/FacultyExamDuties.jsx";
+import FacultyQuestionPapers from "./pages/FacultyQuestionPapers.jsx";
 import FacultyMyAttendance from "./pages/FacultyMyAttendance.jsx";
 import FacultyLeave from "./pages/FacultyLeave.jsx";
 import FacultyPayslips from "./pages/FacultyPayslips.jsx";
@@ -27,6 +28,7 @@ const modulePageMap = {
   attendance: FacultyStudentAttendance,
   marks: FacultyMarks,
   examduties: FacultyExamDuties,
+  questionpapers: FacultyQuestionPapers,
   myattendance: FacultyMyAttendance,
   leave: FacultyLeave,
   salary: FacultyPayslips,
