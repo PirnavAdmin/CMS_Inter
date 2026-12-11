@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Asp.Versioning;
 using CollegeManagement.API.DTOs.Dashboard;
+using CollegeManagement.API.DTOs.Realtime;
 using CollegeManagement.API.Filters;
 using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Services.Interfaces;
@@ -25,13 +26,16 @@ public class DashboardController : ControllerBase
 {
     private readonly IDashboardService _dashboardService;
     private readonly ICampusAuthorizationService? _campusAuthService;
+    private readonly IRealtimeEventService? _realtimeEventService;
 
     public DashboardController(
         IDashboardService dashboardService,
-        ICampusAuthorizationService? campusAuthService = null)
+        ICampusAuthorizationService? campusAuthService = null,
+        IRealtimeEventService? realtimeEventService = null)
     {
         _dashboardService = dashboardService;
         _campusAuthService = campusAuthService;
+        _realtimeEventService = realtimeEventService;
     }
 
     /// <summary>
@@ -165,6 +169,16 @@ public class DashboardController : ControllerBase
 
         string role = User.IsInRole("Principal") ? "Principal" : "Admin";
         int noticeId = await _dashboardService.CreateNoticeAsync(request, role, ct);
+        if (_realtimeEventService != null)
+        {
+            _ = _realtimeEventService.PublishDomainEventAsync(new DomainEventPayload
+            {
+                Module = "Dashboard",
+                Action = "NoticeCreated",
+                CampusId = request.CampusId,
+                EntityId = noticeId.ToString()
+            });
+        }
         return Ok(new { success = true, noticeId, message = "Notice published successfully." });
     }
 
