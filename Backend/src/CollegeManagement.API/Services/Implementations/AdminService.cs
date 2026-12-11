@@ -32,6 +32,7 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly ILogger<AdminService> _logger;
         private readonly IAuthService? _authService;
         private readonly Microsoft.AspNetCore.Hosting.IWebHostEnvironment? _environment;
+        private readonly IUserEmailSyncService? _userEmailSyncService;
 
         private static readonly HashSet<string> AllowedImageExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -48,7 +49,8 @@ namespace CollegeManagement.API.Services.Implementations
             IConfiguration configuration,
             ILogger<AdminService> logger,
             IAuthService? authService = null,
-            Microsoft.AspNetCore.Hosting.IWebHostEnvironment? environment = null)
+            Microsoft.AspNetCore.Hosting.IWebHostEnvironment? environment = null,
+            IUserEmailSyncService? userEmailSyncService = null)
         {
             _adminRepository = adminRepository;
             _otpRepository = otpRepository;
@@ -60,6 +62,7 @@ namespace CollegeManagement.API.Services.Implementations
             _logger = logger;
             _authService = authService;
             _environment = environment;
+            _userEmailSyncService = userEmailSyncService;
         }
 
         public async Task<IEnumerable<AdminDto>> GetAllAdminsAsync()
@@ -143,6 +146,18 @@ namespace CollegeManagement.API.Services.Implementations
             if (updatedAdmin == null)
             {
                 return (false, "Failed to update admin profile.", null);
+            }
+
+            if (!string.Equals(admin.Email, normalizedEmail, StringComparison.OrdinalIgnoreCase) && _userEmailSyncService != null)
+            {
+                await _userEmailSyncService.SyncEmailChangeAsync(new EmailChangeSyncRequest
+                {
+                    AdminId = adminId,
+                    OldEmail = admin.Email,
+                    NewEmail = normalizedEmail.ToLowerInvariant(),
+                    RoleName = "Admin",
+                    Phone = updatedAdmin.PhoneNumber
+                });
             }
 
             var dto = new AdminDto

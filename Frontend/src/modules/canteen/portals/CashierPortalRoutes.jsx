@@ -2,6 +2,7 @@ import React, { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import DashboardLayout from '@/shared/layouts/DashboardLayout/DashboardLayout.jsx';
 import { CanteenProviders } from '../app/providers/CanteenProviders';
+import { AssignedOutletGuard } from '../components/common/AssignedOutletGuard';
 import { FacultyProvider } from '@/modules/faculty/FacultyContext.jsx';
 import CashierDashboardPage from '../modules/cashier/pages/CashierDashboardPage';
 import CashierReportsPage from '../modules/cashier/pages/CashierReportsPage';
@@ -62,25 +63,31 @@ export default function CashierPortalRoutes() {
               <Route
                 path="orders"
                 element={
-                  <div className="cashier-shell cashier-embedded-shell">
-                    <OrderListPage cashierMode />
-                  </div>
+                  <AssignedOutletGuard dashboardPath="/cashier-dashboard">
+                    <div className="cashier-shell cashier-embedded-shell">
+                      <OrderListPage cashierMode />
+                    </div>
+                  </AssignedOutletGuard>
                 }
               />
               <Route
                 path="wallets"
                 element={
-                  <div className="cashier-shell cashier-embedded-shell">
-                    <WalletManagementPage cashierMode />
-                  </div>
+                  <AssignedOutletGuard dashboardPath="/cashier-dashboard">
+                    <div className="cashier-shell cashier-embedded-shell">
+                      <WalletManagementPage cashierMode />
+                    </div>
+                  </AssignedOutletGuard>
                 }
               />
               <Route
                 path="reports"
                 element={
-                  <div className="cashier-shell cashier-embedded-shell">
-                    <CashierReportsPage />
-                  </div>
+                  <AssignedOutletGuard dashboardPath="/cashier-dashboard">
+                    <div className="cashier-shell cashier-embedded-shell">
+                      <CashierReportsPage />
+                    </div>
+                  </AssignedOutletGuard>
                 }
               />
               <Route

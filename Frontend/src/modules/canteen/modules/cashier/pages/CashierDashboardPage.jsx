@@ -43,7 +43,7 @@ export default function CashierDashboardPage() {
     }
     if (!assignedOutlet) {
       setSummary(null); setLiveOrders([]); setTodayOrders([]);
-      setError('You are not assigned to any canteen outlet. Please contact an administrator.');
+      setError('No canteen assigned yet. Please contact an administrator.');
       setLoading(false); setRefreshing(false);
       return;
     }

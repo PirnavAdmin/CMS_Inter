@@ -56,6 +56,7 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly INotificationService _notificationService;
         private readonly IAuditLoggingService _auditLogger;
         private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor? _httpContextAccessor;
+        private readonly IUserEmailSyncService? _userEmailSyncService;
 
         private const decimal HoursPerClassPeriod = 1.0m;
         private const long MaxPhotoFileSizeBytes = 5 * 1024 * 1024; // 5 MB
@@ -82,7 +83,8 @@ namespace CollegeManagement.API.Services.Implementations
             INumberSeriesService numberSeriesService,
             INotificationService notificationService,
             IAuditLoggingService auditLogger,
-            Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null)
+            Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null,
+            IUserEmailSyncService? userEmailSyncService = null)
         {
             _staffRepository = staffRepository;
             _allocationRepository = allocationRepository;
@@ -103,6 +105,7 @@ namespace CollegeManagement.API.Services.Implementations
             _notificationService = notificationService;
             _auditLogger = auditLogger;
             _httpContextAccessor = httpContextAccessor;
+            _userEmailSyncService = userEmailSyncService;
         }
 
         private int? ResolveCallerCollegeId()
@@ -1003,8 +1006,8 @@ namespace CollegeManagement.API.Services.Implementations
             }
 
             // Uniqueness Validations - only check if fields are actually changed to avoid false conflicts with legacy records
-            var normalizedNewEmail = dto.Email?.Trim().ToUpperInvariant() ?? string.Empty;
-            var normalizedOldEmail = existingStaff.Email?.Trim().ToUpperInvariant() ?? string.Empty;
+            var normalizedNewEmail = dto.Email?.Trim().ToLowerInvariant() ?? string.Empty;
+            var normalizedOldEmail = existingStaff.Email?.Trim().ToLowerInvariant() ?? string.Empty;
             bool emailChanged = !string.IsNullOrWhiteSpace(normalizedNewEmail) && !string.Equals(normalizedNewEmail, normalizedOldEmail, StringComparison.OrdinalIgnoreCase);
 
             if (emailChanged && !string.IsNullOrWhiteSpace(dto.Email))
@@ -1433,6 +1436,20 @@ namespace CollegeManagement.API.Services.Implementations
                 await transaction.CommitAsync();
             });
 
+            if (emailChanged && _userEmailSyncService != null)
+            {
+                await _userEmailSyncService.SyncEmailChangeAsync(new EmailChangeSyncRequest
+                {
+                    CollegeId = ResolveCallerCollegeId(),
+                    StaffId = existingStaff.Id,
+                    OldEmail = normalizedOldEmail,
+                    NewEmail = normalizedNewEmail,
+                    RoleName = updatedRole?.RoleName,
+                    EmployeeId = existingStaff.EmployeeId,
+                    Phone = existingStaff.Mobile
+                });
+            }
+
             var refreshedStaff = await _staffRepository.GetByIdAsync(existingStaff.Id) ?? existingStaff;
             var responseDto = _mapper.Map<StaffResponseDto>(refreshedStaff);
             if (updatedRole != null)
@@ -1555,8 +1572,25 @@ namespace CollegeManagement.API.Services.Implementations
 
                         if (!string.Equals(existingUser.Email, toEmail, StringComparison.OrdinalIgnoreCase))
                         {
-                            await _userRepository.UpdateEmailByStaffIdAsync(staff.Id, toEmail.Trim().ToUpperInvariant());
-                            existingUser.Email = toEmail.Trim().ToUpperInvariant();
+                            var previousUserEmail = existingUser.Email;
+                            var normalizedTargetEmail = toEmail.Trim().ToLowerInvariant();
+                            await _userRepository.UpdateEmailByStaffIdAsync(staff.Id, normalizedTargetEmail);
+                            existingUser.Email = normalizedTargetEmail;
+
+                            if (_userEmailSyncService != null)
+                            {
+                                await _userEmailSyncService.SyncEmailChangeAsync(new EmailChangeSyncRequest
+                                {
+                                    CollegeId = ResolveCallerCollegeId(),
+                                    UserId = existingUser.UserId,
+                                    StaffId = staff.Id,
+                                    OldEmail = previousUserEmail,
+                                    NewEmail = normalizedTargetEmail,
+                                    RoleName = resolvedRoleName,
+                                    EmployeeId = staff.EmployeeId,
+                                    Phone = staff.Mobile
+                                });
+                            }
                         }
 
                         if (existingUser.IsActive && existingUser.IsFirstLogin && !staff.ProfileLinkSentAt.HasValue)
