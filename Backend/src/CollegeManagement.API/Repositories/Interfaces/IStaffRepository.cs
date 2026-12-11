@@ -18,6 +18,8 @@ namespace CollegeManagement.API.Repositories.Interfaces
 
         Task<bool> IsEmployeeIdUniqueAsync(string employeeId, int? excludeId = null);
         Task<bool> IsEmailUniqueAsync(string email, int? excludeId = null);
+        Task<(bool HasConflict, string? ConflictMessage)> FindEmailConflictAsync(string email, int? excludeStaffId = null, int? excludeUserId = null);
+        Task<Dictionary<string, string>> FindBatchEmailConflictsAsync(IEnumerable<string> emails, int? excludeStaffId = null);
         Task<bool> IsMobileUniqueAsync(string mobile, int? excludeId = null);
         Task<bool> IsAadhaarUniqueAsync(string aadhaar, int? excludeId = null);
         Task<Staff?> GetByDrivingLicenseAsync(string drivingLicense, int? excludeId = null);

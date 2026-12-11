@@ -2,11 +2,14 @@ using System;
 using System.Data;
 using System.Net.Mail;
 using System.Threading.Tasks;
+using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Users;
 using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Models;
 using CollegeManagement.API.Repositories.Interfaces;
 using CollegeManagement.API.Services.Interfaces;
+using Dapper;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace CollegeManagement.API.Services.Implementations
@@ -19,13 +22,19 @@ namespace CollegeManagement.API.Services.Implementations
     {
         private readonly IUserRepository _userRepository;
         private readonly ILogger<UserProvisioningService> _logger;
+        private readonly ITenantCatalogService? _tenantCatalogService;
+        private readonly ITenantContext? _tenantContext;
 
         public UserProvisioningService(
             IUserRepository userRepository,
-            ILogger<UserProvisioningService> logger)
+            ILogger<UserProvisioningService> logger,
+            ITenantCatalogService? tenantCatalogService = null,
+            ITenantContext? tenantContext = null)
         {
             _userRepository = userRepository;
             _logger = logger;
+            _tenantCatalogService = tenantCatalogService;
+            _tenantContext = tenantContext;
         }
 
         public string GenerateSecureTemporaryPassword(int length = 14)
@@ -335,11 +344,63 @@ namespace CollegeManagement.API.Services.Implementations
 
             try
             {
-                // 5. Check Email Uniqueness in Users table
+                // 5. Check Email Uniqueness across Users, Staff, admins, Students, and global multi-tenant directory
                 var existingUserByEmail = await _userRepository.GetByEmailAsync(normalizedEmail, connection, transaction);
                 if (existingUserByEmail != null)
                 {
                     return UserProvisioningResult.Failed($"A user account with email '{normalizedEmail}' already exists (UserId: {existingUserByEmail.UserId}).");
+                }
+
+                if (connection != null && !normalizedEmail.EndsWith("@college.local", StringComparison.OrdinalIgnoreCase))
+                {
+                    var staffConflict = await connection.QueryFirstOrDefaultAsync<dynamic>(@"
+                        SELECT Id, EmployeeId, FirstName, LastName
+                        FROM Staff
+                        WHERE IsDeleted = 0 AND LOWER(TRIM(Email)) = @Email
+                          AND (@StaffId IS NULL OR Id <> @StaffId)
+                        LIMIT 1;",
+                        new { Email = normalizedEmail, StaffId = request.StaffId },
+                        transaction: transaction);
+                    if (staffConflict != null)
+                    {
+                        return UserProvisioningResult.Failed($"Email '{normalizedEmail}' is already assigned to staff record {(string?)staffConflict.EmployeeId}. Each email can only be used once.");
+                    }
+
+                    var adminConflict = await connection.QueryFirstOrDefaultAsync<dynamic>(@"
+                        SELECT id
+                        FROM admins
+                        WHERE LOWER(TRIM(Email)) = @Email
+                          AND (@AdminId IS NULL OR id <> @AdminId)
+                        LIMIT 1;",
+                        new { Email = normalizedEmail, AdminId = request.AdminId },
+                        transaction: transaction);
+                    if (adminConflict != null)
+                    {
+                        return UserProvisioningResult.Failed($"Email '{normalizedEmail}' is already registered to an Administrator account.");
+                    }
+
+                    var studentConflict = await connection.QueryFirstOrDefaultAsync<dynamic>(@"
+                        SELECT StudentId, StudentName
+                        FROM Students
+                        WHERE IsDeleted = 0 AND LOWER(TRIM(Email)) = @Email
+                          AND (@StudentId IS NULL OR StudentId <> @StudentId)
+                        LIMIT 1;",
+                        new { Email = normalizedEmail, StudentId = request.StudentId },
+                        transaction: transaction);
+                    if (studentConflict != null)
+                    {
+                        return UserProvisioningResult.Failed($"Email '{normalizedEmail}' is already registered to student {(string?)studentConflict.StudentName}.");
+                    }
+                }
+
+                if (_tenantCatalogService != null && _tenantCatalogService.IsMultiTenancyEnabled)
+                {
+                    var globalConflict = await _tenantCatalogService.FindGlobalEmailConflictAsync(normalizedEmail, _tenantContext?.CollegeId);
+                    if (globalConflict != null)
+                    {
+                        string collegeLabel = !string.IsNullOrWhiteSpace(globalConflict.CollegeName) ? globalConflict.CollegeName : $"College #{globalConflict.CollegeId}";
+                        return UserProvisioningResult.Failed($"Email '{normalizedEmail}' is already registered in '{collegeLabel}'. Each email can only be used once across all roles and colleges.");
+                    }
                 }
 
                 // 6. Check Domain Link Uniqueness

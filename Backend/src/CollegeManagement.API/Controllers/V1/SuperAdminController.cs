@@ -93,6 +93,10 @@ namespace CollegeManagement.API.Controllers.V1
                 var created = await _service.GetCollegeByIdAsync(newCollegeId);
                 return CreatedAtAction(nameof(GetCollegeById), new { id = newCollegeId }, new { success = true, data = created, message = "College created successfully." });
             }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
+            }
             catch (Exception ex)
             {
                 return BadRequest(new { success = false, message = ex.Message });
@@ -110,6 +114,10 @@ namespace CollegeManagement.API.Controllers.V1
                 if (!ok) return NotFound(new { success = false, message = "College not found." });
                 return Ok(new { success = true, message = "College updated successfully." });
             }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
+            }
             catch (Exception ex)
             {
                 return BadRequest(new { success = false, message = ex.Message });
@@ -126,6 +134,10 @@ namespace CollegeManagement.API.Controllers.V1
                 bool ok = await _service.UpdateCollegeStatusAsync(id, request.Status, GetCurrentUserName());
                 if (!ok) return NotFound(new { success = false, message = "College not found." });
                 return Ok(new { success = true, message = $"College status changed to {request.Status}." });
+            }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
             }
             catch (Exception ex)
             {
@@ -154,6 +166,10 @@ namespace CollegeManagement.API.Controllers.V1
                 var created = await _service.GetUserDetailAsync(newUserId);
                 return Ok(new { success = true, data = created, message = "College Administrator created successfully." });
             }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
+            }
             catch (Exception ex)
             {
                 return BadRequest(new { success = false, message = ex.Message });
@@ -173,6 +189,10 @@ namespace CollegeManagement.API.Controllers.V1
                 var updated = await _service.GetUserDetailAsync(id);
                 return Ok(new { success = true, data = updated, message = "College Administrator updated successfully." });
             }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
+            }
             catch (Exception ex)
             {
                 return BadRequest(new { success = false, message = ex.Message });
@@ -189,6 +209,10 @@ namespace CollegeManagement.API.Controllers.V1
                 bool ok = await _service.ResendAdminCredentialsAsync(id, GetCurrentUserName());
                 if (!ok) return NotFound(new { success = false, message = "Administrator not found." });
                 return Ok(new { success = true, message = "New temporary login credentials generated and emailed to the administrator." });
+            }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
             }
             catch (Exception ex)
             {
@@ -235,6 +259,10 @@ namespace CollegeManagement.API.Controllers.V1
                 var updated = await _service.GetUserDetailAsync(id);
                 return Ok(new { success = true, data = updated, message = "User updated successfully." });
             }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
+            }
             catch (Exception ex)
             {
                 return BadRequest(new { success = false, message = ex.Message });
@@ -252,6 +280,10 @@ namespace CollegeManagement.API.Controllers.V1
                 bool ok = await _service.UpdateUserStatusAsync(id, isActive, GetCurrentUserName());
                 if (!ok) return NotFound(new { success = false, message = "User not found." });
                 return Ok(new { success = true, message = $"User account status updated to {request.Status}." });
+            }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
             }
             catch (Exception ex)
             {
@@ -272,6 +304,10 @@ namespace CollegeManagement.API.Controllers.V1
                 bool ok = await _service.ResetUserPasswordAsync(id, request.NewPassword, GetCurrentUserName());
                 if (!ok) return NotFound(new { success = false, message = "User not found." });
                 return Ok(new { success = true, message = "User password reset successfully." });
+            }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
             }
             catch (Exception ex)
             {
@@ -299,6 +335,10 @@ namespace CollegeManagement.API.Controllers.V1
                 int savedId = await _service.SavePlanAsync(request, planId, GetCurrentUserName());
                 return Ok(new { success = true, data = new { planId = savedId }, message = "Subscription plan saved successfully." });
             }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
+            }
             catch (Exception ex)
             {
                 return BadRequest(new { success = false, message = ex.Message });
@@ -315,6 +355,10 @@ namespace CollegeManagement.API.Controllers.V1
                 bool isActive = string.Equals(request.Status, "Active", StringComparison.OrdinalIgnoreCase);
                 bool ok = await _service.UpdatePlanStatusAsync(id, isActive, GetCurrentUserName());
                 return Ok(new { success = ok, message = $"Plan status changed to {request.Status}." });
+            }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
             }
             catch (Exception ex)
             {
@@ -342,6 +386,10 @@ namespace CollegeManagement.API.Controllers.V1
                 bool ok = await _service.ChangeCollegePlanAsync(id, request.PlanName, GetCurrentUserName());
                 return Ok(new { success = ok, message = $"Subscription plan changed to {request.PlanName}." });
             }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
+            }
             catch (Exception ex)
             {
                 return BadRequest(new { success = false, message = ex.Message });
@@ -358,6 +406,10 @@ namespace CollegeManagement.API.Controllers.V1
                 bool ok = await _service.RenewCollegeSubscriptionAsync(id, extensionDays, GetCurrentUserName());
                 return Ok(new { success = ok, message = $"Subscription renewed by {extensionDays} days." });
             }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
+            }
             catch (Exception ex)
             {
                 return BadRequest(new { success = false, message = ex.Message });
@@ -373,6 +425,10 @@ namespace CollegeManagement.API.Controllers.V1
             {
                 bool ok = await _service.CancelCollegeSubscriptionAsync(id, GetCurrentUserName());
                 return Ok(new { success = ok, message = "Paid subscription cancelled. College moved to Free plan." });
+            }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
             }
             catch (Exception ex)
             {
@@ -420,6 +476,10 @@ namespace CollegeManagement.API.Controllers.V1
                 bool ok = await _service.VerifyPlatformPaymentAsync(id, GetCurrentUserName());
                 return Ok(new { success = ok, message = "Platform payment verified successfully." });
             }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
+            }
             catch (Exception ex)
             {
                 return BadRequest(new { success = false, message = ex.Message });
@@ -445,6 +505,10 @@ namespace CollegeManagement.API.Controllers.V1
             {
                 bool ok = await _service.UpdatePlanModuleMatrixAsync(request.PlanId, request.ModuleName, request.IsEnabled, GetCurrentUserName());
                 return Ok(new { success = ok, message = $"Module {request.ModuleName} updated." });
+            }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
             }
             catch (Exception ex)
             {
@@ -513,6 +577,10 @@ namespace CollegeManagement.API.Controllers.V1
             {
                 bool ok = await _service.UpdatePlatformSettingsAsync(settings, GetCurrentUserName());
                 return Ok(new { success = ok, message = "Global settings updated successfully." });
+            }
+            catch (Exceptions.ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
             }
             catch (Exception ex)
             {
