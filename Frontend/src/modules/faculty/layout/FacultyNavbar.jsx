@@ -38,6 +38,7 @@ export const STAFF_SEARCH_INDEX = [
   { id: "monthly-report", label: "Attendance Monthly Report", group: "ACADEMICS", moduleId: "monthly-report", keywords: "monthly report attendance defaulters percentage export matrix shortage" },
   { id: "marks", label: "Marks Entry", group: "ACADEMICS", moduleId: "marks", keywords: "marks evaluation exam marks entry evaluation score grades examination results test student marks subject test" },
   { id: "examduties", label: "Exam Duties", group: "ACADEMICS", moduleId: "examduties", keywords: "invigilation hall superintendent exam duty evaluation camp practical external chief invigilator duties center" },
+  { id: "questionpapers", label: "Question Papers", group: "ACADEMICS", moduleId: "questionpapers", keywords: "question papers previous year papers exam papers upload preview download pdf" },
   { id: "myattendance", label: "My Attendance", group: "HR & FINANCE", moduleId: "myattendance", keywords: "biometric punch logs clock in check in history hours worked faculty attendance daily log punch status biometric machine" },
   { id: "leave", label: "Leave Management", group: "HR & FINANCE", moduleId: "leave", keywords: "apply leave casual leave sick leave earned leave on duty od balance leave history cl sl el leave request permissions" },
   { id: "salary", label: "Salary & Payslips", group: "HR & FINANCE", moduleId: "salary", keywords: "payslip download salary slip ctc gross net pay deductions hra da pf allowances earnings payroll tax tds" },
@@ -138,7 +139,9 @@ export default function FacultyNavbar() {
       if (match) return match;
     }
     try {
-      const storedCampusId = localStorage.getItem("cms_selected_campus_id");
+      const colId = getAuthUser()?.collegeId;
+      const cKey = colId ? `cms_selected_campus_id_c${colId}` : "cms_selected_campus_id";
+      const storedCampusId = localStorage.getItem(cKey);
       if (storedCampusId) {
         const match = availableCampuses.find((c) => String(c.id ?? c.campusId) === String(storedCampusId));
         if (match) return match;
@@ -208,7 +211,9 @@ export default function FacultyNavbar() {
       if (match) return match;
     }
     try {
-      const stored = localStorage.getItem("cms_selected_board");
+      const colId = getAuthUser()?.collegeId;
+      const bKey = colId ? `cms_selected_board_c${colId}` : "cms_selected_board";
+      const stored = localStorage.getItem(bKey);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (parsed?.name || parsed?.code) {
@@ -281,7 +286,9 @@ export default function FacultyNavbar() {
       if (match) return match;
     }
     try {
-      const stored = localStorage.getItem("cms_selected_academic_year");
+      const colId = getAuthUser()?.collegeId;
+      const yKey = colId ? `cms_selected_academic_year_c${colId}` : "cms_selected_academic_year";
+      const stored = localStorage.getItem(yKey);
       if (stored) {
         const parsed = JSON.parse(stored);
         if (parsed?.name || parsed?.code) {
@@ -301,7 +308,9 @@ export default function FacultyNavbar() {
     if (activeCampus && String(selectedCampus?.id ?? selectedCampus?.campusId) !== String(activeCampus.id ?? activeCampus.campusId)) {
       if (setSelectedCampus) setSelectedCampus(activeCampus);
       try {
-        localStorage.setItem("cms_selected_campus_id", String(activeCampus.id ?? activeCampus.campusId));
+        const colId = getAuthUser()?.collegeId;
+        const cKey = colId ? `cms_selected_campus_id_c${colId}` : "cms_selected_campus_id";
+        localStorage.setItem(cKey, String(activeCampus.id ?? activeCampus.campusId));
       } catch {}
     }
   }, [activeCampus, selectedCampus, setSelectedCampus]);
@@ -311,7 +320,9 @@ export default function FacultyNavbar() {
       if (academicSetSelectedBoard) academicSetSelectedBoard(activeBoard);
       if (facultySetSelectedBoard) facultySetSelectedBoard(activeBoard);
       try {
-        localStorage.setItem("cms_selected_board", JSON.stringify(activeBoard));
+        const colId = getAuthUser()?.collegeId;
+        const bKey = colId ? `cms_selected_board_c${colId}` : "cms_selected_board";
+        localStorage.setItem(bKey, JSON.stringify(activeBoard));
       } catch {}
     }
   }, [activeBoard, selectedBoard, academicSetSelectedBoard, facultySetSelectedBoard]);
@@ -321,7 +332,9 @@ export default function FacultyNavbar() {
       if (academicSetSelectedAcademicYear) academicSetSelectedAcademicYear(activeAcademicYear);
       if (facultySetSelectedAcademicYear) facultySetSelectedAcademicYear(activeAcademicYear);
       try {
-        localStorage.setItem("cms_selected_academic_year", JSON.stringify(activeAcademicYear));
+        const colId = getAuthUser()?.collegeId;
+        const yKey = colId ? `cms_selected_academic_year_c${colId}` : "cms_selected_academic_year";
+        localStorage.setItem(yKey, JSON.stringify(activeAcademicYear));
       } catch {}
     }
   }, [activeAcademicYear, selectedAcademicYear, academicSetSelectedAcademicYear, facultySetSelectedAcademicYear]);
@@ -351,7 +364,9 @@ export default function FacultyNavbar() {
   const handleCampusSelect = (campus) => {
     if (setSelectedCampus) setSelectedCampus(campus);
     try {
-      localStorage.setItem("cms_selected_campus_id", String(campus.id ?? campus.campusId));
+      const colId = getAuthUser()?.collegeId;
+      const cKey = colId ? `cms_selected_campus_id_c${colId}` : "cms_selected_campus_id";
+      localStorage.setItem(cKey, String(campus.id ?? campus.campusId));
     } catch {}
     setCampusOpen(false);
     setResponsiveOpen(false);
@@ -361,7 +376,9 @@ export default function FacultyNavbar() {
     if (academicSetSelectedBoard) academicSetSelectedBoard(board);
     if (facultySetSelectedBoard) facultySetSelectedBoard(board);
     try {
-      localStorage.setItem("cms_selected_board", JSON.stringify(board));
+      const colId = getAuthUser()?.collegeId;
+      const bKey = colId ? `cms_selected_board_c${colId}` : "cms_selected_board";
+      localStorage.setItem(bKey, JSON.stringify(board));
     } catch {}
     setBoardOpen(false);
     setResponsiveOpen(false);
@@ -371,7 +388,9 @@ export default function FacultyNavbar() {
     if (academicSetSelectedAcademicYear) academicSetSelectedAcademicYear(year);
     if (facultySetSelectedAcademicYear) facultySetSelectedAcademicYear(year);
     try {
-      localStorage.setItem("cms_selected_academic_year", JSON.stringify(year));
+      const colId = getAuthUser()?.collegeId;
+      const yKey = colId ? `cms_selected_academic_year_c${colId}` : "cms_selected_academic_year";
+      localStorage.setItem(yKey, JSON.stringify(year));
     } catch {}
     setYearOpen(false);
     setResponsiveOpen(false);
@@ -818,7 +837,7 @@ export default function FacultyNavbar() {
 
         {/* Profile Avatar & Dropdown */}
         <div style={{ position: "relative" }} ref={profileDropRef}>
-          <button className="cms-profile-btn" onClick={() => setProfileDropOpen((p) => !p)}>
+          <button type="button" className="cms-profile-btn" onClick={() => setProfileDropOpen((p) => !p)} aria-label="Profile menu">
             {activePhoto && !navPhotoError ? (
               <img 
                 src={activePhoto} 
@@ -828,7 +847,7 @@ export default function FacultyNavbar() {
                 onError={() => setNavPhotoError(true)} 
               />
             ) : (
-              <TransparentAvatar size={34} className="cms-avatar" />
+              <TransparentAvatar size={32} className="cms-avatar" />
             )}
 
             <div className="cms-profile-meta">
@@ -945,13 +964,35 @@ export default function FacultyNavbar() {
         }
 
         .cms-topbar .cms-profile-btn {
-          display: flex !important;
+          display: inline-flex !important;
           align-items: center !important;
-          gap: 7px !important;
-          flex-shrink: 0 !important;
-          min-width: 0 !important;
-          max-width: 200px !important;
+          justify-content: flex-start !important;
+          gap: 8px !important;
+          width: auto !important;
+          height: 40px !important;
+          min-width: 40px !important;
+          max-width: 210px !important;
+          flex: 0 0 auto !important;
+          padding: 3px 10px 3px 4px !important;
+          border-radius: 9999px !important;
+          box-sizing: border-box !important;
+          overflow: hidden !important;
           transition: all 0.2s ease;
+        }
+
+        .cms-topbar .cms-profile-btn .cms-avatar {
+          width: 32px !important;
+          height: 32px !important;
+          flex: 0 0 32px !important;
+          border-radius: 50% !important;
+          display: inline-flex !important;
+          align-items: center !important;
+          justify-content: center !important;
+          overflow: hidden !important;
+        }
+
+        .cms-topbar .cms-profile-btn > svg {
+          flex-shrink: 0 !important;
         }
 
         .cms-topbar .cms-profile-meta {
@@ -988,11 +1029,13 @@ export default function FacultyNavbar() {
         /* Medium width: Hide text in user profile pill to save 120px */
         @media (max-width: 1180px) {
           .cms-topbar .cms-profile-meta { display: none !important; }
+          .cms-topbar .cms-profile-btn { padding: 3px 8px 3px 4px !important; gap: 5px !important; }
           .cms-topbar .cms-search-wrap { max-width: 220px !important; }
         }
 
         @container topbar (max-width: 950px) {
           .cms-topbar .cms-profile-meta { display: none !important; }
+          .cms-topbar .cms-profile-btn { padding: 3px 8px 3px 4px !important; gap: 5px !important; }
           .cms-topbar .cms-search-wrap { max-width: 220px !important; }
         }
 
@@ -1014,7 +1057,14 @@ export default function FacultyNavbar() {
             height: 34px !important;
           }
           .cms-topbar .cms-profile-btn {
-            padding: 2px 4px !important;
+            width: 38px !important;
+            height: 38px !important;
+            min-width: 38px !important;
+            max-width: 38px !important;
+            padding: 2px !important;
+            gap: 0 !important;
+            border-radius: 50% !important;
+            justify-content: center !important;
           }
           .cms-topbar .cms-profile-btn > svg {
             display: none !important;
@@ -1038,7 +1088,14 @@ export default function FacultyNavbar() {
             height: 34px !important;
           }
           .cms-topbar .cms-profile-btn {
-            padding: 2px 4px !important;
+            width: 38px !important;
+            height: 38px !important;
+            min-width: 38px !important;
+            max-width: 38px !important;
+            padding: 2px !important;
+            gap: 0 !important;
+            border-radius: 50% !important;
+            justify-content: center !important;
           }
           .cms-topbar .cms-profile-btn > svg {
             display: none !important;

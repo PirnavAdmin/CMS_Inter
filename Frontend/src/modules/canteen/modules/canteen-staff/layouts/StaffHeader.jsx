@@ -343,7 +343,7 @@ export const StaffHeader = ({ onOpenSidebar }) => {
                 textOverflow: 'ellipsis'
               }}
             >
-              {activeOutletName || (isStaffRestricted ? 'Not Assigned' : 'Select Outlet')}
+              {activeOutletName || (isStaffRestricted ? 'No canteen assigned yet' : 'Select Outlet')}
             </span>
             {!isStaffRestricted && (
               <ChevronDown size={12} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />

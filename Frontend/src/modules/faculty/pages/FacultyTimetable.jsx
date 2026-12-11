@@ -129,6 +129,7 @@ export default function FacultyTimetable() {
   const navigate = useNavigate();
 
   const isFetchingRef = useRef(false);
+  const hasLoadedSlotsRef = useRef(false);
 
   // Derive authentic StaffId strictly (e.g. 1108 for Tanjiro Kamado)
   const staffId = useMemo(() => {
@@ -156,7 +157,7 @@ export default function FacultyTimetable() {
     isFetchingRef.current = true;
 
     // Structure preservation: keep grid mounted on subsequent refreshes
-    if (isManualRefresh || timetableSlots.length > 0) {
+    if (isManualRefresh || hasLoadedSlotsRef.current) {
       setIsRefreshing(true);
     } else {
       setLoading(true);
@@ -198,6 +199,7 @@ export default function FacultyTimetable() {
       }
 
       setTimetableSlots(items);
+      hasLoadedSlotsRef.current = items.length > 0;
 
       if (allocRes.status === "fulfilled") {
         const rawAllocs = allocRes.value?.data?.data || allocRes.value?.data || [];
@@ -263,6 +265,26 @@ export default function FacultyTimetable() {
             isBreak: isBrk,
           };
         });
+        // Merge any periods from assigned slots (e.g. different section period structures) missing from canonicalPeriods
+        const slotDerived = derivePeriodsFromSlots(items);
+        slotDerived.forEach((sp) => {
+          const spNameNorm = String(sp.name || "").trim().toLowerCase();
+          const spStartPrefix = sp.startTime ? String(sp.startTime).slice(0, 5) : "";
+          const exists = mappedPeriods.some(
+            (mp) =>
+              (!mp.isBreak) &&
+              (Number(mp.periodId) === Number(sp.periodId) ||
+                (spNameNorm && String(mp.name || "").trim().toLowerCase() === spNameNorm) ||
+                (spStartPrefix && mp.startTime && String(mp.startTime).slice(0, 5) === spStartPrefix))
+          );
+          if (!exists) {
+            mappedPeriods.push(sp);
+          }
+        });
+        mappedPeriods.sort((a, b) => {
+          if (a.startTime && b.startTime) return String(a.startTime).localeCompare(String(b.startTime));
+          return Number(a.periodNumber || a.periodId || 0) - Number(b.periodNumber || b.periodId || 0);
+        });
         setCanonicalPeriods(mappedPeriods);
       } else {
         setCanonicalPeriods(derivePeriodsFromSlots(items));
@@ -275,7 +297,7 @@ export default function FacultyTimetable() {
       setIsRefreshing(false);
       isFetchingRef.current = false;
     }
-  }, [staffId, selectedCampusId, selectedAcademicYearId, timetableSlots.length]);
+  }, [staffId, selectedCampusId, selectedAcademicYearId]);
 
   useEffect(() => {
     fetchTimetable(false);
@@ -298,61 +320,43 @@ export default function FacultyTimetable() {
     });
   }, [timetableSlots, currentCalendarDay, currentDayName]);
 
-  // Matrix lookup: Day + Period -> Slot (aligned by PeriodId, PeriodName, and StartTime)
-  const findSlotForDayAndPeriod = useCallback(
-    (day, period) => {
-      if (period.isBreak || !timetableSlots || !timetableSlots.length) return null;
+  // Matrix lookup: Day + Period -> matching Slots (supports multiple sections/structures per faculty)
+  const slotsByDayAndPeriod = useMemo(() => {
+    const grid = new Map();
+    if (!timetableSlots?.length || !canonicalPeriods?.length) return grid;
 
-      // 1. Filter day slots by dayOfWeek or dayName
+    const teachingPeriods = canonicalPeriods.filter((p) => !p.isBreak);
+    workingDays.forEach((day) => {
       const daySlots = timetableSlots.filter((s) => {
         const slotDay = String(s.dayName || "").trim().toLowerCase();
         const slotNum = Number(s.dayOfWeek);
         return slotDay === day.full.toLowerCase() || slotNum === day.dayOfWeek;
       });
 
-      if (!daySlots.length) return null;
+      daySlots.forEach((slot) => {
+        const slotPid = Number(slot.periodId || 0);
+        const slotPName = String(slot.periodName || "").trim().toLowerCase();
+        const slotStart = slot.startTime ? String(slot.startTime).slice(0, 5) : "";
+        const slotNumMatch = slotPName.match(/\d+/);
+        const slotPNum = slot.periodNumber != null ? Number(slot.periodNumber) : (slotNumMatch ? parseInt(slotNumMatch[0], 10) : null);
 
-      // Priority 1: Match by exact PeriodId (period.periodId or period.id)
-      const targetPeriodId = Number(period.periodId || period.id);
-      if (targetPeriodId > 0) {
-        const matchById = daySlots.find((s) => Number(s.periodId) === targetPeriodId);
-        if (matchById) return matchById;
-      }
+        const matchedPeriod =
+          teachingPeriods.find((p) => Number(p.periodId || p.id) > 0 && Number(p.periodId || p.id) === slotPid) ||
+          (slotStart ? teachingPeriods.find((p) => p.startTime && String(p.startTime).slice(0, 5) === slotStart) : null) ||
+          (slotPName ? teachingPeriods.find((p) => String(p.name || "").trim().toLowerCase() === slotPName) : null) ||
+          (slotPNum != null ? teachingPeriods.find((p) => Number(p.periodNumber) === slotPNum) : null) ||
+          teachingPeriods[0];
 
-      // Priority 2: Match by exact Period Name (e.g. "Period 6" === "Period 6")
-      if (period.name) {
-        const targetName = String(period.name).trim().toLowerCase();
-        const matchByName = daySlots.find(
-          (s) => s.periodName && String(s.periodName).trim().toLowerCase() === targetName
-        );
-        if (matchByName) return matchByName;
-      }
+        if (matchedPeriod) {
+          const key = `${day.dayOfWeek}|${matchedPeriod.id}`;
+          if (!grid.has(key)) grid.set(key, []);
+          grid.get(key).push(slot);
+        }
+      });
+    });
 
-      // Priority 3: Match by Start Time (e.g. "13:30")
-      if (period.startTime) {
-        const pStartPrefix = String(period.startTime).slice(0, 5);
-        const matchByStart = daySlots.find(
-          (s) => s.startTime && String(s.startTime).slice(0, 5) === pStartPrefix
-        );
-        if (matchByStart) return matchByStart;
-      }
-
-      // Priority 4: Match by period number extracted from Period Name (e.g. "Period 6" -> 6)
-      if (period.periodNumber) {
-        const matchByExtractedNum = daySlots.find((s) => {
-          if (s.periodName) {
-            const numMatch = String(s.periodName).match(/\d+/);
-            if (numMatch && parseInt(numMatch[0], 10) === period.periodNumber) return true;
-          }
-          return false;
-        });
-        if (matchByExtractedNum) return matchByExtractedNum;
-      }
-
-      return null;
-    },
-    [timetableSlots]
-  );
+    return grid;
+  }, [timetableSlots, canonicalPeriods, workingDays]);
 
   // Close slot details modal on escape key
   useEffect(() => {
@@ -615,29 +619,33 @@ export default function FacultyTimetable() {
                             );
                           }
 
-                          const slot = findSlotForDayAndPeriod(day, period);
+                          const cellSlots = slotsByDayAndPeriod.get(`${day.dayOfWeek}|${period.id}`) || [];
                           return (
                             <td className="slot" key={period.id}>
-                              {slot ? (
-                                <button
-                                  type="button"
-                                  className="ttm-slot-btn"
-                                  onClick={() => setSelectedSlot({ ...slot, dayName: day.full, periodName: period.name })}
-                                  title={`${slot.subjectName || slot.subjectCode} · ${slot.sectionName} · Room: ${slot.roomName || slot.roomCode || "—"}`}
-                                >
-                                  <b>{slot.subjectName || slot.subjectCode}</b>
-                                  <span>
-                                    {slot.groupName ? `${slot.groupName} - ` : ""}
-                                    {slot.sectionName || "Section"}
-                                  </span>
-                                  <small>
-                                    {slot.roomName || slot.roomCode
-                                      ? (String(slot.roomName || slot.roomCode).startsWith("Room")
-                                          ? slot.roomName || slot.roomCode
-                                          : `Room ${slot.roomName || slot.roomCode}`)
-                                      : "Room —"}
-                                  </small>
-                                </button>
+                              {cellSlots.length > 0 ? (
+                                cellSlots.map((slot, sIdx) => (
+                                  <button
+                                    key={slot.id || slot.timetableId || sIdx}
+                                    type="button"
+                                    className="ttm-slot-btn"
+                                    style={sIdx > 0 ? { marginTop: "6px" } : undefined}
+                                    onClick={() => setSelectedSlot({ ...slot, dayName: day.full, periodName: slot.periodName || period.name })}
+                                    title={`${slot.subjectName || slot.subjectCode} · ${slot.sectionName} · Room: ${slot.roomName || slot.roomCode || "—"}`}
+                                  >
+                                    <b>{slot.subjectName || slot.subjectCode}</b>
+                                    <span>
+                                      {slot.groupName ? `${slot.groupName} - ` : ""}
+                                      {slot.sectionName || "Section"}
+                                    </span>
+                                    <small>
+                                      {slot.roomName || slot.roomCode
+                                        ? (String(slot.roomName || slot.roomCode).startsWith("Room")
+                                            ? slot.roomName || slot.roomCode
+                                            : `Room ${slot.roomName || slot.roomCode}`)
+                                        : "Room —"}
+                                    </small>
+                                  </button>
+                                ))
                               ) : (
                                 <span className="ttm-empty-slot" aria-label="No class assigned">
                                   —

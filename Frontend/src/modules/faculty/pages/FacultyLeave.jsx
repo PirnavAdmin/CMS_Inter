@@ -7,6 +7,7 @@ import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import { useCampusContext } from "@/context/CampusContext.jsx";
 import apiClient, { getApiErrorMessage } from "@/api/apiClient.js";
 import { getAuthUser, getAuthToken } from "@/modules/auth/authStorage.js";
+import { consumePendingChatAction } from "@/components/chatbot/useChatActions.js";
 
 const STATUS_BADGE = {
   Approved: "cms-badge-active",
@@ -177,6 +178,38 @@ export default function FacultyLeave() {
   useEffect(() => {
     fetchLeaveData();
   }, [fetchLeaveData]);
+
+  useEffect(() => {
+    const applyModalAction = (detail) => {
+      if (!detail || detail.modal !== "leave-request") return;
+      setLeaveForm((prev) => {
+        let nextCatId = prev.categoryId;
+        if (detail.leaveType && Array.isArray(categories) && categories.length > 0) {
+          const lt = String(detail.leaveType).toLowerCase();
+          const matched = categories.find((c) =>
+            String(c.categoryName || "").toLowerCase().includes(lt) ||
+            String(c.categoryCode || "").toLowerCase() === lt
+          );
+          if (matched) nextCatId = matched.leaveCategoryId;
+        }
+        return {
+          ...prev,
+          categoryId: nextCatId,
+          fromDate: detail.fromDate || prev.fromDate,
+          toDate: detail.toDate || detail.fromDate || prev.toDate,
+          reason: detail.reason || prev.reason,
+        };
+      });
+      setShowLeaveModal(true);
+    };
+
+    const pending = consumePendingChatAction("cms:chatbot-modal");
+    if (pending) applyModalAction(pending);
+
+    const onModalEvent = (e) => applyModalAction(e?.detail);
+    window.addEventListener("cms:chatbot-modal", onModalEvent);
+    return () => window.removeEventListener("cms:chatbot-modal", onModalEvent);
+  }, [categories]);
 
   // Calculate used & remaining days per category from approved leaves
   const approvedLeaves = useMemo(

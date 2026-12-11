@@ -29,6 +29,9 @@ namespace CollegeManagement.API.DTOs.Staff
         public int NonTeachingImported { get; set; }
         public int TotalImported => TeachingImported + NonTeachingImported;
         public int FailedRowsCount { get; set; }
+        public int EmailsSent { get; set; }
+        public int EmailsFailed { get; set; }
+        public List<string> EmailWarnings { get; set; } = new();
         public List<StaffImportRowError> Errors { get; set; } = new();
         public string SummaryMessage { get; set; } = string.Empty;
     }

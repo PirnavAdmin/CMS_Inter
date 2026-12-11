@@ -8,6 +8,7 @@ using CollegeManagement.API.DTOs.Campus;
 using CollegeManagement.API.Exceptions;
 using CollegeManagement.API.Repositories.Interfaces;
 using CollegeManagement.API.Services.Interfaces;
+using CollegeManagement.API.Validators;
 
 namespace CollegeManagement.API.Services.Implementations
 {
@@ -95,6 +96,8 @@ namespace CollegeManagement.API.Services.Implementations
             if (codeExists)
                 throw new ConflictException($"A campus branch with code '{dto.CampusCode.Trim().ToUpper()}' already exists.");
 
+            dto.Email = StrictEmailAddressAttribute.NormalizeAndValidate(dto.Email);
+
             _logger.LogInformation("Creating new campus branch {CampusName} ({CampusCode})", dto.CampusName, dto.CampusCode);
             var result = await _repository.CreateCampusAsync(dto, cancellationToken);
             _cache.RemoveByPrefix("lookup:campuses");
@@ -124,6 +127,8 @@ namespace CollegeManagement.API.Services.Implementations
             var codeExists = await _repository.CampusCodeExistsAsync(dto.CampusCode, dto.CampusId, cancellationToken);
             if (codeExists)
                 throw new ConflictException($"Another campus branch with code '{dto.CampusCode.Trim().ToUpper()}' already exists.");
+
+            dto.Email = StrictEmailAddressAttribute.NormalizeAndValidate(dto.Email);
 
             _logger.LogInformation("Updating campus branch {CampusId} - {CampusName}", dto.CampusId, dto.CampusName);
             var updated = await _repository.UpdateCampusAsync(dto, cancellationToken);

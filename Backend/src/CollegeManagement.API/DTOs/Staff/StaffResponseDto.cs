@@ -142,5 +142,10 @@ namespace CollegeManagement.API.DTOs.Staff
 
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
+
+        // Email Delivery Feedback on Creation / Resend
+        public bool? EmailSent { get; set; }
+        public string? EmailError { get; set; }
+        public string? EmailRecipient { get; set; }
     }
 }

@@ -14,17 +14,24 @@ namespace CollegeManagement.API.Repositories.Implementations
     public class LandingPageConfigRepository : ILandingPageConfigRepository
     {
         private readonly string _connectionString;
+        private readonly CollegeManagement.API.Services.Interfaces.ITenantContext? _tenantContext;
         private static readonly JsonSerializerOptions _jsonOptions = new() { PropertyNameCaseInsensitive = true };
 
-        public LandingPageConfigRepository(IConfiguration configuration)
+        public LandingPageConfigRepository(
+            IConfiguration configuration,
+            CollegeManagement.API.Services.Interfaces.ITenantContext? tenantContext = null)
         {
             _connectionString = configuration.GetConnectionString("DefaultConnection")
                 ?? throw new InvalidOperationException("DefaultConnection string is not configured.");
+            _tenantContext = tenantContext;
         }
 
         private async Task<IDbConnection> GetOpenConnectionAsync()
         {
-            var conn = new MySqlConnection(_connectionString);
+            var effectiveConnStr = !string.IsNullOrWhiteSpace(_tenantContext?.ConnectionString)
+                ? _tenantContext.ConnectionString!
+                : _connectionString;
+            var conn = new MySqlConnection(effectiveConnStr);
             await conn.OpenAsync();
             return conn;
         }

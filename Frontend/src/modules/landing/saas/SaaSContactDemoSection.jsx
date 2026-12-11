@@ -126,7 +126,7 @@ const SaaSContactDemoSection = ({ brandName = "CMS Central", contactConfig }) =>
   };
 
   return (
-    <section id="contact-demo" className="saas-contact-demo-section">
+    <section id="contact-demo" tabIndex={-1} className="saas-contact-demo-section">
       <div className="saas-section-inner demo-section-grid">
         <div className="contact-info-card saas-reveal">
           <div className="contact-info-top">
@@ -138,7 +138,9 @@ const SaaSContactDemoSection = ({ brandName = "CMS Central", contactConfig }) =>
 
             <div className="demo-overview-panel">
               <div className="demo-overview-head">
-                <img src={campusConfig3d} alt="" aria-hidden="true" className="demo-overview-3d-img" />
+                <div className="demo-3d-pedestal">
+                  <img src={campusConfig3d} alt="" aria-hidden="true" className="demo-overview-3d-img" />
+                </div>
                 <div>
                   <strong>What we cover live</strong>
                   <span>Real screens across admin, exam cell, accounts &amp; portals</span>
@@ -198,7 +200,9 @@ const SaaSContactDemoSection = ({ brandName = "CMS Central", contactConfig }) =>
         <div className="contact-form-card saas-reveal">
       <div className="card-top-header">
         <div className="card-top-header-left">
-          <img src={staffDemo3d} alt="" aria-hidden="true" className="card-top-3d-img" />
+          <div className="card-top-3d-pedestal">
+            <img src={staffDemo3d} alt="" aria-hidden="true" className="card-top-3d-img" />
+          </div>
           <div>
             <h3>Book a Live Demo</h3>
             <small>Schedule a walkthrough of {brandName} for your campus team.</small>

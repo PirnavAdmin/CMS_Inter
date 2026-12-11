@@ -19,7 +19,11 @@ export default function SaaSHeroSection({
   const scrollToFunctionality = () => {
     const el = document.getElementById("functionality");
     if (el) {
-      el.scrollIntoView({ behavior: "smooth" });
+      const navOffsetRaw = getComputedStyle(document.documentElement).getPropertyValue("--saas-nav-height");
+      const navHeight = parseInt(navOffsetRaw, 10) || 64;
+      const top = Math.max(0, Math.round((window.scrollY || 0) + el.getBoundingClientRect().top - (navHeight + 10)));
+      window.scrollTo({ top, behavior: "smooth" });
+      if (typeof el.focus === "function") el.focus({ preventScroll: true });
     }
   };
 
@@ -36,7 +40,7 @@ export default function SaaSHeroSection({
   const bullet3 = bullets[2] || "Printable PDFs & Live Alerts";
 
   return (
-    <section id="overview" className="saas-hero-section">
+    <section id="overview" tabIndex={-1} className="saas-hero-section">
       <div className="saas-container hero-layout">
         <div className="hero-content saas-reveal">
           <div className="hero-badge">
@@ -99,12 +103,14 @@ export default function SaaSHeroSection({
             <div className="hero-3d-tiles-row">
               {MINI_PILLARS_3D.map((item) => (
                 <div key={item.title} className="hero-3d-mini-tile">
-                  <img
-                    src={item.img}
-                    alt=""
-                    aria-hidden="true"
-                    className="hero-3d-mini-img"
-                  />
+                  <div className="hero-3d-mini-pedestal">
+                    <img
+                      src={item.img}
+                      alt=""
+                      aria-hidden="true"
+                      className="hero-3d-mini-img"
+                    />
+                  </div>
                   <strong>{item.title}</strong>
                 </div>
               ))}

@@ -13,6 +13,7 @@ using CollegeManagement.API.Models.Transport;
 using CollegeManagement.API.Models.Inventory;
 using CollegeManagement.API.Models.Canteen;
 using CollegeManagement.API.Models.Examinations;
+using CollegeManagement.API.Models.Chatbot;
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -481,9 +482,39 @@ namespace CollegeManagement.API.Data
         public DbSet<PreviousYearPaperAcademicLevel> PreviousYearPaperAcademicLevels => Set<PreviousYearPaperAcademicLevel>();
         public DbSet<PreviousYearPaperFile> PreviousYearPaperFiles => Set<PreviousYearPaperFile>();
 
+        // AI Chatbot History
+        public DbSet<ChatSession> ChatSessions => Set<ChatSession>();
+        public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<ChatSession>(entity =>
+            {
+                entity.ToTable("ChatSessions");
+                entity.HasKey(s => s.ChatSessionId);
+                entity.HasIndex(s => s.SessionKey).IsUnique();
+                entity.HasIndex(s => new { s.UserId, s.LastMessageAt });
+                entity.Property(s => s.SessionKey).IsRequired().HasMaxLength(64);
+                entity.Property(s => s.ResolvedRole).HasMaxLength(50);
+                entity.Property(s => s.Title).HasMaxLength(160);
+            });
+
+            modelBuilder.Entity<ChatMessage>(entity =>
+            {
+                entity.ToTable("ChatMessages");
+                entity.HasKey(m => m.ChatMessageId);
+                entity.HasIndex(m => new { m.ChatSessionId, m.CreatedAt });
+                entity.Property(m => m.Role).IsRequired().HasMaxLength(20);
+                entity.Property(m => m.Content).IsRequired().HasColumnType("longtext");
+                entity.Property(m => m.DataSourcesJson).HasColumnType("text");
+                entity.Property(m => m.ActionsJson).HasColumnType("text");
+                entity.HasOne(m => m.ChatSession)
+                    .WithMany(s => s.Messages)
+                    .HasForeignKey(m => m.ChatSessionId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
 
             // Transport Configuration
             ConfigureTransportRoute(modelBuilder);

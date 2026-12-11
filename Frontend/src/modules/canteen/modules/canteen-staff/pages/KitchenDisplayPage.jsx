@@ -32,16 +32,7 @@ import {
   isStatusCompleted
 } from '../services/staffOrderService';
 
-const formatDurationHMS = (totalSeconds) => {
-  if (typeof staffOrderService.formatDurationHMS === 'function') {
-    return staffOrderService.formatDurationHMS(totalSeconds);
-  }
-  const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
-  const hrs = Math.floor(safe / 3600);
-  const mins = Math.floor((safe % 3600) / 60);
-  const secs = safe % 60;
-  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-};
+const formatDurationHMS = staffOrderService.formatDurationHMS;
 import { PageHeader } from '../../../components/common/PageHeader';
 import { Button } from '../../../components/common/Button';
 import { Pagination } from '../../../components/common/Pagination';
@@ -68,7 +59,7 @@ export const KitchenDisplayPage = () => {
   const { isStaffRestricted } = useStaffOutlet();
 
   const [activeTab, setActiveTab] = useState('queue');
-  const [stations, setStations] = useState([{ id: 'all', name: 'All Kitchen Stations' }]);
+  const [stations, setStations] = useState([]);
   const [itemStationMap, setItemStationMap] = useState({ byMenuItemId: {}, byItemName: {} });
   const [itemPrepTimeMap, setItemPrepTimeMap] = useState({ byMenuItemId: {}, byItemName: {} });
   const [stationsError, setStationsError] = useState(null);
@@ -88,8 +79,9 @@ export const KitchenDisplayPage = () => {
   const loadStations = useCallback(async () => {
     if (isStaffRestricted && !selectedOutlet) {
       setStationsError(null);
-      setStations([{ id: 'all', name: 'All Kitchen Stations' }]);
-      setItemStationMap({ byMenuItemId: {}, byItemName: {} });
+      setStations([]);
+      setItemStationMap(null);
+      setItemPrepTimeMap(null);
       return;
     }
     try {
@@ -100,20 +92,16 @@ export const KitchenDisplayPage = () => {
         itemStationMap: liveMap,
         itemPrepTimeMap: livePrepMap
       } = await staffOrderService.getKitchenStationData(params);
-      if (Array.isArray(liveStations) && liveStations.length > 0) {
-        setStations(liveStations);
-        setSelectedStation((prev) => (prev === 'all' || liveStations.some((s) => s.id === prev) ? prev : 'all'));
-      } else {
-        setStations([{ id: 'all', name: 'All Kitchen Stations' }]);
-        setSelectedStation('all');
-      }
-      setItemStationMap(liveMap || { byMenuItemId: {}, byItemName: {} });
-      setItemPrepTimeMap(livePrepMap || { byMenuItemId: {}, byItemName: {} });
+      const nextStations = Array.isArray(liveStations) ? liveStations : [];
+      setStations(nextStations);
+      setSelectedStation((prev) => (prev === 'all' || nextStations.some((s) => s.id === prev) ? prev : 'all'));
+      setItemStationMap(liveMap);
+      setItemPrepTimeMap(livePrepMap);
     } catch (err) {
       setStationsError(err.message || 'Unable to load kitchen stations from server.');
-      setStations([{ id: 'all', name: 'All Kitchen Stations' }]);
-      setItemStationMap({ byMenuItemId: {}, byItemName: {} });
-      setItemPrepTimeMap({ byMenuItemId: {}, byItemName: {} });
+      setStations([]);
+      setItemStationMap(null);
+      setItemPrepTimeMap(null);
     }
   }, [isStaffRestricted, selectedOutlet]);
 
@@ -151,9 +139,9 @@ export const KitchenDisplayPage = () => {
         if (Number.isFinite(item.preparationTimeMinutes) && item.preparationTimeMinutes > 0) {
           return item.preparationTimeMinutes;
         }
-        const byId = itemPrepTimeMap.byMenuItemId?.[String(item.menuItemId ?? '')];
+        const byId = itemPrepTimeMap?.byMenuItemId?.[String(item.menuItemId ?? '')];
         if (Number.isFinite(byId) && byId > 0) return byId;
-        const byName = itemPrepTimeMap.byItemName?.[String(item.name || '').trim().toLowerCase()];
+        const byName = itemPrepTimeMap?.byItemName?.[String(item.name || '').trim().toLowerCase()];
         return Number.isFinite(byName) && byName > 0 ? byName : null;
       })
       .filter((m) => Number.isFinite(m) && m > 0);
@@ -170,8 +158,8 @@ export const KitchenDisplayPage = () => {
       if (String(o.stationId || '') === String(selectedStation)) return true;
       if (Array.isArray(o.items) && o.items.some((item) => {
         const mappedCat =
-          itemStationMap.byMenuItemId?.[String(item.menuItemId ?? '')] ||
-          itemStationMap.byItemName?.[String(item.name || '').trim().toLowerCase()];
+          itemStationMap?.byMenuItemId?.[String(item.menuItemId ?? '')] ||
+          itemStationMap?.byItemName?.[String(item.name || '').trim().toLowerCase()];
         const effectiveStation = item.stationId ?? item.categoryId ?? mappedCat ?? '';
         return String(effectiveStation) === String(selectedStation);
       })) {
@@ -547,7 +535,7 @@ export const KitchenDisplayPage = () => {
       {activeTab === 'queue' && (
         <div role="tabpanel" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {stations.map((station) => {
+            {[{ id: 'all', name: 'All Kitchen Stations' }, ...stations].map((station) => {
               const isActive = selectedStation === station.id;
               return (
                 <button

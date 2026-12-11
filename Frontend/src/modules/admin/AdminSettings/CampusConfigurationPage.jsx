@@ -27,7 +27,13 @@ import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.js
 import { useCampusContext } from "@/context/CampusContext.jsx";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import * as campusApi from "@/api/campusApi.js";
-import { formatProperCollegeName, validateCollegeNameCapitalization } from "@/modules/super-admin/superAdminValidation.js";
+import {
+  formatProperCollegeName,
+  validateCollegeNameCapitalization,
+  normalizeEmailInput,
+  normalizeEmailAddress,
+  isValidEmailAddress,
+} from "@/modules/super-admin/superAdminValidation.js";
 import "./CampusConfigurationPage.css";
 
 const FALLBACK_BOARDS = [
@@ -137,11 +143,19 @@ export default function CampusConfigurationPage() {
 
   const [formError, setFormError] = useState("");
   const [phoneError, setPhoneError] = useState("");
+  const [emailError, setEmailError] = useState("");
   const validatePhone = (value) => {
     const phone = value.trim();
     return phone && !/^[0-9]{10}$/.test(phone)
       ? "Contact phone must contain exactly 10 digits."
       : "";
+  };
+  const validateEmail = (value) => {
+    const email = normalizeEmailAddress(value);
+    if (!email) return "";
+    return isValidEmailAddress(email)
+      ? ""
+      : "Please enter a valid email address.";
   };
 
   // Load live statistics from /api/v1/campuses/stats
@@ -191,6 +205,7 @@ export default function CampusConfigurationPage() {
   // Open Modal for Add
   const handleOpenAdd = () => {
     setPhoneError("");
+    setEmailError("");
     setEditingCampus(null);
     setFormData({
       name: "",
@@ -210,6 +225,7 @@ export default function CampusConfigurationPage() {
   // Open Modal for Edit
   const handleOpenEdit = (campus) => {
     setPhoneError("");
+    setEmailError("");
     setEditingCampus(campus);
     const existingBoards = Array.isArray(campus.affiliatedBoards) && campus.affiliatedBoards.length > 0
       ? campus.affiliatedBoards.map((b) => b.boardName || b.name || b.boardCode || b.code)
@@ -228,7 +244,7 @@ export default function CampusConfigurationPage() {
       if (d.length === 12 && d.startsWith("91")) return d.slice(2);
       return p;
     })(),
-      email: campus.email || "",
+      email: normalizeEmailAddress(campus.email || ""),
       boards: existingBoards,
       status: (campus.status?.includes("Active") || campus.isActive) ? "Active (Displays in Header Selector)" : "Inactive",
     });
@@ -313,8 +329,11 @@ export default function CampusConfigurationPage() {
       setFormError("This campus code is already in use.");
       return;
     }
-    if (formData.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
-      setFormError("Enter a valid email address.");
+    const emailValidationError = validateEmail(formData.email);
+    setEmailError(emailValidationError);
+    if (emailValidationError) {
+      setFormError(emailValidationError);
+      document.getElementById("campusEmail")?.focus();
       return;
     }
 
@@ -336,7 +355,7 @@ export default function CampusConfigurationPage() {
       campusCode: formData.code.trim().toUpperCase(),
       address: formData.address.trim(),
       contactPhone: formData.phone.trim() ? `${formData.countryCode || "+91"} ${formData.phone.trim()}` : "",
-      email: formData.email.trim(),
+      email: normalizeEmailAddress(formData.email),
       isHQ: editingCampus ? Boolean(editingCampus.isHQ) : false,
       isActive: formData.status.includes("Active"),
       boardIds: resolvedBoardIds,
@@ -741,7 +760,7 @@ export default function CampusConfigurationPage() {
                 </div>
               )}
 
-              <form onSubmit={handleFormSubmit} className="campus-modal-form">
+              <form onSubmit={handleFormSubmit} noValidate className="campus-modal-form">
                 <div className="campus-modal-body">
                 <div className="campus-modal-field">
                   <label htmlFor="campusName">
@@ -901,11 +920,33 @@ export default function CampusConfigurationPage() {
                       id="campusEmail"
                       maxLength={150}
                       type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      aria-invalid={Boolean(emailError)}
+                      aria-describedby={emailError ? "campus-email-error" : undefined}
                       className="campus-modal-input"
                       placeholder="campus@domain.com"
                       value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      onChange={(e) => {
+                        const lowerEmail = normalizeEmailInput(e.target.value);
+                        setFormData((prev) => ({ ...prev, email: lowerEmail }));
+                        if (emailError) {
+                          setEmailError(validateEmail(lowerEmail));
+                        }
+                      }}
+                      onBlur={() => {
+                        const normalized = normalizeEmailAddress(formData.email);
+                        setFormData((prev) => ({ ...prev, email: normalized }));
+                        setEmailError(validateEmail(normalized));
+                      }}
                     />
+                    {emailError && (
+                      <span id="campus-email-error" role="alert" className="campus-phone-error">
+                        {emailError}
+                      </span>
+                    )}
                   </div>
                 </div>
 

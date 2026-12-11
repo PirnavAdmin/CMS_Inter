@@ -547,7 +547,7 @@ export const staffOrderService = {
       .filter((c) => !c.status || String(c.status).toLowerCase() === 'active')
       .sort((a, b) => Number(a.displayOrder ?? 999) - Number(b.displayOrder ?? 999));
 
-    const scopedCategories = (cleanOutId && outletCategoryIds.size > 0)
+    const scopedCategories = cleanOutId
       ? activeCategories.filter((c) => outletCategoryIds.has(String(c.id ?? c.categoryId)))
       : activeCategories;
 
@@ -557,8 +557,6 @@ export const staffOrderService = {
         name: c.name ?? c.categoryName ?? ''
       }))
       .filter((s) => s.id && s.name);
-
-    stations.unshift({ id: 'all', name: 'All Kitchen Stations' });
 
     return {
       stations,

@@ -119,7 +119,23 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             existing.CloseTime = dto.CloseTime;
             existing.FssaiLicenseNo = dto.FssaiLicenseNo?.Trim();
             existing.FssaiValidTill = dto.FssaiValidTill;
-            existing.ContactNumber = dto.ContactNumber?.Trim();
+            var trimmedContact = dto.ContactNumber?.Trim();
+            if (string.IsNullOrWhiteSpace(trimmedContact) && !string.IsNullOrWhiteSpace(dto.AdminContactJson))
+            {
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(dto.AdminContactJson);
+                    if (doc.RootElement.TryGetProperty("phone", out var phoneProp) && phoneProp.ValueKind == System.Text.Json.JsonValueKind.String)
+                    {
+                        trimmedContact = phoneProp.GetString()?.Trim();
+                    }
+                }
+                catch { }
+            }
+            if (!string.IsNullOrWhiteSpace(trimmedContact))
+            {
+                existing.ContactNumber = trimmedContact;
+            }
             existing.Status = dto.Status;
             existing.IsOrderAcceptanceEnabled = dto.IsOrderAcceptanceEnabled;
             if (dto.WorkingDays != null) existing.WorkingDays = dto.WorkingDays;

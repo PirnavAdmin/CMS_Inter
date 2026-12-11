@@ -59,8 +59,8 @@ const normalizeCanteen = (dto) => {
     campus: dto.campusName || dto.CampusName || (typeof dto.campus === 'object' ? dto.campus?.name : dto.campus) || 'Main Campus',
     openingTime: dto.openTime || dto.openingTime || '08:00',
     closingTime: dto.closeTime || dto.closingTime || '16:30',
-    contactPhone: dto.contactNumber || dto.contactPhone || '',
-    contactEmail: dto.contactEmail || admin?.email || '',
+    contactPhone: dto.contactNumber || dto.contactPhone || admin?.phone || dto.phone || '',
+    contactEmail: dto.contactEmail || admin?.email || dto.email || '',
     fssaiLicenseNumber: dto.fssaiLicenseNo || dto.fssaiLicenseNumber || '',
     fssaiValidTill: dto.fssaiValidTill ? String(dto.fssaiValidTill).split('T')[0] : '',
     assignedChef: assignedChef,
@@ -108,12 +108,15 @@ const buildAdminContactJson = (data) => {
 };
 
 export const canteenService = {
-  getMyAssigned: async () => {
+  getMyAssigned: async ({ throwOnError = false } = {}) => {
     try {
       const response = await apiClient.get(`${API_ENDPOINTS.OUTLETS.BASE}/my-assigned`);
       const dto = response?.data !== undefined ? response.data : response;
       return dto ? normalizeCanteen(dto) : null;
     } catch (e) {
+      if (throwOnError) {
+        throw e;
+      }
       console.warn('GET /canteen-outlets/my-assigned failed:', e?.message);
       return null;
     }
@@ -171,7 +174,7 @@ export const canteenService = {
       closeTime: data.closingTime || '16:30',
       fssaiLicenseNo: data.fssaiLicenseNumber || null,
       fssaiValidTill: data.fssaiValidTill || null,
-      contactNumber: data.contactPhone || null,
+      contactNumber: String(data.contactPhone || data.contactNumber || '').trim() || null,
       status: data.status || 'Active',
       isOrderAcceptanceEnabled: data.isOrderAcceptanceEnabled !== false,
       workingDays: Array.isArray(data.workingDays) ? data.workingDays.join(',') : (data.workingDays || 'Monday,Tuesday,Wednesday,Thursday,Friday,Saturday'),
@@ -192,7 +195,7 @@ export const canteenService = {
       closeTime: data.closingTime || '16:30',
       fssaiLicenseNo: data.fssaiLicenseNumber || null,
       fssaiValidTill: data.fssaiValidTill || null,
-      contactNumber: data.contactPhone || null,
+      contactNumber: String(data.contactPhone || data.contactNumber || '').trim() || null,
       status: data.status || 'Active',
       isOrderAcceptanceEnabled: data.isOrderAcceptanceEnabled !== false,
       workingDays: Array.isArray(data.workingDays) ? data.workingDays.join(',') : data.workingDays,
