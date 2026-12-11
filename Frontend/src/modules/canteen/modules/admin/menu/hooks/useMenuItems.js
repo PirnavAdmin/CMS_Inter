@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { menuService } from '../services/menuService';
 import { useToast } from '../../../../app/providers/ToastProvider';
 
-export const useMenuItems = () => {
+export const useMenuItems = (selectedOutlet = 'ALL') => {
   const [menuItems, setMenuItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -12,7 +12,10 @@ export const useMenuItems = () => {
     try {
       setLoading(true);
       setError(null);
-      const data = await menuService.getAll();
+      const params = (selectedOutlet && selectedOutlet !== 'ALL')
+        ? { outletId: Number(selectedOutlet) }
+        : {};
+      const data = await menuService.getAll(params);
       setMenuItems(data);
     } catch (err) {
       console.error('Failed to load menu items:', err);
@@ -21,7 +24,7 @@ export const useMenuItems = () => {
     } finally {
       setLoading(false);
     }
-  }, [toastError]);
+  }, [selectedOutlet, toastError]);
 
   useEffect(() => {
     loadMenuItems();

@@ -1,7 +1,7 @@
-﻿using Asp.Versioning;
+using Asp.Versioning;
+using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Canteen.Menu;
 using CollegeManagement.API.Helpers.Canteen;
-using CollegeManagement.API.Services.Interfaces.Canteen;
 using CollegeManagement.API.Services.Interfaces.Canteen;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -15,17 +15,29 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
     {
         private readonly ICanteenMenuService _menuService;
         private readonly ICanteenMediaStorageService _mediaStorageService;
+        private readonly AppDbContext _dbContext;
 
-        public CanteenMenuController(ICanteenMenuService menuService, ICanteenMediaStorageService mediaStorageService)
+        public CanteenMenuController(ICanteenMenuService menuService, ICanteenMediaStorageService mediaStorageService, AppDbContext dbContext)
         {
             _menuService = menuService;
             _mediaStorageService = mediaStorageService;
+            _dbContext = dbContext;
         }
 
         [HttpGet]
         public async Task<IActionResult> GetAll([FromQuery] MenuItemFilterDto filter)
         {
             var campusId = User.ResolveCampusId(Request);
+            if (User.IsOutletRestrictedRole())
+            {
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue)
+                {
+                    return Ok(CanteenApiResponse<IEnumerable<MenuItemDto>>.SuccessResponse(Array.Empty<MenuItemDto>()));
+                }
+                filter ??= new MenuItemFilterDto();
+                filter.OutletId = liveOutletId.Value;
+            }
             var items = await _menuService.GetAllAsync(campusId, filter);
             return Ok(CanteenApiResponse<IEnumerable<MenuItemDto>>.SuccessResponse(items));
         }

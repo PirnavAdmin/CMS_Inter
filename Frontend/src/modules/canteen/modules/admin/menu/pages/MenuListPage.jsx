@@ -12,6 +12,8 @@ import { MenuItemDetailsModal } from '../components/MenuItemDetailsModal';
 import { useCanteens } from '../../outlets/hooks/useCanteens';
 
 export const MenuListPage = () => {
+  const { selectedOutlet: globalOutlet, setSelectedOutlet: setGlobalOutlet } = useCanteens();
+
   const {
     menuItems,
     loading,
@@ -21,9 +23,7 @@ export const MenuListPage = () => {
     togglePublish,
     deleteItem,
     resetDailyCapacity
-  } = useMenuItems();
-
-  const { selectedOutlet: globalOutlet, setSelectedOutlet: setGlobalOutlet } = useCanteens();
+  } = useMenuItems(globalOutlet || 'ALL');
 
   // Filters state (syncs with global navbar outlet)
   const [searchTerm, setSearchTerm] = useState('');

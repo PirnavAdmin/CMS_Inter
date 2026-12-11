@@ -1,4 +1,5 @@
-﻿using Asp.Versioning;
+using Asp.Versioning;
+using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Canteen.Feedback;
 using CollegeManagement.API.Helpers.Canteen;
 using CollegeManagement.API.Services.Interfaces.Canteen;
@@ -13,16 +14,27 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
     public class CanteenFeedbackController : ControllerBase
     {
         private readonly ICanteenFeedbackService _feedbackService;
+        private readonly AppDbContext _dbContext;
 
-        public CanteenFeedbackController(ICanteenFeedbackService feedbackService)
+        public CanteenFeedbackController(ICanteenFeedbackService feedbackService, AppDbContext dbContext)
         {
             _feedbackService = feedbackService;
+            _dbContext = dbContext;
         }
 
         [HttpGet]
         public async Task<IActionResult> GetAll([FromQuery] int? outletId, [FromQuery] string? status, [FromQuery] int? rating)
         {
             var campusId = User.ResolveCampusId(Request);
+            if (User.IsOutletRestrictedRole())
+            {
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue)
+                {
+                    return Ok(CanteenApiResponse<IEnumerable<FeedbackDto>>.SuccessResponse(Array.Empty<FeedbackDto>()));
+                }
+                outletId = liveOutletId.Value;
+            }
             var tickets = await _feedbackService.GetAllAsync(campusId, outletId, status, rating);
             return Ok(CanteenApiResponse<IEnumerable<FeedbackDto>>.SuccessResponse(tickets));
         }
