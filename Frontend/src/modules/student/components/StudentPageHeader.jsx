@@ -2,11 +2,11 @@ import { createElement } from "react";
 import { useLocation } from "react-router-dom";
 import { studentMenuGroups } from "../layout/StudentSidebar.jsx";
 
-export default function StudentPageHeader({ title, subtitle, action }) {
+export default function StudentPageHeader({ title, subtitle, action, icon: iconOverride }) {
   const { pathname } = useLocation();
   const module = pathname.replace(/^\/student-dashboard\/?/, "").split("/")[0];
   const menuEntry = studentMenuGroups.flatMap(([, links]) => links).find(([, path]) => path === module);
-  const icon = menuEntry?.[2];
+  const icon = iconOverride || menuEntry?.[2];
 
   return <header className="sp-page-header">
     <div className="sp-page-heading">

@@ -97,6 +97,11 @@ export const parseUtcDate = (dateVal) => {
     return new Date(y, m - 1, d, 12, 0, 0);
   }
 
+  // Space-separated SQL/MySQL timestamp (e.g. "2026-11-19 04:51:42") -> normalize to UTC ISO
+  if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(str)) {
+    str = str.replace(/\s+/, 'T') + 'Z';
+  }
+
   // ISO timestamp missing timezone suffix (e.g. "2026-11-19T04:51:42") -> append 'Z' (UTC)
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(str)) {
     str += 'Z';

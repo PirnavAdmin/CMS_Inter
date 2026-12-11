@@ -361,6 +361,8 @@ builder.Services.AddHttpClient("GeminiChatbot", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(30);
 });
+builder.Services.AddScoped<IWebSearchService, WebSearchService>();
+builder.Services.AddScoped<IChatModerationService, ChatModerationService>();
 builder.Services.AddScoped<IChatbotService, ChatbotService>();
 builder.Services.AddRateLimiter(options =>
 {

@@ -12,12 +12,25 @@ export const DEFAULT_THEME_POLICY = {
 let currentPolicy = (() => {
   if (typeof window === "undefined") return { ...DEFAULT_THEME_POLICY };
   try {
-    const raw = window.sessionStorage.getItem(THEME_POLICY_STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(THEME_POLICY_STORAGE_KEY) ||
+      window.sessionStorage.getItem(THEME_POLICY_STORAGE_KEY);
     return raw ? { ...DEFAULT_THEME_POLICY, ...JSON.parse(raw) } : { ...DEFAULT_THEME_POLICY };
   } catch {
     return { ...DEFAULT_THEME_POLICY };
   }
 })();
+
+const persistPolicy = (policy) => {
+  if (typeof window === "undefined") return;
+  const serialized = JSON.stringify(policy);
+  try {
+    window.localStorage.setItem(THEME_POLICY_STORAGE_KEY, serialized);
+  } catch {}
+  try {
+    window.sessionStorage.setItem(THEME_POLICY_STORAGE_KEY, serialized);
+  } catch {}
+};
 
 const policyListeners = new Set();
 
@@ -59,9 +72,7 @@ export async function fetchThemePolicy() {
         adminDarkMode: darkMode,
       };
 
-      try {
-        window.sessionStorage.setItem(THEME_POLICY_STORAGE_KEY, JSON.stringify(currentPolicy));
-      } catch {}
+      persistPolicy(currentPolicy);
 
       notifyListeners();
       return currentPolicy;
@@ -86,14 +97,23 @@ export async function updateThemePolicy(policyUpdates) {
   currentPolicy = {
     themeMode: (data?.themeMode || data?.ThemeMode || payload.themeMode).toLowerCase() === "admin" ? "admin" : "independent",
     adminPalette: data?.adminPalette || data?.AdminPalette || payload.adminPalette,
-    adminCustomColor: data?.adminCustomColor || data?.AdminCustomColor || payload.adminCustomColor || "",
+    adminCustomColor: data?.adminCustomColor ?? data?.AdminCustomColor ?? payload.adminCustomColor ?? "",
     adminDarkMode: data?.adminDarkMode || data?.AdminDarkMode || payload.adminDarkMode || "light",
   };
 
-  try {
-    window.sessionStorage.setItem(THEME_POLICY_STORAGE_KEY, JSON.stringify(currentPolicy));
-  } catch {}
+  persistPolicy(currentPolicy);
 
   notifyListeners();
   return currentPolicy;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === THEME_POLICY_STORAGE_KEY && event.newValue) {
+      try {
+        currentPolicy = { ...DEFAULT_THEME_POLICY, ...JSON.parse(event.newValue) };
+        notifyListeners();
+      } catch {}
+    }
+  });
 }

@@ -56,6 +56,13 @@ const formatAmount = (value) => {
   return `\u20b9${(Number.isFinite(amount) ? amount : 0).toLocaleString("en-IN")}`;
 };
 const MOBILE_FIELDS = new Set(["studentMobileNumber", "mobile", "fatherMobile", "motherMobile", "guardianMobile"]);
+const isValidIndianMobile = (val) => {
+  const digits = String(val ?? "").trim();
+  if (!/^[6-9][0-9]{9}$/.test(digits)) return false;
+  if (/^(\d)\1{9}$/.test(digits)) return false;
+  if (digits === "9876543210" || digits === "6789012345") return false;
+  return true;
+};
 const DIGIT_LIMITS = { aadhaar: 12, pincode: 6, passYear: 4 };
 const INDIAN_ADDRESS_STATES = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Andaman and Nicobar Islands", "Chandigarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry"];
 const normalizePostalState = (state) => {
@@ -893,13 +900,13 @@ const steps = [
   {
     title: "Parent Details",
     fields: [
-      { name: "fatherName", label: "Father Name" },
-      { name: "fatherOccupation", label: "Father Occupation" },
+      { name: "fatherName", label: "Father Name", maxLength: 100 },
+      { name: "fatherOccupation", label: "Father Occupation", maxLength: 100 },
       { name: "fatherMobile", label: "Father Mobile", type: "tel", required: true },
-      { name: "motherName", label: "Mother Name" },
-      { name: "motherOccupation", label: "Mother Occupation" },
+      { name: "motherName", label: "Mother Name", maxLength: 100 },
+      { name: "motherOccupation", label: "Mother Occupation", maxLength: 100 },
       { name: "motherMobile", label: "Mother Mobile", type: "tel" },
-      { name: "guardianName", label: "Guardian Name" },
+      { name: "guardianName", label: "Guardian Name", maxLength: 100 },
       { name: "guardianMobile", label: "Guardian Mobile", type: "tel" },
       { name: "parentGuardianEmail", label: "Parent/Guardian Email", type: "email", required: true },
     ],
@@ -918,9 +925,9 @@ const steps = [
   {
     title: "Previous School",
     fields: [
-      { name: "prevSchool", label: "Previous School Name", required: true },
-      { name: "prevBoard", label: "Previous Board", placeholder: "Enter Previous Board" },
-      { name: "passYear", label: "Year of Passing", type: "number" },
+      { name: "prevSchool", label: "Previous School Name", required: true, maxLength: 100 },
+      { name: "prevBoard", label: "Previous Board", placeholder: "Enter Previous Board", maxLength: 80 },
+      { name: "passYear", label: "Year of Passing", type: "number", min: 1950, max: new Date().getFullYear() },
       { name: "prevMarks", label: "Marks / GPA Obtained" },
       { name: "hallTicket", label: "Hall Ticket Number" },
     ],
@@ -1096,8 +1103,8 @@ const buildAdmissionFormData = (values, { includeFee = true } = {}) => {
   appendIfPresent(formData, "SecondLanguage", values.secondLanguage);
   appendIfPresent(formData, "AdmissionType", values.admissionType);
   appendIfPresent(formData, "ScholarshipStatus", values.scholarshipStatus);
-  appendIfPresent(formData, "PreviousSchool", values.prevSchool);
-  appendIfPresent(formData, "PreviousBoard", values.prevBoard);
+  appendIfPresent(formData, "PreviousSchool", formatAcademicInstitutionText(values.prevSchool));
+  appendIfPresent(formData, "PreviousBoard", formatAcademicInstitutionText(values.prevBoard));
   appendIfPresent(formData, "PreviousYearOfPassing", values.passYear);
   appendIfPresent(formData, "PreviousPercentage", values.prevMarks);
   return formData;
@@ -1118,6 +1125,20 @@ const debugAdmissionSubmitPayload = ({ endpoint, method, formData, values }) => 
   });
 };
 
+const KNOWN_ACADEMIC_ACRONYMS = new Set(["CBSE", "ICSE", "ISC", "SSC", "HSC", "BIE", "BIEAP", "TSBIE", "NIOS", "IB", "IGCSE", "DPS", "DAV", "KV", "JNV", "AP", "TS"]);
+const formatAcademicInstitutionText = (value) => {
+  const cleaned = String(value ?? "").trim().replace(/\s+/g, " ");
+  if (!cleaned) return "";
+  return cleaned
+    .split(" ")
+    .map((word) => {
+      const upper = word.toUpperCase();
+      if (KNOWN_ACADEMIC_ACRONYMS.has(upper)) return upper;
+      return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    })
+    .join(" ");
+};
+
 const sanitizeValue = (field, value) => {
   if (value === undefined || value === null) return "";
   const text = String(value);
@@ -1127,7 +1148,9 @@ const sanitizeValue = (field, value) => {
   if (field.name === "annualIncome") return text.replace(/[^\d.]/g, "");
   if (AMOUNT_FIELDS.has(field.name)) return text.replace(/[^\d.]/g, "");
   if (field.name === "passYear") return text.replace(/\D/g, "").slice(0, DIGIT_LIMITS.passYear);
-  if (ALPHA_FIELDS.has(field.name)) return text.replace(/[^A-Za-z ]/g, "").replace(/\s{2,}/g, " ");
+  if (field.name === "prevSchool") return text.replace(/[^A-Za-z0-9 .&'()-]/g, "").replace(/\s{2,}/g, " ").slice(0, field.maxLength || 100);
+  if (field.name === "prevBoard") return text.replace(/[^A-Za-z0-9 .&()-]/g, "").replace(/\s{2,}/g, " ").slice(0, field.maxLength || 80);
+  if (ALPHA_FIELDS.has(field.name)) return text.replace(/[^A-Za-z ]/g, "").replace(/\s{2,}/g, " ").slice(0, field.maxLength || 100);
   return text;
 };
 
@@ -2632,9 +2655,15 @@ function AdmissionField({ field, value, error, onChange, onFileChange, onFileRem
             placeholder={field.placeholder || field.label}
             min={field.min}
             max={field.max}
+            maxLength={field.maxLength}
             step={field.step}
             autoComplete={field.autoComplete}
             onChange={(event) => onChange(field.name, event.target.value)}
+            onBlur={(event) => {
+              if (field.name === "prevSchool" || field.name === "prevBoard") {
+                onChange(field.name, formatAcademicInstitutionText(event.target.value));
+              }
+            }}
           />
         )}
         {error ? <span className="cms-error">{error}</span> : null}
@@ -5091,10 +5120,19 @@ export default function AdmissionPage() {
       if (required && (!String(val ?? "").trim() || isPlaceholderOption(val))) next[f.name] = `${f.label} is required`;
       else if (f.name === "dob" && val && isTodayOrFutureDate(val)) next[f.name] = "Date of Birth must be before today";
       else if (f.type === "email" && val && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) next[f.name] = "Enter a valid email";
-      else if (MOBILE_FIELDS.has(f.name) && val && !/^[0-9]{10}$/.test(String(val))) next[f.name] = "Enter a valid 10 digit number";
+      else if (MOBILE_FIELDS.has(f.name) && val && !isValidIndianMobile(val)) next[f.name] = "Enter a valid 10-digit mobile number starting with 6, 7, 8, or 9";
       else if (f.name === "aadhaar" && val && !/^[0-9]{12}$/.test(String(val))) next[f.name] = "Enter a valid 12 digit Aadhaar number";
       else if (f.name === "pincode" && val && !/^[1-9][0-9]{5}$/.test(String(val))) next[f.name] = "Enter a valid 6 digit pincode that does not start with 0";
       else if (ALPHA_FIELDS.has(f.name) && val && !/^[A-Za-z ]+$/.test(String(val))) next[f.name] = `${f.label} can contain only letters and spaces`;
+      else if (f.maxLength && String(val ?? "").trim().length > f.maxLength) next[f.name] = `${f.label} cannot exceed ${f.maxLength} characters`;
+      else if (f.name === "passYear" && String(val ?? "").trim()) {
+        const yearText = String(val).trim();
+        const yr = Number(yearText);
+        const currentYear = new Date().getFullYear();
+        if (!/^\d{4}$/.test(yearText) || !Number.isInteger(yr) || yr < 1950 || yr > currentYear) {
+          next[f.name] = `Year of Passing must be between 1950 and ${currentYear}`;
+        }
+      }
       else if (f.type === "number" && val && Number.isNaN(Number(val))) next[f.name] = "Enter a valid number";
       else if (f.type === "file" && val?.size > MAX_DOCUMENT_SIZE) next[f.name] = "File size must not exceed 2 MB.";
       else if (f.name === "paymentMode" && !val && Number(values.amountPaid || 0) > 0) next[f.name] = "Payment Mode is required when an amount is paid";

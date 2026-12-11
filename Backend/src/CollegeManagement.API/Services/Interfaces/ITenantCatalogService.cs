@@ -5,6 +5,13 @@ using CollegeManagement.API.Models.Tenancy;
 
 namespace CollegeManagement.API.Services.Interfaces
 {
+    public sealed record GlobalEmailConflict(
+        int CollegeId,
+        string? CollegeName,
+        int? UserId,
+        string? RoleName,
+        string? Source);
+
     public interface ITenantCatalogService
     {
         string MasterConnectionString { get; }
@@ -38,6 +45,15 @@ namespace CollegeManagement.API.Services.Interfaces
             IEnumerable<(string Identifier, string Type)>? identifiers = null,
             CancellationToken ct = default);
         Task RemoveUserDirectoryEntriesAsync(int collegeId, int userId, CancellationToken ct = default);
+        Task<GlobalEmailConflict?> FindGlobalEmailConflictAsync(
+            string rawEmail,
+            int? excludeCollegeId = null,
+            int? excludeUserId = null,
+            CancellationToken ct = default);
+        Task<Dictionary<string, GlobalEmailConflict>> FindGlobalEmailConflictsAsync(
+            IEnumerable<string> rawEmails,
+            int? excludeCollegeId = null,
+            CancellationToken ct = default);
 
         Task RecordMigrationAsync(int collegeId, string migrationKey, bool success, string? details = null, CancellationToken ct = default);
         Task<bool> HasMigrationAppliedAsync(int collegeId, string migrationKey, CancellationToken ct = default);

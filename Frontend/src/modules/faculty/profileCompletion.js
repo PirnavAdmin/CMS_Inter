@@ -37,18 +37,18 @@ export const MANDATORY_PROFILE_FIELDS = [
   {
     key: "address",
     label: "Address (House/Street)",
-    step: 2,
+    step: 3,
     stepId: "address",
     check: (d) => hasFieldVal(d.currentAddress) || hasFieldVal(d.permanentAddress) || hasFieldVal(d.houseNumber || d.address) || hasFieldVal(d.street),
   },
-  { key: "city", label: "City / Town", step: 2, stepId: "address", check: (d) => hasFieldVal(d.city || d.cityVillage) },
-  { key: "state", label: "State", step: 2, stepId: "address", check: (d) => hasFieldVal(d.state) },
-  { key: "pincode", label: "Pincode", step: 2, stepId: "address", check: (d) => hasFieldVal(d.pin || d.pincode) },
+  { key: "city", label: "City / Town", step: 3, stepId: "address", check: (d) => hasFieldVal(d.city || d.cityVillage) },
+  { key: "state", label: "State", step: 3, stepId: "address", check: (d) => hasFieldVal(d.state) },
+  { key: "pincode", label: "Pincode", step: 3, stepId: "address", check: (d) => hasFieldVal(d.pin || d.pincode) },
   {
     key: "education",
     label: "Educational Qualification",
-    step: 3,
-    stepId: "education",
+    step: 1,
+    stepId: "personal",
     check: (d) => {
       const eduList = Array.isArray(d.educationList) ? d.educationList : Array.isArray(d.education) ? d.education : [];
       return eduList.length > 0 || hasFieldVal(d.qualification || d.highestQualification);
@@ -57,21 +57,21 @@ export const MANDATORY_PROFILE_FIELDS = [
   {
     key: "bankName",
     label: "Bank Name",
-    step: 4,
+    step: 2,
     stepId: "bank",
     check: (d) => hasFieldVal(d.bankName || d.bankDetails?.bankName),
   },
   {
     key: "accountNumber",
     label: "Bank Account Number",
-    step: 4,
+    step: 2,
     stepId: "bank",
     check: (d) => hasFieldVal(d.accountNumber || d.bankDetails?.accountNumber),
   },
   {
     key: "ifscCode",
     label: "Bank IFSC Code",
-    step: 4,
+    step: 2,
     stepId: "bank",
     check: (d) => hasFieldVal(d.ifsc || d.ifscCode || d.bankDetails?.ifscCode),
   },

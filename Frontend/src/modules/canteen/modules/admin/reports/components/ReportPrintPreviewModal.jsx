@@ -27,38 +27,169 @@ export const ReportPrintPreviewModal = ({
   if (!isOpen) return null;
 
   const handlePrint = () => {
-    if (typeof window !== 'undefined') {
+    const sourceEl = document.getElementById('printable-report-sheet');
+    if (!sourceEl) {
+      window.print();
+      return;
+    }
+
+    try {
+      const iframe = document.createElement('iframe');
+      iframe.style.position = 'fixed';
+      iframe.style.right = '0';
+      iframe.style.bottom = '0';
+      iframe.style.width = '0';
+      iframe.style.height = '0';
+      iframe.style.border = '0';
+      iframe.style.visibility = 'hidden';
+      document.body.appendChild(iframe);
+
+      const safeReportName = (reportConfig?.label || 'Report').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const doc = iframe.contentWindow.document;
+      doc.open();
+      doc.write(`
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <title>CMS_${safeReportName}</title>
+            <meta charset="utf-8" />
+            <style>
+              * { box-sizing: border-box; }
+              @page { size: A4 portrait; margin: 10mm; }
+              body {
+                margin: 0;
+                padding: 0;
+                background: #ffffff;
+                color: #0f172a;
+                font-family: Inter, 'Segoe UI', -apple-system, sans-serif;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+              }
+              #printable-report-sheet {
+                border: none !important;
+                box-shadow: none !important;
+                padding: 0 !important;
+              }
+              table { width: 100%; border-collapse: collapse; }
+              tr { break-inside: avoid; }
+            </style>
+          </head>
+          <body>
+            ${sourceEl.outerHTML}
+          </body>
+        </html>
+      `);
+      doc.close();
+
+      setTimeout(() => {
+        iframe.contentWindow.focus();
+        iframe.contentWindow.print();
+        setTimeout(() => {
+          try {
+            document.body.removeChild(iframe);
+          } catch {}
+        }, 1500);
+      }, 300);
+    } catch (e) {
+      console.warn('Iframe print fallback to window.print:', e);
       window.print();
     }
   };
 
   const handleDownloadPDF = async () => {
-    const element = document.getElementById('printable-report-sheet');
-    if (!element) return;
+    const sourceEl = document.getElementById('printable-report-sheet');
+    if (!sourceEl) {
+      handlePrint();
+      return;
+    }
 
     try {
       setIsGeneratingPDF(true);
+
+      let html2canvasModule = null;
+      let jsPDF = null;
+      try {
+        const h2c = await import('html2canvas');
+        html2canvasModule = h2c.default || h2c;
+        const jspdfMod = await import('jspdf');
+        jsPDF = jspdfMod.jsPDF || jspdfMod.default;
+      } catch (e) {
+        console.warn('Direct PDF export library unavailable, using print fallback:', e);
+        handlePrint();
+        return;
+      }
 
       const safeReportName = (reportConfig?.label || 'Report').replace(/[^a-zA-Z0-9_-]/g, '_');
       const safeCampus = (campus || 'Main_Campus').replace(/[^a-zA-Z0-9_-]/g, '_');
       const dateStr = new Date().toISOString().slice(0, 10);
       const filename = `CMS_${safeReportName}_${safeCampus}_${dateStr}.pdf`;
 
-      if (typeof window !== 'undefined' && window.html2pdf) {
-        const opt = {
-          margin: [8, 8, 8, 8],
-          filename: filename,
-          image: { type: 'jpeg', quality: 0.98 },
-          html2canvas: { scale: 2, useCORS: true, logging: false },
-          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-        };
-        await window.html2pdf().set(opt).from(element).save();
-      } else {
-        window.print();
+      const clone = sourceEl.cloneNode(true);
+      clone.style.boxShadow = 'none';
+      clone.style.filter = 'none';
+      clone.style.margin = '0';
+      clone.style.borderRadius = '0';
+      clone.style.width = '820px';
+      clone.style.backgroundColor = '#ffffff';
+
+      const wrapper = document.createElement('div');
+      wrapper.style.position = 'fixed';
+      wrapper.style.left = '-9999px';
+      wrapper.style.top = '0';
+      wrapper.style.width = '820px';
+      wrapper.style.backgroundColor = '#ffffff';
+      wrapper.style.zIndex = '-9999';
+      wrapper.appendChild(clone);
+      document.body.appendChild(wrapper);
+
+      let canvas;
+      try {
+        canvas = await html2canvasModule(clone, {
+          scale: 2,
+          useCORS: true,
+          logging: false,
+          backgroundColor: '#ffffff',
+          scrollX: 0,
+          scrollY: 0,
+          windowWidth: 820
+        });
+      } finally {
+        if (wrapper.parentNode) {
+          wrapper.parentNode.removeChild(wrapper);
+        }
       }
+
+      const imgData = canvas.toDataURL('image/png', 1.0);
+      const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4'
+      });
+
+      const pageWidth = 210;
+      const pageHeight = 297;
+      const margin = 8;
+      const contentWidth = pageWidth - margin * 2;
+      const contentHeight = pageHeight - margin * 2;
+      const imgHeight = (canvas.height * contentWidth) / canvas.width;
+
+      let heightLeft = imgHeight;
+      let position = margin;
+
+      doc.addImage(imgData, 'PNG', margin, position, contentWidth, imgHeight, undefined, 'FAST');
+      heightLeft -= contentHeight;
+
+      while (heightLeft > 0) {
+        position = margin - (imgHeight - heightLeft);
+        doc.addPage();
+        doc.addImage(imgData, 'PNG', margin, position, contentWidth, imgHeight, undefined, 'FAST');
+        heightLeft -= contentHeight;
+      }
+
+      doc.save(filename);
     } catch (err) {
-      console.error('Direct PDF export error, falling back to window.print():', err);
-      window.print();
+      console.error('Direct PDF export error, falling back to print:', err);
+      handlePrint();
     } finally {
       setIsGeneratingPDF(false);
     }

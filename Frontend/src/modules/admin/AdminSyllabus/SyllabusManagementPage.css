@@ -1,6 +1,14 @@
 .cms-syllabus-stack { display: grid; gap: 16px; }
+.cms-syllabus-refresh-status { margin-left: auto; color: var(--cms-muted); font-size: 12px; white-space: nowrap; }
 .cms-syllabus-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; }
 .cms-syllabus-stats .cms-card-body { display: grid; gap: 8px; }
+.cms-syllabus-bulk-toggle { display: flex; align-items: center; gap: 9px; grid-column: 1 / -1; padding: 10px 12px; border: 1px solid var(--cms-border); border-radius: 8px; background: var(--cms-primary-soft); color: var(--cms-text); }
+.cms-syllabus-bulk-toggle input { accent-color: var(--cms-primary); }
+.cms-syllabus-bulk-chapters { display: grid; gap: 8px; grid-column: 1 / -1; border: 1px solid var(--cms-border); border-radius: 8px; padding: 12px; }
+.cms-syllabus-bulk-chapters > p { margin: 0 0 4px; color: var(--cms-muted); font-size: 13px; }
+.cms-syllabus-bulk-chapters > label { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(100px, 130px); align-items: center; gap: 12px; }
+.cms-syllabus-bulk-chapters > label > span:nth-child(2) { color: var(--cms-muted); font-size: 12px; }
+.cms-syllabus-bulk-chapters input { width: 100%; min-width: 0; height: 38px; border: 1px solid var(--cms-border); border-radius: 7px; padding: 7px 10px; color: var(--cms-text); background: var(--cms-surface); }
 .cms-syllabus-stats strong { font-size: 20px; color: var(--cms-primary); }
 .cms-syllabus-search { width: min(100%, 440px); margin-bottom: 14px; }
 .cms-syllabus-search input { width: 100%; }
@@ -14,6 +22,7 @@
 .cms-syllabus-check { display: block; padding: 6px 0; }
 .cms-syllabus-grid { margin-bottom: 16px; }
 @media (max-width: 650px) { .cms-syllabus-banner, .cms-syllabus-topic { align-items: stretch; flex-direction: column; } .cms-syllabus-pagination { flex-wrap: wrap; } }
+@media (max-width: 560px) { .cms-syllabus-bulk-chapters > label { grid-template-columns: minmax(0, 1fr) 100px; } .cms-syllabus-bulk-chapters > label > span:nth-child(2) { grid-column: 1; grid-row: 2; } .cms-syllabus-bulk-chapters > label > input { grid-column: 2; grid-row: 1 / span 2; } }
 .cms-syllabus-actions, .cms-syllabus-pagination, .cms-syllabus-topic { display: flex; align-items: center; gap: 8px; }
 .cms-syllabus-actions button { border: 1px solid var(--cms-border); background: var(--cms-surface); color: var(--cms-primary); border-radius: 6px; padding: 6px; cursor: pointer; }
 .cms-syllabus-pagination { justify-content: flex-end; padding-top: 14px; }
