@@ -64,9 +64,9 @@ test("PDF selection validates type and the documented 10 MB limit", async () => 
   assert.match(source, /className="cms-btn cms-btn-outline" disabled=\{!form\.pdf/);
   assert.match(source, /className="cms-syllabus-dropzone" onClick=\{\(event\) => \{ if \(event\.target\.closest\("a, button"\)\) return;/);
   assert.match(source, /ref=\{pdfInputRef\} className="cms-syllabus-file-input" type="file"/);
-  const editorHeaderStart = source.indexOf('<header className="cms-syllabus-editor-header">');
-  const editorHeaderEnd = source.indexOf("</header>", editorHeaderStart);
-  assert.doesNotMatch(source.slice(editorHeaderStart, editorHeaderEnd), /<h1>/);
+  const syllabusEditorStart = source.indexOf("if (editorMode) return");
+  const syllabusEditorEnd = source.indexOf("return <>", syllabusEditorStart);
+  assert.doesNotMatch(source.slice(syllabusEditorStart, syllabusEditorEnd), /<h1>/);
   assert.doesNotMatch(source, /extractionPdf|selectOfficialPdf|Official Syllabus PDF/);
   assert.equal((source.match(/type="file"/g) || []).length, 1);
   assert.equal(source.includes("Confirm &amp; Use Extracted Content"), true);
@@ -96,6 +96,14 @@ test("Add and Edit use the dedicated full-page route and chapter-first editor", 
   assert.match(source, /selectPdf/);
   assert.match(source, /description: c\.description \|\| ""/);
   assert.match(source, /description: t\.description \|\| ""/);
+});
+test("Teaching Plan create and edit use a full-page form instead of a modal", () => {
+  assert.match(source, /if \(planForm\) return <div className="cms-syllabus-editor cms-syllabus-plan-editor">/);
+  assert.match(source, /Add Teaching Plan/);
+  assert.match(source, /Edit Teaching Plan/);
+  assert.match(source, /Create a teaching plan for all \{selectedSyllabus\.chapters\.length\} chapters/);
+  assert.match(source, /className="cms-syllabus-save-bar"[\s\S]*Save Plan/);
+  assert.doesNotMatch(source, /<Modal title="Teaching Plan"/);
 });
 test("extraction review supports title edits, add/delete, ordering, and existing chapter-topic mapping", async () => {
   const snippet = source.slice(source.indexOf("export const SYLLABUS_PDF_MAX_BYTES"), source.indexOf("function Workspace")).replace(/^export /gm, "");
@@ -157,6 +165,19 @@ test("normalization filters PDF metadata and table noise while retaining valid f
     "Dimensional analysis", "Topic 2: Applications of Functions", "2D transformations",
   ]);
   assert.equal(extracted.chapters[0].topics[4].sequenceNo, 9);
+});
+test("extracted chapter periods are preserved and bulk plan payloads carry each chapter's own periods", async () => {
+  const snippet = source.slice(source.indexOf("export function buildTeachingPlanPayloads"), source.indexOf("export function isValidExtractedTopicName")).replace(/^export /gm, "");
+  const output = await transformWithOxc(snippet, "bulk-plan-payloads.js");
+  const context = { id: (value) => Number.isInteger(Number(value)) && Number(value) > 0 ? Number(value) : null };
+  vm.runInNewContext(output.code + "; globalThis.build = buildTeachingPlanPayloads;", context);
+  const payloads = context.build({ allChapters: true, syllabusId: "7", sectionId: "8", facultyStaffId: "9", plannedStartDate: "2026-12-01", plannedCompletionDate: "2027-01-01", chapterPeriods: { 11: "6" } }, [
+    { chapterId: 11, estimatedPeriods: 5 }, { chapterId: 12, EstimatedPeriods: 8 },
+  ]);
+  assert.deepEqual(Array.from(payloads, (payload) => payload.estimatedPeriods), [6, 8]);
+  assert.deepEqual(Array.from(payloads, (payload) => payload.chapterId), [11, 12]);
+  assert.equal(payloads[0].sectionId, 8);
+  assert.equal(source.includes("Create a teaching plan for all"), true);
 });
 test("extraction state shows loading, success, error and retry transitions with mocked services", async () => {
   const snippet = source.slice(source.indexOf("export const SYLLABUS_PDF_MAX_BYTES"), source.indexOf("function Workspace")).replace(/^export /gm, "");
@@ -241,6 +262,7 @@ test("list effect ignores cancelled and superseded responses and keeps successfu
   const context = {
     AbortController, tab: "setup", editorMode: false, revision: 0, request: { current: 0 },
     requestQuery: JSON.stringify({ campusId: 1, boardId: 1, academicYearId: 23, pageNumber: 1, pageSize: 5 }),
+    scopeKey: JSON.stringify({ campusId: 1, boardId: 1, academicYearId: 23 }),
     setPage() {}, message: (error) => error.message,
     setLoading: (value) => { state.loading = value; },
     setLoadError: (value) => { state.error = value; },
@@ -298,8 +320,12 @@ test("academic and faculty lookup options show contract names and IDs", async ()
   const lookup = validateLookups(response);
   assert.equal(lookup.error, "");
   const markup = renderToStaticMarkup(React.createElement(Filters, { values: blank(), setValues() {}, lookup: lookup.data, plan: true, filter: true }));
-  for (const value of ["First Year", "CEC", "CA Foundation", "Economics", "Section A", "Teacher"]) assert.ok(markup.includes(value), value);
-  for (const value of ['value="1"', 'value="37"', 'value="2"', 'value="11"', 'value="30"', 'value="7"']) assert.ok(markup.includes(value), value);
+  for (const value of ["First Year", "CEC", "CA Foundation"]) assert.ok(markup.includes(value), value);
+  for (const value of ["Economics", "Section A", "Teacher"]) assert.equal(markup.includes(value), false, value);
+  for (const value of ['value="1"', 'value="37"', 'value="2"']) assert.ok(markup.includes(value), value);
+  for (const value of ['value="11"', 'value="30"', 'value="7"']) assert.equal(markup.includes(value), false, value);
+  const modalMarkup = renderToStaticMarkup(React.createElement(Filters, { values: blank(), setValues() {}, lookup: lookup.data, plan: true, filter: false }));
+  for (const value of ["Economics", "Section A", "Teacher"]) assert.ok(modalMarkup.includes(value), value);
 
   let values = { ...blank(), academicLevelId: "1", groupId: "37", programId: "2", subjectId: "11", sectionId: "30", facultyStaffId: "7", syllabusId: "9", chapterId: "4" };
   const tree = Filters({ values, setValues: (updater) => { values = updater(values); }, lookup: lookup.data, plan: true, filter: true });
@@ -307,7 +333,7 @@ test("academic and faculty lookup options show contract names and IDs", async ()
   selects[1].props.onChange("38");
   assert.equal(values.academicLevelId, "1");
   assert.equal(values.groupId, "38");
-  assert.equal(values.programId, "2", "validity is checked after the new mappings arrive");
+  assert.equal(values.programId, "", "changing the group clears its dependent program immediately");
 
   const invalid = validateLookups({ groups: [{ id: 37, name: "CEC" }, { id: 37, name: "Duplicate" }, { id: 38 }, { name: "Missing ID" }] });
   assert.equal(invalid.data.groups.length, 1);
