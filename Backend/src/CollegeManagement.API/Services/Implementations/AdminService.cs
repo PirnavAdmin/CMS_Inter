@@ -151,6 +151,18 @@ namespace CollegeManagement.API.Services.Implementations
                 return (false, "Failed to update admin profile.", null);
             }
 
+            if (!string.Equals(admin.Email, normalizedEmail, StringComparison.OrdinalIgnoreCase) && _userEmailSyncService != null)
+            {
+                await _userEmailSyncService.SyncEmailChangeAsync(new EmailChangeSyncRequest
+                {
+                    AdminId = adminId,
+                    OldEmail = admin.Email,
+                    NewEmail = normalizedEmail.ToLowerInvariant(),
+                    RoleName = "Admin",
+                    Phone = updatedAdmin.PhoneNumber
+                });
+            }
+
             var dto = new AdminDto
             {
                 Id = updatedAdmin.Id,

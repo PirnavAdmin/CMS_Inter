@@ -1585,6 +1585,20 @@ namespace CollegeManagement.API.Services.Implementations
                 await transaction.CommitAsync();
             });
 
+            if (emailChanged && _userEmailSyncService != null)
+            {
+                await _userEmailSyncService.SyncEmailChangeAsync(new EmailChangeSyncRequest
+                {
+                    CollegeId = ResolveCallerCollegeId(),
+                    StaffId = existingStaff.Id,
+                    OldEmail = normalizedOldEmail,
+                    NewEmail = normalizedNewEmail,
+                    RoleName = updatedRole?.RoleName,
+                    EmployeeId = existingStaff.EmployeeId,
+                    Phone = existingStaff.Mobile
+                });
+            }
+
             var refreshedStaff = await _staffRepository.GetByIdAsync(existingStaff.Id) ?? existingStaff;
             var linkedUserAfterUpdate = await _userRepository.GetByStaffIdAsync(id);
             var resolvedRoleAfterUpdate = updatedRole?.RoleName ?? linkedUserAfterUpdate?.Role?.RoleName;

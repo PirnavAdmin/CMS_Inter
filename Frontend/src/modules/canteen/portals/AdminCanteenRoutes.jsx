@@ -4,6 +4,7 @@ import DashboardLayout from '@/shared/layouts/DashboardLayout/DashboardLayout.js
 import { getAuthUser } from '@/modules/auth/authStorage.js';
 import { isCanteenManagerRole } from '@/routes/ProtectedRoute.jsx';
 import { CanteenProviders } from '../app/providers/CanteenProviders';
+import { CanteenNavbarOutletPill } from '../components/common/CanteenNavbarOutletPill';
 import { FacultyProvider } from '@/modules/faculty/FacultyContext.jsx';
 import './AdminCanteenRoutes.css';
 
@@ -68,15 +69,17 @@ export default function AdminCanteenRoutes({ managerPortal = false }) {
   };
 
   return (
-    <DashboardLayout
-      title={headerMeta.title}
-      subtitle={headerMeta.subtitle}
-      breadcrumb={[{ label: 'Campus Canteen' }, { label: headerMeta.title }]}
-      profilePath={isManagerRoute ? '/canteen-manager/profile' : '/admin-dashboard/settings/my-profile'}
-      showBoardSelector={!isManagerRoute}
-      hidePageHeader={isManagerRoute}
-    >
-      <CanteenProviders embedded>
+    <CanteenProviders embedded>
+      <DashboardLayout
+        title={headerMeta.title}
+        subtitle={headerMeta.subtitle}
+        breadcrumb={[{ label: 'Campus Canteen' }, { label: headerMeta.title }]}
+        profilePath={isManagerRoute ? '/canteen-manager/profile' : '/admin-dashboard/settings/my-profile'}
+        showBoardSelector={!isManagerRoute}
+        extraSelectorsSlot={isManagerRoute ? <CanteenNavbarOutletPill allowSwitch /> : null}
+        actions={!isManagerRoute ? <CanteenNavbarOutletPill allowSwitch alignRight /> : null}
+        hidePageHeader={isManagerRoute}
+      >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%' }}>
           {!isManagerRoute && (
             <nav className="canteen-admin-tabs" aria-label="Canteen Management navigation">
@@ -161,7 +164,7 @@ export default function AdminCanteenRoutes({ managerPortal = false }) {
             </Routes>
           </Suspense>
         </div>
-      </CanteenProviders>
-    </DashboardLayout>
+      </DashboardLayout>
+    </CanteenProviders>
   );
 }
