@@ -8,7 +8,7 @@ import { Button } from '../../../../components/common/Button';
 import { useCanteens } from '../hooks/useCanteens';
 import { useCampusContext } from '@/context/CampusContext';
 import { canteenService } from '../services/canteenService';
-import { validateCanteenForm, findChefConflictOutlet } from '../utils/canteenValidators';
+import { validateCanteenForm, findChefConflictOutlet, findCashierConflictOutlet } from '../utils/canteenValidators';
 import { Save, Building, MapPin, Phone, Mail, Hash, ShieldCheck, Clock, FileCheck, Users } from 'lucide-react';
 import { adminCanteenPath } from '../../../../utils/canteenPortalPaths';
 
@@ -82,37 +82,117 @@ export const CanteenForm = ({
     };
   }, []);
 
+  const selectedCampusObj = React.useMemo(() => {
+    const target = String(formData.campus || '').trim().toLowerCase();
+    if (!target) return null;
+    return campusOptions.find((c) => {
+      const names = [c?.name, c?.campusName, c?.campusCode]
+        .filter(Boolean)
+        .map((n) => String(n).trim().toLowerCase());
+      return names.includes(target);
+    }) || null;
+  }, [campusOptions, formData.campus]);
+
+  const matchesSelectedCampus = React.useCallback((staff) => {
+    const targetCampusName = String(formData.campus || '').trim().toLowerCase();
+    if (!targetCampusName) return true;
+
+    const staffCampusIds = [
+      staff?.campusId,
+      ...(Array.isArray(staff?.assignedCampusIds) ? staff.assignedCampusIds : []),
+      ...(Array.isArray(staff?.assignedCampuses)
+        ? staff.assignedCampuses.map((c) => c?.id ?? c?.campusId)
+        : []),
+    ]
+      .filter((v) => v != null && v !== '')
+      .map((v) => String(v));
+
+    const staffCampusNames = [
+      staff?.campusName,
+      staff?.campus,
+      staff?.campusCode,
+      ...(Array.isArray(staff?.assignedCampuses)
+        ? staff.assignedCampuses.flatMap((c) => [c?.name, c?.campusName, c?.code, c?.campusCode])
+        : []),
+    ]
+      .filter(Boolean)
+      .map((v) => String(v).trim().toLowerCase());
+
+    // If the API payload does not include campus metadata for this staff member, don't hide them
+    if (staffCampusIds.length === 0 && staffCampusNames.length === 0) return true;
+
+    const selectedId = selectedCampusObj?.id ?? selectedCampusObj?.campusId;
+    if (selectedId != null && staffCampusIds.includes(String(selectedId))) return true;
+
+    const candidateNames = [
+      targetCampusName,
+      selectedCampusObj?.name,
+      selectedCampusObj?.campusName,
+      selectedCampusObj?.campusCode,
+    ]
+      .filter(Boolean)
+      .map((v) => String(v).trim().toLowerCase());
+
+    return candidateNames.some((n) => staffCampusNames.includes(n));
+  }, [formData.campus, selectedCampusObj]);
+
+  const isStaffAssignedElsewhere = React.useCallback((staff) => {
+    const assignedId = staff?.assignedOutletId ?? staff?.outletId ?? staff?.canteenId;
+    if (assignedId != null && assignedId !== '') {
+      if (initialValues?.id == null || String(assignedId) !== String(initialValues.id)) {
+        return true;
+      }
+    }
+    if (staff?.assignedOutlet) {
+      const outletId = staff.assignedOutlet?.id ?? staff.assignedOutlet?.outletId;
+      if (outletId == null || initialValues?.id == null || String(outletId) !== String(initialValues.id)) {
+        return true;
+      }
+    }
+    return false;
+  }, [initialValues?.id]);
+
   const chefOptions = React.useMemo(() => {
     const list = canteenStaffList
-      .filter((s) => s.staffCategory === 'Chef' || s.staffCategory === 'CanteenAdmin')
+      .filter((s) => {
+        if (s.staffCategory !== 'Chef') return false;
+        if (!matchesSelectedCampus(s)) return false;
+        if (isStaffAssignedElsewhere(s)) return false;
+        const val = s.displayLabel || s.fullName;
+        if (findChefConflictOutlet(val, allCanteens, initialValues?.id)) return false;
+        return true;
+      })
       .map((s) => {
         const val = s.displayLabel || s.fullName;
-        const conflictOutlet = findChefConflictOutlet(val, allCanteens, initialValues?.id);
-        return {
-          value: val,
-          label: conflictOutlet ? `${val} (Assigned to ${conflictOutlet.name})` : val
-        };
+        return { value: val, label: val };
       });
     const cur = formData.assignedChef;
     if (cur && !list.some(o => o.value === cur)) {
       list.push({ value: cur, label: cur });
     }
     return list;
-  }, [canteenStaffList, formData.assignedChef, allCanteens, initialValues?.id]);
+  }, [canteenStaffList, formData.assignedChef, allCanteens, initialValues?.id, matchesSelectedCampus, isStaffAssignedElsewhere]);
 
   const cashierOptions = React.useMemo(() => {
     const list = canteenStaffList
-      .filter((s) => s.staffCategory === 'Cashier' || s.staffCategory === 'CanteenAdmin')
-      .map((s) => ({
-        value: s.displayLabel || s.fullName,
-        label: s.displayLabel || s.fullName
-      }));
+      .filter((s) => {
+        if (s.staffCategory !== 'Cashier') return false;
+        if (!matchesSelectedCampus(s)) return false;
+        if (isStaffAssignedElsewhere(s)) return false;
+        const val = s.displayLabel || s.fullName;
+        if (findCashierConflictOutlet(val, allCanteens, initialValues?.id)) return false;
+        return true;
+      })
+      .map((s) => {
+        const val = s.displayLabel || s.fullName;
+        return { value: val, label: val };
+      });
     const cur = formData.assignedCashier;
     if (cur && !list.some(o => o.value === cur)) {
       list.push({ value: cur, label: cur });
     }
     return list;
-  }, [canteenStaffList, formData.assignedCashier]);
+  }, [canteenStaffList, formData.assignedCashier, allCanteens, initialValues?.id, matchesSelectedCampus, isStaffAssignedElsewhere]);
 
   const initializedOutletIdRef = useRef(null);
 
@@ -331,7 +411,7 @@ export const CanteenForm = ({
               placeholder="10-digit contact number"
               type="tel"
               inputMode="numeric"
-              pattern="[0-9]{10}"
+              pattern="[6-9][0-9]{9}"
               maxLength={10}
               required
               prefixIcon={Phone}
@@ -382,6 +462,8 @@ export const CanteenForm = ({
               value={formData.fssaiLicenseNumber}
               onChange={handleChange}
               placeholder="e.g. 10022044000123"
+              inputMode="numeric"
+              maxLength={14}
               prefixIcon={FileCheck}
               error={errors.fssaiLicenseNumber}
               style={{ marginBottom: 0 }}
@@ -429,7 +511,7 @@ export const CanteenForm = ({
               options={chefOptions}
               disabled={staffLoading}
               placeholder={staffLoading ? 'Loading canteen staff...' : 'Select or Assign Chef (Optional)...'}
-              helperText={!staffLoading && chefOptions.length === 0 ? 'No active staff with Canteen Chef, Chef/Cook, or Canteen Manager role found.' : 'One chef can only be assigned to one outlet.'}
+              helperText={!staffLoading && chefOptions.length === 0 ? 'No unassigned active chef found for this campus.' : 'Only unassigned chefs for the selected campus are shown.'}
               error={errors.assignedChef}
               style={{ marginBottom: 0 }}
             />
@@ -442,7 +524,8 @@ export const CanteenForm = ({
               options={cashierOptions}
               disabled={staffLoading}
               placeholder={staffLoading ? 'Loading canteen staff...' : 'Select or Assign Cashier (Optional)...'}
-              helperText={!staffLoading && cashierOptions.length === 0 ? 'No active staff with Cashier or Canteen Manager role found.' : undefined}
+              helperText={!staffLoading && cashierOptions.length === 0 ? 'No unassigned active cashier found for this campus.' : 'Only unassigned cashiers for the selected campus are shown.'}
+              error={errors.assignedCashier}
               style={{ marginBottom: 0 }}
             />
           </div>

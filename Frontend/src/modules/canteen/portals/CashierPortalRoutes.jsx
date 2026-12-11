@@ -2,6 +2,7 @@ import React, { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import DashboardLayout from '@/shared/layouts/DashboardLayout/DashboardLayout.jsx';
 import { CanteenProviders } from '../app/providers/CanteenProviders';
+import { CanteenNavbarOutletPill } from '../components/common/CanteenNavbarOutletPill';
 import { FacultyProvider } from '@/modules/faculty/FacultyContext.jsx';
 import CashierDashboardPage from '../modules/cashier/pages/CashierDashboardPage';
 import CashierReportsPage from '../modules/cashier/pages/CashierReportsPage';
@@ -36,16 +37,17 @@ export default function CashierPortalRoutes() {
   };
 
   return (
-    <DashboardLayout
-      title={headerMeta.title}
-      subtitle={headerMeta.subtitle}
-      breadcrumb={[{ label: 'Campus Canteen' }, { label: headerMeta.title }]}
-      profilePath="/cashier-dashboard/profile"
-      settingsPath="/cashier-dashboard/settings"
-      showBoardSelector={false}
-      hidePageHeader
-    >
-      <CanteenProviders embedded>
+    <CanteenProviders embedded>
+      <DashboardLayout
+        title={headerMeta.title}
+        subtitle={headerMeta.subtitle}
+        breadcrumb={[{ label: 'Campus Canteen' }, { label: headerMeta.title }]}
+        profilePath="/cashier-dashboard/profile"
+        settingsPath="/cashier-dashboard/settings"
+        showBoardSelector={false}
+        extraSelectorsSlot={<CanteenNavbarOutletPill allowSwitch={false} />}
+        hidePageHeader
+      >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%', paddingBottom: '24px' }}>
           <Suspense fallback={<div style={{ padding: '24px' }}>Loading Cashier POS...</div>}>
             <Routes>
@@ -135,7 +137,7 @@ export default function CashierPortalRoutes() {
             </Routes>
           </Suspense>
         </div>
-      </CanteenProviders>
-    </DashboardLayout>
+      </DashboardLayout>
+    </CanteenProviders>
   );
 }

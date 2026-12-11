@@ -139,7 +139,7 @@ export const DashboardPage = () => {
         <OutletSalesCard outletSales={outletSales} loading={loading} selectedOutletName={selectedOutletName} />
         <StockAlertsCard alerts={stockAlerts} loading={loading} selectedOutletName={selectedOutletName} />
         <KitchenRequestsCard requests={kitchenRequests} loading={loading} selectedOutletName={selectedOutletName} />
-        <CanteenStaffCards basePath={canteenBasePath} />
+        {isCanteenAdmin && <CanteenStaffCards basePath={canteenBasePath} />}
       </div>
     </div>
   );
