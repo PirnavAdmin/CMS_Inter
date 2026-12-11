@@ -25,6 +25,17 @@
   width: 100%;
 }
 
+.parent-syllabus-host {
+  width: 100%;
+  min-width: 0;
+}
+
+.parent-syllabus-host > .sp-page {
+  width: 100%;
+  max-width: 1560px;
+  margin: 0 auto;
+}
+
 [data-theme="dark"] .parent-dashboard-wrapper {
   --cms-muted: #cbd5e1;
 }

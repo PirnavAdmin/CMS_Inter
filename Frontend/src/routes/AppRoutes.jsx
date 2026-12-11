@@ -80,6 +80,7 @@ import ParentDashboard from "@/modules/parent/ParentDashboard.jsx";
 import ParentChildrenPage, { ParentChildDetailsRoute } from "@/modules/parent/pages/ParentChildrenPage.jsx";
 import ParentAttendancePage from "@/modules/parent/pages/ParentAttendancePage.jsx";
 import ParentAcademicsPage from "@/modules/parent/pages/ParentAcademicsPage.jsx";
+import ParentSyllabusPage from "@/modules/parent/pages/ParentSyllabusPage.jsx";
 import ParentExaminationsPage from "@/modules/parent/pages/ParentExaminationsPage.jsx";
 import ParentFeesPage from "@/modules/parent/pages/ParentFeesPage.jsx";
 import ParentTimetablePage from "@/modules/parent/pages/ParentTimetablePage.jsx";
@@ -617,6 +618,7 @@ export default function AppRoutes() {
           <Route path="/parent-dashboard/children/:id" element={<ProtectedRoute requiredModule="student-management"><ParentChildDetailsRoute /></ProtectedRoute>} />
           <Route path="/parent-dashboard/attendance" element={<ProtectedRoute requiredModule="attendance"><ParentAttendancePage /></ProtectedRoute>} />
           <Route path="/parent-dashboard/academics" element={<ProtectedRoute requiredModule="results"><ParentAcademicsPage /></ProtectedRoute>} />
+          <Route path="/parent-dashboard/syllabus" element={<ProtectedRoute requiredModule="results"><ParentSyllabusPage /></ProtectedRoute>} />
           <Route path="/parent-dashboard/examinations" element={<ProtectedRoute requiredModule="examination"><ParentExaminationsPage /></ProtectedRoute>} />
           <Route path="/parent-dashboard/results" element={<Navigate to="/parent-dashboard/academics?tab=results" replace />} />
           <Route path="/parent-dashboard/fees" element={<ProtectedRoute requiredModule="fee-management"><ParentFeesPage /></ProtectedRoute>} />

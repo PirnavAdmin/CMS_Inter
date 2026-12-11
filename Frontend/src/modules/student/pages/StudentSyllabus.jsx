@@ -79,8 +79,11 @@ const subjectIdsFrom = (student) => {
 };
 const formatDate = (value) => value ? new Date(value).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 
-export default function StudentSyllabus() {
-  const { profile: student, loading: profileLoading, error: profileError } = useStudentProfile();
+export default function StudentSyllabus({ profileOverride, pageTitle = "My Syllabus", showPageHeader = true } = {}) {
+  const studentProfile = useStudentProfile();
+  const student = profileOverride ?? studentProfile?.profile;
+  const profileLoading = profileOverride ? false : Boolean(studentProfile?.loading);
+  const profileError = profileOverride ? "" : studentProfile?.error;
   const scope = useMemo(() => studentScope(student), [student]);
   const scopeKey = JSON.stringify(scope);
   const [records, setRecords] = useState([]);
@@ -204,7 +207,7 @@ export default function StudentSyllabus() {
 
   if (profileLoading || loading) return <div className="sp-page sp-syllabus-page"><SkeletonPage variant="table" columns={6} rows={5} /></div>;
   return <div className="sp-page sp-syllabus-page">
-    <StudentPageHeader title="My Syllabus" subtitle={subtitle} />
+    {showPageHeader ? <StudentPageHeader title={pageTitle} subtitle={subtitle} icon={BookOpen} /> : null}
     {profileError || error ? <div className="sp-api-state is-error" role="alert">{profileError || error}</div> : null}
     {!profileError && !error && <>
       <div className="sp-syllabus-tabs" role="tablist" aria-label="Syllabus views">
