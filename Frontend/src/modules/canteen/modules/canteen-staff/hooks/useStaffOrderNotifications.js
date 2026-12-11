@@ -3,7 +3,7 @@ import { useAuth } from '../../../app/providers/AuthProvider';
 import { subscribeToOrderSync } from '../../../utils/orderSync';
 import { soundService } from '../../../services/soundService';
 import notificationHubService from '@/services/notificationHubService.js';
-import { formatCurrency, parseUtcDate } from '../../../utils/formatters';
+import { formatCurrency, formatDateTime, isSameIstDate, parseUtcDate } from '../../../utils/formatters';
 import { useStaffOutlet } from './useStaffOutlet';
 import {
   staffOrderService,
@@ -51,12 +51,19 @@ const formatTokenValue = (order) => {
 };
 
 const getOrderTimestampMs = (order) => {
-  const rawTime = order?.createdAt || order?.orderDate || order?.acceptedAt || order?.updatedAt || null;
+  // OrderDate/CreatedAt are persisted at creation. Status timestamps must never
+  // make an old order look new.
+  const rawTime = order?.createdAt || order?.orderDate || null;
   if (!rawTime) return 0;
   const parsed = parseUtcDate(rawTime);
   if (parsed) return parsed.getTime();
   const ms = new Date(rawTime).getTime();
   return Number.isNaN(ms) ? 0 : ms;
+};
+
+const isOrderCreatedToday = (order) => {
+  const createdAt = order?.createdAt || order?.orderDate;
+  return Boolean(createdAt && parseUtcDate(createdAt) && isSameIstDate(createdAt));
 };
 
 const compareOrdersChronologically = (a, b) => {
@@ -165,7 +172,6 @@ export const useStaffOrderNotifications = () => {
           return;
         }
         seenBatchIds.add(oid);
-        notifiedOrderIdsRef.current.add(oid);
         statusByOrderIdRef.current.set(oid, order.status);
         freshOrders.push(order);
       });
@@ -214,6 +220,7 @@ export const useStaffOrderNotifications = () => {
         orderName: formatOrderName(latestOrder),
         itemsSummary: formatItemsSummary(latestOrder),
         orderDetails,
+        orderDateTime: formatDateTime(latestOrder.createdAt || latestOrder.orderDate),
         message: 'New order ready for kitchen preparation',
         orderTimestampMs: getOrderTimestampMs(latestOrder)
       };
@@ -221,6 +228,8 @@ export const useStaffOrderNotifications = () => {
       activeNotificationRef.current = nextNotification;
       latestPresentedOrderRef.current = latestOrder;
       setActiveNotification(nextNotification);
+      // Mark only after the notification has been prepared and handed to React.
+      freshOrders.forEach((order) => notifiedOrderIdsRef.current.add(String(order.id)));
       setSecondsLeft(DISPLAY_DURATION_SECONDS);
       setIsExiting(false);
 
@@ -275,11 +284,9 @@ export const useStaffOrderNotifications = () => {
           const oid = String(order.id || '');
           if (!oid) return;
           statusByOrderIdRef.current.set(oid, order.status);
-          // Treat existing active orders as the initial baseline; Placed orders can still
-          // alert later if they transition to Accepted while the staff session is open.
-          if (!isStatusPlaced(order.status)) {
-            notifiedOrderIdsRef.current.add(oid);
-          }
+          // Everything present in the initial API snapshot predates this listener,
+          // regardless of whether its current status is Placed or Accepted.
+          notifiedOrderIdsRef.current.add(oid);
         });
         baselineInitializedRef.current = true;
         return;
@@ -292,6 +299,7 @@ export const useStaffOrderNotifications = () => {
         const prevStatus = statusByOrderIdRef.current.get(oid);
 
         if (
+          isOrderCreatedToday(order) &&
           (isStatusPlaced(order.status) || isStatusAccepted(order.status)) &&
           !notifiedOrderIdsRef.current.has(oid) &&
           (prevStatus === undefined || isStatusPlaced(prevStatus) || !isStatusAccepted(prevStatus))
@@ -362,6 +370,7 @@ export const useStaffOrderNotifications = () => {
 
       // A successful backend creation is alertable whether its initial state is Placed or Accepted.
       if (isStatusPlaced(order.status) || isStatusAccepted(order.status)) {
+        if (!isOrderCreatedToday(order)) return;
         if (!hasCompleteOrderPayload(candidate, order)) {
           checkForNewOrders();
           return;
@@ -412,6 +421,7 @@ export const useStaffOrderNotifications = () => {
       }
 
       if (!isOrderInCurrentOutlet(order)) return;
+      if (!isOrderCreatedToday(order)) return;
 
       const prevStatus = statusByOrderIdRef.current.get(oid);
       statusByOrderIdRef.current.set(oid, order.status);
@@ -439,6 +449,7 @@ export const useStaffOrderNotifications = () => {
       try {
         const order = await staffOrderService.getOrderById(orderId);
         if (!order?.id || !isOrderInCurrentOutlet(order)) return;
+        if (!isOrderCreatedToday(order)) return;
         if (!isStatusPlaced(order.status) && !isStatusAccepted(order.status)) return;
         handledBackendEventIdsRef.current.add(oid);
         // An initial API load may have raced ahead of this SignalR event and classified

@@ -309,6 +309,8 @@ export const normalizeOrder = (raw) => {
     raw.preparationStartedAt ??
     raw.PreparationStartedAt ??
     raw.preparation_started_at ??
+    raw.preparationStartTime ??
+    raw.PreparationStartTime ??
     raw.prepStartedAt ??
     raw.PrepStartedAt ??
     raw.preparingAt ??
@@ -317,20 +319,21 @@ export const normalizeOrder = (raw) => {
     raw.StartedAt ??
     raw.kitchenStartedAt ??
     raw.KitchenStartedAt ??
+    raw.kdsStartedAt ??
     null;
 
   if (!prepStartedAt && hasRealTimeline) {
     for (const t of timeline) {
-      if (isStatusPreparing(t.status) && t.fullTimestamp) {
-        prepStartedAt = t.fullTimestamp;
-        break;
-      }
       if (t.note && t.note.includes('PREP_STARTED:')) {
         const match = t.note.match(/PREP_STARTED:([^\s;]+)/);
         if (match && match[1]) {
           prepStartedAt = match[1];
           break;
         }
+      }
+      if (isStatusPreparing(t.status) && t.fullTimestamp) {
+        prepStartedAt = t.fullTimestamp;
+        break;
       }
       if (t.note && t.note.includes('PREP_COMPLETED:')) {
         const startMatch = t.note.match(/start=([^\s;]+)/);
@@ -613,12 +616,13 @@ export const staffOrderService = {
    * PATCH /api/v1/canteen-orders/{id}/status
    * Update order milestone status on live backend API
    */
-  updateOrderStatus: async (orderId, newStatus, staffNote = '', operatorName = 'Staff') => {
+  updateOrderStatus: async (orderId, newStatus, staffNote = '', operatorName = 'Staff', extraPayload = {}) => {
     const canonicalStatus = normalizeOrderStatus(newStatus);
     const payload = {
       status: canonicalStatus,
       note: staffNote || undefined,
-      operator: operatorName
+      operator: operatorName,
+      ...(extraPayload && typeof extraPayload === 'object' ? extraPayload : {})
     };
 
     const response = await apiClient.patch(API_ENDPOINTS.ORDERS.UPDATE_STATUS(orderId), payload);
@@ -679,13 +683,18 @@ export const staffOrderService = {
 
     const requestPromise = (async () => {
       try {
+        const startedAt = new Date().toISOString();
         let updated;
         try {
           updated = await staffOrderService.updateOrderStatus(
             orderId,
             ORDER_STATUS.PREPARING,
-            `Preparation started by ${operatorName}`,
-            operatorName
+            `PREP_STARTED:${startedAt} by ${operatorName}`,
+            operatorName,
+            {
+              preparationStartedAt: startedAt,
+              prepStartedAt: startedAt
+            }
           );
         } catch (err) {
           const msg = String(err?.message || '');
@@ -708,7 +717,7 @@ export const staffOrderService = {
           if (detailed?.prepStartedAt) {
             return detailed;
           }
-          const serverStartAt = updated?.updatedAt || updated?.UpdatedAt || new Date().toISOString();
+          const serverStartAt = updated?.updatedAt || updated?.UpdatedAt || startedAt;
           updated = {
             ...updated,
             prepStartedAt: serverStartAt,
@@ -745,12 +754,17 @@ export const staffOrderService = {
     const note = `PREP_COMPLETED:${metaParts.join(';')} by ${operatorName}`;
 
     let updated;
+    const extraReadyPayload = {
+      preparationCompletedAt: prepCompletedAt,
+      ...(existingStart ? { preparationStartedAt: existingStart, prepDurationSeconds: durationSecs } : {})
+    };
     try {
       updated = await staffOrderService.updateOrderStatus(
         orderId,
         ORDER_STATUS.READY_FOR_PICKUP,
         note,
-        operatorName
+        operatorName,
+        extraReadyPayload
       );
     } catch (err) {
       if (err.message && err.message.includes('Invalid status transition')) {
@@ -764,7 +778,8 @@ export const staffOrderService = {
           orderId,
           ORDER_STATUS.READY_FOR_PICKUP,
           note,
-          operatorName
+          operatorName,
+          extraReadyPayload
         );
       } else {
         throw err;
