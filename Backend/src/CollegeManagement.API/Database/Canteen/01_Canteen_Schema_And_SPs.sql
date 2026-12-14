@@ -604,7 +604,7 @@ WHERE r.`RoleName` = 'Cashier'
     'canteen.feedback.view'
   );
 
--- Canteen Chef: Kitchen Display Queue + Orders View/Edit + Stock Requests + Menu View
+-- Canteen Chef: Kitchen Display Queue + Orders + Inventory + Menu Management (assigned outlet)
 INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)
 SELECT r.`RoleId`, p.`PermissionId`
 FROM `Roles` r
@@ -612,10 +612,27 @@ CROSS JOIN `Permissions` p
 WHERE r.`RoleName` IN ('Canteen Chef', 'Canteen Staff')
   AND p.`Module` = 'Canteen'
   AND p.`PermissionCode` IN (
-    'canteen.dashboard.view', 'canteen.menu.view', 'canteen.categories.view', 'canteen.outlets.view',
-    'canteen.orders.view', 'canteen.orders.edit',
-    'canteen.inventory.view', 'canteen.inventory.add',
+    'canteen.dashboard.view',
+    'canteen.menu.view', 'canteen.menu.add', 'canteen.menu.edit', 'canteen.menu.delete',
+    'canteen.categories.view', 'canteen.outlets.view',
+    'canteen.orders.view', 'canteen.orders.add', 'canteen.orders.edit',
+    'canteen.inventory.view', 'canteen.inventory.add', 'canteen.inventory.edit',
     'canteen.kitchen.view', 'canteen.kitchen.add', 'canteen.kitchen.edit'
+  );
+
+-- Canteen Chef: Workplace & HR Self-Service + Profile
+INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)
+SELECT r.`RoleId`, p.`PermissionId`
+FROM `Roles` r
+CROSS JOIN `Permissions` p
+WHERE r.`RoleName` IN ('Canteen Chef', 'Canteen Staff')
+  AND p.`PermissionCode` IN (
+    'staff.attendance.my.view', 'staff.attendance.my.add',
+    'staff.leave.apply.view', 'staff.leave.apply.add', 'staff.leave.apply.edit',
+    'staff.reimbursement.submit.view', 'staff.reimbursement.submit.add',
+    'academic.holidays.view', 'academic.holidays.calendar.view',
+    'overview.profile.view', 'overview.profile.edit',
+    'staff.records.profile.view', 'staff.records.profile.edit'
   );
 
 -- Student (5) & Faculty (4): Ordering + Feedback
@@ -636,7 +653,7 @@ WHERE r.`RoleName` IN ('Student', 'Faculty')
 INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt`)
 SELECT r.`RoleId`, 'canteen-management', 'Canteen Management', UTC_TIMESTAMP()
 FROM `Roles` r
-WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Principal', 'Canteen Manager', 'Canteen Admin');
+WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Principal', 'Canteen Manager', 'Canteen Admin', 'Canteen Chef', 'Canteen Staff');
 
 INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt`)
 SELECT r.`RoleId`, 'canteen-pos', 'Canteen POS', UTC_TIMESTAMP()
@@ -667,6 +684,18 @@ INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt
 SELECT r.`RoleId`, 'canteen-wallets', 'Canteen Wallets', UTC_TIMESTAMP()
 FROM `Roles` r
 WHERE r.`RoleName` IN ('Super Admin', 'Admin', 'Canteen Manager', 'Canteen Admin', 'Cashier');
+
+INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`, `CreatedAt`)
+SELECT r.`RoleId`, m.`ModuleKey`, m.`SubModule`, UTC_TIMESTAMP()
+FROM `Roles` r
+CROSS JOIN (
+    SELECT 'staff-attendance' AS `ModuleKey`, 'Staff Attendance' AS `SubModule`
+    UNION ALL SELECT 'staff-leave-management', 'Staff Leave Management'
+    UNION ALL SELECT 'staff-reimbursements', 'Staff Reimbursements'
+    UNION ALL SELECT 'holiday-management', 'Holiday Management'
+    UNION ALL SELECT 'my-profile', 'My Profile'
+) m
+WHERE r.`RoleName` IN ('Canteen Chef', 'Canteen Staff');
 
 -- ------------------------------------------------------------------------------
 -- PART 4: CANTEEN STORED PROCEDURES (All prefixed with sp_Canteen_*)

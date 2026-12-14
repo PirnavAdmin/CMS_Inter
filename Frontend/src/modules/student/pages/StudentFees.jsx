@@ -106,16 +106,23 @@ async function buildStudentReceiptPdf(receipt, payment, student) {
   if ((studentId != null && String(studentId) !== String(student.studentId)) || (admissionNo && student.admissionNo && String(admissionNo).trim().toLowerCase() !== String(student.admissionNo).trim().toLowerCase())) throw new Error("The receipt does not belong to your student profile.");
   const paymentId = read(receipt, "feePaymentId", "FeePaymentId", "paymentId", "PaymentId");
   if ((payment.paymentId != null && paymentId != null && String(payment.paymentId) !== String(paymentId)) || (payment.amount != null && Number(payment.amount) !== Number(amount))) throw new Error("Receipt details do not match the selected payment. Refresh payment history and try again.");
-  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+  const [{ jsPDF }, { default: autoTable }, { resolvePdfCollegeBranding, renderJsPdfBrandingHeader }] = await Promise.all([
+    import("jspdf"),
+    import("jspdf-autotable"),
+    import("@/utils/pdfBranding.js"),
+  ]);
+  const branding = await resolvePdfCollegeBranding({ campusId: student?.campusId ?? null });
   const doc = new jsPDF();
   const olive = [112, 132, 0];
-  doc.setFillColor(240, 244, 226); doc.rect(0, 0, 210, 42, "F");
-  const logo = await new Promise((resolve) => {
-    const image = new Image(); image.onload = () => resolve(image); image.onerror = () => resolve(null); image.src = collegeLogo;
+  const { nextY } = renderJsPdfBrandingHeader(doc, branding, {
+    unit: "mm",
+    marginX: 14,
+    topY: 10,
+    primaryColor: [32, 40, 26],
+    accentColor: olive,
+    documentTitle: "FEE PAYMENT RECEIPT",
+    documentSubtitle: `Receipt No: ${receiptNo}`,
   });
-  if (logo) doc.addImage(logo, "PNG", 14, 7, 42, Math.min(27, 42 * logo.naturalHeight / logo.naturalWidth));
-  doc.setFont("helvetica", "bold"); doc.setFontSize(17); doc.setTextColor(32, 40, 26); doc.text(COLLEGE_NAME, 64, 16);
-  doc.setFontSize(11); doc.setTextColor(...olive); doc.text("FEE PAYMENT RECEIPT", 64, 25);
   const method = read(receipt, "paymentMethod", "PaymentMethod", "paymentMode", "PaymentMode") ?? payment.mode;
   const type = read(receipt, "feeTypeName", "FeeTypeName", "feeType", "FeeType", "paymentFor", "PaymentFor") || (payment.paymentFor !== "?" && payment.paymentFor !== method ? payment.paymentFor : null);
   const tables = [
@@ -123,7 +130,7 @@ async function buildStudentReceiptPdf(receipt, payment, student) {
     { title: "Student Information", rows: [["Student Name", read(receipt, "studentName", "StudentName") || student.studentName], ["Admission Number", admissionNo || student.admissionNo], ["Roll Number", read(receipt, "rollNo", "RollNo", "rollNumber", "RollNumber") || student.rollNo], ["Group / Course", read(receipt, "groupName", "GroupName") || student.groupName], ["Section", read(receipt, "sectionName", "SectionName") || student.sectionName]] },
     { title: "Payment Details", rows: [["Fee Type", type], ["Amount Paid (INR)", Number(amount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })], ["Payment Mode", method], ["Transaction Reference", read(receipt, "transactionReference", "TransactionReference", "transactionNumber", "TransactionNumber", "reference", "Reference") || payment.reference]] },
   ];
-  let y = 49;
+  let y = Math.max(40, nextY + 3);
   for (const table of tables) {
     if (y > 240) { doc.addPage(); y = 18; }
     doc.setTextColor(...olive); doc.setFontSize(11); doc.text(table.title, 14, y);

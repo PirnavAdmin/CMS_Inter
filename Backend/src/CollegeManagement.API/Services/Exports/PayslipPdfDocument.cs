@@ -1,4 +1,5 @@
 using System;
+using CollegeManagement.API.Models.Pdf;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -45,32 +46,30 @@ namespace CollegeManagement.API.Services.Exports
 
         private void ComposeHeader(IContainer container)
         {
+            var branding = _model.Branding ?? new PdfCollegeBranding { CollegeName = _model.InstitutionName };
+
             container.Column(col =>
             {
-                col.Spacing(4);
+                col.Spacing(6);
 
                 col.Item().Row(row =>
                 {
-                    row.RelativeItem().Column(titleCol =>
-                    {
-                        titleCol.Item().Text(_model.InstitutionName.ToUpperInvariant())
-                            .FontSize(15)
-                            .ExtraBold()
-                            .FontColor(PrimaryNavy);
-
-                        titleCol.Item().Text(_model.Subtitle)
-                            .FontSize(8.5f)
-                            .SemiBold()
-                            .FontColor(TextMuted);
-
-                        titleCol.Item().Text($"SALARY PAYSLIP — {_model.MonthName.ToUpperInvariant()} {_model.PayrollYear}")
-                            .FontSize(11)
-                            .Bold()
-                            .FontColor(AccentBlue);
-                    });
+                    row.RelativeItem().Element(left =>
+                        PdfBrandingHeaderHelper.ComposeHeader(left, branding, new PdfBrandingHeaderOptions
+                        {
+                            LogoMaxSize = 36f,
+                            FontSize = 15f,
+                            PrimaryColorHex = PrimaryNavy,
+                            ShowBottomBorder = false
+                        }));
 
                     row.AutoItem().Column(metaCol =>
                     {
+                        metaCol.Item().AlignRight().Text($"SALARY PAYSLIP — {_model.MonthName.ToUpperInvariant()} {_model.PayrollYear}")
+                            .FontSize(10.5f)
+                            .Bold()
+                            .FontColor(AccentBlue);
+
                         metaCol.Item().AlignRight().Text($"Payslip ID: #{_model.PayslipId}")
                             .FontSize(9)
                             .Bold()
@@ -87,7 +86,7 @@ namespace CollegeManagement.API.Services.Exports
                     });
                 });
 
-                col.Item().PaddingTop(6).LineHorizontal(1.5f).LineColor(PrimaryNavy);
+                col.Item().PaddingTop(4).LineHorizontal(1.5f).LineColor(PrimaryNavy);
             });
         }
 

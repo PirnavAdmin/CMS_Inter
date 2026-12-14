@@ -1,9 +1,11 @@
 using System;
+using CollegeManagement.API.Models.Pdf;
 
 namespace CollegeManagement.API.Services.Exports
 {
     public class StudentIndividualCredentialSlipModel
     {
+        public PdfCollegeBranding? Branding { get; set; }
         public int StudentId { get; set; }
         public string StudentName { get; set; } = string.Empty;
         public string AdmissionNo { get; set; } = string.Empty;

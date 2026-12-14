@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { buildPrintBrandingHeaderHtml, renderJsPdfBrandingHeader, resolvePdfCollegeBranding } from "@/utils/pdfBranding.js";
 import {
   Home,
   LayoutDashboard,
@@ -10109,9 +10110,7 @@ export default function HostelPage() {
   const renderReports = () => {
     const collegeDisplayName =
       user?.collegeName ||
-      user?.institutionName ||
-      user?.organizationName ||
-      "College Management System";
+      "";
 
     const backendStudentMap = new Map();
     if (Array.isArray(backendReports?.students)) {
@@ -10604,7 +10603,7 @@ export default function HostelPage() {
     };
 
     // Print Handler (Isolated window prevents CSS conflicts)
-    const handlePrintReport = () => {
+    const handlePrintReport = async () => {
       const cols = getReportColumns(reportCategory);
       const rows = filtered;
       const popup = window.open("", "_blank", "width=1100,height=760");
@@ -10612,8 +10611,21 @@ export default function HostelPage() {
         showToast("Pop-up blocked. Please allow pop-ups to print reports.", "warning");
         return;
       }
-      const title = `${reportCategory} - ${collegeDisplayName}`;
+      popup.document.write("<p style='font-family:sans-serif;padding:24px'>Preparing hostel report...</p>");
+      const branding = await resolvePdfCollegeBranding().catch(() => null);
+      if (!branding?.collegeName) {
+        popup.close();
+        showToast("Registered college branding could not be resolved.", "danger");
+        return;
+      }
+      const title = `${reportCategory} - ${branding.collegeName}`;
       const dateStr = new Date().toLocaleString();
+      const brandHeaderHtml = buildPrintBrandingHeaderHtml(branding, {
+        accentColor: "#1b4332",
+        borderColor: "#2d6a4f",
+        documentTitle: `Hostel Management — ${reportCategory}`,
+        documentSubtitle: `Generated: ${dateStr} | Total Records: ${rows.length}`,
+      });
       const filterSummary = [
         reportBlockFilter && reportBlockFilter !== "all" ? `Block: ${reportBlockFilter}` : null,
         reportCategoryFilter && reportCategoryFilter !== "all" ? `Filter: ${reportCategoryFilter}` : null,
@@ -10630,10 +10642,6 @@ export default function HostelPage() {
     @page { size: A4 landscape; margin: 10mm; }
     html, body { margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #111827; }
     .print-container { padding: 16px; }
-    .header { border-bottom: 2px solid #2d6a4f; padding-bottom: 12px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; }
-    .header-left h1 { font-size: 20px; margin: 0 0 4px; color: #1b4332; }
-    .header-left h2 { font-size: 14px; margin: 0; color: #40916c; font-weight: 600; }
-    .header-right { text-align: right; font-size: 11px; color: #6b7280; }
     .meta-bar { background: #f3f4f6; padding: 6px 12px; border-radius: 6px; font-size: 11px; color: #374151; margin-bottom: 14px; display: flex; justify-content: space-between; }
     table { width: 100%; border-collapse: collapse; font-size: 11px; }
     th { background: #e5e7eb; color: #1f2937; font-weight: 700; text-align: left; padding: 8px 10px; border: 1px solid #d1d5db; font-size: 10.5px; text-transform: uppercase; }
@@ -10643,16 +10651,7 @@ export default function HostelPage() {
 </head>
 <body>
   <div class="print-container">
-    <div class="header">
-      <div class="header-left">
-        <h1>${collegeDisplayName}</h1>
-        <h2>Hostel Management — ${reportCategory}</h2>
-      </div>
-      <div class="header-right">
-        <div>Generated: ${dateStr}</div>
-        <div>Total Records: ${rows.length}</div>
-      </div>
-    </div>
+    ${brandHeaderHtml}
     <div class="meta-bar">
       <span><strong>Scope:</strong> ${filterSummary}</span>
       <span><strong>Official Hostel Audit Report</strong></span>
@@ -10689,9 +10688,10 @@ export default function HostelPage() {
           return;
         }
 
-        const [jspdfModule, autoTableModule] = await Promise.all([
+        const [jspdfModule, autoTableModule, branding] = await Promise.all([
           import("jspdf"),
           import("jspdf-autotable"),
+          resolvePdfCollegeBranding(),
         ]);
         const jsPDF = jspdfModule?.default || jspdfModule?.jsPDF || jspdfModule;
         const autoTable = autoTableModule?.default || autoTableModule?.autoTable || autoTableModule;
@@ -10709,20 +10709,22 @@ export default function HostelPage() {
           reportSearch.trim() ? `Search: "${reportSearch.trim()}"` : null,
         ].filter(Boolean).join(" | ") || "All Records";
 
-        doc.setFontSize(16);
-        doc.setTextColor(27, 67, 50);
-        doc.text(`${collegeDisplayName} — Hostel Management`, 36, 36);
-
-        doc.setFontSize(12);
-        doc.setTextColor(64, 145, 108);
-        doc.text(reportCategory, 36, 52);
+        const { nextY } = renderJsPdfBrandingHeader(doc, branding, {
+          unit: "pt",
+          marginX: 36,
+          topY: 18,
+          primaryColor: [27, 67, 50],
+          accentColor: [64, 145, 108],
+          documentTitle: `Hostel Management — ${reportCategory}`,
+          documentSubtitle: `Exported: ${dateStr} | Records: ${rows.length}`,
+        });
 
         doc.setFontSize(9);
         doc.setTextColor(107, 114, 128);
-        doc.text(`Exported: ${dateStr} | Records: ${rows.length} | Filters: ${filterSummary}`, 36, 68);
+        doc.text(`Filters: ${filterSummary}`, 36, nextY + 2);
 
         const tableOptions = {
-          startY: 80,
+          startY: nextY + 14,
           head: [cols.map((c) => c.label)],
           body: rows.map((row) =>
             cols.map((c) => String(c.getter ? c.getter(row) : (row[c.key] ?? "-")))

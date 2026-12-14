@@ -437,8 +437,30 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             }
         }
 
-        public async Task<int> ResetDailyCapacityAsync(int campusId, bool force = false)
+        public async Task<int> ResetDailyCapacityAsync(int campusId, bool force = false, int? outletId = null)
         {
+            if (outletId.HasValue && outletId.Value > 0)
+            {
+                var outletQuery = _dbContext.CanteenMenuItems
+                    .Where(m => (campusId <= 0 || m.CampusId == campusId) && m.OutletId == outletId.Value);
+                if (!force)
+                {
+                    var today = DateTime.UtcNow.Date;
+                    outletQuery = outletQuery.Where(m => m.LastResetDate == null || m.LastResetDate < today);
+                }
+
+                var outletItems = await outletQuery.ToListAsync();
+                foreach (var item in outletItems)
+                {
+                    item.RemainingCapacity = item.DailyCapacity;
+                    if (item.Availability == "SoldOut") item.Availability = "Available";
+                    item.LastResetDate = DateTime.UtcNow.Date;
+                    item.UpdatedAt = DateTime.UtcNow;
+                }
+
+                return await _dbContext.SaveChangesAsync();
+            }
+
             try
             {
                 using var connection = _connectionFactory.CreateConnection();

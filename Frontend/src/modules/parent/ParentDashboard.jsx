@@ -27,6 +27,7 @@ import {
   saveStoredNotifications,
 } from "./parentData.js";
 import { Modal, Toast } from "@/shared/components/Ui.jsx";
+import PdfBrandingHeader from "@/components/common/PdfBrandingHeader.jsx";
 import "./ParentDashboard.css";
 
 export default function ParentDashboard() {
@@ -665,11 +666,7 @@ export default function ParentDashboard() {
             }
           >
             <div className="parent-receipt-sheet">
-              <div className="parent-receipt-header">
-                <h2>PIRNAV JUNIOR COLLEGE</h2>
-                <p>Campus Road, Jubilee Hills, Hyderabad - 500033</p>
-                <strong style={{ display: "block", marginTop: 6, fontSize: 15 }}>STUDENT FEE RECEIPT</strong>
-              </div>
+              <PdfBrandingHeader documentTitle="STUDENT FEE RECEIPT" center />
 
               <div className="parent-profile-meta-grid" style={{ marginBottom: 16 }}>
                 <div className="parent-meta-item"><span>Receipt No:</span> <strong>{selectedReceiptModal.receiptNo}</strong></div>
@@ -731,12 +728,10 @@ export default function ParentDashboard() {
           >
             <div className="parent-hall-ticket">
               <div className="parent-hall-ticket-head">
-                <div>
-                  <h2 style={{ margin: "0 0 2px 0", fontSize: 20, color: "var(--cms-primary-dark)" }}>PIRNAV JUNIOR COLLEGE</h2>
-                  <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: 1, color: "var(--cms-muted)" }}>Board of Intermediate Education</div>
-                  <strong style={{ display: "block", marginTop: 4, fontSize: 15 }}>ADMIT CARD — HALF-YEARLY EXAMS 2026</strong>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <PdfBrandingHeader documentTitle="ADMIT CARD — HALF-YEARLY EXAMS 2026" documentSubtitle="Board of Intermediate Education" />
                 </div>
-                <img src={child.avatar} alt={child.name} style={{ width: 70, height: 80, objectFit: "cover", border: "2px solid #000", borderRadius: 4 }} />
+                <img src={child.avatar} alt={child.name} style={{ width: 70, height: 80, objectFit: "cover", border: "2px solid #000", borderRadius: 4, flexShrink: 0 }} />
               </div>
 
               <div className="parent-hall-ticket-meta">

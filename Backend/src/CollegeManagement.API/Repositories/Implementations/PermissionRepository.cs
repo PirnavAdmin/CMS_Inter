@@ -377,7 +377,13 @@ namespace CollegeManagement.API.Repositories.Implementations
                 { "inventory", "Inventory Management" },
                 { "profile", "My Profile" },
                 { "my-profile", "My Profile" },
-                { "enquiry-management", "Enquiry Management" }
+                { "enquiry-management", "Enquiry Management" },
+                { "canteen-management", "Canteen Management" },
+                { "canteen-menu", "Canteen Management" },
+                { "canteen-pos", "Canteen POS" },
+                { "canteen-kitchen", "Canteen Kitchen" },
+                { "canteen-ordering", "Canteen Ordering" },
+                { "canteen-wallets", "Canteen Wallets" }
             };
 
             var payload = new List<object>();

@@ -25,6 +25,7 @@ import {
 } from "react-icons/fi";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import { useCampusContext } from "@/context/CampusContext.jsx";
+import PdfBrandingHeader from "@/components/common/PdfBrandingHeader.jsx";
 import {
   getStaffPaged,
   getNextEmployeeId,
@@ -596,13 +597,11 @@ const StaffList = () => {
       {printingStaff && (
         <div className="staff-printable-sheet">
           <div className="print-header">
-            <h1>PIRNAV JUNIOR COLLEGE</h1>
-            <p style={{ margin: "4px 0", color: "#666", fontSize: "14px" }}>
-              STAFF EMPLOYMENT RECORD & IDENTITY PROFILE
-            </p>
-            <p style={{ margin: "0", color: "#888", fontSize: "12px" }}>
-              Generated on: {new Date().toLocaleDateString()}
-            </p>
+            <PdfBrandingHeader
+              documentTitle="STAFF EMPLOYMENT RECORD & IDENTITY PROFILE"
+              documentSubtitle={`Generated on: ${new Date().toLocaleDateString()}`}
+              center
+            />
           </div>
 
           <div className="print-grid">

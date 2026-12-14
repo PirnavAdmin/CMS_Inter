@@ -10,7 +10,7 @@ import { useCampusContext } from "@/context/CampusContext.jsx";
 import apiClient, { getApiErrorMessage } from "@/api/axios.js";
 import { getActiveInstitutionBranding, getStoredCertificateTemplates, DEFAULT_CERTIFICATE_TEMPLATES, normalizeApiTemplate, extractCleanCertificateBody } from "@/modules/admin/AdminTemplates/TemplatesPage.jsx";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
-import pirnavCollegeCrest from "@/assets/pirnav-college-crest.png";
+import { resolvePdfCollegeBranding, renderJsPdfBrandingHeader } from "@/utils/pdfBranding.js";
 import principalSignatureImg from "@/assets/signature.png";
 import { generateQrCodeSvg } from "@/utils/qrCodeGenerator.js";
 import createCertificateIcon from "@/assets/sidebar-3d/certificates.png";
@@ -1596,9 +1596,11 @@ const formatSealLines = (collegeName = "") => {
   return [words.slice(0, Math.ceil(words.length / 2)).join(" ").toUpperCase(), words.slice(Math.ceil(words.length / 2)).join(" ").toUpperCase()];
 };
 
-function buildPrintHtml(record) {
+function buildPrintHtml(record, resolvedBranding = null) {
   if (!record) return "";
-  const branding = getActiveInstitutionBranding();
+  const branding = resolvedBranding?.collegeName
+    ? { ...getActiveInstitutionBranding(), collegeName: resolvedBranding.collegeName, logoDataUrl: resolvedBranding.logoDataUrl || resolvedBranding.logoUrl || null }
+    : getActiveInstitutionBranding();
   const certificateNo = escapeHtml(record.number || "CERT-001");
   const student = escapeHtml(record.student || "");
   const template = getCertificateTemplate(record.type, record) || {
@@ -1616,13 +1618,10 @@ function buildPrintHtml(record) {
   const templateParaTwo = escapeHtml(template.paragraphTwo || "");
   const issueDate = escapeHtml(formatDateDdMmYyyy(record.issue || record.requestDate || todayIso()));
   const place = escapeHtml(record.place || branding.place || "Campus");
-  const collegeUpper = escapeHtml((record.collegeName || branding.collegeName).toUpperCase());
-  const collegeTitle = escapeHtml(record.collegeName || branding.collegeName);
-  const collegeAddress = escapeHtml(record.collegeAddress || branding.campusAddress);
-  const boardTitle = escapeHtml(record.board || branding.boardName || "Board of Intermediate Education");
-  const collegeCodeStr = escapeHtml(record.collegeCode || branding.collegeCode || "");
-  const tagline = escapeHtml(branding.tagline || "(Academic Administration)");
-  const [sealLine1, sealLine2] = formatSealLines(record.collegeName || branding.collegeName);
+  const effectiveCollegeName = resolvedBranding?.collegeName || record.collegeName || branding.collegeName;
+  const collegeUpper = escapeHtml(String(effectiveCollegeName || "").toUpperCase());
+  const collegeTitle = escapeHtml(effectiveCollegeName || "");
+  const [sealLine1, sealLine2] = formatSealLines(effectiveCollegeName);
   const verifyUrl = `${getCertVerifyOrigin()}/verify-certificate/${encodeURIComponent(certificateNo)}`;
   const remarks = ""; // Remarks are internal and should not be printed on the certificate
   const orientation = getCertificateOrientation(record.type, record.orientation) || "landscape";
@@ -1632,9 +1631,10 @@ function buildPrintHtml(record) {
   const badgeTextColor = template.badgeTextColor || "#ffffff";
   const signatureType = escapeHtml(template.signatureType || "Principal");
   const signatureHtml = renderSignatureHtml(record.signature) || `<span class="sig-handwritten style-cursive-hand">${signatureType} Signature</span>`;
-  const crestMarkup = branding.isTenantCollege
-    ? `<div style="width:52px;height:52px;border-radius:50%;background:${borderColor};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;letter-spacing:1px;">${escapeHtml(branding.initials || "IC")}</div>`
-    : `<img src="${pirnavCollegeCrest}" alt="${collegeTitle}" class="cert-logo-img" />`;
+  const logoSrc = branding.logoDataUrl || branding.logoUrl || null;
+  const crestMarkup = logoSrc
+    ? `<img src="${escapeHtml(logoSrc)}" alt="${collegeTitle}" onerror="this.style.display='none'" class="cert-logo-img" />`
+    : "";
 
   return `<!doctype html>
 <html>
@@ -1655,14 +1655,8 @@ function buildPrintHtml(record) {
             </div>
             <div class="cert-header-center">
               <h1 class="cert-institution-name" style="color: ${borderColor}">${collegeUpper}</h1>
-              <p class="cert-tagline" style="color: ${borderColor}">${tagline}</p>
-              <p class="cert-address">${collegeAddress}</p>
             </div>
-            <div class="cert-header-right">
-              <small>Affiliated to</small>
-              <strong>${boardTitle}</strong>
-              ${collegeCodeStr ? `<small>Code: ${collegeCodeStr}</small>` : ""}
-            </div>
+            <div class="cert-header-right"></div>
           </div>
 
           <div class="cert-ref-row">
@@ -1732,9 +1726,23 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
   const { selectedCampus, selectedCampusId, loading: campusLoading } = useCampusContext();
   const navbarBoardName = selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.code || "";
   const navbarYearName = selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code || "";
+  const [livePdfBranding, setLivePdfBranding] = useState(null);
+  useEffect(() => {
+    let active = true;
+    resolvePdfCollegeBranding({ campusId: selectedCampusId ?? null })
+      .then((b) => { if (active) setLivePdfBranding(b); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [selectedCampusId]);
+
   const institutionBranding = useMemo(
-    () => getActiveInstitutionBranding(selectedCampus, selectedBoard, selectedAcademicYear),
-    [selectedCampus, selectedBoard, selectedAcademicYear]
+    () => {
+      const base = getActiveInstitutionBranding(selectedCampus, selectedBoard, selectedAcademicYear);
+      return livePdfBranding?.collegeName
+        ? { ...base, collegeName: livePdfBranding.collegeName, logoDataUrl: livePdfBranding.logoDataUrl || livePdfBranding.logoUrl || null }
+        : base;
+    },
+    [selectedCampus, selectedBoard, selectedAcademicYear, livePdfBranding]
   );
   const academicYearCampusId = selectedAcademicYear?.campusId ?? selectedAcademicYear?.CampusId;
   const isAcademicYearSyncedToCampus =
@@ -3152,38 +3160,30 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
     const issueDateStr = formatDateDdMmYyyy(record.issue || record.issueDate || record.requestDate || todayIso());
     const refNo = record.number || record.certificateNo || "CERT-001";
     const place = escapeHtml(record.place || institutionBranding.place || "Campus");
-    const collegeUpper = escapeHtml((record.collegeName || institutionBranding.collegeName).toUpperCase());
-    const collegeTitle = escapeHtml(record.collegeName || institutionBranding.collegeName);
-    const collegeAddress = escapeHtml(record.collegeAddress || institutionBranding.campusAddress);
-    const boardTitle = escapeHtml(record.board || institutionBranding.boardName || "Board of Intermediate Education");
-    const collegeCodeStr = escapeHtml(record.collegeCode || institutionBranding.collegeCode || "");
-    const tagline = escapeHtml(institutionBranding.tagline || "(Academic Administration)");
-    const [sealLine1, sealLine2] = formatSealLines(record.collegeName || institutionBranding.collegeName);
+    const effectiveCollegeName = institutionBranding.collegeName || record.collegeName || "";
+    const collegeUpper = escapeHtml(String(effectiveCollegeName).toUpperCase());
+    const collegeTitle = escapeHtml(effectiveCollegeName);
+    const [sealLine1, sealLine2] = formatSealLines(effectiveCollegeName);
     const sigType = escapeHtml(template.signatureType || record.issuedBy || "Principal");
     const verifyUrl = `${getCertVerifyOrigin()}/verify-certificate/${encodeURIComponent(refNo)}`;
 
     const qrSvg = generateQrCodeSvg(verifyUrl, 44, borderColor);
-    const crestHtml = institutionBranding.isTenantCollege
-      ? `<div style="width:52px;height:52px;border-radius:50%;background:${borderColor};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;letter-spacing:1px;">${escapeHtml(institutionBranding.initials || "IC")}</div>`
-      : `<img src="${pirnavCollegeCrest}" alt="${collegeTitle}" class="cert-logo-img" style="height: 52px; width: 52px; object-fit: contain;" />`;
+    const crestSrc = institutionBranding.logoDataUrl || institutionBranding.logoUrl || null;
+    const crestHtml = crestSrc
+      ? `<img src="${escapeHtml(crestSrc)}" alt="${collegeTitle}" onerror="this.style.display='none'" class="cert-logo-img" style="max-height: 52px; max-width: 52px; width: auto; height: auto; object-fit: contain;" />`
+      : "";
 
     container.innerHTML = `
       <div class="cert-inner-border" style="border: 4px double ${borderColor}; min-height: 480px; padding: 20px 24px; display: flex; flex-direction: column; justify-content: space-between; box-sizing: border-box; background: #ffffff;">
         <header class="cert-header">
-          <div class="cert-header-grid" style="display: grid; grid-template-columns: 70px 1fr 160px; align-items: center; gap: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px;">
+          <div class="cert-header-grid" style="display: grid; grid-template-columns: 70px 1fr 70px; align-items: center; gap: 12px; border-bottom: 1px solid #e2e8f0; padding-bottom: 10px;">
             <div class="cert-header-left" style="display: flex; align-items: center; justify-content: center;">
               ${crestHtml}
             </div>
             <div class="cert-header-center" style="text-align: center;">
               <h1 class="cert-institution-name" style="margin: 0; font-size: 22px; font-weight: 900; letter-spacing: 1px; color: ${borderColor}; text-transform: uppercase;">${collegeUpper}</h1>
-              <p class="cert-tagline" style="margin: 2px 0 0 0; font-size: 11px; font-weight: 700; color: #b45309;">${tagline}</p>
-              <p class="cert-address" style="margin: 2px 0 0 0; font-size: 10.5px; color: #64748b;">${collegeAddress}</p>
             </div>
-            <div class="cert-header-right" style="text-align: right; font-size: 9px; color: #64748b; display: flex; flex-direction: column; line-height: 1.35;">
-              <small>Affiliated to</small>
-              <strong style="color: #1e293b; font-size: 9.5px;">${boardTitle}</strong>
-              ${collegeCodeStr ? `<small>Code: ${collegeCodeStr}</small>` : ""}
-            </div>
+            <div class="cert-header-right"></div>
           </div>
 
           <div class="cert-ref-row" style="display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #475569; padding-top: 8px; border-bottom: 1px dashed #cbd5e1; padding-bottom: 8px; margin-bottom: 10px;">
@@ -3339,9 +3339,10 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
       };
 
       try {
+        const freshBranding = await resolvePdfCollegeBranding({ campusId: selectedCampusId ?? null }).catch(() => livePdfBranding);
         popup.onload = openPrintDialog;
         popup.document.open();
-        popup.document.write(buildPrintHtml(target));
+        popup.document.write(buildPrintHtml(target, freshBranding));
         popup.document.close();
 
         if (popup.document.readyState === "complete") {
@@ -3532,18 +3533,19 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
           }
           pdfBlob = response.data instanceof Blob ? response.data : new Blob([response.data], { type: "application/pdf" });
         } catch {
-          const { jsPDF } = await import("jspdf");
-          const { autoTable } = await import("jspdf-autotable");
+          const [{ jsPDF }, { autoTable }, freshBranding] = await Promise.all([
+            import("jspdf"),
+            import("jspdf-autotable"),
+            resolvePdfCollegeBranding({ campusId: selectedCampusId ?? null }),
+          ]);
           const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
-          doc.setFont("helvetica", "bold");
-          doc.setFontSize(15);
-          doc.setTextColor(0, 0, 0);
-          doc.text(`${institutionBranding.collegeName.toUpperCase()} - CERTIFICATE RECORDS`, 10, 14);
-
-          doc.setFont("helvetica", "normal");
-          doc.setFontSize(9);
-          doc.setTextColor(60, 60, 60);
-          doc.text(`Generated on: ${formatDateDdMmYyyy(todayIso())} | Total Records Exported: ${targetRecords.length}`, 10, 20);
+          const { nextY } = renderJsPdfBrandingHeader(doc, freshBranding, {
+            unit: "mm",
+            marginX: 10,
+            topY: 10,
+            documentTitle: "CERTIFICATE RECORDS",
+            documentSubtitle: `Generated on: ${formatDateDdMmYyyy(todayIso())} | Total Records Exported: ${targetRecords.length}`,
+          });
 
           const tableHeaders = [
             "#",
@@ -3577,7 +3579,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
           (autoTable || doc.autoTable).call(doc, {
             head: [tableHeaders],
             body: tableData,
-            startY: 25,
+            startY: Math.max(25, nextY + 2),
             showHead: "everyPage",
             theme: "grid",
             styles: {
@@ -4568,44 +4570,21 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
                   <header className="cert-header">
                     <div className="cert-header-grid">
                       <div className="cert-header-left">
-                        {institutionBranding.isTenantCollege ? (
-                          <div
-                            style={{
-                              width: 52,
-                              height: 52,
-                              borderRadius: "50%",
-                              background: printTemplate.borderColor || "#1e3a8a",
-                              color: "#ffffff",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              fontWeight: 800,
-                              fontSize: 18,
-                              letterSpacing: "1px",
-                            }}
-                          >
-                            {institutionBranding.initials || "IC"}
-                          </div>
-                        ) : (
-                          <img src={pirnavCollegeCrest} alt={institutionBranding.collegeName} className="cert-logo-img" />
-                        )}
+                        {(institutionBranding.logoDataUrl || institutionBranding.logoUrl) ? (
+                          <img
+                            src={institutionBranding.logoDataUrl || institutionBranding.logoUrl}
+                            alt={institutionBranding.collegeName}
+                            onError={(e) => { e.currentTarget.style.display = "none"; }}
+                            className="cert-logo-img"
+                          />
+                        ) : null}
                       </div>
                       <div className="cert-header-center">
                         <h1 className="cert-institution-name" style={{ color: printTemplate.borderColor || "#1e3a8a" }}>
-                          {(printPreview.collegeName || institutionBranding.collegeName).toUpperCase()}
+                          {(institutionBranding.collegeName || printPreview.collegeName || "").toUpperCase()}
                         </h1>
-                        <p className="cert-tagline" style={{ color: printTemplate.borderColor || "#b45309" }}>
-                          {institutionBranding.tagline || "(Academic Administration)"}
-                        </p>
-                        <p className="cert-address">{printPreview.collegeAddress || institutionBranding.campusAddress}</p>
                       </div>
-                      <div className="cert-header-right">
-                        <small>Affiliated to</small>
-                        <strong>{printPreview.board || institutionBranding.boardName || "Board of Intermediate Education"}</strong>
-                        {(printPreview.collegeCode || institutionBranding.collegeCode) ? (
-                          <small>Code: {printPreview.collegeCode || institutionBranding.collegeCode}</small>
-                        ) : null}
-                      </div>
+                      <div className="cert-header-right" />
                     </div>
 
                     <div className="cert-ref-row">

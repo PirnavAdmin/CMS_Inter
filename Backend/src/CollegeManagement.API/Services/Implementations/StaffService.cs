@@ -59,6 +59,7 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly ITenantCatalogService? _tenantCatalogService;
         private readonly ITenantContext? _tenantContext;
         private readonly IUserEmailSyncService? _userEmailSyncService;
+        private readonly IPdfBrandingService? _pdfBrandingService;
 
         private const decimal HoursPerClassPeriod = 1.0m;
         private const long MaxPhotoFileSizeBytes = 5 * 1024 * 1024; // 5 MB
@@ -88,7 +89,8 @@ namespace CollegeManagement.API.Services.Implementations
             Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null,
             ITenantCatalogService? tenantCatalogService = null,
             ITenantContext? tenantContext = null,
-            IUserEmailSyncService? userEmailSyncService = null)
+            IUserEmailSyncService? userEmailSyncService = null,
+            IPdfBrandingService? pdfBrandingService = null)
         {
             _staffRepository = staffRepository;
             _allocationRepository = allocationRepository;
@@ -112,6 +114,7 @@ namespace CollegeManagement.API.Services.Implementations
             _tenantCatalogService = tenantCatalogService;
             _tenantContext = tenantContext;
             _userEmailSyncService = userEmailSyncService;
+            _pdfBrandingService = pdfBrandingService;
         }
 
         private async Task<int?> ResolveEffectiveCollegeIdAsync(int? campusId = null)
@@ -2891,7 +2894,13 @@ namespace CollegeManagement.API.Services.Implementations
             var profile = await GetStaffProfileFullAsync(id);
             var fullName = string.IsNullOrWhiteSpace(profile.MiddleName) ? $"{profile.FirstName} {profile.LastName}".Trim() : $"{profile.FirstName} {profile.MiddleName} {profile.LastName}".Trim();
 
-            var institutionName = _configuration["InstitutionSettings:InstitutionName"] ?? (!string.IsNullOrWhiteSpace(profile.BoardName) ? profile.BoardName : "College Management System");
+            if (_pdfBrandingService == null)
+            {
+                throw new InvalidOperationException("PDF branding service is not configured.");
+            }
+
+            var branding = await _pdfBrandingService.ResolveAsync(campusId: profile.CampusId);
+            var institutionName = branding.CollegeName;
 
             var doc = Document.Create(container =>
             {
@@ -2906,15 +2915,19 @@ namespace CollegeManagement.API.Services.Implementations
                     {
                         col.Item().Row(r =>
                         {
-                            r.RelativeItem().Column(c =>
+                            r.RelativeItem().Element(left =>
+                                CollegeManagement.API.Services.Exports.PdfBrandingHeaderHelper.ComposeHeader(left, branding, new CollegeManagement.API.Services.Exports.PdfBrandingHeaderOptions
+                                {
+                                    LogoMaxSize = 36f,
+                                    FontSize = 15.5f,
+                                    PrimaryColorHex = "#15803D",
+                                    ShowBottomBorder = false
+                                }));
+                            r.ConstantItem(150).AlignRight().Column(c =>
                             {
-                                c.Item().Text(institutionName.ToUpperInvariant()).Bold().FontSize(18).FontColor(Colors.Green.Darken2);
-                                c.Item().Text("Staff Member Official Profile Summary").FontSize(10).FontColor(Colors.Grey.Darken1);
-                            });
-                            r.ConstantItem(120).AlignRight().Column(c =>
-                            {
-                                c.Item().Text($"Employee ID: {profile.EmployeeId}").Bold().FontSize(10);
-                                c.Item().Text($"Status: {profile.Status}").FontColor(Colors.Green.Darken1);
+                                c.Item().AlignRight().Text("Staff Official Profile Summary").Bold().FontSize(9.5f).FontColor("#15803D");
+                                c.Item().AlignRight().Text($"Employee ID: {profile.EmployeeId}").Bold().FontSize(9.5f);
+                                c.Item().AlignRight().Text($"Status: {profile.Status}").FontColor(Colors.Green.Darken1);
                             });
                         });
                         col.Item().PaddingTop(5).PaddingBottom(10).LineHorizontal(1).LineColor(Colors.Grey.Lighten1);
@@ -3142,10 +3155,15 @@ namespace CollegeManagement.API.Services.Implementations
                 : isNonTeaching ? "Non-Teaching Staff"
                 : "Teaching Staff";
 
-            // Intermediate College defaults tailored to tenant institution
-            var (resolvedCollegeId, institutionName) = await ResolveTenantInstitutionAsync(profile.CampusId);
-            if (string.IsNullOrWhiteSpace(institutionName) && !string.IsNullOrWhiteSpace(profile.CampusName))
-                institutionName = profile.CampusName;
+            // Authoritative registered college branding
+            if (_pdfBrandingService == null)
+            {
+                throw new InvalidOperationException("PDF branding service is not configured.");
+            }
+
+            var branding = await _pdfBrandingService.ResolveAsync(campusId: profile.CampusId);
+            int? resolvedCollegeId = branding.CollegeId > 0 ? branding.CollegeId : null;
+            string institutionName = branding.CollegeName;
             string documentHeading = isPrincipal
                 ? "EXECUTIVE APPOINTMENT & PRINCIPAL COMMISSION – INTERMEDIATE COLLEGE"
                 : isHOD
@@ -3222,8 +3240,6 @@ namespace CollegeManagement.API.Services.Implementations
                         signatoryName = asn.GetString()!;
                     if (root.TryGetProperty("authorizedSignatoryRole", out var asr) && !string.IsNullOrWhiteSpace(asr.GetString()))
                         signatoryRole = asr.GetString()!;
-                    if (root.TryGetProperty("institutionName", out var inProp) && !string.IsNullOrWhiteSpace(inProp.GetString()))
-                        institutionName = inProp.GetString()!;
                     if (root.TryGetProperty("openingStatement", out var osProp) && !string.IsNullOrWhiteSpace(osProp.GetString()))
                         openingStatement = osProp.GetString()!;
                     if (root.TryGetProperty("termsAndConditions", out var tcProp) && !string.IsNullOrWhiteSpace(tcProp.GetString()))
@@ -3309,6 +3325,7 @@ namespace CollegeManagement.API.Services.Implementations
                 Designation = profile.Designation,
                 Department = profile.Department,
                 PrimaryCampus = primaryCampus,
+                Branding = branding,
                 InstitutionName = institutionName,
                 DocumentHeading = documentHeading,
                 DepartmentOffice = departmentOffice,

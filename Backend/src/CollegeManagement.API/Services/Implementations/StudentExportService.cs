@@ -18,15 +18,18 @@ namespace CollegeManagement.API.Services.Implementations
     public class StudentExportService : IStudentExportService
     {
         private readonly AppDbContext _context;
+        private readonly IPdfBrandingService _pdfBrandingService;
         private readonly IWebHostEnvironment? _environment;
         private readonly Microsoft.Extensions.Configuration.IConfiguration? _configuration;
 
         public StudentExportService(
             AppDbContext context,
+            IPdfBrandingService pdfBrandingService,
             IWebHostEnvironment? environment = null,
             Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
         {
             _context = context;
+            _pdfBrandingService = pdfBrandingService;
             _environment = environment;
             _configuration = configuration;
         }
@@ -88,8 +91,11 @@ namespace CollegeManagement.API.Services.Implementations
                 }
             }
 
+            var branding = await _pdfBrandingService.ResolveAsync(campusId: student.CampusId, cancellationToken: ct);
+
             var model = new StudentProfilePdfModel
             {
+                Branding = branding,
                 StudentId = student.StudentId,
                 AdmissionNo = string.IsNullOrWhiteSpace(student.AdmissionNo) ? $"ADM-{student.StudentId}" : student.AdmissionNo,
                 RollNo = string.IsNullOrWhiteSpace(student.RollNo) ? "N/A" : student.RollNo,
@@ -206,8 +212,11 @@ namespace CollegeManagement.API.Services.Implementations
 
             var initialPassword = "Sent to registered email";
 
+            var branding = await _pdfBrandingService.ResolveAsync(campusId: student.CampusId, cancellationToken: ct);
+
             var model = new StudentIndividualCredentialSlipModel
             {
+                Branding = branding,
                 StudentId = student.StudentId,
                 StudentName = student.StudentName,
                 AdmissionNo = string.IsNullOrWhiteSpace(student.AdmissionNo) ? $"ADM-{student.StudentId}" : student.AdmissionNo,
@@ -222,7 +231,7 @@ namespace CollegeManagement.API.Services.Implementations
                 GroupName = student.GroupNavigation?.GroupName ?? "Group Stream",
                 ProgramName = student.ProgramNavigation?.ProgramName,
                 SectionName = student.SectionNavigation?.SectionName,
-                InstitutionName = _configuration?["InstitutionSettings:InstitutionName"] ?? "College Management System",
+                InstitutionName = branding.CollegeName,
                 PortalLoginUrl = _configuration?["StudentPortal:LoginUrl"]
                               ?? _configuration?["InstitutionSettings:PortalUrl"]
                               ?? _configuration?["AppSettings:StudentPortalUrl"]

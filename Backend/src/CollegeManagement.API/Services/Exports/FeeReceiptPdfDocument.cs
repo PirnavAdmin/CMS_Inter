@@ -1,4 +1,5 @@
 using System;
+using CollegeManagement.API.Models.Pdf;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -7,8 +8,8 @@ namespace CollegeManagement.API.Services.Exports;
 
 public class FeeReceiptPdfModel
 {
-    public string InstitutionName { get; set; } = "PIRNAV EDUCATIONAL GROUP";
-    public string InstitutionAddress { get; set; } = "Campus Administration & Accounts Division";
+    public PdfCollegeBranding? Branding { get; set; }
+    public string InstitutionName { get; set; } = string.Empty;
     public string ReceiptNumber { get; set; } = string.Empty;
     public DateTime ReceiptDate { get; set; } = DateTime.UtcNow;
     public string StudentName { get; set; } = string.Empty;
@@ -60,21 +61,20 @@ public class FeeReceiptPdfDocument : IDocument
 
     private void ComposeHeader(IContainer container)
     {
+        var branding = _model.Branding ?? new PdfCollegeBranding { CollegeName = _model.InstitutionName };
+
         container.Column(col =>
         {
             col.Item().Row(row =>
             {
-                row.RelativeItem().Column(titleCol =>
-                {
-                    titleCol.Item().Text(_model.InstitutionName.ToUpperInvariant())
-                        .FontSize(16)
-                        .ExtraBold()
-                        .FontColor(PrimaryNavy);
-
-                    titleCol.Item().Text(_model.InstitutionAddress)
-                        .FontSize(9)
-                        .FontColor(TextMuted);
-                });
+                row.RelativeItem().Element(left =>
+                    PdfBrandingHeaderHelper.ComposeHeader(left, branding, new PdfBrandingHeaderOptions
+                    {
+                        LogoMaxSize = 38f,
+                        FontSize = 15.5f,
+                        PrimaryColorHex = PrimaryNavy,
+                        ShowBottomBorder = false
+                    }));
 
                 row.ConstantItem(180).Column(rcptCol =>
                 {

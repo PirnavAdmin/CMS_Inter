@@ -20,6 +20,7 @@ public class CertificateService : ICertificateService
     private readonly ICertificateDocumentStorageService? _storageService;
     private readonly IFeeService? _feeService;
     private readonly IHubContext<NotificationHub>? _hubContext;
+    private readonly IPdfBrandingService? _pdfBrandingService;
     private readonly Microsoft.Extensions.Logging.ILogger<CertificateService>? _logger;
 
     public CertificateService(
@@ -30,7 +31,8 @@ public class CertificateService : ICertificateService
         ICertificateDocumentStorageService? storageService = null,
         IFeeService? feeService = null,
         IHubContext<NotificationHub>? hubContext = null,
-        Microsoft.Extensions.Logging.ILogger<CertificateService>? logger = null)
+        Microsoft.Extensions.Logging.ILogger<CertificateService>? logger = null,
+        IPdfBrandingService? pdfBrandingService = null)
     {
         _repository = repository;
         _numberSeriesService = numberSeriesService;
@@ -40,6 +42,7 @@ public class CertificateService : ICertificateService
         _feeService = feeService;
         _hubContext = hubContext;
         _logger = logger;
+        _pdfBrandingService = pdfBrandingService;
     }
 
     private async Task BroadcastCertificateEventAsync(string eventType, int? campusId = null, bool includeStudents = false, CancellationToken ct = default, int? studentId = null, int? collegeId = null)
@@ -304,7 +307,13 @@ public class CertificateService : ICertificateService
                         preview = _exportService.BuildPreviewFallback(generatedCert);
                     }
 
-                    var pdfBytes = _exportService.GenerateCertificatePdf(preview);
+                    int? certCollegeId = preview.DataPayload.TryGetValue("college_id", out var colStr) && int.TryParse(colStr, out var cid) && cid > 0 ? cid : null;
+                    int? certCampusId = generatedCert.CampusId ?? (preview.DataPayload.TryGetValue("campus_id", out var campStr) && int.TryParse(campStr, out var cpid) && cpid > 0 ? cpid : null);
+                    var branding = _pdfBrandingService != null
+                        ? await _pdfBrandingService.ResolveAsync(certCollegeId, certCampusId, ct)
+                        : null;
+
+                    var pdfBytes = _exportService.GenerateCertificatePdf(preview, null, branding);
                     var (relPath, fullPath, size) = await _storageService.SaveCertificateDocumentAsync(
                         generatedCert.CertificateNumber, 
                         pdfBytes, 
@@ -705,7 +714,13 @@ public class CertificateService : ICertificateService
             preview = _exportService.BuildPreviewFallback(cert);
         }
 
-        var generatedBytes = _exportService.GenerateCertificatePdf(preview);
+        int? certCollegeId = preview.DataPayload.TryGetValue("college_id", out var colStr) && int.TryParse(colStr, out var cid) && cid > 0 ? cid : null;
+        int? certCampusId = cert.CampusId ?? (preview.DataPayload.TryGetValue("campus_id", out var campStr) && int.TryParse(campStr, out var cpid) && cpid > 0 ? cpid : null);
+        var branding = _pdfBrandingService != null
+            ? await _pdfBrandingService.ResolveAsync(certCollegeId, certCampusId, ct)
+            : null;
+
+        var generatedBytes = _exportService.GenerateCertificatePdf(preview, null, branding);
 
         if (_storageService != null)
         {

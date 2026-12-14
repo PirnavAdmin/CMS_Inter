@@ -12,6 +12,7 @@ export const MenuFilters = ({
   onFoodTypeChange,
   selectedOutlet = 'ALL',
   onOutletChange,
+  lockedOutletId = null,
   selectedStatus = 'ALL',
   onStatusChange,
   onReset
@@ -141,8 +142,9 @@ export const MenuFilters = ({
 
       {/* Outlet */}
       <select
-        value={selectedOutlet}
+        value={lockedOutletId || selectedOutlet}
         onChange={(e) => onOutletChange(e.target.value)}
+        disabled={Boolean(lockedOutletId)}
         style={{
           height: '34px',
           padding: '0 8px',
@@ -151,11 +153,12 @@ export const MenuFilters = ({
           borderRadius: 'var(--border-radius-md)',
           backgroundColor: 'var(--bg-surface)',
           color: 'var(--text-secondary)',
-          flexShrink: 0
+          flexShrink: 0,
+          opacity: lockedOutletId ? 0.78 : 1
         }}
       >
-        <option value="ALL">All Outlets</option>
-        {outlets.map(out => (
+        {!lockedOutletId && <option value="ALL">All Outlets</option>}
+        {(lockedOutletId ? outlets.filter(out => String(out.outletId || out.id) === String(lockedOutletId)) : outlets).map(out => (
           <option key={out.outletId || out.id} value={out.outletId || out.id}>
             {out.name}
           </option>

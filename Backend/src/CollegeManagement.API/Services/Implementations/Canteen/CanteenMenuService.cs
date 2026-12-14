@@ -285,16 +285,16 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             return (deleted, false, null);
         }
 
-        public async Task<int> ResetDailyCapacityAsync(int campusId, string performedBy, bool force = false)
+        public async Task<int> ResetDailyCapacityAsync(int campusId, string performedBy, bool force = false, int? outletId = null)
         {
-            var resetCount = await _repository.ResetDailyCapacityAsync(campusId, force);
+            var resetCount = await _repository.ResetDailyCapacityAsync(campusId, force, outletId);
             await _auditService.LogActionAsync(
                 campusId,
-                null,
+                outletId,
                 performedBy,
                 "RESET_DAILY_CAPACITY",
                 "CanteenMenuItem",
-                "ALL",
+                outletId.HasValue ? $"OUTLET:{outletId.Value}" : "ALL",
                 $"Daily menu item capacity reset executed (Force={force}). {resetCount} items restored to full daily capacity."
             );
             return resetCount;
