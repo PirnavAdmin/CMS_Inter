@@ -429,11 +429,11 @@ export default function StudentEnrollmentPage({ id, embedded = false, onCancel, 
       if (!Number(selectedCampusId)) return;
       setAllocationLookupError("");
       const results = await Promise.allSettled([
-        apiClient.get(`${apiEndpoints.transport.routes}?PageNumber=1&PageSize=1000`),
+        apiClient.get(`${apiEndpoints.transport.routes}?PageNumber=1&PageSize=100`),
         apiClient.get(apiEndpoints.transport.pickupPoints, {
-          params: { CampusId: Number(selectedCampusId), PageNumber: 1, PageSize: 1000 },
+          params: { CampusId: Number(selectedCampusId), PageNumber: 1, PageSize: 100 },
         }),
-        apiClient.get(`${apiEndpoints.transport.vehicles}?PageNumber=1&PageSize=1000`),
+        apiClient.get(`${apiEndpoints.transport.vehicles}?PageNumber=1&PageSize=100`),
         apiClient.get(`${apiEndpoints.transport.vehicleAssignments}?PageNumber=1&PageSize=100`),
         getHostelBlocks(),
         getRoomTypes(),
@@ -587,7 +587,7 @@ export default function StudentEnrollmentPage({ id, embedded = false, onCancel, 
     if (!form.studentType) return;
     const transportSelected = form.studentType === "Non-Residential" && form.transportRequired === "Yes";
     const studentId = Number(id);
-    const assignmentsResponse = await apiClient.get(`${apiEndpoints.transport.studentAssignments}?PageNumber=1&PageSize=1000`);
+    const assignmentsResponse = await apiClient.get(`${apiEndpoints.transport.studentAssignments}?PageNumber=1&PageSize=100`);
     const existingAssignment = asList(assignmentsResponse.data).find((assignment) =>
       String(valueOf(assignment, "studentId", "StudentId")) === String(studentId));
     const existingAssignmentId = studentTransportAssignmentId(existingAssignment);
