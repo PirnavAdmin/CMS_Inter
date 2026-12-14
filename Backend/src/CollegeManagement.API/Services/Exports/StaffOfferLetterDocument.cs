@@ -1,4 +1,5 @@
 using System;
+using CollegeManagement.API.Models.Pdf;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -7,13 +8,14 @@ namespace CollegeManagement.API.Services.Exports
 {
     public class StaffOfferLetterModel
     {
+        public PdfCollegeBranding? Branding { get; set; }
         public string OfferLetterNumber { get; set; } = string.Empty;
         public string StaffName { get; set; } = string.Empty;
         public string EmployeeId { get; set; } = string.Empty;
         public string Designation { get; set; } = string.Empty;
         public string Department { get; set; } = string.Empty;
         public string PrimaryCampus { get; set; } = string.Empty;
-        public string InstitutionName { get; set; } = "College Management System";
+        public string InstitutionName { get; set; } = string.Empty;
         public string DocumentHeading { get; set; } = "OFFICIAL APPOINTMENT ORDER – JUNIOR COLLEGE FACULTY";
         public string DepartmentOffice { get; set; } = "DIRECTORATE OF INTERMEDIATE ACADEMICS & HUMAN RESOURCES";
         public string OpeningStatement { get; set; } = string.Empty;
@@ -69,20 +71,25 @@ namespace CollegeManagement.API.Services.Exports
 
         private void ComposeHeader(IContainer container)
         {
+            var branding = _model.Branding ?? new PdfCollegeBranding { CollegeName = _model.InstitutionName };
+
             container.Column(col =>
             {
                 col.Item().Row(r =>
                 {
-                    r.RelativeItem().Column(c =>
+                    r.RelativeItem().Element(left =>
+                        PdfBrandingHeaderHelper.ComposeHeader(left, branding, new PdfBrandingHeaderOptions
+                        {
+                            LogoMaxSize = 38f,
+                            FontSize = 16f,
+                            PrimaryColorHex = PrimaryGreen,
+                            ShowBottomBorder = false
+                        }));
+                    r.ConstantItem(175).AlignRight().Column(c =>
                     {
-                        c.Item().Text(_model.InstitutionName.ToUpperInvariant()).FontSize(17).ExtraBold().FontColor(PrimaryGreen);
-                        c.Item().Text(_model.DepartmentOffice.ToUpperInvariant()).FontSize(9.5f).Bold().FontColor(TextMuted);
-                        c.Item().Text(_model.DocumentHeading).FontSize(9).FontColor(DarkGreen);
-                    });
-                    r.ConstantItem(160).AlignRight().Column(c =>
-                    {
-                        c.Item().Text($"Ref: {_model.OfferLetterNumber}").Bold().FontSize(9);
-                        c.Item().Text($"Date: {_model.DateOfJoining:dd MMM yyyy}").FontSize(9).FontColor(TextMuted);
+                        c.Item().AlignRight().Text("APPOINTMENT LETTER").Bold().FontSize(9.5f).FontColor(DarkGreen);
+                        c.Item().AlignRight().Text($"Ref: {_model.OfferLetterNumber}").Bold().FontSize(9);
+                        c.Item().AlignRight().Text($"Date: {_model.DateOfJoining:dd MMM yyyy}").FontSize(8.5f).FontColor(TextMuted);
                     });
                 });
                 col.Item().PaddingTop(8).PaddingBottom(12).LineHorizontal(1.5f).LineColor(PrimaryGreen);

@@ -45,12 +45,13 @@ const labels = {
   mobileNumber: "Mobile Number", email: "Email", address: "Address", city: "City", district: "District", state: "State", pincode: "Pincode",
   bloodGroup: "Blood Group", aadhaarNumber: "Aadhaar Number", nationality: "Nationality", religion: "Religion", previousSchool: "Previous School",
   previousHallTicketNumber: "Hall Ticket Number", previousBoard: "Previous Board", previousYearOfPassing: "Year of Passing", previousPercentage: "Previous Percentage",
+  fatherName: "Father Name", motherName: "Mother Name", guardianName: "Guardian Name",
   fatherMobile: "Father Mobile", motherMobile: "Mother Mobile", guardianMobile: "Guardian Mobile", parentGuardianEmail: "Parent / Guardian Email",
   gender: "Gender", dateOfBirth: "Date of Birth",
 };
 const groups = [
   ["personal", "Personal Details", UserRound, ["gender", "dateOfBirth", "mobileNumber", "email", "bloodGroup", "aadhaarNumber", "nationality", "religion"]],
-  ["contact", "Contact & Address", House, ["address", "city", "district", "state", "pincode", "fatherMobile", "motherMobile", "guardianMobile", "parentGuardianEmail"]],
+  ["contact", "Contact & Address", House, ["address", "city", "district", "state", "pincode", "fatherName", "motherName", "guardianName", "fatherMobile", "motherMobile", "guardianMobile", "parentGuardianEmail"]],
   ["previousSchool", "Previous School", Landmark, ["previousSchool", "previousHallTicketNumber", "previousBoard", "previousYearOfPassing", "previousPercentage"]],
 ];
 const profileSteps = [
@@ -75,7 +76,8 @@ const academicRows = [
   [["Campus", "campusName", Building2], ["Board", "boardName", Landmark], ["Academic Year", "academicYearName", CalendarDays], ["Academic Level", "academicLevelName", Layers], ["Group", "groupName", Users]],
   [["Programme", "programName", BookOpen], ["Section", "sectionName", Users], ["Roll Number", "rollNo", Hash], ["Admission Number", "admissionNo", FileText], ["Admission Date", "admissionDate", CalendarDays]],
 ];
-const fieldIcons = { gender: UserRound, dateOfBirth: CalendarDays, mobileNumber: Phone, email: Mail, bloodGroup: Heart, aadhaarNumber: Fingerprint, nationality: Globe, religion: Landmark, address: MapPin, city: Building2, district: MapPin, state: Globe, pincode: Hash, previousSchool: Landmark, previousHallTicketNumber: Hash, previousBoard: GraduationCap, previousYearOfPassing: CalendarDays, previousPercentage: Percent, fatherMobile: Phone, motherMobile: Phone, guardianMobile: Phone, parentGuardianEmail: Mail };
+const fieldIcons = { gender: UserRound, dateOfBirth: CalendarDays, mobileNumber: Phone, email: Mail, bloodGroup: Heart, aadhaarNumber: Fingerprint, nationality: Globe, religion: Landmark, address: MapPin, city: Building2, district: MapPin, state: Globe, pincode: Hash, previousSchool: Landmark, previousHallTicketNumber: Hash, previousBoard: GraduationCap, previousYearOfPassing: CalendarDays, previousPercentage: Percent, fatherName: Users, motherName: Users, guardianName: Users, fatherMobile: Phone, motherMobile: Phone, guardianMobile: Phone, parentGuardianEmail: Mail };
+const parentNameFields = new Set(["fatherName", "motherName", "guardianName"]);
 const buildProfilePayload = (profile, draft, fields) => Object.fromEntries(editableFields.map((key) => {
   if (!fields.includes(key)) return [key, profile?.[key] ?? null];
   const value = String(draft[key] ?? "").trim();
@@ -553,7 +555,10 @@ export default function StudentProfile() {
           const renderField = (key) => {
             const Icon = fieldIcons[key] || FileText;
             const permitted = editableFields.includes(key);
-            const value = key === "dateOfBirth" ? dateDisplay(profile?.[key]) : key === "previousPercentage" && profile?.[key] != null ? `${profile[key]}%` : display(profile?.[key]);
+            const profileValue = profile?.[key] ?? profile?.[key[0].toUpperCase() + key.slice(1)];
+            const value = parentNameFields.has(key)
+              ? String(profileValue ?? "").trim() || "—"
+              : key === "dateOfBirth" ? dateDisplay(profile?.[key]) : key === "previousPercentage" && profile?.[key] != null ? `${profile[key]}%` : display(profile?.[key]);
             if (!active || !permitted) return <div className={`sp-profile-value ${key === "address" ? "is-address" : ""}`} key={key}><span className="sp-profile-field-icon"><Icon size={18}/></span><div><small>{labels[key]}{active && !permitted ? <LockKeyhole size={11} title="College managed"/> : null}</small><strong>{value}</strong></div></div>;
             const inputProps = {
               id: `profile-${key}`,

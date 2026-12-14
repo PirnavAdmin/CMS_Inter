@@ -98,41 +98,56 @@ export default function DataTable({
     setExportOpen(false);
   };
 
-  const printRows = () => {
+  const printRows = async () => {
     setExportOpen(false);
     const printableColumns = safeColumns.filter((column) => column.printable !== false);
     const popup = window.open("", "_blank", "width=1100,height=760");
     if (!popup) return;
-    popup.document.open();
-    popup.document.write(`<!doctype html><html><head><meta charset="UTF-8"><title>${escapePrintHtml(title || "Records")}</title><style>
+    popup.document.write("<p style='font-family:sans-serif;padding:24px'>Preparing print document...</p>");
+    try {
+      const { resolvePdfCollegeBranding, buildPrintBrandingHeaderHtml } = await import("../../utils/pdfBranding.js");
+      const branding = await resolvePdfCollegeBranding();
+      const brandHeaderHtml = buildPrintBrandingHeaderHtml(branding, {
+        documentTitle: title || "Records",
+        documentSubtitle: `Generated: ${new Date().toLocaleString()}`,
+      });
+      popup.document.open();
+      popup.document.write(`<!doctype html><html><head><meta charset="UTF-8"><title>${escapePrintHtml(branding.collegeName)} - ${escapePrintHtml(title || "Records")}</title><style>
       @page{size:auto;margin:0}html,body{margin:0;padding:0}body{font-family:"Segoe UI",Arial,sans-serif;color:#0f172a}
-      .print-page{padding:12mm}h1{font-size:20px;margin:0 0 18px}
+      .print-page{padding:12mm}
       table{width:100%;border-collapse:collapse}th,td{padding:9px 10px;border:1px solid #dbe3ea;text-align:left;font-size:12px}
       th{background:#f3f7f8;text-transform:uppercase;letter-spacing:.06em;font-size:10px}tr:nth-child(even) td{background:#fafcfc}
-      @media print{h1{font-size:18px}}
-    </style></head><body><main class="print-page"><h1>${escapePrintHtml(title || "Records")}</h1><table><thead><tr>${printableColumns.map((column) => `<th>${escapePrintHtml(column.label)}</th>`).join("")}</tr></thead><tbody>${filtered.map((row) => `<tr>${printableColumns.map((column) => `<td>${escapePrintHtml(row[column.key])}</td>`).join("")}</tr>`).join("")}</tbody></table></main><script>window.addEventListener('load',()=>{document.title='${escapePrintHtml(title || "Records")}';window.focus();window.print();});</script></body></html>`);
-    popup.document.close();
+    </style></head><body><main class="print-page">${brandHeaderHtml}<table><thead><tr>${printableColumns.map((column) => `<th>${escapePrintHtml(column.label)}</th>`).join("")}</tr></thead><tbody>${filtered.map((row) => `<tr>${printableColumns.map((column) => `<td>${escapePrintHtml(row[column.key])}</td>`).join("")}</tr>`).join("")}</tbody></table></main><script>window.addEventListener('load',()=>{document.title='${escapePrintHtml(branding.collegeName)} - ${escapePrintHtml(title || "Records")}';window.focus();window.print();});</script></body></html>`);
+      popup.document.close();
+    } catch (err) {
+      popup.close();
+      console.error("Failed to prepare branded print view:", err);
+    }
   };
 
   const exportPdf = async () => {
     const exportColumns = safeColumns.filter((column) => column.exportable !== false);
-    const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+    const [{ default: jsPDF }, { default: autoTable }, { resolvePdfCollegeBranding, renderJsPdfBrandingHeader }] = await Promise.all([
       import("jspdf"),
       import("jspdf-autotable"),
+      import("../../utils/pdfBranding.js"),
     ]);
+    const branding = await resolvePdfCollegeBranding();
     const document = new jsPDF({
       orientation: exportColumns.length > 5 ? "landscape" : "portrait",
       unit: "pt",
       format: "a4",
     });
     const exportDate = new Date();
-    document.setFontSize(16);
-    document.text(title || "Records", 36, 38);
-    document.setFontSize(9);
-    document.setTextColor(88, 97, 84);
-    document.text(`Exported ${exportDate.toLocaleString()}`, 36, 54);
+    const { nextY } = renderJsPdfBrandingHeader(document, branding, {
+      unit: "pt",
+      marginX: 28,
+      topY: 22,
+      documentTitle: title || "Records",
+      documentSubtitle: `Exported ${exportDate.toLocaleString()}`,
+    });
     autoTable(document, {
-      startY: 68,
+      startY: nextY + 4,
       head: [exportColumns.map((column) => column.label)],
       body: filtered.map((row) => exportColumns.map((column) => textValue(row[column.key]))),
       styles: { fontSize: 8, cellPadding: 5, textColor: [28, 36, 22] },

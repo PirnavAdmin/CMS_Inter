@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Printer, Download, X, Building2, MapPin, Calendar, CreditCard, FileText, CheckCircle2, Loader2 } from 'lucide-react';
 import { Modal } from '../../../../components/modals/Modal';
 import { Button } from '../../../../components/common/Button';
+import PdfBrandingHeader from '@/components/common/PdfBrandingHeader.jsx';
 
 const DATE_RANGE_LABELS = {
   today: 'Today',
@@ -300,58 +301,13 @@ export const ReportPrintPreviewModal = ({
         }}
       >
         {/* Institutional Header */}
-        <div style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          borderBottom: '2px solid #0f172a',
-          paddingBottom: '16px',
-          marginBottom: '16px'
-        }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-              <div style={{
-                width: '28px',
-                height: '28px',
-                borderRadius: '6px',
-                backgroundColor: '#1e3a8a',
-                color: '#ffffff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontWeight: 800,
-                fontSize: '13px'
-              }}>
-                A
-              </div>
-              <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: '#0f172a', letterSpacing: '-0.01em' }}>
-                APEX INSTITUTE OF TECHNOLOGY & SCIENCES
-              </h2>
-            </div>
-            <p style={{ margin: 0, fontSize: '12px', color: '#475569', fontWeight: 500 }}>
-              Office of Dining Facilities & Canteen Management Services
-            </p>
-          </div>
-
-          <div style={{ textAlign: 'right' }}>
-            <span style={{
-              display: 'inline-block',
-              backgroundColor: '#0f172a',
-              color: '#ffffff',
-              fontSize: '10.5px',
-              fontWeight: 700,
-              padding: '3px 8px',
-              borderRadius: '4px',
-              textTransform: 'uppercase',
-              letterSpacing: '0.04em',
-              marginBottom: '4px'
-            }}>
-              Official Audit Report
-            </span>
-            <div style={{ fontSize: '11px', color: '#64748b' }}>
-              Generated: {formattedDate}
-            </div>
-          </div>
+        <div style={{ marginBottom: '14px' }}>
+          <PdfBrandingHeader
+            documentTitle="Official Audit Report"
+            documentSubtitle={`Generated: ${formattedDate}`}
+            borderColor="#0f172a"
+            accentColor="#0f172a"
+          />
         </div>
 
         {/* Report Scope & Parameters Bar */}

@@ -1,4 +1,5 @@
 using System;
+using CollegeManagement.API.Models.Pdf;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -7,6 +8,7 @@ namespace CollegeManagement.API.Services.Exports
 {
     public class StaffTransferOrderModel
     {
+        public PdfCollegeBranding? Branding { get; set; }
         public string TransferOrderNumber { get; set; } = string.Empty;
         public string StaffName { get; set; } = string.Empty;
         public string EmployeeId { get; set; } = string.Empty;
@@ -21,7 +23,7 @@ namespace CollegeManagement.API.Services.Exports
         public string TransferType { get; set; } = "Permanent";
         public string TransferReason { get; set; } = string.Empty;
         public string ApprovedBy { get; set; } = "Director of Human Resources";
-        public string InstitutionName { get; set; } = "PIRNAV EDUCATIONAL SOCIETY";
+        public string InstitutionName { get; set; } = string.Empty;
     }
 
     public class StaffTransferOrderDocument : IDocument
@@ -60,20 +62,25 @@ namespace CollegeManagement.API.Services.Exports
 
         private void ComposeHeader(IContainer container)
         {
+            var branding = _model.Branding ?? new PdfCollegeBranding { CollegeName = _model.InstitutionName };
+
             container.Column(col =>
             {
                 col.Item().Row(r =>
                 {
-                    r.RelativeItem().Column(c =>
+                    r.RelativeItem().Element(left =>
+                        PdfBrandingHeaderHelper.ComposeHeader(left, branding, new PdfBrandingHeaderOptions
+                        {
+                            LogoMaxSize = 38f,
+                            FontSize = 16f,
+                            PrimaryColorHex = PrimaryBlue,
+                            ShowBottomBorder = false
+                        }));
+                    r.ConstantItem(165).AlignRight().Column(c =>
                     {
-                        c.Item().Text(_model.InstitutionName.ToUpperInvariant()).FontSize(18).ExtraBold().FontColor(PrimaryBlue);
-                        c.Item().Text("CENTRAL HUMAN RESOURCES & INSTITUTIONAL ADMINISTRATION").FontSize(10).Bold().FontColor(TextMuted);
-                        c.Item().Text("OFFICIAL INTER-CAMPUS TRANSFER ORDER").FontSize(9).FontColor(DarkBlue);
-                    });
-                    r.ConstantItem(150).AlignRight().Column(c =>
-                    {
-                        c.Item().Text($"Order No: {_model.TransferOrderNumber}").Bold().FontSize(9);
-                        c.Item().Text($"Date: {_model.EffectiveDate:dd MMM yyyy}").FontSize(9).FontColor(TextMuted);
+                        c.Item().AlignRight().Text("TRANSFER ORDER").Bold().FontSize(9.5f).FontColor(DarkBlue);
+                        c.Item().AlignRight().Text($"Order No: {_model.TransferOrderNumber}").Bold().FontSize(9);
+                        c.Item().AlignRight().Text($"Date: {_model.EffectiveDate:dd MMM yyyy}").FontSize(8.5f).FontColor(TextMuted);
                     });
                 });
                 col.Item().PaddingTop(8).PaddingBottom(12).LineHorizontal(1.5f).LineColor(PrimaryBlue);
@@ -152,14 +159,14 @@ namespace CollegeManagement.API.Services.Exports
                     {
                         sig.Item().Text("___________________________").FontColor(BorderColor);
                         sig.Item().Text(_model.ApprovedBy).Bold();
-                        sig.Item().Text("Office of Central Administration").FontSize(8).FontColor(TextMuted);
-                        sig.Item().Text("Pirnav Educational Society").FontSize(8).FontColor(TextMuted);
+                        sig.Item().Text("Office of Administration").FontSize(8).FontColor(TextMuted);
+                        sig.Item().Text(_model.InstitutionName).FontSize(8).FontColor(TextMuted);
                     });
                     r.RelativeItem().AlignRight().Column(sig =>
                     {
                         sig.Item().Text("___________________________").FontColor(BorderColor);
                         sig.Item().Text("Registrar / General Secretary").Bold();
-                        sig.Item().Text("Apex Governance Board").FontSize(8).FontColor(TextMuted);
+                        sig.Item().Text("Governing Body").FontSize(8).FontColor(TextMuted);
                         sig.Item().Text($"Date: {_model.EffectiveDate:dd-MM-yyyy}").FontSize(8).FontColor(TextMuted);
                     });
                 });

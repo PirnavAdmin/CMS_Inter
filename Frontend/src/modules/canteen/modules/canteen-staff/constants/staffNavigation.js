@@ -41,7 +41,7 @@ export const STAFF_NAV_CONFIG = [
         path: '/canteen-staff-dashboard/menu',
         icon: 'UtensilsCrossed',
         badge: null,
-        description: 'Manage outlet menu items, pricing, availability & daily capacity',
+        description: 'Configure menu items, dietary classifications, daily kitchen capacities & availability',
       },
     ],
   },

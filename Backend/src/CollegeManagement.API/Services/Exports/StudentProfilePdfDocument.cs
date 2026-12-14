@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using CollegeManagement.API.Models.Pdf;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -47,27 +48,30 @@ namespace CollegeManagement.API.Services.Exports
 
         private void ComposeHeader(IContainer container)
         {
+            var branding = _model.Branding ?? new PdfCollegeBranding { CollegeName = string.Empty };
+
             container.Column(col =>
             {
                 col.Spacing(4);
 
                 col.Item().Row(row =>
                 {
-                    row.RelativeItem().Column(titleCol =>
-                    {
-                        titleCol.Item().Text("COLLEGE MANAGEMENT SYSTEM")
-                            .FontSize(10)
-                            .SemiBold()
-                            .FontColor(TextMuted);
-
-                        titleCol.Item().Text("STUDENT PROFILE")
-                            .FontSize(18)
-                            .ExtraBold()
-                            .FontColor(PrimaryNavy);
-                    });
+                    row.RelativeItem().Element(left =>
+                        PdfBrandingHeaderHelper.ComposeHeader(left, branding, new PdfBrandingHeaderOptions
+                        {
+                            LogoMaxSize = 36f,
+                            FontSize = 15.5f,
+                            PrimaryColorHex = PrimaryNavy,
+                            ShowBottomBorder = false
+                        }));
 
                     row.AutoItem().Column(rightCol =>
                     {
+                        rightCol.Item().AlignRight().Text("STUDENT PROFILE")
+                            .FontSize(12)
+                            .Bold()
+                            .FontColor(AccentBlue);
+
                         rightCol.Item().AlignRight().Text($"Generated: {_model.GeneratedAt:dd-MMM-yyyy hh:mm tt}")
                             .FontSize(8)
                             .Italic()

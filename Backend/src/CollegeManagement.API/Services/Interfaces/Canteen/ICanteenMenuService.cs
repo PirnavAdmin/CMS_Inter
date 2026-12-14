@@ -1,4 +1,4 @@
-﻿using CollegeManagement.API.DTOs.Canteen.Menu;
+using CollegeManagement.API.DTOs.Canteen.Menu;
 
 namespace CollegeManagement.API.Services.Interfaces.Canteen
 {
@@ -11,7 +11,8 @@ namespace CollegeManagement.API.Services.Interfaces.Canteen
         Task<MenuItemDto> ToggleStatusAsync(int id, int campusId, string performedBy);
         Task<MenuItemDto> TogglePublishAsync(int id, int campusId, string performedBy);
         Task<(bool success, bool blockedByPolicy, string? message)> DeleteAsync(int id, int campusId, string performedBy);
-        Task<int> ResetDailyCapacityAsync(int campusId, string performedBy, bool force = false);
+        Task<int> ResetDailyCapacityAsync(int campusId, string performedBy, bool force = false, int? outletId = null);
+        Task<MenuItemDto> RestockTodayAsync(int id, int addPortions, int campusId, string performedBy);
     }
 }
 

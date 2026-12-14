@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using CollegeManagement.API.Data;
+using CollegeManagement.API.Exceptions;
 using CollegeManagement.API.Services.Exports;
 using CollegeManagement.API.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -10,11 +11,16 @@ namespace CollegeManagement.API.Services.Implementations;
 public class FeeReceiptPdfService : IFeeReceiptPdfService
 {
     private readonly AppDbContext _context;
+    private readonly IPdfBrandingService _pdfBrandingService;
     private readonly ILogger<FeeReceiptPdfService> _logger;
 
-    public FeeReceiptPdfService(AppDbContext context, ILogger<FeeReceiptPdfService> logger)
+    public FeeReceiptPdfService(
+        AppDbContext context,
+        IPdfBrandingService pdfBrandingService,
+        ILogger<FeeReceiptPdfService> logger)
     {
         _context = context;
+        _pdfBrandingService = pdfBrandingService;
         _logger = logger;
     }
 
@@ -57,6 +63,10 @@ public class FeeReceiptPdfService : IFeeReceiptPdfService
             var receiptNo = payment.Receipt?.ReceiptNumber ?? payment.ReceiptNumber ?? $"REC-{payment.FeePaymentId}";
             int? campusId = gatewayTxn?.CampusId ?? student?.CampusId;
 
+            var branding = await _pdfBrandingService.ResolveAsync(
+                collegeId: student?.CampusNavigation?.CollegeId,
+                campusId: campusId);
+
             var commRows = await _context.PaymentCommunicationSettings
                 .AsNoTracking()
                 .Where(c => c.CampusId == null || (campusId.HasValue && c.CampusId == campusId.Value))
@@ -64,30 +74,6 @@ public class FeeReceiptPdfService : IFeeReceiptPdfService
 
             var campusCustom = campusId.HasValue ? commRows.FirstOrDefault(x => x.CampusId == campusId.Value) : null;
             var collegeDefault = commRows.FirstOrDefault(x => x.CampusId == null);
-
-            string institutionName = FirstNonEmpty(
-                campusCustom?.CollegeDisplayName,
-                collegeDefault?.CollegeDisplayName,
-                "Pirnav College");
-
-            string? campusName = FirstNonEmptyOrNull(
-                campusCustom?.CampusDisplayName,
-                collegeDefault?.CampusDisplayName,
-                student?.CampusNavigation?.CampusName);
-
-            string address = FirstNonEmpty(
-                campusCustom?.CollegeAddress,
-                collegeDefault?.CollegeAddress,
-                student?.CampusNavigation?.Address,
-                "Campus Administration & Accounts Division");
-
-            var contactParts = new List<string>();
-            if (!string.IsNullOrWhiteSpace(campusName)) contactParts.Add(campusName);
-            contactParts.Add(address);
-            var phone = FirstNonEmptyOrNull(campusCustom?.ContactNumber, collegeDefault?.ContactNumber, student?.CampusNavigation?.ContactPhone);
-            var email = FirstNonEmptyOrNull(campusCustom?.ContactEmail, collegeDefault?.ContactEmail, student?.CampusNavigation?.Email);
-            if (!string.IsNullOrWhiteSpace(phone)) contactParts.Add($"Ph: {phone}");
-            if (!string.IsNullOrWhiteSpace(email)) contactParts.Add(email);
 
             var academicYearName = studentFee?.FeeStructure?.AcademicYear?.AcademicYearName
                 ?? student?.AcademicYear?.AcademicYearName;
@@ -101,8 +87,8 @@ public class FeeReceiptPdfService : IFeeReceiptPdfService
 
             var model = new FeeReceiptPdfModel
             {
-                InstitutionName = institutionName,
-                InstitutionAddress = string.Join(" · ", contactParts),
+                Branding = branding,
+                InstitutionName = branding.CollegeName,
                 ReceiptNumber = receiptNo,
                 ReceiptDate = payment.Receipt?.ReceiptDate ?? payment.PaymentDate,
                 StudentName = !string.IsNullOrWhiteSpace(student?.StudentName) ? student.StudentName : $"Student #{payment.StudentId}",
@@ -123,6 +109,14 @@ public class FeeReceiptPdfService : IFeeReceiptPdfService
             return (pdfBytes, $"Receipt_{safeReceipt}.pdf");
         }
         catch (InvalidOperationException)
+        {
+            throw;
+        }
+        catch (ForbiddenException)
+        {
+            throw;
+        }
+        catch (NotFoundException)
         {
             throw;
         }

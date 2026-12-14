@@ -8,7 +8,7 @@ import StudentEmptyState from "../components/StudentEmptyState.jsx";
 import StudentPageHeader from "../components/StudentPageHeader.jsx";
 import StudentSummaryCard from "../components/StudentSummaryCard.jsx";
 import { useStudentProfile, useStudentNavigation, studentRouteValue, validStudentPage } from "../context/StudentProfileContext.jsx";
-import collegeLogo from "@/assets/pirnav-colleges-logo.png";
+import { resolvePdfCollegeBranding, renderJsPdfBrandingHeader } from "@/utils/pdfBranding.js";
 import { addStudentResultSubjectGrades, getPublishedStudentResultMemo, getStudentExaminations, getPublishedStudentResults } from "../services/studentAcademicService.js";
 
 const unwrap = (input) => {
@@ -342,38 +342,28 @@ const text = (value) => value == null || value === "" ? "-" : String(value);
 const safeName = (value) => text(value).replace(/[^a-z0-9_-]+/gi, "-");
 
 async function downloadStudentMarksMemo({ student, examination, memo, subjects, obtained, maximum, percentage }) {
-  const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+  const [{ jsPDF }, { default: autoTable }, branding] = await Promise.all([
+    import("jspdf"),
+    import("jspdf-autotable"),
+    resolvePdfCollegeBranding({ campusId: student?.campusId ?? null }),
+  ]);
   const doc = new jsPDF();
   const olive = [112, 132, 0];
   const dark = [32, 40, 26];
   const muted = [110, 119, 101];
   const examName = resultRead(memo, "examName") || resultRead(examination, "examName", "examinationName", "name") || "Examination Results";
-  doc.setFillColor(240, 244, 226);
-  doc.rect(0, 0, 210, 43, "F");
-  const logo = await new Promise((resolve) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => resolve(null);
-    image.src = collegeLogo;
+  const { nextY } = renderJsPdfBrandingHeader(doc, branding, {
+    unit: "mm",
+    marginX: 14,
+    topY: 10,
+    primaryColor: dark,
+    accentColor: olive,
+    documentTitle: "STATEMENT OF MARKS",
+    documentSubtitle: "Published examination results",
   });
-  if (logo) {
-    const width = 42;
-    const height = Math.min(27, width * logo.naturalHeight / logo.naturalWidth);
-    doc.addImage(logo, "PNG", 14, 8, width, height);
-  }
-  doc.setTextColor(...dark);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(17);
-  doc.text("PIRNAV COLLEGE", 64, 16);
-  doc.setFontSize(11);
-  doc.setTextColor(...olive);
-  doc.text("STATEMENT OF MARKS", 64, 24);
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.text("Published examination results", 64, 31);
 
   autoTable(doc, {
-    startY: 49,
+    startY: Math.max(40, nextY + 3),
     margin: { left: 14, right: 14 },
     theme: "plain",
     body: [
@@ -415,7 +405,7 @@ async function downloadStudentMarksMemo({ student, examination, memo, subjects, 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     doc.setTextColor(...muted);
-    doc.text("Pirnav College | Student Portal", 14, 286);
+    doc.text(`${branding.collegeName} | Student Portal`, 14, 286);
     doc.text(`Page ${page} of ${pageCount}`, 196, 286, { align: "right" });
   }
   doc.save(`marks-memo-${safeName(student.admissionNo || student.studentId)}-${safeName(examName)}.pdf`);

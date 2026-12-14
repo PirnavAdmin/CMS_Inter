@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
 using System.Text;
 using CollegeManagement.API.Dtos.Transport.Reports;
 using CollegeManagement.API.Exceptions;
 using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Repositories.Interfaces;
+using CollegeManagement.API.Services.Exports;
 using CollegeManagement.API.Services.Interfaces;
 
 namespace CollegeManagement.API.Services.Implementations
@@ -12,6 +14,7 @@ namespace CollegeManagement.API.Services.Implementations
     public class TransportReportService : ITransportReportService
     {
         private readonly ITransportReportRepository _repository;
+        private readonly IPdfBrandingService _pdfBrandingService;
 
         private static readonly HashSet<string> AllowedReportTypes = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -20,9 +23,12 @@ namespace CollegeManagement.API.Services.Implementations
             "pickup-wise", "seat-occupancy", "monthly-cost"
         };
 
-        public TransportReportService(ITransportReportRepository repository)
+        public TransportReportService(
+            ITransportReportRepository repository,
+            IPdfBrandingService pdfBrandingService)
         {
             _repository = repository;
+            _pdfBrandingService = pdfBrandingService;
         }
 
         private static void ValidateFilter(ReportFilterDto filter)
@@ -158,15 +164,22 @@ namespace CollegeManagement.API.Services.Implementations
         {
             ValidateFilter(filter);
             reportType = ValidateAndNormalizeReportType(reportType);
+            var branding = await _pdfBrandingService.ResolveAsync(campusId: (int?)filter?.CampusId);
+            var encodedCollegeName = WebUtility.HtmlEncode(branding.CollegeName);
+            var logoDataUri = PdfBrandingHeaderHelper.ToLogoDataUri(branding);
+            var logoHtml = !string.IsNullOrWhiteSpace(logoDataUri)
+                ? $"<img src='{logoDataUri}' alt='{encodedCollegeName}' style='max-height:48px;max-width:48px;width:auto;height:auto;object-fit:contain;flex-shrink:0;' />"
+                : string.Empty;
 
             var sb = new StringBuilder();
             sb.AppendLine("<!DOCTYPE html>");
-            sb.AppendLine("<html><head><meta charset='utf-8'><title>PIRNAV COLLEGE - Transport Report</title>");
+            sb.AppendLine($"<html><head><meta charset='utf-8'><title>{encodedCollegeName} - Transport Report</title>");
             sb.AppendLine("<style>");
             sb.AppendLine("body { font-family: 'Segoe UI', Arial, sans-serif; padding: 30px; background: #fff; color: #1e293b; }");
-            sb.AppendLine(".header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #2563eb; padding-bottom: 15px; margin-bottom: 25px; }");
-            sb.AppendLine(".title { font-size: 24px; font-weight: bold; color: #1e3a8a; margin: 0; }");
-            sb.AppendLine(".subtitle { font-size: 14px; color: #64748b; margin-top: 4px; }");
+            sb.AppendLine(".header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #2563eb; padding-bottom: 15px; margin-bottom: 25px; gap: 16px; }");
+            sb.AppendLine(".brand { display: flex; align-items: center; gap: 12px; }");
+            sb.AppendLine(".title { font-size: 22px; font-weight: bold; color: #1e3a8a; margin: 0; line-height: 1.25; }");
+            sb.AppendLine(".subtitle { font-size: 13px; color: #64748b; margin-top: 4px; }");
             sb.AppendLine("table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 13px; }");
             sb.AppendLine("th { background-color: #f1f5f9; color: #1e293b; font-weight: 600; text-align: left; padding: 10px 12px; border-bottom: 2px solid #cbd5e1; }");
             sb.AppendLine("td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; color: #334155; }");
@@ -177,8 +190,8 @@ namespace CollegeManagement.API.Services.Implementations
             sb.AppendLine("</style></head><body>");
 
             sb.AppendLine("<div class='header'>");
-            sb.AppendLine("  <div><div class='title'>PIRNAV COLLEGE</div><div class='subtitle'>Transport Management System - Official Report</div></div>");
-            sb.AppendLine($"  <div style='text-align:right;'><div style='font-weight:bold; color:#2563eb;'>{reportType.ToUpper()} REPORT</div><div class='subtitle'>Generated: {DateTime.Now:yyyy-MM-dd HH:mm}</div></div>");
+            sb.AppendLine($"  <div class='brand'>{logoHtml}<div class='title'>{encodedCollegeName}</div></div>");
+            sb.AppendLine($"  <div style='text-align:right;'><div style='font-weight:bold; color:#2563eb;'>{reportType.ToUpper()} REPORT</div><div class='subtitle'>Transport Management Report · Generated: {DateTime.Now:yyyy-MM-dd HH:mm}</div></div>");
             sb.AppendLine("</div>");
 
             if (reportType.Contains("student"))

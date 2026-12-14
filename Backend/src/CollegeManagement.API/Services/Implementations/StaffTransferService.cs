@@ -23,6 +23,7 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly IEmailService _emailService;
         private readonly IStaffExperienceService _experienceService;
         private readonly IConfiguration _configuration;
+        private readonly IPdfBrandingService _pdfBrandingService;
         private readonly ILogger<StaffTransferService> _logger;
 
         public StaffTransferService(
@@ -31,6 +32,7 @@ namespace CollegeManagement.API.Services.Implementations
             IEmailService emailService,
             IStaffExperienceService experienceService,
             IConfiguration configuration,
+            IPdfBrandingService pdfBrandingService,
             ILogger<StaffTransferService> logger)
         {
             _db = db;
@@ -38,6 +40,7 @@ namespace CollegeManagement.API.Services.Implementations
             _emailService = emailService;
             _experienceService = experienceService;
             _configuration = configuration;
+            _pdfBrandingService = pdfBrandingService;
             _logger = logger;
         }
 
@@ -558,8 +561,13 @@ namespace CollegeManagement.API.Services.Implementations
             if (transfer == null)
                 throw new NotFoundException($"Transfer record {transferId} not found.");
 
+            var branding = await _pdfBrandingService.ResolveAsync(
+                collegeId: transfer.FromCampus?.CollegeId ?? transfer.ToCampus?.CollegeId,
+                campusId: transfer.FromCampusId > 0 ? transfer.FromCampusId : transfer.Staff?.CampusId);
+
             var model = new StaffTransferOrderModel
             {
+                Branding = branding,
                 TransferOrderNumber = transfer.TransferOrderNumber,
                 StaffName = $"{transfer.Staff?.FirstName} {transfer.Staff?.LastName}".Trim(),
                 EmployeeId = transfer.Staff?.EmployeeId ?? "PCTCH0000",
@@ -572,7 +580,7 @@ namespace CollegeManagement.API.Services.Implementations
                 TransferType = transfer.TransferType,
                 TransferReason = transfer.Reason,
                 ApprovedBy = "Director of Human Resources",
-                InstitutionName = _configuration["InstitutionSettings:InstitutionName"] ?? "PIRNAV EDUCATIONAL SOCIETY"
+                InstitutionName = branding.CollegeName
             };
 
             var doc = new StaffTransferOrderDocument(model);

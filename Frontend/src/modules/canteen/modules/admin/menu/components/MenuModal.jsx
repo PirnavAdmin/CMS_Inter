@@ -23,9 +23,9 @@ export const MenuModal = ({
   authorizedOutlets,
   isOutletLocked = false
 }) => {
-  const { user } = useAuth();
-  const { selectedOutlet: globalOutlet, canteens: contextCanteens } = useCanteens();
-  const activeSelectedOutlet = propSelectedOutlet !== undefined ? propSelectedOutlet : globalOutlet;
+  const { selectedOutlet: globalOutlet, canteens: contextCanteens, myAssignedOutlet } = useCanteens();
+  const assignedOutletId = myAssignedOutlet?.outletId ?? myAssignedOutlet?.id ?? null;
+  const activeSelectedOutlet = assignedOutletId ? String(assignedOutletId) : (propSelectedOutlet !== undefined ? propSelectedOutlet : globalOutlet);
 
   const [outlets, setOutlets] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -597,62 +597,47 @@ export const MenuModal = ({
               </div>
             );
 
-            const outletDisabled = Boolean(staffMode && (isOutletLocked || campusOutlets.length <= 1));
-            const campusOutletField = (
-              <div>
-                <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '4px', color: 'var(--text-primary)' }}>
-                  Campus Outlet *
-                </label>
-                <select
-                  value={formData.outletId}
-                  disabled={outletDisabled}
-                  onChange={(e) => {
-                    const nextId = e.target.value ? Number(e.target.value) : '';
-                    setFormData({ ...formData, outletId: nextId });
-                    if (errors.outletId) setErrors(prev => ({ ...prev, outletId: null }));
-                  }}
-                  style={{
-                    width: '100%',
-                    height: '36px',
-                    padding: '0 10px',
-                    fontSize: '13px',
-                    backgroundColor: 'var(--bg-surface)',
-                    color: 'var(--text-primary)',
-                    border: `1px solid ${errors.outletId ? 'var(--color-danger)' : 'var(--border-color)'}`,
-                    borderRadius: 'var(--border-radius-md)',
-                    opacity: outletDisabled ? 0.85 : 1,
-                    cursor: outletDisabled ? 'not-allowed' : 'pointer'
-                  }}
-                >
-                  {campusOutlets.length > 0 ? (
-                    campusOutlets.map(out => (
-                      <option key={out.outletId || out.id} value={out.outletId || out.id}>
-                        {out.name} ({out.code || `OUT-${out.outletId || out.id}`})
-                      </option>
-                    ))
-                  ) : staffMode ? (
-                    <option value="" disabled>No authorized outlet assigned</option>
-                  ) : (
-                    <option value={1}>Main Canteen (MC-01)</option>
-                  )}
-                </select>
-                {errors.outletId && <span style={{ fontSize: '11px', color: 'var(--color-danger)' }}>{errors.outletId}</span>}
-              </div>
-            );
-
-            return (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
-                {staffMode ? (
-                  <>
-                    {campusOutletField}
-                    {categoryField}
-                  </>
+            <div>
+              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '4px', color: 'var(--text-primary)' }}>
+                Campus Outlet *
+              </label>
+              <select
+                value={assignedOutletId || formData.outletId}
+                disabled={Boolean(assignedOutletId)}
+                onChange={(e) => setFormData({ ...formData, outletId: Number(e.target.value) || 1 })}
+                style={{
+                  width: '100%',
+                  height: '36px',
+                  padding: '0 10px',
+                  fontSize: '13px',
+                  backgroundColor: 'var(--bg-surface)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: 'var(--border-radius-md)',
+                  opacity: assignedOutletId ? 0.8 : 1
+                }}
+              >
+                {(assignedOutletId
+                  ? campusOutlets.filter(out => String(out.outletId || out.id) === String(assignedOutletId))
+                  : campusOutlets
+                ).length > 0 ? (
+                  (assignedOutletId
+                    ? campusOutlets.filter(out => String(out.outletId || out.id) === String(assignedOutletId))
+                    : campusOutlets
+                  ).map(out => (
+                    <option key={out.outletId || out.id} value={out.outletId || out.id}>
+                      {out.name} ({out.code || 'MC'})
+                    </option>
+                  ))
+                ) : assignedOutletId ? (
+                  <option value={assignedOutletId}>
+                    {myAssignedOutlet?.name || 'Assigned Canteen'} ({myAssignedOutlet?.code || 'OUT'})
+                  </option>
                 ) : (
-                  <>
-                    {categoryField}
-                    {campusOutletField}
-                  </>
+                  <option value={1}>Main Canteen (MC-01)</option>
                 )}
+              </select>
+            </div>
 
                 <div>
                   <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '4px', color: 'var(--text-primary)' }}>

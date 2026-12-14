@@ -26,11 +26,19 @@ import "./ExamReports.css";
 
 const REPORT_PAGE_SIZE = 10;
 
-const printExamReport = (exam, analytics, allRanks) => {
+const printExamReport = async (exam, analytics, allRanks) => {
   if (!exam || !analytics) return;
   const printWindow = window.open("", "_blank");
   if (!printWindow) {
     alert("Popup blocked! Please allow popups to print report.");
+    return;
+  }
+  printWindow.document.write("<p style='font-family:sans-serif;padding:24px'>Preparing report...</p>");
+
+  const { resolvePdfCollegeBranding, buildPrintBrandingHeaderHtml } = await import("@/utils/pdfBranding.js");
+  const branding = await resolvePdfCollegeBranding({ campusId: exam?.campusId ?? null }).catch(() => null);
+  if (!branding?.collegeName) {
+    printWindow.close();
     return;
   }
 
@@ -41,6 +49,12 @@ const printExamReport = (exam, analytics, allRanks) => {
   const passed = analytics.passed ?? allRanks.filter((r) => r.result === "PASS").length;
   const failed = analytics.failed ?? allRanks.filter((r) => r.result !== "PASS").length;
   const passRate = total > 0 ? ((passed / total) * 100).toFixed(1) : 0;
+  const brandHeaderHtml = buildPrintBrandingHeaderHtml(branding, {
+    accentColor: "#0f766e",
+    borderColor: "#0f766e",
+    documentTitle: "EXAMINATION PERFORMANCE & MERIT REPORT",
+    documentSubtitle: `${examName} | ${groupName} | ${academicLevel}`,
+  });
 
   const html = `<!DOCTYPE html>
 <html>
@@ -49,10 +63,6 @@ const printExamReport = (exam, analytics, allRanks) => {
   <style>
     @page { size: A4 portrait; margin: 12mm 15mm; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; color: #1e293b; margin: 0; padding: 20px; font-size: 12px; line-height: 1.4; }
-    .header { text-align: center; border-bottom: 2px solid #0f766e; padding-bottom: 12px; margin-bottom: 16px; }
-    .header h1 { margin: 0 0 4px; font-size: 20px; color: #0f766e; text-transform: uppercase; letter-spacing: 0.5px; }
-    .header h2 { margin: 0 0 4px; font-size: 14px; color: #334155; font-weight: 600; }
-    .header p { margin: 0; font-size: 11px; color: #64748b; }
     .kpi-row { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
     .kpi-box { flex: 1; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; text-align: center; background: #f8fafc; }
     .kpi-title { font-size: 10px; font-weight: 700; color: #64748b; text-transform: uppercase; margin-bottom: 4px; }
@@ -70,11 +80,7 @@ const printExamReport = (exam, analytics, allRanks) => {
   </style>
 </head>
 <body>
-  <div class="header">
-    <h1>COLLEGE EXAMINATION CELL</h1>
-    <h2>EXAMINATION PERFORMANCE & MERIT REPORT</h2>
-    <p>Examination: <strong>${examName}</strong> | Group: <strong>${groupName}</strong> | Level: <strong>${academicLevel}</strong></p>
-  </div>
+  ${brandHeaderHtml}
 
   <div class="kpi-row">
     <div class="kpi-box"><div class="kpi-title">Total Students</div><div class="kpi-val">${total}</div></div>

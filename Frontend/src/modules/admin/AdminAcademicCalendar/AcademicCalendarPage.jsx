@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Plus, Printer, Download, Eye, Pencil, Trash2, RotateCcw, CalendarDays, Clock3, FileText, Sun, Layers } from 'lucide-react';
 import DashboardLayout from '@/shared/layouts/DashboardLayout/DashboardLayout.jsx';
+import PdfBrandingHeader from '@/components/common/PdfBrandingHeader.jsx';
 import { Modal, ConfirmDialog, Toast, Skeleton, SkeletonCard, SkeletonTable } from '@/shared/components/Ui.jsx';
 import apiClient, { getApiErrorMessage } from '@/api/axios.js';
 import { apiEndpoints } from '@/api/apiEndpoints.js';
@@ -371,12 +372,13 @@ function DateBadge({ date }) {
 }
 
 // Print in a separate document so other modules' global print rules cannot hide the calendar.
-export function calendarPrintDocument({ events, title, subtitle, eventTypes, masterName }) {
+export function calendarPrintDocument({ events, title, subtitle, brandHeaderHtml = '', eventTypes, masterName }) {
   const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
   const rows = events.map((event) => '<tr>' + [event.title, eventTypes[event.type]?.label || event.type, event.start + (event.end !== event.start ? ' - ' + event.end : ''), event.allDay ? 'All day' : [event.startTime, event.endTime].filter(Boolean).join(' - '), masterName('levels', event.academicLevelId) || event.academicLevelName || 'All', masterName('groups', event.groupId) || event.groupName || 'All', masterName('programs', event.programId) || event.programName || 'All', masterName('sections', event.sectionId) || event.sectionName || 'All', event.status].map((value) => '<td>' + escape(value) + '</td>').join('') + '</tr>').join('');
-  return '<!doctype html><html><head><meta charset="utf-8"><title>Academic Calendar</title><style>' +
+  const headerMarkup = brandHeaderHtml || ('<h1>' + escape(title) + '</h1><p>' + escape(subtitle) + '</p>');
+  return '<!doctype html><html><head><meta charset="utf-8"><title>' + escape(title || 'Academic Calendar') + '</title><style>' +
     '@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{margin:0;font:11px Arial,sans-serif;color:#182646;background:white}h1{font-size:20px;margin:0 0 6px}p{margin:0 0 14px}.month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid #cbd5c1;border-left:1px solid #cbd5c1;margin-bottom:16px}.weekday,.day{border-right:1px solid #cbd5c1;border-bottom:1px solid #cbd5c1;padding:6px}.weekday{background:#edf3de;text-align:center;font-weight:bold}.day{min-height:65px;break-inside:avoid}.outside{color:#7b8490}.chip{margin-top:4px;padding:3px;background:#eef4fd;border-left:2px solid #647c18;overflow-wrap:anywhere;font-size:9px}table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #ccd3c3;padding:6px;text-align:left;overflow-wrap:anywhere}th{background:#edf3de}thead{display:table-header-group}tr{break-inside:avoid}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-    '</style></head><body><h1>' + escape(title) + '</h1><p>' + escape(subtitle) + '</p><table><thead><tr>' + ['Event', 'Type', 'Dates', 'Time', 'Academic Level', 'Group', 'Programme', 'Section', 'Status'].map((label) => '<th>' + label + '</th>').join('') + '</tr></thead><tbody>' + (rows || '<tr><td colspan="9">No events scheduled for this period.</td></tr>') + '</tbody></table></body></html>';
+    '</style></head><body>' + headerMarkup + '<table><thead><tr>' + ['Event', 'Type', 'Dates', 'Time', 'Academic Level', 'Group', 'Programme', 'Section', 'Status'].map((label) => '<th>' + label + '</th>').join('') + '</tr></thead><tbody>' + (rows || '<tr><td colspan="9">No events scheduled for this period.</td></tr>') + '</tbody></table></body></html>';
 }
 
 function CalendarLoadingSkeleton({ view }) {
@@ -679,34 +681,55 @@ export default function AcademicCalendarPage() {
         XLSX.utils.book_append_sheet(book, XLSX.utils.json_to_sheet(rows), 'Academic Calendar');
         XLSX.writeFile(book, 'Academic_Calendar.xlsx');
       } else {
-        const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
+        const [{ jsPDF }, { default: autoTable }, { resolvePdfCollegeBranding, renderJsPdfBrandingHeader }] = await Promise.all([
+          import('jspdf'),
+          import('jspdf-autotable'),
+          import('@/utils/pdfBranding.js'),
+        ]);
+        const branding = await resolvePdfCollegeBranding();
         const pdf = new jsPDF({ orientation: 'landscape' });
-        pdf.setFontSize(16); pdf.text('Pirnav College | Academic Calendar ', 14, 16);
-        pdf.setFontSize(10); pdf.text(`${yearName.replace('–', '-')} | ${periodLabel.replaceAll('–', '-')}`, 14, 24);
-        autoTable(pdf, { startY: 30, head: [['Event', 'Type', 'Dates', 'Time', 'Level / Group', 'Programme / Section', 'Status']], body: exportEvents.map((e) => [e.title.replaceAll('–', '-'), eventTypes[e.type].label.replaceAll('–', '-'), `${e.start}\n${e.end}`, e.allDay ? 'All day' : `${e.startTime} - ${e.endTime}`, `${masterName('levels', e.academicLevelId) || 'All'} / ${masterName('groups', e.groupId) || 'All'}`, `${masterName('programs', e.programId) || 'All'} / ${masterName('sections', e.sectionId) || 'All'}`, e.status]), headStyles: { fillColor: [100, 124, 24] }, styles: { fontSize: 8 } });
-        pdf.save('Pirnav_Academic_Calendar.pdf');
+        const { nextY } = renderJsPdfBrandingHeader(pdf, branding, {
+          unit: 'mm',
+          marginX: 14,
+          topY: 10,
+          documentTitle: 'Academic Calendar',
+          documentSubtitle: `${yearName.replace('–', '-')} | ${periodLabel.replaceAll('–', '-')}`,
+        });
+        autoTable(pdf, { startY: nextY + 2, head: [['Event', 'Type', 'Dates', 'Time', 'Level / Group', 'Programme / Section', 'Status']], body: exportEvents.map((e) => [e.title.replaceAll('–', '-'), eventTypes[e.type].label.replaceAll('–', '-'), `${e.start}\n${e.end}`, e.allDay ? 'All day' : `${e.startTime} - ${e.endTime}`, `${masterName('levels', e.academicLevelId) || 'All'} / ${masterName('groups', e.groupId) || 'All'}`, `${masterName('programs', e.programId) || 'All'} / ${masterName('sections', e.sectionId) || 'All'}`, e.status]), headStyles: { fillColor: [100, 124, 24] }, styles: { fontSize: 8 } });
+        const safeCollege = branding.collegeName.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'College';
+        pdf.save(`${safeCollege}_Academic_Calendar.pdf`);
       }
     } catch (err) { setToast({ message: `Export failed: ${err.message}`, type: 'error' }); }
     finally { setExporting(false); }
   };
-  const printCalendar = () => {
-    const frame = document.createElement('iframe');
-    frame.title = 'Academic Calendar print preview';
-    frame.setAttribute('aria-hidden', 'true');
-    Object.assign(frame.style, { position: 'fixed', width: '1px', height: '1px', left: '-10000px', border: '0' });
-    frame.onload = () => {
-      const target = frame.contentWindow;
-      if (!target) { frame.remove(); return; }
-      target.addEventListener('afterprint', () => frame.remove(), { once: true });
-      // Let the isolated document finish layout before opening the print dialog.
-      target.requestAnimationFrame(() => target.requestAnimationFrame(() => {
-        try { target.focus(); target.print(); }
-        catch (error) { frame.remove(); setToast({ message: 'Print failed: ' + error.message, type: 'error' }); }
-      }));
-    };
-    frame.srcdoc = calendarPrintDocument({ events: exportEvents,
-      title: 'Pirnav College - Academic Calendar', subtitle: yearName + ' | ' + periodLabel, eventTypes, masterName });
-    document.body.appendChild(frame);
+  const printCalendar = async () => {
+    try {
+      const { resolvePdfCollegeBranding, buildPrintBrandingHeaderHtml } = await import('@/utils/pdfBranding.js');
+      const branding = await resolvePdfCollegeBranding();
+      const brandHeaderHtml = buildPrintBrandingHeaderHtml(branding, {
+        documentTitle: 'Academic Calendar',
+        documentSubtitle: yearName + ' | ' + periodLabel,
+      });
+      const frame = document.createElement('iframe');
+      frame.title = 'Academic Calendar print preview';
+      frame.setAttribute('aria-hidden', 'true');
+      Object.assign(frame.style, { position: 'fixed', width: '1px', height: '1px', left: '-10000px', border: '0' });
+      frame.onload = () => {
+        const target = frame.contentWindow;
+        if (!target) { frame.remove(); return; }
+        target.addEventListener('afterprint', () => frame.remove(), { once: true });
+        // Let the isolated document finish layout before opening the print dialog.
+        target.requestAnimationFrame(() => target.requestAnimationFrame(() => {
+          try { target.focus(); target.print(); }
+          catch (error) { frame.remove(); setToast({ message: 'Print failed: ' + error.message, type: 'error' }); }
+        }));
+      };
+      frame.srcdoc = calendarPrintDocument({ events: exportEvents,
+        title: `${branding.collegeName} - Academic Calendar`, subtitle: yearName + ' | ' + periodLabel, brandHeaderHtml, eventTypes, masterName });
+      document.body.appendChild(frame);
+    } catch (error) {
+      setToast({ message: 'Print failed: ' + error.message, type: 'error' });
+    }
   };
   const eventButton = (event) => <button key={event.id} className={`academic-planner-event is-${event.status.toLowerCase()}`} style={{ '--event-color': eventTypes[event.type].color }} onClick={() => showDetail(event)}><span className="academic-planner-event-title">{event.title}</span><span className="academic-planner-event-meta"><span className="academic-planner-category"><i />{eventTypes[event.type].label}</span><span><Clock3 size={13} />{event.allDay ? 'All day' : [event.startTime, event.endTime].filter(Boolean).join(' – ')}</span></span><StatusBadge status={event.status} /></button>;
   const actions = (event) => <div className="academic-calendar-row-actions"><button aria-label={`View ${event.title}`} title="View" onClick={() => showDetail(event)}><Eye size={15} /></button>{event.source === 'calendar' && <><button aria-label={`Edit ${event.title}`} title="Edit" onClick={() => openEditor(event)}><Pencil size={15} /></button><button aria-label={`Delete ${event.title}`} title="Delete" onClick={() => confirmDelete(event)}><Trash2 size={15} /></button></>}</div>;
@@ -718,7 +741,7 @@ export default function AcademicCalendarPage() {
       <div className="academic-planner-layout">
       <section className="academic-planner-main" aria-label="Academic event planner">
       <PlannerNavigation view={view} periodLabel={periodLabel} move={move} today={() => selectDate(todayKey())} changeView={(mode) => { updateNavigation({ view: mode, upcoming: null }); setPage(1); }} />
-      <div className="academic-calendar-print-heading"><h1>Pirnav College — Academic Calendar </h1><p>{yearName} | {periodLabel}</p></div>
+      <div className="academic-calendar-print-heading"><PdfBrandingHeader documentTitle="Academic Calendar" documentSubtitle={`${yearName} | ${periodLabel}`} /></div>
       {loading || (view !== 'list' && rangeLoading) ? <CalendarLoadingSkeleton view={view} /> : <>
         {!visible.length && <p role="status">No events scheduled for this period.</p>}
         {view === 'list' ? <>

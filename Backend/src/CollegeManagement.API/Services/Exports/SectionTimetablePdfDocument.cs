@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using CollegeManagement.API.Models.Pdf;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -35,29 +36,24 @@ namespace CollegeManagement.API.Services.Exports
 
         private void ComposeHeader(IContainer container)
         {
+            var branding = _model.Branding ?? new PdfCollegeBranding { CollegeName = string.Empty };
+
             container.Column(col =>
             {
                 col.Spacing(6);
 
-                // Title
-                col.Item().Row(row =>
-                {
-                    row.RelativeItem().Column(titleCol =>
+                // Institutional branding + title
+                col.Item().Element(h =>
+                    PdfBrandingHeaderHelper.ComposeHeader(h, branding, new PdfBrandingHeaderOptions
                     {
-                        titleCol.Item().Text("TIMETABLE")
-                            .FontSize(18)
-                            .ExtraBold()
-                            .FontColor(Colors.Blue.Darken3);
-
-                        if (!string.IsNullOrWhiteSpace(_model.BoardName))
-                        {
-                            titleCol.Item().Text(_model.BoardName)
-                                .FontSize(10)
-                                .SemiBold()
-                                .FontColor(Colors.Grey.Darken2);
-                        }
-                    });
-                });
+                        LogoMaxSize = 34f,
+                        FontSize = 15f,
+                        PrimaryColorHex = "#1E40AF",
+                        BorderColorHex = "#1E40AF",
+                        AccentColorHex = "#1E40AF",
+                        RightBadgeTitle = string.IsNullOrWhiteSpace(_model.Title) ? "CLASS TIMETABLE" : _model.Title,
+                        RightBadgeSubtitle = _model.BoardName
+                    }));
 
                 // Metadata Box
                 col.Item().Background(Colors.Grey.Lighten4).Padding(8).Row(metaRow =>

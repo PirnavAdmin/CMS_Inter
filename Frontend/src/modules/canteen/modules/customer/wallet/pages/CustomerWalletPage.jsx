@@ -215,8 +215,9 @@ export const CustomerWalletPage = () => {
     e.preventDefault();
     setTopUpError('');
     const minAmt = Number(wallet?.minTopUpAmount ?? paymentConfig.walletMinTopUpAmount ?? 50);
-    const maxAmt = Number(wallet?.maxTopUpAmount ?? paymentConfig.walletMaxTopUpAmount ?? 500);
-    const maxBalance = Number(wallet?.maxBalance ?? paymentConfig.campusWalletMaxBalance ?? 1000);
+    const rawMaxAmt = Number(wallet?.maxTopUpAmount ?? paymentConfig.walletMaxTopUpAmount ?? 5000);
+    const maxAmt = rawMaxAmt > minAmt ? rawMaxAmt : 5000;
+    const maxBalance = Number(wallet?.maxBalance ?? paymentConfig.campusWalletMaxBalance ?? 10000);
     if (Number.isNaN(numericTopUp) || numericTopUp < minAmt || numericTopUp > maxAmt) {
       setTopUpError(`Amount must be between ₹${minAmt} and ₹${maxAmt}.`);
       return;
@@ -748,37 +749,47 @@ export const CustomerWalletPage = () => {
           )}
 
           <div>
-            <label style={{ fontSize: '12.5px', fontWeight: 600, display: 'block', marginBottom: '6px' }}>
-              1. Select or Enter Amount (₹{Number(wallet?.minTopUpAmount ?? paymentConfig.walletMinTopUpAmount ?? 50)} – ₹{Number(wallet?.maxTopUpAmount ?? paymentConfig.walletMaxTopUpAmount ?? 500)})
-            </label>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
-              {[100, 200, 500, 1000].map((amt) => (
-                <button
-                  key={amt}
-                  type="button"
-                  onClick={() => setTopUpAmount(String(amt))}
-                  style={{
-                    padding: '6px 12px',
-                    borderRadius: '8px',
-                    border: Number(topUpAmount) === amt ? '1.5px solid #7c3aed' : '1px solid var(--border-color)',
-                    backgroundColor: Number(topUpAmount) === amt ? '#f5f3ff' : 'var(--bg-app)',
-                    color: Number(topUpAmount) === amt ? '#6d28d9' : 'var(--text-primary)',
-                    fontWeight: 700,
-                    fontSize: '12.5px',
-                    cursor: 'pointer',
-                  }}
-                >
-                  +₹{amt}
-                </button>
-              ))}
-            </div>
-            <input
-              type="number"
-              min={Number(wallet?.minTopUpAmount ?? paymentConfig.walletMinTopUpAmount ?? 50)}
-              max={Math.min(Number(wallet?.maxTopUpAmount ?? paymentConfig.walletMaxTopUpAmount ?? 500), Math.max(0, Number(wallet?.maxBalance ?? paymentConfig.campusWalletMaxBalance ?? 1000) - Number(wallet?.balance ?? 0)))}
-              step="1"
-              value={topUpAmount}
-              onChange={(e) => setTopUpAmount(e.target.value)}
+            {(() => {
+              const minTop = Number(wallet?.minTopUpAmount ?? paymentConfig.walletMinTopUpAmount ?? 50);
+              const rawMaxTop = Number(wallet?.maxTopUpAmount ?? paymentConfig.walletMaxTopUpAmount ?? 5000);
+              const maxTop = rawMaxTop > minTop ? rawMaxTop : 5000;
+              const maxBal = Number(wallet?.maxBalance ?? paymentConfig.campusWalletMaxBalance ?? 10000);
+              const remainingRoom = Math.max(0, maxBal - Number(wallet?.balance ?? 0));
+              const effectiveMax = Math.max(minTop, Math.min(maxTop, remainingRoom));
+              const quickAmounts = [100, 200, 500, 1000].filter((amt) => amt >= minTop && amt <= effectiveMax);
+              return (
+                <>
+                  <label style={{ fontSize: '12.5px', fontWeight: 600, display: 'block', marginBottom: '6px' }}>
+                    1. Select or Enter Amount (₹{minTop} – ₹{maxTop})
+                  </label>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                    {quickAmounts.map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => setTopUpAmount(String(amt))}
+                        style={{
+                          padding: '6px 12px',
+                          borderRadius: '8px',
+                          border: Number(topUpAmount) === amt ? '1.5px solid #7c3aed' : '1px solid var(--border-color)',
+                          backgroundColor: Number(topUpAmount) === amt ? '#f5f3ff' : 'var(--bg-app)',
+                          color: Number(topUpAmount) === amt ? '#6d28d9' : 'var(--text-primary)',
+                          fontWeight: 700,
+                          fontSize: '12.5px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        +₹{amt}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="number"
+                    min={minTop}
+                    max={effectiveMax}
+                    step="1"
+                    value={topUpAmount}
+                    onChange={(e) => setTopUpAmount(e.target.value)}
               style={{
                 width: '100%',
                 height: '38px',
@@ -789,6 +800,9 @@ export const CustomerWalletPage = () => {
                 fontWeight: 700,
               }}
             />
+                </>
+              );
+            })()}
           </div>
 
           {/* Scan & Pay UPI QR */}

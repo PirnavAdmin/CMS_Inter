@@ -41,7 +41,7 @@ export const PaymentPage = () => {
   const [copiedVpa, setCopiedVpa] = useState(false);
 
   // Method specific states
-  const [upiTab, setUpiTab] = useState('vpa'); // 'vpa' or 'qr'
+  const [upiTab] = useState('qr');
   const [upiId, setUpiId] = useState('student@okcampus');
   const [upiUtr, setUpiUtr] = useState('');
   const [screenshotUrl, setScreenshotUrl] = useState(null);
@@ -200,11 +200,7 @@ export const PaymentPage = () => {
 
     // Frontend validations before dispatching
     if (selectedMethod === 'UPI') {
-      if (upiTab === 'vpa' && (!upiId || !upiId.includes('@'))) {
-        setErrorMessage('Please enter a valid UPI VPA handle containing "@" (e.g., student@okcampus).');
-        return;
-      }
-      if (upiTab === 'qr' && (!upiUtr || upiUtr.trim().length !== 12)) {
+      if (!upiUtr || upiUtr.trim().length !== 12) {
         setErrorMessage('Please enter the 12-digit UPI Reference Number (UTR) from your payment app (Google Pay / PhonePe / Paytm).');
         return;
       }
@@ -222,7 +218,7 @@ export const PaymentPage = () => {
       setProcessing(true);
 
       const paymentDetails = {
-        upiId: selectedMethod === 'UPI' ? (upiTab === 'vpa' ? upiId : activeVpa) : undefined,
+        upiId: selectedMethod === 'UPI' ? activeVpa : undefined,
         upiRefId: selectedMethod === 'UPI' ? upiUtr.trim() : undefined,
         screenshot: screenshotUrl,
         walletBalance: walletInfo?.balance ?? 0
@@ -339,10 +335,10 @@ export const PaymentPage = () => {
                     <QrCode size={22} style={{ color: '#0284c7', flexShrink: 0 }} />
                     <div style={{ minWidth: 0 }}>
                       <span style={{ fontSize: '14.5px', fontWeight: 600, color: 'var(--text-primary)', display: 'block' }}>
-                        UPI Instant Payment (QR & VPA)
+                        UPI Instant Payment (Scan QR)
                       </span>
                       <span style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'block', marginTop: '2px', lineHeight: 1.3 }}>
-                        Google Pay, PhonePe, Paytm, BHIM or enter any UPI VPA ID
+                        Scan Dynamic QR Code via Google Pay, PhonePe, Paytm, or BHIM
                       </span>
                     </div>
                   </div>
@@ -537,70 +533,21 @@ export const PaymentPage = () => {
                 borderRadius: 'var(--border-radius-md)',
                 border: '1px solid var(--border-color)'
               }}>
-                <div style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setUpiTab('vpa')}
-                    style={{
-                      padding: '7px 14px',
-                      borderRadius: 'var(--border-radius-sm)',
-                      fontSize: '12.5px',
-                      fontWeight: upiTab === 'vpa' ? 600 : 500,
-                      backgroundColor: upiTab === 'vpa' ? 'var(--bg-surface)' : 'transparent',
-                      border: upiTab === 'vpa' ? '1px solid var(--border-color)' : '1px solid transparent',
-                      color: upiTab === 'vpa' ? 'var(--color-accent)' : 'var(--text-secondary)',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    UPI ID / VPA
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUpiTab('qr')}
-                    style={{
-                      padding: '7px 14px',
-                      borderRadius: 'var(--border-radius-sm)',
-                      fontSize: '12.5px',
-                      fontWeight: upiTab === 'qr' ? 600 : 500,
-                      backgroundColor: upiTab === 'qr' ? 'var(--bg-surface)' : 'transparent',
-                      border: upiTab === 'qr' ? '1px solid var(--border-color)' : '1px solid transparent',
-                      color: upiTab === 'qr' ? 'var(--color-accent)' : 'var(--text-secondary)',
-                      cursor: 'pointer'
-                    }}
-                  >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '10px' }}>
+                  <span style={{
+                    padding: '6px 14px',
+                    borderRadius: 'var(--border-radius-sm)',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    backgroundColor: 'var(--bg-surface)',
+                    border: '1px solid var(--border-color)',
+                    color: 'var(--color-accent)'
+                  }}>
                     Scan Dynamic QR Code
-                  </button>
+                  </span>
                 </div>
 
-                {upiTab === 'vpa' ? (
-                  <div>
-                    <label style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '6px' }}>
-                      Enter your UPI VPA Address:
-                    </label>
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <input
-                        type="text"
-                        value={upiId}
-                        onChange={(e) => setUpiId(e.target.value)}
-                        placeholder="e.g. yourname@okhdfcbank"
-                        style={{
-                          flex: 1,
-                          padding: '10px 14px',
-                          borderRadius: 'var(--border-radius-sm)',
-                          border: '1px solid var(--border-color)',
-                          fontSize: '13.5px',
-                          backgroundColor: 'var(--bg-surface)',
-                          color: 'var(--text-primary)',
-                          outline: 'none'
-                        }}
-                      />
-                    </div>
-                    <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', display: 'block', marginTop: '6px' }}>
-                      A secure payment notification request will be sent to your UPI app (GPay / PhonePe / Paytm / BHIM).
-                    </span>
-                  </div>
-                ) : (
-                  <div style={{ textAlign: 'center', padding: '10px 0' }}>
+                <div style={{ textAlign: 'center', padding: '10px 0' }}>
                     <div style={{
                       width: '180px',
                       height: '180px',
@@ -752,7 +699,6 @@ export const PaymentPage = () => {
                       </div>
                     </div>
                   </div>
-                )}
               </div>
             )}
 
@@ -894,7 +840,7 @@ export const PaymentPage = () => {
                 variant="primary"
                 icon={processing ? RefreshCw : Lock}
                 loading={processing}
-                disabled={processing || (selectedMethod === 'UPI' && upiTab === 'qr' && upiUtr.trim().length !== 12) || (selectedMethod === 'WALLET' && Number(walletInfo?.balance ?? 0) < orderTotal)}
+                disabled={processing || (selectedMethod === 'UPI' && upiUtr.trim().length !== 12) || (selectedMethod === 'WALLET' && Number(walletInfo?.balance ?? 0) < orderTotal)}
                 onClick={handleAuthorizePayment}
                 style={{
                   height: '46px',
@@ -902,7 +848,7 @@ export const PaymentPage = () => {
                   fontWeight: 600,
                   marginTop: '14px',
                   justifyContent: 'center',
-                  opacity: ((selectedMethod === 'UPI' && upiTab === 'qr' && upiUtr.trim().length !== 12) || (selectedMethod === 'WALLET' && Number(walletInfo?.balance ?? 0) < orderTotal)) ? 0.65 : 1
+                  opacity: ((selectedMethod === 'UPI' && upiUtr.trim().length !== 12) || (selectedMethod === 'WALLET' && Number(walletInfo?.balance ?? 0) < orderTotal)) ? 0.65 : 1
                 }}
               >
                 {processing
@@ -913,7 +859,7 @@ export const PaymentPage = () => {
                   ? (Number(walletInfo?.balance ?? 0) < orderTotal
                     ? `Insufficient Wallet Balance`
                     : `Pay via Wallet & Place Order • ₹${orderTotal.toFixed(2)}`)
-                  : selectedMethod === 'UPI' && upiTab === 'qr' && upiUtr.trim().length !== 12
+                  : selectedMethod === 'UPI' && upiUtr.trim().length !== 12
                   ? `Enter 12-Digit UTR to Place Order`
                   : `Submit UPI Payment & Place Order • ₹${orderTotal.toFixed(2)}`}
               </Button>

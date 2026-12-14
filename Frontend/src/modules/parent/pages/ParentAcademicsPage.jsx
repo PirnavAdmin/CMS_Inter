@@ -12,6 +12,7 @@ import { useParentPortal, transformMemoSubjects } from "../context/ParentPortalC
 
 
 import { Modal } from "@/shared/components/Ui.jsx";
+import PdfBrandingHeader from "@/components/common/PdfBrandingHeader.jsx";
 import "../ParentDashboard.css";
 
 export default function ParentAcademicsPage() {
@@ -568,11 +569,11 @@ export default function ParentAcademicsPage() {
             }
           >
             <div className="parent-receipt-sheet">
-              <div className="parent-receipt-header">
-                <h2>PIRNAV JUNIOR COLLEGE</h2>
-                <p>Affiliated to the Board of Intermediate Education, Hyderabad</p>
-                <strong style={{ display: "block", marginTop: 6, fontSize: 15 }}>MEMORANDUM OF MARKS — {currentExam.examName}</strong>
-              </div>
+              <PdfBrandingHeader
+                campusId={child?.campusId ?? null}
+                documentTitle={`MEMORANDUM OF MARKS — ${currentExam.examName}`}
+                center
+              />
 
               <div className="parent-profile-meta-grid" style={{ marginBottom: 16 }}>
                 <div className="parent-meta-item"><span>Student Name:</span> <strong>{child.name}</strong></div>

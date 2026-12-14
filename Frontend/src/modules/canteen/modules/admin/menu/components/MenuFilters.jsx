@@ -12,6 +12,7 @@ export const MenuFilters = ({
   onFoodTypeChange,
   selectedOutlet = 'ALL',
   onOutletChange,
+  lockedOutletId = null,
   selectedStatus = 'ALL',
   onStatusChange,
   onReset,
@@ -146,10 +147,9 @@ export const MenuFilters = ({
 
       {/* Outlet */}
       <select
-        value={selectedOutlet}
+        value={lockedOutletId || selectedOutlet}
         onChange={(e) => onOutletChange(e.target.value)}
-        disabled={Boolean(staffMode && isOutletLocked)}
-        aria-label="Filter by outlet"
+        disabled={Boolean(lockedOutletId)}
         style={{
           height: '34px',
           padding: '0 8px',
@@ -159,14 +159,11 @@ export const MenuFilters = ({
           backgroundColor: 'var(--bg-surface)',
           color: 'var(--text-secondary)',
           flexShrink: 0,
-          opacity: staffMode && isOutletLocked ? 0.85 : 1,
-          cursor: staffMode && isOutletLocked ? 'not-allowed' : 'pointer'
+          opacity: lockedOutletId ? 0.78 : 1
         }}
       >
-        {!(staffMode && isOutletLocked) && (
-          <option value="ALL">{staffMode ? 'All Authorized Outlets' : 'All Outlets'}</option>
-        )}
-        {outlets.map(out => (
+        {!lockedOutletId && <option value="ALL">All Outlets</option>}
+        {(lockedOutletId ? outlets.filter(out => String(out.outletId || out.id) === String(lockedOutletId)) : outlets).map(out => (
           <option key={out.outletId || out.id} value={out.outletId || out.id}>
             {out.name}
           </option>
