@@ -18,14 +18,27 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
         public async Task<DashboardSummaryDto> GetSummaryAsync(int campusId, int? outletId = null)
         {
             using var connection = _connectionFactory.CreateConnection();
-            var parameters = new DynamicParameters();
-            parameters.Add("p_CampusId", campusId);
-            parameters.Add("p_OutletId", outletId ?? 0);
+            const string sql = @"
+                SELECT 
+                    COUNT(1) AS TotalOrders,
+                    COALESCE(SUM(CASE WHEN DATE(CONVERT_TZ(OrderDate, '+00:00', '+05:30')) = DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')) AND Status != 'Cancelled' THEN 1 ELSE 0 END), 0) AS TodayOrders,
+                    COALESCE(SUM(CASE WHEN DATE(CONVERT_TZ(OrderDate, '+00:00', '+05:30')) = DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30')) AND Status != 'Cancelled' THEN TotalAmount ELSE 0 END), 0) AS TodayRevenue,
+                    COALESCE(SUM(CASE WHEN Status != 'Cancelled' THEN TotalAmount ELSE 0 END), 0) AS TotalSales,
+                    COALESCE(SUM(CASE WHEN Status IN ('Placed', 'Accepted', 'Preparing', 'Ready for Pickup') THEN 1 ELSE 0 END), 0) AS ActiveOrders,
+                    COALESCE(SUM(CASE WHEN Status = 'Placed' THEN 1 ELSE 0 END), 0) AS PendingOrders,
+                    COALESCE(SUM(CASE WHEN Status = 'Accepted' THEN 1 ELSE 0 END), 0) AS AcceptedOrders,
+                    COALESCE(SUM(CASE WHEN Status = 'Preparing' THEN 1 ELSE 0 END), 0) AS PreparingOrders,
+                    COALESCE(SUM(CASE WHEN Status = 'Ready for Pickup' THEN 1 ELSE 0 END), 0) AS ReadyForPickup,
+                    COALESCE(SUM(CASE WHEN Status IN ('Completed', 'Collected') THEN 1 ELSE 0 END), 0) AS CompletedOrders,
+                    COALESCE(SUM(CASE WHEN Status = 'Cancelled' THEN 1 ELSE 0 END), 0) AS CancelledOrders,
+                    (SELECT COUNT(1) FROM `CanteenOutlets` WHERE `CampusId` = @CampusId AND `Status` = 'Active') AS ActiveOutlets
+                FROM `CanteenOrders`
+                WHERE `CampusId` = @CampusId
+                  AND (@OutletId IS NULL OR @OutletId <= 0 OR `OutletId` = @OutletId);";
 
             var summary = await connection.QueryFirstOrDefaultAsync<dynamic>(
-                "sp_Canteen_GetDashboardSummary",
-                parameters,
-                commandType: CommandType.StoredProcedure);
+                sql,
+                new { CampusId = campusId, OutletId = outletId });
 
             return new DashboardSummaryDto
             {
@@ -51,27 +64,67 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
         public async Task<IEnumerable<HourlySalesDto>> GetHourlySalesAsync(int campusId, int? outletId = null)
         {
             using var connection = _connectionFactory.CreateConnection();
-            var parameters = new DynamicParameters();
-            parameters.Add("p_CampusId", campusId);
-            parameters.Add("p_OutletId", outletId ?? 0);
+            const string sql = @"
+                SELECT 
+                    DATE_FORMAT(CONVERT_TZ(OrderDate, '+00:00', '+05:30'), '%H:00') AS Hour,
+                    COALESCE(SUM(TotalAmount), 0) AS Sales,
+                    COUNT(1) AS Orders
+                FROM `CanteenOrders`
+                WHERE `CampusId` = @CampusId
+                  AND DATE(CONVERT_TZ(OrderDate, '+00:00', '+05:30')) = DATE(CONVERT_TZ(UTC_TIMESTAMP(), '+00:00', '+05:30'))
+                  AND `Status` != 'Cancelled'
+                  AND (@OutletId IS NULL OR @OutletId <= 0 OR `OutletId` = @OutletId)
+                GROUP BY DATE_FORMAT(CONVERT_TZ(OrderDate, '+00:00', '+05:30'), '%H:00')
+                ORDER BY Hour ASC;";
 
             return await connection.QueryAsync<HourlySalesDto>(
-                "sp_Canteen_GetHourlySales",
-                parameters,
-                commandType: CommandType.StoredProcedure);
+                sql,
+                new { CampusId = campusId, OutletId = outletId });
         }
 
         public async Task<IEnumerable<LiveOrderDto>> GetLiveOrdersAsync(int campusId, int? outletId = null)
         {
             using var connection = _connectionFactory.CreateConnection();
-            var parameters = new DynamicParameters();
-            parameters.Add("p_CampusId", campusId);
-            parameters.Add("p_OutletId", outletId ?? 0);
+            const string sql = @"
+                SELECT 
+                    o.OrderId,
+                    o.OrderId AS Id,
+                    o.Token,
+                    o.CustomerName,
+                    o.CustomerName AS Customer,
+                    o.CustomerRole,
+                    co.Name AS OutletName,
+                    co.Code AS OutletCode,
+                    (SELECT COUNT(1) FROM `CanteenOrderItems` oi WHERE oi.OrderId = o.OrderId) AS ItemCount,
+                    o.TotalAmount,
+                    o.TotalAmount AS Total,
+                    o.Status,
+                    o.OrderDate,
+                    COALESCE((SELECT pt.Status FROM `CanteenPaymentTransactions` pt WHERE pt.OrderId = o.OrderId ORDER BY pt.PaidAt DESC LIMIT 1), 'Pending') AS PaymentStatus,
+                    COALESCE((SELECT pt.Method FROM `CanteenPaymentTransactions` pt WHERE pt.OrderId = o.OrderId ORDER BY pt.PaidAt DESC LIMIT 1), '') AS PaymentMethod,
+                    CONCAT(TIMESTAMPDIFF(MINUTE, o.OrderDate, UTC_TIMESTAMP()), 'm') AS ElapsedTime,
+                    CONCAT(TIMESTAMPDIFF(MINUTE, o.OrderDate, UTC_TIMESTAMP()), 'm') AS Slot,
+                    DATE_FORMAT(CONVERT_TZ(o.OrderDate, '+00:00', '+05:30'), '%h:%i %p') AS OrderTime
+                FROM `CanteenOrders` o
+                INNER JOIN `CanteenOutlets` co ON o.OutletId = co.OutletId
+                WHERE o.CampusId = @CampusId
+                  AND o.Status IN ('Placed', 'Accepted', 'Preparing', 'Ready for Pickup', 'Ready')
+                  AND (@OutletId IS NULL OR @OutletId <= 0 OR o.OutletId = @OutletId)
+                ORDER BY 
+                    CASE o.Status
+                        WHEN 'Preparing' THEN 1
+                        WHEN 'Ready for Pickup' THEN 2
+                        WHEN 'Ready' THEN 2
+                        WHEN 'Accepted' THEN 3
+                        WHEN 'Placed' THEN 4
+                        ELSE 5
+                    END,
+                    o.OrderDate DESC
+                LIMIT 20;";
 
             var orders = (await connection.QueryAsync<LiveOrderDto>(
-                "sp_Canteen_GetLiveOrders",
-                parameters,
-                commandType: CommandType.StoredProcedure))
+                sql,
+                new { CampusId = campusId, OutletId = outletId }))
                 .Where(o => string.Equals(o.Status, "Placed", StringComparison.OrdinalIgnoreCase)
                          || string.Equals(o.Status, "Accepted", StringComparison.OrdinalIgnoreCase)
                          || string.Equals(o.Status, "Preparing", StringComparison.OrdinalIgnoreCase)
@@ -115,27 +168,65 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
         public async Task<IEnumerable<TopSellingItemDto>> GetTopSellingItemsAsync(int campusId, int? outletId = null)
         {
             using var connection = _connectionFactory.CreateConnection();
-            var parameters = new DynamicParameters();
-            parameters.Add("p_CampusId", campusId);
-            parameters.Add("p_OutletId", outletId ?? 0);
+            const string sql = @"
+                SELECT 
+                    mi.MenuItemId AS Id,
+                    mi.Code,
+                    mi.Name,
+                    cat.Name AS Category,
+                    mi.FoodType,
+                    CAST(COALESCE(SUM(oi.Quantity), 0) AS SIGNED) AS Count,
+                    CAST(COALESCE(SUM(oi.Quantity), 0) AS SIGNED) AS QtySold,
+                    COALESCE(SUM(oi.TotalPrice), 0) AS Revenue
+                FROM `CanteenOrderItems` oi
+                INNER JOIN `CanteenOrders` o ON oi.OrderId = o.OrderId
+                INNER JOIN `CanteenMenuItems` mi ON oi.MenuItemId = mi.MenuItemId
+                INNER JOIN `CanteenCategories` cat ON mi.CategoryId = cat.CategoryId
+                WHERE o.CampusId = @CampusId
+                  AND o.Status != 'Cancelled'
+                  AND (@OutletId IS NULL OR @OutletId <= 0 OR o.OutletId = @OutletId)
+                GROUP BY mi.MenuItemId, mi.Code, mi.Name, cat.Name, mi.FoodType
+                ORDER BY QtySold DESC
+                LIMIT 5;";
 
             return await connection.QueryAsync<TopSellingItemDto>(
-                "sp_Canteen_GetTopSellingItems",
-                parameters,
-                commandType: CommandType.StoredProcedure);
+                sql,
+                new { CampusId = campusId, OutletId = outletId });
         }
 
         public async Task<IEnumerable<StockAlertDto>> GetStockAlertsAsync(int campusId, int? outletId = null)
         {
             using var connection = _connectionFactory.CreateConnection();
-            var parameters = new DynamicParameters();
-            parameters.Add("p_CampusId", campusId);
-            parameters.Add("p_OutletId", outletId ?? 0);
+            const string sql = @"
+                SELECT 
+                    i.ItemId AS Id,
+                    i.ItemId,
+                    i.OutletId,
+                    COALESCE(co.Name, 'Central Warehouse') AS Outlet,
+                    COALESCE(co.Name, 'Central Warehouse') AS OutletName,
+                    i.IngredientName AS Ingredient,
+                    i.IngredientName,
+                    i.AvailableQuantity,
+                    CONCAT(i.AvailableQuantity, ' ', i.Unit) AS Available,
+                    i.Unit,
+                    i.ReorderLevel,
+                    CASE 
+                        WHEN i.ExpiryDate IS NOT NULL AND i.ExpiryDate < CURDATE() THEN 'Expired'
+                        WHEN i.AvailableQuantity <= 0 THEN 'Out of Stock'
+                        WHEN i.AvailableQuantity <= i.ReorderLevel THEN 'Low Stock'
+                        ELSE COALESCE(i.Status, 'Low Stock')
+                    END AS Status
+                FROM `CanteenInventoryItems` i
+                LEFT JOIN `CanteenOutlets` co ON i.OutletId = co.OutletId
+                WHERE i.CampusId = @CampusId
+                  AND (@OutletId IS NULL OR @OutletId <= 0 OR i.OutletId = @OutletId)
+                  AND (i.AvailableQuantity <= i.ReorderLevel OR i.Status IN ('Low Stock', 'Out of Stock', 'Expired') OR (i.ExpiryDate IS NOT NULL AND i.ExpiryDate <= CURDATE()))
+                ORDER BY i.AvailableQuantity ASC
+                LIMIT 20;";
 
             return await connection.QueryAsync<StockAlertDto>(
-                "sp_Canteen_GetStockAlerts",
-                parameters,
-                commandType: CommandType.StoredProcedure);
+                sql,
+                new { CampusId = campusId, OutletId = outletId });
         }
 
         public async Task<IEnumerable<OutletSalesDto>> GetOutletSalesAsync(int campusId)

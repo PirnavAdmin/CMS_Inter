@@ -3,7 +3,7 @@ import { orderService } from '../services/orderService';
 import { useToast } from '../../../../app/providers/ToastProvider';
 import { notifyOrderStatusUpdated } from '../../../../utils/orderSync';
 
-export const useOrders = ({ _localDemoMode = false } = {}) => {
+export const useOrders = ({ _localDemoMode = false, outletId = 'ALL' } = {}) => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -13,7 +13,10 @@ export const useOrders = ({ _localDemoMode = false } = {}) => {
     try {
       setLoading(true);
       setError(null);
-      const data = await orderService.getAll();
+      const params = (outletId && outletId !== 'ALL')
+        ? { outletId: Number(outletId) }
+        : {};
+      const data = await orderService.getAll(params);
       setOrders(data);
     } catch (err) {
       console.error('Failed to load orders:', err);
@@ -22,7 +25,7 @@ export const useOrders = ({ _localDemoMode = false } = {}) => {
     } finally {
       setLoading(false);
     }
-  }, [toastError]);
+  }, [outletId, toastError]);
 
   useEffect(() => {
     loadOrders();

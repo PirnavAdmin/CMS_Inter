@@ -54,6 +54,11 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                     }
                 }
 
+                if (outletId.HasValue && outletId.Value > 0)
+                {
+                    orders = orders.Where(o => o.OutletId == outletId.Value).ToList();
+                }
+
                 return orders;
             }
             catch

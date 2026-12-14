@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Canteen.Menu;
 using CollegeManagement.API.Helpers.Canteen;
@@ -46,6 +46,11 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                     },
                     splitOn: "CategoryId,OutletId",
                     commandType: CommandType.StoredProcedure);
+
+                if (filter?.OutletId is > 0)
+                {
+                    items = items.Where(m => m.OutletId == filter.OutletId.Value);
+                }
 
                 return items;
             }
