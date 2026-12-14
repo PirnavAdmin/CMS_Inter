@@ -1,6 +1,7 @@
 using System.Text.Json;
 using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Canteen.Menu;
+using CollegeManagement.API.Helpers.Canteen;
 using CollegeManagement.API.Models.Canteen;
 using CollegeManagement.API.Repositories.Interfaces.Canteen;
 using CollegeManagement.API.Services.Interfaces.Canteen;
@@ -150,13 +151,26 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 if (cat != null) item.CategoryId = cat.CategoryId;
             }
 
+            var previousDailyCapacity = item.DailyCapacity;
+            var extraToday = Math.Max(0, item.ExtraCapacityToday);
+            var soldToday = Math.Max(0, (previousDailyCapacity + extraToday) - item.RemainingCapacity);
+
             item.Name = dto.Name.Trim();
             item.Description = dto.Description?.Trim();
             item.FoodType = dto.FoodType;
             item.Price = dto.Price;
             item.DiscountPercent = dto.DiscountPercent;
             item.DailyCapacity = dto.DailyCapacity;
+            item.RemainingCapacity = Math.Clamp((dto.DailyCapacity + extraToday) - soldToday, 0, dto.DailyCapacity + extraToday);
             item.Availability = dto.Availability ?? item.Availability;
+            if (item.RemainingCapacity <= 0)
+            {
+                item.Availability = "SoldOut";
+            }
+            else if (string.Equals(item.Availability, "SoldOut", StringComparison.OrdinalIgnoreCase))
+            {
+                item.Availability = "Available";
+            }
             item.Status = dto.Status ?? item.Status;
             item.PublicationStatus = dto.PublicationStatus ?? item.PublicationStatus;
             item.ServingSize = dto.ServingSize;
@@ -300,6 +314,48 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             return resetCount;
         }
 
+        public async Task<MenuItemDto> RestockTodayAsync(int id, int addPortions, int campusId, string performedBy)
+        {
+            if (addPortions <= 0)
+            {
+                throw new InvalidOperationException("Portions to add must be greater than zero.");
+            }
+
+            var item = await _repository.GetByIdAsync(id, campusId);
+            if (item == null)
+            {
+                throw new KeyNotFoundException($"Menu item with ID {id} was not found.");
+            }
+
+            var todayIst = IndianTime.Today;
+            if (item.LastResetDate == null || item.LastResetDate.Value.Date < todayIst)
+            {
+                item.RemainingCapacity = item.DailyCapacity;
+                item.ExtraCapacityToday = 0;
+                item.LastResetDate = todayIst;
+            }
+
+            var beforeRemaining = item.RemainingCapacity;
+            item.RemainingCapacity = Math.Max(0, item.RemainingCapacity) + addPortions;
+            item.ExtraCapacityToday = Math.Max(0, item.ExtraCapacityToday) + addPortions;
+            item.Availability = "Available";
+            item.UpdatedAt = DateTime.UtcNow;
+
+            var updated = await _repository.UpdateAsync(item);
+
+            await _auditService.LogActionAsync(
+                campusId,
+                item.OutletId,
+                performedBy,
+                "RESTOCK_MENU_ITEM",
+                "CanteenMenuItem",
+                item.MenuItemId.ToString(),
+                $"Same-day restock for '{item.Name}': +{addPortions} portions ({beforeRemaining} -> {item.RemainingCapacity}, today's total={item.DailyCapacity + item.ExtraCapacityToday}). Original daily capacity remains {item.DailyCapacity} (resets tomorrow)."
+            );
+
+            return MapToDto(updated);
+        }
+
         private static MenuItemDto MapToDto(CanteenMenuItem m) => new()
         {
             Id = m.MenuItemId,
@@ -314,7 +370,8 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             Price = m.Price,
             DiscountPercent = m.DiscountPercent,
             DailyCapacity = m.DailyCapacity,
-            RemainingCapacity = m.RemainingCapacity,
+            RemainingCapacity = Math.Max(0, m.RemainingCapacity),
+            ExtraCapacityToday = Math.Max(Math.Max(0, m.ExtraCapacityToday), Math.Max(0, m.RemainingCapacity - m.DailyCapacity)),
             LastResetDate = m.LastResetDate,
             Availability = m.Availability,
             Status = m.Status,

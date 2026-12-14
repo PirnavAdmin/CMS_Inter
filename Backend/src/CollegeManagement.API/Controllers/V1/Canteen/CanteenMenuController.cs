@@ -159,6 +159,33 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             return Ok(CanteenApiResponse<bool>.SuccessResponse(true, "Menu item deleted successfully."));
         }
 
+        [HttpPost("{id}/restock")]
+        [Authorize(Policy = "RequireCanteenAdmin")]
+        public async Task<IActionResult> RestockToday(int id, [FromBody] RestockMenuItemDto dto)
+        {
+            if (!ModelState.IsValid)
+            {
+                var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
+                return BadRequest(CanteenApiResponse<string>.ErrorResponse("Validation failed.", errors));
+            }
+
+            try
+            {
+                var campusId = User.ResolveCampusId(Request);
+                var userName = User.ResolveUserName();
+                var updated = await _menuService.RestockTodayAsync(id, dto.AddPortions, campusId, userName);
+                return Ok(CanteenApiResponse<MenuItemDto>.SuccessResponse(updated, $"Added {dto.AddPortions} portions for today. Resets to {updated.DailyCapacity} tomorrow morning."));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+            }
+        }
+
         [HttpPost("reset-capacity")]
         [Authorize(Policy = "RequireCanteenAdmin")]
         public async Task<IActionResult> ResetDailyCapacity([FromQuery] bool force = false)

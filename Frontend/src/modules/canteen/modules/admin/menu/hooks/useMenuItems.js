@@ -118,6 +118,21 @@ export const useMenuItems = (selectedOutlet = 'ALL') => {
     }
   }, [loadMenuItems, success, toastError]);
 
+  const restockMenuItem = useCallback(async (id, addPortions) => {
+    try {
+      const updated = await menuService.restockToday(id, addPortions);
+      setMenuItems(prev => prev.map(item => (item.id === id || String(item.id) === String(id) || item.menuItemId === id || String(item.menuItemId) === String(id)) ? updated : item));
+      success(
+        'Restocked for Today',
+        `Added +${addPortions} portions to "${updated.name}". Today's remaining: ${updated.remainingCapacity} (resets to ${updated.dailyCapacity} tomorrow).`
+      );
+      return updated;
+    } catch (err) {
+      toastError('Restock Failed', err.message);
+      throw err;
+    }
+  }, [success, toastError]);
+
   return {
     menuItems,
     loading,
@@ -128,6 +143,7 @@ export const useMenuItems = (selectedOutlet = 'ALL') => {
     togglePublish,
     deleteItem,
     resetDailyCapacity,
+    restockMenuItem,
     refreshMenu: loadMenuItems
   };
 };

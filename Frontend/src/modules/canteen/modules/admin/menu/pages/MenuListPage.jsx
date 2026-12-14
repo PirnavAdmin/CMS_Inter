@@ -22,7 +22,8 @@ export const MenuListPage = () => {
     toggleStatus,
     togglePublish,
     deleteItem,
-    resetDailyCapacity
+    resetDailyCapacity,
+    restockMenuItem
   } = useMenuItems(globalOutlet || 'ALL');
 
   // Filters state (syncs with global navbar outlet)
@@ -46,6 +47,9 @@ export const MenuListPage = () => {
   const [viewingItem, setViewingItem] = useState(null);
   const [itemToToggle, setItemToToggle] = useState(null);
   const [itemToDelete, setItemToDelete] = useState(null);
+  const [itemToRestock, setItemToRestock] = useState(null);
+  const [restockPortions, setRestockPortions] = useState('10');
+  const [restockError, setRestockError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   // Filtered menu items
@@ -134,6 +138,32 @@ export const MenuListPage = () => {
     }
   };
 
+  const handleOpenRestock = (item) => {
+    setItemToRestock(item);
+    setRestockPortions('10');
+    setRestockError('');
+  };
+
+  const handleConfirmRestock = async (e) => {
+    e.preventDefault();
+    if (!itemToRestock) return;
+    const qty = Number(restockPortions);
+    if (!Number.isInteger(qty) || qty < 1 || qty > 10000) {
+      setRestockError('Please enter a valid whole number of portions (1 – 10000).');
+      return;
+    }
+    try {
+      setSubmitting(true);
+      setRestockError('');
+      await restockMenuItem(itemToRestock.id ?? itemToRestock.menuItemId, qty);
+      setItemToRestock(null);
+    } catch (err) {
+      setRestockError(err.message || 'Failed to restock item.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -184,6 +214,7 @@ export const MenuListPage = () => {
         onToggleStatus={(item) => setItemToToggle(item)}
         onTogglePublish={(item) => togglePublish(item.id)}
         onDelete={(item) => setItemToDelete(item)}
+        onRestock={handleOpenRestock}
         footer={
           <Pagination
             currentPage={currentPage}
@@ -240,6 +271,99 @@ export const MenuListPage = () => {
           message={`Are you sure you want to delete "${itemToDelete.name}" (${itemToDelete.code})? If this item has existing historical orders, the institutional policy will prevent hard deletion and recommend deactivation instead.`}
           confirmText="Delete Item"
         />
+      )}
+
+      {/* Restock (Today Only) Modal */}
+      {itemToRestock && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 100,
+            padding: '16px'
+          }}
+        >
+          <form
+            onSubmit={handleConfirmRestock}
+            style={{
+              width: '100%',
+              maxWidth: '420px',
+              backgroundColor: 'var(--modal-bg, #ffffff)',
+              color: 'var(--text-primary)',
+              borderRadius: '12px',
+              border: '1px solid var(--border-color)',
+              boxShadow: 'var(--shadow-modal)',
+              padding: '20px'
+            }}
+          >
+            <h3 style={{ margin: '0 0 6px 0', fontSize: '16px', fontWeight: 700 }}>
+              Restock for Today: {itemToRestock.name}
+            </h3>
+            <p style={{ margin: '0 0 14px 0', fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+              Added portions apply for <strong>today only</strong>. Tomorrow morning, remaining stock automatically resets to the original daily capacity (<strong>{itemToRestock.dailyCapacity}</strong>).
+            </p>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px', marginBottom: '14px', padding: '10px', borderRadius: '8px', backgroundColor: 'var(--bg-muted)' }}>
+              <div>
+                <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Remaining</div>
+                <div style={{ fontSize: '15px', fontWeight: 700 }}>{itemToRestock.remainingCapacity ?? 0}</div>
+              </div>
+              <div>
+                <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Today&apos;s Total</div>
+                <div style={{ fontSize: '15px', fontWeight: 700 }}>
+                  {(itemToRestock.effectiveDailyCapacity ?? ((itemToRestock.dailyCapacity || 0) + (itemToRestock.extraCapacityToday || 0))) + (Number(restockPortions) > 0 ? Number(restockPortions) : 0)}
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Tomorrow Reset</div>
+                <div style={{ fontSize: '15px', fontWeight: 700 }}>{itemToRestock.dailyCapacity}</div>
+              </div>
+            </div>
+
+            <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '6px' }}>
+              Portions to Add Today *
+            </label>
+            <input
+              type="number"
+              min="1"
+              max="10000"
+              step="1"
+              value={restockPortions}
+              onChange={(e) => { setRestockPortions(e.target.value); setRestockError(''); }}
+              style={{
+                width: '100%',
+                height: '38px',
+                padding: '0 12px',
+                borderRadius: '8px',
+                border: '1px solid var(--border-color)',
+                fontSize: '14px',
+                fontWeight: 700,
+                backgroundColor: 'var(--bg-app)',
+                color: 'var(--text-primary)'
+              }}
+              autoFocus
+            />
+
+            {restockError && (
+              <div style={{ marginTop: '8px', fontSize: '12px', color: '#dc2626', fontWeight: 600 }}>
+                {restockError}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '18px' }}>
+              <Button type="button" variant="secondary" disabled={submitting} onClick={() => setItemToRestock(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" loading={submitting}>
+                Add Portions Today
+              </Button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

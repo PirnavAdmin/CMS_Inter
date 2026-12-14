@@ -45,6 +45,9 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 return new PublicPaymentConfigDto();
             }
 
+            var minTopUp = payment.WalletMinTopUpAmount > 0 ? payment.WalletMinTopUpAmount : 50.00m;
+            var maxTopUp = payment.WalletMaxTopUpAmount > minTopUp ? payment.WalletMaxTopUpAmount : 5000.00m;
+
             return new PublicPaymentConfigDto
             {
                 UpiEnabled = payment.UpiEnabled,
@@ -55,8 +58,8 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 GatewayKeyId = payment.GatewayKeyId,
                 CampusWalletEnabled = payment.CampusWalletEnabled,
                 CampusWalletMaxBalance = payment.CampusWalletMaxBalance > 0 ? payment.CampusWalletMaxBalance : 10000.00m,
-                WalletMinTopUpAmount = payment.WalletMinTopUpAmount > 0 ? payment.WalletMinTopUpAmount : 50.00m,
-                WalletMaxTopUpAmount = payment.WalletMaxTopUpAmount > 0 ? payment.WalletMaxTopUpAmount : 5000.00m,
+                WalletMinTopUpAmount = minTopUp,
+                WalletMaxTopUpAmount = maxTopUp,
                 WalletIsTransferable = payment.WalletIsTransferable,
                 WalletNonRefundableNotice = string.IsNullOrWhiteSpace(payment.WalletNonRefundableNotice)
                     ? "Wallet balance is non-refundable (no cash or bank withdrawal). Balances are transferable between campus users and carried forward across academic semesters."
@@ -69,6 +72,12 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
 
         public async Task<PaymentSettingsDto> UpdatePaymentSettingsAsync(PaymentSettingsDto dto, int campusId, string performedBy)
         {
+            if (dto.WalletMinTopUpAmount <= 0) dto.WalletMinTopUpAmount = 50.00m;
+            if (dto.WalletMaxTopUpAmount <= dto.WalletMinTopUpAmount)
+            {
+                throw new InvalidOperationException($"Maximum wallet top-up amount (₹{dto.WalletMaxTopUpAmount:F0}) must be greater than minimum top-up amount (₹{dto.WalletMinTopUpAmount:F0}).");
+            }
+
             var setting = new CanteenSetting
             {
                 CampusId = campusId,

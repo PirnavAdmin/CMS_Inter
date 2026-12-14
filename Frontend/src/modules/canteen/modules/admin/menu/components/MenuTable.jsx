@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Edit, Power, Globe, GlobeLock, Trash2, Utensils, MoreVertical } from 'lucide-react';
+import { Edit, Power, Globe, GlobeLock, Trash2, Utensils, MoreVertical, PackagePlus } from 'lucide-react';
 import { DataTable } from '../../../../components/tables/DataTable';
 import { StatusBadge } from '../../../../components/common/StatusBadge';
 import { formatCurrency, formatNumber } from '../../../../utils/formatters';
@@ -13,6 +13,7 @@ export const MenuTable = ({
   onToggleStatus,
   onTogglePublish,
   onDelete,
+  onRestock,
   footer
 }) => {
   const [popoverState, setPopoverState] = useState(null);
@@ -232,16 +233,19 @@ export const MenuTable = ({
       header: 'Capacity',
       width: '100px',
       render: (val, row) => {
-        const remaining = row.remainingCapacity ?? val;
-        const percent = Math.min(100, Math.round((remaining / (val || 1)) * 100));
+        const baseCap = Number(val || 0);
+        const remaining = Number(row.remainingCapacity ?? baseCap);
+        const extraToday = Math.max(0, Number(row.extraCapacityToday || 0), Math.max(0, remaining - baseCap));
+        const effectiveTotal = Math.max(Number(row.effectiveDailyCapacity ?? (baseCap + extraToday)), remaining);
+        const percent = Math.min(100, Math.round((remaining / (effectiveTotal || 1)) * 100));
         return (
           <div style={{ fontSize: '11px', color: 'var(--text-secondary)', whiteSpace: 'nowrap', minWidth: '85px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-              <span><strong>{formatNumber(remaining)}</strong>/{formatNumber(val)}</span>
+              <span><strong>{formatNumber(remaining)}</strong>/{formatNumber(effectiveTotal)}</span>
               <span style={{ color: 'var(--text-muted)' }}>{percent}%</span>
             </div>
             <div
-              title={`${remaining} of ${val} portions remaining`}
+              title={extraToday > 0 ? `${remaining} of ${effectiveTotal} remaining today (Base: ${val} + Restocked: ${extraToday})` : `${remaining} of ${effectiveTotal} portions remaining`}
               style={{
                 width: '100%',
                 height: '5px',
@@ -257,6 +261,34 @@ export const MenuTable = ({
                 borderRadius: '999px'
               }} />
             </div>
+            {extraToday > 0 && (
+              <div style={{ marginTop: '3px', fontSize: '10px', color: '#047857', fontWeight: 600 }}>
+                +{extraToday} today (Base {formatNumber(val)})
+              </div>
+            )}
+            {(remaining <= 0 || row.availability === 'SoldOut') && onRestock && (
+              <button
+                type="button"
+                onClick={() => onRestock(row)}
+                style={{
+                  marginTop: '4px',
+                  padding: '2px 6px',
+                  fontSize: '10px',
+                  fontWeight: 700,
+                  borderRadius: '4px',
+                  border: '1px solid #059669',
+                  backgroundColor: '#ecfdf5',
+                  color: '#047857',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '3px'
+                }}
+                title="Add portions for today only (resets tomorrow)"
+              >
+                <PackagePlus size={10} /> Restock
+              </button>
+            )}
           </div>
         );
       }
@@ -393,6 +425,36 @@ export const MenuTable = ({
               gap: '2px'
             }}
           >
+            {onRestock && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPopoverState(null);
+                  onRestock(targetRow);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '7px 10px',
+                  borderRadius: 'var(--border-radius-sm)',
+                  border: 'none',
+                  background: 'none',
+                  color: '#047857',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  width: '100%',
+                  textAlign: 'left'
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--bg-muted)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+              >
+                <PackagePlus size={14} />
+                <span>Restock (Today Only)</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => {
