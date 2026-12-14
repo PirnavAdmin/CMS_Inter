@@ -1,5 +1,5 @@
 import React from 'react';
-import { RefreshCw, Store, Clock } from 'lucide-react';
+import { RefreshCw, Store, Clock, WifiOff, ServerCrash, AlertTriangle } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { getAuthUser } from '@/modules/auth/authStorage.js';
 import { isCanteenManagerRole } from '@/routes/ProtectedRoute.jsx';
@@ -38,6 +38,11 @@ export const DashboardPage = () => {
 
   const {
     loading,
+    error,
+    isOnline,
+    connectionStatus,
+    backendStatus,
+    hasValidatedConnection,
     summary,
     salesData,
     liveOrders,
@@ -48,6 +53,153 @@ export const DashboardPage = () => {
     lastUpdated,
     refreshDashboard
   } = useDashboard(selectedOutlet);
+
+  if (connectionStatus === 'checking' && !hasValidatedConnection) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        style={{
+          minHeight: '380px',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '14px',
+          padding: '40px 24px',
+          backgroundColor: 'var(--bg-surface)',
+          borderRadius: '14px',
+          border: '1px solid var(--border-color)',
+          textAlign: 'center'
+        }}
+      >
+        <RefreshCw size={28} className="animate-spin" style={{ color: 'var(--color-primary)' }} />
+        <div>
+          <h2 style={{ margin: '0 0 6px 0', fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>
+            Verifying Backend Connection
+          </h2>
+          <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--text-secondary)' }}>
+            Checking internet connectivity and live canteen server health before loading dashboard data...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (connectionStatus !== 'connected') {
+    const isOffline = !isOnline || connectionStatus === 'offline';
+    const IconComp = isOffline ? WifiOff : connectionStatus === 'server_error' ? AlertTriangle : ServerCrash;
+
+    return (
+      <div
+        role="alert"
+        style={{
+          minHeight: '420px',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '18px',
+          padding: '44px 24px',
+          backgroundColor: 'var(--bg-surface)',
+          borderRadius: '14px',
+          border: '1px solid var(--color-danger-border, #fecaca)',
+          boxShadow: '0 8px 28px rgba(15, 23, 42, 0.06)',
+          textAlign: 'center',
+          maxWidth: '640px',
+          margin: '24px auto'
+        }}
+      >
+        <div
+          style={{
+            width: '60px',
+            height: '60px',
+            borderRadius: '50%',
+            backgroundColor: 'var(--color-danger-bg, #fef2f2)',
+            border: '1px solid var(--color-danger-border, #fecaca)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'var(--color-danger-text, #dc2626)'
+          }}
+        >
+          <IconComp size={28} />
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <h2 style={{ margin: 0, fontSize: '21px', fontWeight: 700, color: 'var(--text-primary)' }}>
+            Connection Unavailable
+          </h2>
+          <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.6, color: 'var(--text-secondary)' }}>
+            Unable to connect to the server. Please check your internet connection and try again.
+          </p>
+          {error && error !== 'Unable to connect to the server. Please check your internet connection and try again.' && (
+            <p style={{ margin: '4px 0 0 0', fontSize: '12.5px', color: 'var(--color-danger-text, #dc2626)', fontWeight: 600 }}>
+              {error}
+            </p>
+          )}
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '12px',
+            padding: '12px 16px',
+            borderRadius: '10px',
+            backgroundColor: 'var(--bg-app)',
+            border: '1px solid var(--border-color)',
+            width: '100%'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px' }}>
+            <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Connection Status:</span>
+            <span
+              style={{
+                padding: '2px 9px',
+                borderRadius: '999px',
+                fontWeight: 700,
+                fontSize: '11.5px',
+                backgroundColor: isOnline ? 'var(--color-success-bg, #dcfce7)' : 'var(--color-danger-bg, #fee2e2)',
+                color: isOnline ? 'var(--color-success-text, #166534)' : 'var(--color-danger-text, #991b1b)'
+              }}
+            >
+              {isOnline ? 'Online' : 'Offline'}
+            </span>
+          </div>
+
+          <span style={{ color: 'var(--border-color)' }}>|</span>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px' }}>
+            <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Backend Server Status:</span>
+            <span
+              style={{
+                padding: '2px 9px',
+                borderRadius: '999px',
+                fontWeight: 700,
+                fontSize: '11.5px',
+                backgroundColor: 'var(--color-danger-bg, #fee2e2)',
+                color: 'var(--color-danger-text, #991b1b)'
+              }}
+            >
+              {backendStatus || 'Unreachable'}
+            </span>
+          </div>
+        </div>
+
+        <Button
+          variant="primary"
+          icon={RefreshCw}
+          onClick={refreshDashboard}
+          loading={loading}
+        >
+          Retry Connection
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div>

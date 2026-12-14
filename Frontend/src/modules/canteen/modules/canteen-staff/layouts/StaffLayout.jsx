@@ -13,6 +13,7 @@ import staffIcon from '@/assets/dashboard-3d/teaching-staff.png';
 import boardAcademicYearIcon from '@/assets/sidebar-3d/board-academic-year.png';
 import { STAFF_NAV_CONFIG } from '../constants/staffNavigation';
 import StaffOrderNotificationCard from '../components/StaffOrderNotificationCard';
+import { CanteenNavbarOutletPill } from '../../../components/common/CanteenNavbarOutletPill';
 
 const STAFF_ICON_MAP = {
   LayoutDashboard: dashboardIcon,
@@ -47,6 +48,7 @@ export const StaffLayout = () => {
       profilePath="/canteen-staff-dashboard/profile"
       settingsPath="/canteen-staff-dashboard/settings"
       showBoardSelector={false}
+      extraSelectorsSlot={<CanteenNavbarOutletPill allowSwitch={false} />}
       hidePageHeader
     >
       <div className="canteen-staff-cms-content">

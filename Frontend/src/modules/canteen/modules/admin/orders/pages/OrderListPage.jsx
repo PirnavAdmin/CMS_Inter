@@ -21,6 +21,8 @@ import { subscribeToOrderSync } from '../../../../utils/orderSync';
 
 export const OrderListPage = ({ cashierMode = false }) => {
   const { user } = useAuth();
+  const { selectedOutlet: globalOutlet, setSelectedOutlet: setGlobalOutlet } = useCanteens();
+  const activeOutletId = cashierMode && user?.outletId ? String(user.outletId) : (globalOutlet || 'ALL');
   const {
     orders,
     loading,
@@ -28,9 +30,7 @@ export const OrderListPage = ({ cashierMode = false }) => {
     cancelOrder,
     processRefund,
     refreshOrders
-  } = useOrders({ localDemoMode: cashierMode });
-
-  const { selectedOutlet: globalOutlet, setSelectedOutlet: setGlobalOutlet } = useCanteens();
+  } = useOrders({ localDemoMode: cashierMode, outletId: activeOutletId });
 
   const activeQueueStatuses = useMemo(
     () => [ORDER_STATUS.PLACED, ORDER_STATUS.ACCEPTED, ORDER_STATUS.PREPARING, ORDER_STATUS.READY_FOR_PICKUP],
