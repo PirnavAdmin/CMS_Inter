@@ -57,6 +57,48 @@ function Table({ columns, result, page, setPage }) {
   const rows = result?.items || []; const totalPages = Math.max(1, result?.totalPages || 1); const current = result?.pageNumber || page;
   return <><div className="cms-table-wrap"><table className="cms-table"><thead><tr>{columns.map((c) => <th key={c.label}>{c.label}</th>)}</tr></thead><tbody>{rows.map((row, i) => <tr key={row.teachingPlanId || row.syllabusId || i}>{columns.map((c) => <td key={c.label}>{c.render ? c.render(row) : row[c.key] ?? "—"}</td>)}</tr>)}{!rows.length && <tr><td colSpan={columns.length}>No matching records.</td></tr>}</tbody></table></div><div className="cms-syllabus-pagination"><button className="cms-btn cms-btn-ghost" disabled={current <= 1} onClick={() => setPage(current - 1)}>Previous</button><span>Page {current} of {totalPages}</span><button className="cms-btn cms-btn-ghost" disabled={current >= totalPages} onClick={() => setPage(current + 1)}>Next</button></div></>;
 }
+function TeachingPlanGroups({ result, page, setPage, renderActions }) {
+  const [expandedSubjects, setExpandedSubjects] = useState(() => new Set());
+  const rows = result?.items || [];
+  const programs = new Map();
+  rows.forEach((row) => {
+    const programKey = String(row.programId ?? row.programName ?? "program");
+    const subjectKey = String(row.subjectId ?? row.subjectName ?? "subject");
+    if (!programs.has(programKey)) programs.set(programKey, { name: row.programName || "Program not specified", subjects: new Map() });
+    const program = programs.get(programKey);
+    if (!program.subjects.has(subjectKey)) program.subjects.set(subjectKey, { name: row.subjectName || "Subject not specified", rows: [] });
+    program.subjects.get(subjectKey).rows.push(row);
+  });
+  const totalPages = Math.max(1, result?.totalPages || 1);
+  const current = result?.pageNumber || page;
+  const toggleSubject = (key) => setExpandedSubjects((currentSet) => {
+    const next = new Set(currentSet);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+  return <>
+    <div className="cms-syllabus-plan-programs">
+      {[...programs.entries()].map(([programKey, program]) => <section className="cms-syllabus-plan-program" key={programKey}>
+        <header><Layers size={17} /><h3>{program.name}</h3><span>{program.subjects.size} {program.subjects.size === 1 ? "subject" : "subjects"}</span></header>
+        {[...program.subjects.entries()].map(([subjectKey, subject]) => {
+          const key = `${programKey}:${subjectKey}`;
+          const expanded = expandedSubjects.has(key);
+          return <article className="cms-syllabus-plan-subject" key={key}>
+            <button type="button" className="cms-syllabus-plan-subject-toggle" aria-expanded={expanded} onClick={() => toggleSubject(key)}>
+              {expanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+              <strong>{subject.name}</strong><span>{subject.rows.length} {subject.rows.length === 1 ? "chapter" : "chapters"}</span>
+            </button>
+            {expanded && <div className="cms-table-wrap"><table className="cms-table"><thead><tr>{["Chapter", "Section", "Faculty", "Planned Start", "Planned Completion", "Periods", "Progress", "Status", "Actions"].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>
+              {subject.rows.map((row) => <tr key={row.teachingPlanId}><td>{row.chapterName || "—"}</td><td>{row.sectionName || "—"}</td><td>{row.facultyName || "—"}</td><td>{date(row.plannedStartDate)}</td><td>{date(row.plannedCompletionDate)}</td><td>{row.estimatedPeriods ?? "—"}</td><td><Bar value={row.progressPercentage} /></td><td>{row.displayStatus || row.status || "—"}</td><td>{renderActions(row)}</td></tr>)}
+            </tbody></table></div>}
+          </article>;
+        })}
+      </section>)}
+      {!rows.length && <p className="cms-syllabus-plan-empty">No matching teaching plans.</p>}
+    </div>
+    <div className="cms-syllabus-pagination"><button className="cms-btn cms-btn-ghost" disabled={current <= 1} onClick={() => setPage(current - 1)}>Previous</button><span>Page {current} of {totalPages}</span><button className="cms-btn cms-btn-ghost" disabled={current >= totalPages} onClick={() => setPage(current + 1)}>Next</button></div>
+  </>;
+}
 function useLookups(scope, values, revision, enabled = true) {
   const [state, setState] = useState({ key: "", data: {}, error: "" });
   const [base, setBase] = useState({ key: "", data: {}, error: "" });
@@ -286,7 +328,7 @@ function Workspace({ scope, names }) {
   }, [editorMode, editorId]);
   const filterProgramValid = (lookup.data.programs || []).some((row) => String(row.id) === String(filters.programId));
   const filterSubjectValid = filterProgramValid && (lookup.data.subjects || []).some((row) => String(row.id) === String(filters.subjectId));
-  const query = JSON.stringify(clean({ ...scope, ...Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, key === "programId" && !filterProgramValid ? null : ["subjectId", "sectionId", "facultyStaffId"].includes(key) && !filterSubjectValid ? null : key.endsWith("Id") ? id(value) : value])), pageNumber: page, pageSize: 5, ...(tab === "setup" ? { search: searchTerm } : {}) }));
+  const query = JSON.stringify(clean({ ...scope, ...Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, key === "programId" && !filterProgramValid ? null : ["subjectId", "sectionId", "facultyStaffId"].includes(key) && !filterSubjectValid ? null : key.endsWith("Id") ? id(value) : value])), pageNumber: page, pageSize: tab === "teaching-plan" ? 100 : 5, ...(tab === "setup" ? { search: searchTerm } : {}) }));
   const requestQuery = tab === "overview" ? JSON.stringify({ ...scope, sectionPage, sectionPageSize: 5, delayedPage: delayPage, delayedPageSize: 5 }) : query;
   const dataKey = tab + ":" + requestQuery;
   const scopeKey = JSON.stringify(scope);
@@ -496,7 +538,7 @@ function Workspace({ scope, names }) {
     {tab === "overview" && data && <><Cards items={[["Total Subjects", k.totalSubjects], ["Total Chapters", k.totalChapters], ["Completed Planned Chapters", k.completedPlannedChapters], ["Pending Planned Chapters", k.pendingPlannedChapters], ["Overall Syllabus Completion", (k.overallSyllabusCompletionPercentage ?? 0) + "%"], ["Delayed Teaching Plans", k.delayedTeachingPlans]]} /><div className="cms-card cms-card-body"><h2>Subject-wise Syllabus Completion</h2><div className="cms-syllabus-subjects">{(data.subjectCompletion || []).map((s) => <div key={s.subjectId}><strong>{s.subjectName}</strong><span>{s.completedChapters} / {s.totalPlannedChapters} chapters</span><Bar value={s.completionPercentage} /></div>)}</div></div><div className="cms-card cms-card-body"><h2>Section-wise Progress</h2><Table page={sectionPage} setPage={setSectionPage} result={data.sectionProgress} columns={[{ label: "Academic Level", key: "academicLevelName" }, { label: "Group", key: "groupName" }, { label: "Program", key: "programName" }, { label: "Section", key: "sectionName" }, { label: "Subject", key: "subjectName" }, { label: "Faculty", key: "facultyName" }, { label: "Total Chapters", key: "totalChapters" }, { label: "Completed", key: "completedChapters" }, { label: "Progress", render: (r) => <Bar value={r.progressPercentage} /> }, { label: "Status", key: "status" }]} /></div><div className="cms-card cms-card-body"><h2>Delayed Teaching Plans</h2><Table page={delayPage} setPage={setDelayPage} result={data.delayedPlans} columns={[...planColumns.filter((c) => ["Subject", "Chapter", "Section", "Faculty", "Planned Completion", "Progress", "Status"].includes(c.label)), { label: "Days Overdue", key: "daysOverdue" }]} /></div></>}
     {tab !== "overview" && <div className="cms-card" aria-busy={loading}><div className="cms-card-head"><h2>{tabs.find(([key]) => key === tab)?.[1]}</h2>{loading && <span className="cms-syllabus-refresh-status" role="status">{data ? "Updating results…" : "Loading…"}</span>}{tab === "setup" && <button className="cms-btn cms-btn-primary" onClick={beginAddSyllabus}><Plus size={15} /> Add Syllabus</button>}{tab === "teaching-plan" && <button className="cms-btn cms-btn-primary" onClick={() => { setError(""); setPlanForm({ ...blank(), syllabusId: "", chapterId: "", plannedStartDate: "", plannedCompletionDate: "", estimatedPeriods: "", remarks: "", allChapters: false, chapterPeriods: {}, completedChapterIds: [] }); }}><Plus size={15} /> Add Teaching Plan</button>}</div><div className="cms-card-body">{tab === "setup" && <label className="cms-field cms-syllabus-search">Search<input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search syllabus or subject" /></label>}{lookup.error && <p className="cms-alert cms-alert-error">{lookup.error}</p>}<Filters values={filters} setValues={(fn) => { setFilters(fn); setPage(1); }} lookup={lookup.data} plan={tab !== "setup"} filter />
       {data && tab === "setup" && <Table page={page} setPage={setPage} result={data} columns={[{ label: "Subject", key: "subjectName" }, { label: "Academic Level", key: "academicLevelName" }, { label: "Group", key: "groupName" }, { label: "Program", key: "programName" }, { label: "Version", key: "version" }, { label: "Chapters", key: "chapterCount" }, { label: "Topics", key: "topicCount" }, { label: "Periods", key: "totalEstimatedPeriods" }, { label: "Last Updated", key: "lastUpdated" }, { label: "Status", key: "status" }, { label: "Actions", render: (r) => action(r, "syllabus") }]} />}
-      {data && tab === "teaching-plan" && <><Cards items={[["Total Teaching Plans", k.totalTeachingPlans], ["Not Started", k.notStartedCount], ["In Progress", k.inProgressCount], ["Completed", k.completedCount], ["Delayed", k.delayedCount]]} /><Table page={page} setPage={setPage} result={data.plans} columns={[...planColumns, { label: "Actions", render: (r) => action(r, "plan") }]} /></>}
+      {data && tab === "teaching-plan" && <><Cards items={[["Total Teaching Plans", k.totalTeachingPlans], ["Not Started", k.notStartedCount], ["In Progress", k.inProgressCount], ["Completed", k.completedCount], ["Delayed", k.delayedCount]]} /><TeachingPlanGroups page={page} setPage={setPage} result={data.plans} renderActions={(row) => action(row, "plan")} /></>}
       {data && tab === "progress" && <><Cards items={[["Total Planned Chapters", k.totalPlannedChapters], ["Completed", k.completedCount], ["In Progress", k.inProgressCount], ["Not Started", k.notStartedCount], ["Overall Completion", (k.overallCompletionPercentage ?? 0) + "%"]]} /><Table page={page} setPage={setPage} result={data.items} columns={[{ label: "No.", key: "chapterSequenceNo" }, { label: "Chapter", key: "chapterName" }, { label: "Subject", key: "subjectName" }, { label: "Section", key: "sectionName" }, { label: "Faculty", key: "facultyName" }, { label: "Topics", key: "topicCount" }, { label: "Completed", key: "completedTopicCount" }, { label: "Planned", key: "plannedCompletionDate" }, { label: "Actual", key: "actualCompletionDate" }, { label: "Progress", render: (r) => <Bar value={r.progressPercentage} /> }, { label: "Status", render: (r) => r.displayStatus || r.status }, { label: "Actions", render: (r) => <button className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => open("progress", r.teachingPlanId)}>Update Progress</button> }]} /></>}
     </div></div>}
   </div>
