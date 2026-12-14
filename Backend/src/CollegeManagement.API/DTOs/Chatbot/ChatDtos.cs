@@ -11,6 +11,8 @@ public class ChatMessageRequestDto
 
     public bool WebSearch { get; set; } = false;
 
+    public int? EditUserTurnIndex { get; set; }
+
     public ChatPageContextDto? PageContext { get; set; }
 
     public List<ChatTurnDto>? History { get; set; }

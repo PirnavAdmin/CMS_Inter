@@ -591,6 +591,10 @@ public class ChatbotService : IChatbotService
 
         if (session != null)
         {
+            if (request.EditUserTurnIndex is int editIdx && editIdx >= 0)
+            {
+                await TruncateSessionFromUserTurnAsync(session.ChatSessionId, editIdx, cancellationToken);
+            }
             var dbHistory = await LoadRecentHistoryAsync(session.ChatSessionId, cancellationToken);
             request.History = dbHistory.Count > 0 ? dbHistory : SanitizeClientHistory(request.History);
         }
@@ -869,6 +873,50 @@ public class ChatbotService : IChatbotService
         catch
         {
             return new List<ChatTurnDto>();
+        }
+    }
+
+    private async Task TruncateSessionFromUserTurnAsync(
+        int chatSessionId,
+        int userTurnIndex,
+        CancellationToken cancellationToken)
+    {
+        var db = _serviceProvider.GetService<AppDbContext>();
+        if (db == null) return;
+
+        try
+        {
+            var ordered = await db.ChatMessages
+                .Where(m => m.ChatSessionId == chatSessionId)
+                .OrderBy(m => m.CreatedAt)
+                .ThenBy(m => m.ChatMessageId)
+                .ToListAsync(cancellationToken);
+
+            var userSeen = 0;
+            var cutIdx = -1;
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                if (string.Equals(ordered[i].Role, "user", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (userSeen == userTurnIndex)
+                    {
+                        cutIdx = i;
+                        break;
+                    }
+                    userSeen++;
+                }
+            }
+
+            if (cutIdx >= 0)
+            {
+                var toRemove = ordered.Skip(cutIdx).ToList();
+                db.ChatMessages.RemoveRange(toRemove);
+                await db.SaveChangesAsync(cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not truncate session {SessionId} at user turn {TurnIndex}.", chatSessionId, userTurnIndex);
         }
     }
 

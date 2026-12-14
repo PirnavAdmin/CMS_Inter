@@ -284,15 +284,18 @@ export const useStaffOrderNotifications = () => {
           const oid = String(order.id || '');
           if (!oid) return;
           statusByOrderIdRef.current.set(oid, order.status);
-          // Everything present in the initial API snapshot predates this listener,
-          // regardless of whether its current status is Placed or Accepted.
-          notifiedOrderIdsRef.current.add(oid);
+          // Only orders already Accepted or beyond predate this listener.
+          // Placed/Pending orders must NOT be marked notified yet so that when
+          // the Cashier later accepts them, the kitchen notification triggers once.
+          if (!isStatusPlaced(order.status)) {
+            notifiedOrderIdsRef.current.add(oid);
+          }
         });
         baselineInitializedRef.current = true;
         return;
       }
 
-      const newlyCreated = [];
+      const newlyAccepted = [];
       outletOrders.forEach((order) => {
         const oid = String(order.id || '');
         if (!oid) return;
@@ -300,20 +303,20 @@ export const useStaffOrderNotifications = () => {
 
         if (
           isOrderCreatedToday(order) &&
-          (isStatusPlaced(order.status) || isStatusAccepted(order.status)) &&
+          isStatusAccepted(order.status) &&
           !notifiedOrderIdsRef.current.has(oid) &&
           (prevStatus === undefined || isStatusPlaced(prevStatus) || !isStatusAccepted(prevStatus))
         ) {
-          newlyCreated.push(order);
+          newlyAccepted.push(order);
         }
 
         statusByOrderIdRef.current.set(oid, order.status);
       });
 
-      if (newlyCreated.length > 0) {
-        presentOrders(newlyCreated);
-        newlyCreated.forEach((newOrder) => {
-          window.dispatchEvent(new CustomEvent('cms:order_updated', { detail: newOrder }));
+      if (newlyAccepted.length > 0) {
+        presentOrders(newlyAccepted);
+        newlyAccepted.forEach((acceptedOrder) => {
+          window.dispatchEvent(new CustomEvent('cms:order_updated', { detail: acceptedOrder }));
         });
       }
     } catch {
@@ -356,7 +359,6 @@ export const useStaffOrderNotifications = () => {
 
     const handleSyncedOrderCreate = (rawOrder) => {
       if (!rawOrder) {
-        checkForNewOrders();
         return;
       }
 
@@ -364,12 +366,14 @@ export const useStaffOrderNotifications = () => {
       const order = normalizeOrder(candidate);
       const oid = String(order?.id || '');
       if (!oid) {
-        checkForNewOrders();
         return;
       }
 
-      // A successful backend creation is alertable whether its initial state is Placed or Accepted.
-      if (isStatusPlaced(order.status) || isStatusAccepted(order.status)) {
+      statusByOrderIdRef.current.set(oid, order.status);
+
+      // Customer order creation (Placed/Pending) must NEVER trigger kitchen popup or sound.
+      // Only trigger if the order is already in Accepted state.
+      if (isStatusAccepted(order.status)) {
         if (!isOrderCreatedToday(order)) return;
         if (!hasCompleteOrderPayload(candidate, order)) {
           checkForNewOrders();
@@ -378,10 +382,7 @@ export const useStaffOrderNotifications = () => {
         if (isOrderInCurrentOutlet(order) && !notifiedOrderIdsRef.current.has(oid)) {
           presentOrders([order]);
         }
-        return;
       }
-
-      statusByOrderIdRef.current.set(oid, order.status);
     };
 
     const handleSyncedOrderUpdate = (rawOrder) => {
@@ -427,7 +428,7 @@ export const useStaffOrderNotifications = () => {
       statusByOrderIdRef.current.set(oid, order.status);
 
       if (
-        (isStatusPlaced(order.status) || isStatusAccepted(order.status)) &&
+        isStatusAccepted(order.status) &&
         !notifiedOrderIdsRef.current.has(oid) &&
         (prevStatus === undefined || isStatusPlaced(prevStatus) || !isStatusAccepted(prevStatus))
       ) {
@@ -437,25 +438,34 @@ export const useStaffOrderNotifications = () => {
 
     const handleBackendOrderEvent = async (payload) => {
       const eventTitle = String(payload?.title || '').trim().toLowerCase();
-      if (eventTitle && eventTitle !== 'new order received') return;
+      const isAcceptanceOrOrderEvent =
+        !eventTitle ||
+        eventTitle === 'new order received' ||
+        eventTitle === 'order accepted' ||
+        eventTitle.includes('accepted');
+      if (!isAcceptanceOrOrderEvent) return;
+
       const orderId = payload?.orderId ?? payload?.id ?? payload?.entityId ?? payload?.referenceId;
       if (orderId == null) {
         checkForNewOrders();
         return;
       }
       const oid = String(orderId);
-      if (handledBackendEventIdsRef.current.has(oid) || processingOrderIdsRef.current.has(oid)) return;
+      if (notifiedOrderIdsRef.current.has(oid) || handledBackendEventIdsRef.current.has(oid) || processingOrderIdsRef.current.has(oid)) return;
       processingOrderIdsRef.current.add(oid);
       try {
         const order = await staffOrderService.getOrderById(orderId);
         if (!order?.id || !isOrderInCurrentOutlet(order)) return;
         if (!isOrderCreatedToday(order)) return;
-        if (!isStatusPlaced(order.status) && !isStatusAccepted(order.status)) return;
+        // Kitchen notification must trigger ONLY when backend order status is ACCEPTED
+        if (!isStatusAccepted(order.status)) {
+          statusByOrderIdRef.current.set(oid, order.status);
+          return;
+        }
         handledBackendEventIdsRef.current.add(oid);
-        // An initial API load may have raced ahead of this SignalR event and classified
-        // the just-created order as part of the baseline. The backend create event wins.
-        notifiedOrderIdsRef.current.delete(oid);
-        presentOrders([order]);
+        if (!notifiedOrderIdsRef.current.has(oid)) {
+          presentOrders([order]);
+        }
         statusByOrderIdRef.current.set(oid, order.status);
       } catch {
         // The regular server resync will recover the order if its detail endpoint is temporarily unavailable.
