@@ -422,6 +422,8 @@ export default function SectionAllocationPage() {
       const targetSectionId = sectionValue(student);
       const contextPayload = Object.fromEntries(["campusId", "boardId", "academicYearId", "groupId", "programId"].map((key) => [key, number(get(student, key, key[0].toUpperCase() + key.slice(1)) ?? scopeContext[key])]));
       if (!filled(id) || !filled(targetSectionId) || Object.values(contextPayload).some((value) => !Number.isInteger(value) || value <= 0)) throw new Error("Student allocation and all five roll-number dependencies are required.");
+      const levelId = number(get(student, "academicLevelId", "AcademicLevelId") ?? scopeContext.academicLevelId);
+      if (Number.isInteger(levelId) && levelId > 0) contextPayload.academicLevelId = levelId;
       const cacheKey = JSON.stringify([id, contextPayload]);
       let rollNo = generatedRolls.current.get(cacheKey);
       if (!rollNo) {

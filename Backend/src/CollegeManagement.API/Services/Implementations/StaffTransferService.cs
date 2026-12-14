@@ -107,9 +107,18 @@ namespace CollegeManagement.API.Services.Implementations
             if (staff == null)
                 throw new NotFoundException($"Staff with ID {dto.StaffId} not found.");
 
-            int fromCampusId = staff.CampusId ?? 1;
+            int? fromCampusIdNullable = staff.CampusId;
+            if (!fromCampusIdNullable.HasValue || fromCampusIdNullable.Value <= 0)
+            {
+                fromCampusIdNullable = await _db.Campuses
+                    .Where(c => c.IsActive)
+                    .OrderBy(c => c.CampusId)
+                    .Select(c => (int?)c.CampusId)
+                    .FirstOrDefaultAsync();
+            }
+            int fromCampusId = fromCampusIdNullable ?? 0;
 
-            if (fromCampusId == dto.ToCampusId)
+            if (fromCampusId > 0 && fromCampusId == dto.ToCampusId)
                 throw new ValidationException("Destination campus must be different from the source campus.");
 
             var existingPending = await _db.StaffTransfers
@@ -125,7 +134,15 @@ namespace CollegeManagement.API.Services.Implementations
             }
 
             // Generate atomic TRANSFER_ORDER_NO
-            var numRes = await _numberSeriesService.GenerateNextNumberAsync("TRANSFER_ORDER_NO", campusId: fromCampusId);
+            int? transferSeriesCampusId = fromCampusId > 0 ? fromCampusId : (int?)null;
+            var transferSeriesContext = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
+            {
+                CampusId = transferSeriesCampusId,
+                Dept = staff.Department?.Trim(),
+                Desig = staff.Designation?.Trim(),
+                Staff = $"{staff.FirstName} {staff.LastName}".Trim()
+            };
+            var numRes = await _numberSeriesService.GenerateNextNumberAsync("TRANSFER_ORDER_NO", transferSeriesContext, campusId: transferSeriesCampusId);
             string orderNo = numRes?.GeneratedNumber ?? $"TRF/{DateTime.UtcNow.Year}/{Guid.NewGuid().ToString().Substring(0, 4).ToUpperInvariant()}";
 
             var metaObj = new

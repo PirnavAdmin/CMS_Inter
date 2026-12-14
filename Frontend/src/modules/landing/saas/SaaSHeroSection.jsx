@@ -34,10 +34,22 @@ export default function SaaSHeroSection({
     heroConfig.subtext ||
     "Manage admissions, attendance, exams, fees, payroll, hostel, transport, library, and canteen together—without scattered spreadsheets or cross-campus data leaks.";
   const primaryCtaText = heroConfig.ctaText || "Explore Modules";
-  const bullets = Array.isArray(heroConfig.trustBullets) ? heroConfig.trustBullets : [];
-  const bullet1 = bullets[0] || "Multi-Campus & Multi-College Isolation";
-  const bullet2 = bullets[1] || "Role-Based Access From One Login";
-  const bullet3 = bullets[2] || "Printable PDFs & Live Alerts";
+  const demoCtaText = heroConfig.demoCtaText || "Book a Demo";
+  const stageTitle = heroConfig.stageTitleSuffix || "Multi-Campus Core";
+  const stageSubtitle =
+    heroConfig.stageSubtitle ||
+    "Separate college branches, classes, and portals connected cleanly";
+  const rawBullets = Array.isArray(heroConfig.trustBullets)
+    ? heroConfig.trustBullets.map((b) => String(b || "").trim()).filter(Boolean)
+    : [];
+  const trustBullets =
+    rawBullets.length > 0
+      ? rawBullets
+      : [
+          "Multi-Campus & Multi-College Isolation",
+          "Role-Based Access From One Login",
+          "Printable PDFs & Live Alerts",
+        ];
 
   return (
     <section id="overview" tabIndex={-1} className="saas-hero-section">
@@ -59,7 +71,7 @@ export default function SaaSHeroSection({
               className="hero-btn-primary"
             >
               <CalendarCheck size={17} aria-hidden="true" />
-              <span>Book a Demo</span>
+              <span>{demoCtaText}</span>
             </button>
 
             <button
@@ -73,18 +85,12 @@ export default function SaaSHeroSection({
           </div>
 
           <div className="hero-trust-bullets">
-            <div className="trust-item">
-              <CheckCircle2 size={15} className="trust-icon" aria-hidden="true" />
-              <span>{bullet1}</span>
-            </div>
-            <div className="trust-item">
-              <CheckCircle2 size={15} className="trust-icon" aria-hidden="true" />
-              <span>{bullet2}</span>
-            </div>
-            <div className="trust-item">
-              <CheckCircle2 size={15} className="trust-icon" aria-hidden="true" />
-              <span>{bullet3}</span>
-            </div>
+            {trustBullets.map((bullet, idx) => (
+              <div key={`${idx}-${bullet}`} className="trust-item">
+                <CheckCircle2 size={15} className="trust-icon" aria-hidden="true" />
+                <span>{bullet}</span>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -96,8 +102,8 @@ export default function SaaSHeroSection({
                 alt="3D Multi-Campus College Architecture"
                 className="arch-diorama-img"
               />
-              <strong>{brandName} Multi-Campus Core</strong>
-              <span>Separate college branches, classes, and portals connected cleanly</span>
+              <strong>{brandName} {stageTitle}</strong>
+              <span>{stageSubtitle}</span>
             </div>
 
             <div className="hero-3d-tiles-row">

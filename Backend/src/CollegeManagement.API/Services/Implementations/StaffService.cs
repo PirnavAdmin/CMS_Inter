@@ -613,30 +613,42 @@ namespace CollegeManagement.API.Services.Implementations
             return MapToFullProfileDto(staff);
         }
 
-        public async Task<string> GetNextEmployeeIdAsync(string staffType, int campusId = 1)
+        public async Task<string> GetNextEmployeeIdAsync(string staffType, int? campusId = null)
         {
+            int? resolvedCampusId = campusId.HasValue && campusId.Value > 0 ? campusId.Value : null;
             var isTeaching = !string.Equals(staffType?.Replace("-", ""), "NonTeaching", StringComparison.OrdinalIgnoreCase);
             var seriesCode = isTeaching ? "TEACHING_STAFF_ID" : "NON_TEACHING_STAFF_ID";
-            var generatedDto = await _numberSeriesService.GenerateNextNumberAsync(seriesCode, null, campusId);
-            
+            var ctx = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
+            {
+                CampusId = resolvedCampusId,
+                Type = staffType
+            };
+            var generatedDto = await _numberSeriesService.GenerateNextNumberAsync(seriesCode, ctx, resolvedCampusId);
+
             if (generatedDto != null && !string.IsNullOrWhiteSpace(generatedDto.GeneratedNumber))
             {
                 return generatedDto.GeneratedNumber;
             }
-            return await _staffRepository.GenerateNextEmployeeIdAsync(staffType, campusId);
+            return await _staffRepository.GenerateNextEmployeeIdAsync(staffType, resolvedCampusId ?? 0);
         }
 
-        public async Task<string> GetNextEmployeeIdPreviewAsync(string staffType, int campusId = 1)
+        public async Task<string> GetNextEmployeeIdPreviewAsync(string staffType, int? campusId = null)
         {
+            int? resolvedCampusId = campusId.HasValue && campusId.Value > 0 ? campusId.Value : null;
             var isTeaching = !string.Equals(staffType?.Replace("-", ""), "NonTeaching", StringComparison.OrdinalIgnoreCase);
             var seriesCode = isTeaching ? "TEACHING_STAFF_ID" : "NON_TEACHING_STAFF_ID";
-            var preview = await _numberSeriesService.GetLivePreviewAsync(seriesCode, campusId: campusId);
-            
+            var ctx = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
+            {
+                CampusId = resolvedCampusId,
+                Type = staffType
+            };
+            var preview = await _numberSeriesService.GetLivePreviewAsync(seriesCode, campusId: resolvedCampusId, context: ctx);
+
             if (!string.IsNullOrWhiteSpace(preview) && preview != "0")
             {
                 return preview;
             }
-            return await _staffRepository.GenerateNextEmployeeIdAsync(staffType, campusId);
+            return await _staffRepository.GenerateNextEmployeeIdAsync(staffType, resolvedCampusId ?? 0);
         }
 
         public async Task<StaffDashboardStatsDto> GetDashboardStatsAsync(int? boardId = null, int? campusId = null)
@@ -993,8 +1005,16 @@ namespace CollegeManagement.API.Services.Implementations
                 }
 
                 // 2. Auto generate Employee ID if not supplied, or atomically advance series sequence when matching active series
+                var staffSeriesContext = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
+                {
+                    CampusId = targetCampusId,
+                    Dept = staff.Department?.Trim(),
+                    Desig = staff.Designation?.Trim(),
+                    Type = staffType,
+                    Staff = $"{staff.FirstName} {staff.LastName}".Trim()
+                };
                 var seriesConfig = await _numberSeriesService.GetSeriesByCodeAsync(activeSeriesCode, targetCampusId);
-                var currentSeriesPreview = await _numberSeriesService.GetLivePreviewAsync(activeSeriesCode, campusId: targetCampusId);
+                var currentSeriesPreview = await _numberSeriesService.GetLivePreviewAsync(activeSeriesCode, campusId: targetCampusId, context: staffSeriesContext);
                 bool shouldUseAutoSeries = string.IsNullOrWhiteSpace(employeeId)
                     || string.Equals(employeeId, currentSeriesPreview, StringComparison.OrdinalIgnoreCase)
                     || (seriesConfig != null && !string.IsNullOrWhiteSpace(seriesConfig.Prefix) && employeeId.StartsWith(seriesConfig.Prefix, StringComparison.OrdinalIgnoreCase));
@@ -1004,7 +1024,7 @@ namespace CollegeManagement.API.Services.Implementations
                     bool assigned = false;
                     for (int attempt = 0; attempt < 50; attempt++)
                     {
-                        var generatedDto = await _numberSeriesService.GenerateNextNumberAsync(activeSeriesCode, null, targetCampusId);
+                        var generatedDto = await _numberSeriesService.GenerateNextNumberAsync(activeSeriesCode, staffSeriesContext, targetCampusId);
                         if (generatedDto != null && !string.IsNullOrWhiteSpace(generatedDto.GeneratedNumber))
                         {
                             employeeId = generatedDto.GeneratedNumber;
@@ -3122,17 +3142,27 @@ namespace CollegeManagement.API.Services.Implementations
             }
             var payroll = await GetStaffPayrollDetailsAsync(id);
 
-            // 2. Reuse already allocated OfferLetterNumber, or generate atomically only if not yet assigned
-            string offerNo = staff?.OfferLetterNumber ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(offerNo))
-            {
-                var numRes = await _numberSeriesService.GenerateNextNumberAsync("OFFER_LETTER_NO", campusId: profile.CampusId);
-                offerNo = numRes?.GeneratedNumber ?? $"PC-OL/{DateTime.UtcNow.Year}/{profile.EmployeeId}";
-            }
-
             string staffFullName = string.IsNullOrWhiteSpace(profile.MiddleName)
                 ? $"{profile.FirstName} {profile.LastName}".Trim()
                 : $"{profile.FirstName} {profile.MiddleName} {profile.LastName}".Trim();
+
+            // 2. Reuse already allocated OfferLetterNumber, or generate atomically only if not yet assigned
+            string offerNo = staff?.OfferLetterNumber ?? string.Empty;
+            int? generatedOfferSeq = null;
+            if (string.IsNullOrWhiteSpace(offerNo))
+            {
+                var offerSeriesContext = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
+                {
+                    CampusId = profile.CampusId,
+                    Dept = profile.Department?.Trim(),
+                    Desig = profile.Designation?.Trim(),
+                    Type = profile.StaffType?.Trim(),
+                    Staff = staffFullName
+                };
+                var numRes = await _numberSeriesService.GenerateNextNumberAsync("OFFER_LETTER_NO", offerSeriesContext, campusId: profile.CampusId);
+                offerNo = numRes?.GeneratedNumber ?? $"PC-OL/{DateTime.UtcNow.Year}/{profile.EmployeeId}";
+                generatedOfferSeq = numRes?.SequenceNumber;
+            }
 
             // Determine role category and specific target template
             bool isPrincipal = string.Equals(profile.RoleName, "Principal", StringComparison.OrdinalIgnoreCase)

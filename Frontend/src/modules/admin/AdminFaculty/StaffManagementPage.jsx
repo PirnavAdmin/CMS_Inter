@@ -4499,10 +4499,7 @@ function StaffList({ records = [], setRecords, forced, canteenMode = false }) {
         const activeCampusName = selectedCampus?.name ?? selectedCampus?.campusName;
         const activeCampusCode = selectedCampus?.code ?? selectedCampus?.campusCode;
 
-        const empId = row.employeeId || generateNextNumber(row.staffType === "Non-Teaching" ? "NON_TEACHING_STAFF" : "TEACHING_STAFF");
-        if (!row.employeeId) {
-          incrementSeriesSequence(row.staffType === "Non-Teaching" ? "NON_TEACHING_STAFF" : "TEACHING_STAFF");
-        }
+        const empId = row.employeeId ? String(row.employeeId).trim() : "";
 
         const payload = {
           employeeId: empId,

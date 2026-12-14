@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { dashboardService } from '../services/dashboardService';
 import { orderService } from '../../orders/services/orderService';
 import { inventoryService } from '../../inventory/services/inventoryService';
@@ -7,10 +7,30 @@ import { feedbackService } from '../../feedback/services/feedbackService';
 import { useToast } from '../../../../app/providers/ToastProvider';
 import { useAuth } from '../../../../app/providers/AuthProvider';
 
+const isNetworkOrUnavailableError = (err) => {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  const status = Number(err?.status ?? err?.raw?.response?.status ?? 0);
+  const msg = String(err?.message || err?.raw?.message || '').toLowerCase();
+  if (!err?.raw?.response && (status === 0 || status === 500 || msg.includes('network error') || msg.includes('timeout') || msg.includes('exceeded') || msg.includes('econnrefused') || msg.includes('err_network'))) {
+    return true;
+  }
+  if (status === 502 || status === 503 || status === 504 || status === 0) return true;
+  if (msg.includes('err_ngrok') || msg.includes('proxy unreachable') || msg.includes('offline') || msg.includes('unreachable')) {
+    return true;
+  }
+  return false;
+};
+
 export const useDashboard = (selectedOutlet = 'ALL') => {
   const { role } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const [connectionStatus, setConnectionStatus] = useState(() =>
+    typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'checking'
+  );
+  const [backendStatus, setBackendStatus] = useState('Checking...');
+  const [hasValidatedConnection, setHasValidatedConnection] = useState(false);
   const [summary, setSummary] = useState(null);
   const [salesData, setSalesData] = useState({
     thisWeek: [],
@@ -22,8 +42,20 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
   const [stockAlerts, setStockAlerts] = useState([]);
   const [kitchenRequests, setKitchenRequests] = useState([]);
   const [outletSales, setOutletSales] = useState([]);
-  const [lastUpdated, setLastUpdated] = useState(new Date());
+  const [lastUpdated, setLastUpdated] = useState(null);
   const { error: toastError } = useToast();
+  const inFlightRef = useRef(false);
+
+  const clearDashboardState = useCallback(() => {
+    setSummary(null);
+    setSalesData({ thisWeek: [], lastWeek: [], orders: [] });
+    setLiveOrders([]);
+    setTopSelling([]);
+    setStockAlerts([]);
+    setKitchenRequests([]);
+    setOutletSales([]);
+    setLastUpdated(null);
+  }, []);
 
   const fetchDashboardData = useCallback(async () => {
     const roleStr = String(role || '').toUpperCase();
@@ -32,35 +64,98 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
       return;
     }
 
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+
+    const currentlyOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+    setIsOnline(currentlyOnline);
+
+    if (!currentlyOnline) {
+      clearDashboardState();
+      setConnectionStatus('offline');
+      setBackendStatus('Unreachable (No Internet)');
+      setError('Unable to connect to the server. Please check your internet connection and try again.');
+      setLoading(false);
+      inFlightRef.current = false;
+      return;
+    }
+
     try {
       setLoading(true);
       setError(null);
+      if (!hasValidatedConnection) {
+        setConnectionStatus('checking');
+        setBackendStatus('Checking...');
+      }
+
       const isAllOutlets = !selectedOutlet || selectedOutlet === 'ALL';
       const outletParams = !isAllOutlets ? { outletId: Number(selectedOutlet) } : {};
-      
-      // When 'ALL' is selected in navbar, query all inventory stock across all outlets.
-      // When a specific outlet is selected, query that specific outlet's inventory with outletId.
-      const inventoryParams = isAllOutlets
-        ? {}
-        : { outletId: Number(selectedOutlet) };
-
-      // For stock requests:
-      // When all outlets selected, query all stock requests; when a specific outlet selected, query for that outlet.
+      const inventoryParams = isAllOutlets ? {} : { outletId: Number(selectedOutlet) };
       const requestParams = isAllOutlets ? {} : { outletId: Number(selectedOutlet) };
-
       const feedbackParams = (selectedOutlet && selectedOutlet !== 'ALL') ? { outletId: Number(selectedOutlet) } : {};
 
-      const [sum, live, top, outlets, allOrdersRaw, allInventoryRaw, allCanteensRaw, allStockRequestsRaw, allFeedbacksRaw] = await Promise.all([
-        dashboardService.getSummary(selectedOutlet).catch(() => ({})),
-        dashboardService.getLiveOrders(selectedOutlet).catch(() => []),
-        dashboardService.getTopSelling(selectedOutlet).catch(() => []),
-        dashboardService.getOutletSales().catch(() => []),
-        orderService.getAll(outletParams).catch(() => []),
-        inventoryService.getItems(inventoryParams).catch(() => []),
-        canteenService.getAll().catch(() => []),
-        inventoryService.getStockRequests(requestParams).catch(() => []),
-        feedbackService.getAll(feedbackParams).catch(() => [])
+      const results = await Promise.allSettled([
+        dashboardService.getSummary(selectedOutlet),
+        dashboardService.getLiveOrders(selectedOutlet),
+        dashboardService.getTopSelling(selectedOutlet),
+        dashboardService.getOutletSales(),
+        orderService.getAll(outletParams),
+        inventoryService.getItems(inventoryParams),
+        canteenService.getAll(),
+        inventoryService.getStockRequests(requestParams),
+        feedbackService.getAll(feedbackParams)
       ]);
+
+      const [sumRes, liveRes, topRes, outletsRes, ordersRes, invRes, canteensRes, reqRes, fbRes] = results;
+
+      // Require core backend health/dashboard endpoints to succeed
+      const failedResults = results.filter((r) => r.status === 'rejected');
+      const coreFailed = sumRes.status === 'rejected' && canteensRes.status === 'rejected' && ordersRes.status === 'rejected';
+      const allFailed = failedResults.length === results.length;
+
+      if (coreFailed || allFailed || sumRes.status === 'rejected') {
+        const primaryErr = sumRes.status === 'rejected' ? sumRes.reason : failedResults[0]?.reason;
+        const errStatus = Number(primaryErr?.status ?? primaryErr?.raw?.response?.status ?? 0);
+        const networkDown = isNetworkOrUnavailableError(primaryErr);
+
+        clearDashboardState();
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          setIsOnline(false);
+          setConnectionStatus('offline');
+          setBackendStatus('Unreachable (No Internet)');
+        } else if (networkDown) {
+          setConnectionStatus('backend_unavailable');
+          setBackendStatus('Unreachable');
+        } else if (errStatus === 401 || errStatus === 403) {
+          setConnectionStatus('server_error');
+          setBackendStatus('Session Expired / Unauthorized');
+        } else {
+          setConnectionStatus('server_error');
+          setBackendStatus(errStatus >= 500 ? `Server Error (HTTP ${errStatus})` : 'Error Responding');
+        }
+
+        const friendlyMsg =
+          errStatus === 401 || errStatus === 403
+            ? 'Your session is unauthorized or has expired. Please sign in again.'
+            : 'Unable to connect to the server. Please check your internet connection and try again.';
+        setError(friendlyMsg);
+        setLoading(false);
+        return;
+      }
+
+      const sum = sumRes.status === 'fulfilled' ? sumRes.value : {};
+      const live = liveRes.status === 'fulfilled' ? liveRes.value : [];
+      const top = topRes.status === 'fulfilled' ? topRes.value : [];
+      const outlets = outletsRes.status === 'fulfilled' ? outletsRes.value : [];
+      const allOrdersRaw = ordersRes.status === 'fulfilled' ? ordersRes.value : [];
+      const allInventoryRaw = invRes.status === 'fulfilled' ? invRes.value : [];
+      const allCanteensRaw = canteensRes.status === 'fulfilled' ? canteensRes.value : [];
+      const allStockRequestsRaw = reqRes.status === 'fulfilled' ? reqRes.value : [];
+      const allFeedbacksRaw = fbRes.status === 'fulfilled' ? fbRes.value : [];
+
+      setConnectionStatus('connected');
+      setBackendStatus('Connected');
+      setHasValidatedConnection(true);
 
       const rawOrders = Array.isArray(allOrdersRaw)
         ? allOrdersRaw
@@ -798,26 +893,57 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
       setLastUpdated(new Date());
     } catch (err) {
       console.error('Failed to load dashboard data:', err);
-      setError(err.message || 'Error loading dashboard metrics');
-      const status = err?.status || err?.raw?.response?.status;
-      if (status !== 401 && status !== 403) {
-        toastError('Dashboard Error', 'Could not retrieve operational metrics.');
+      clearDashboardState();
+      const networkDown = isNetworkOrUnavailableError(err);
+      const errStatus = Number(err?.status ?? err?.raw?.response?.status ?? 0);
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        setIsOnline(false);
+        setConnectionStatus('offline');
+        setBackendStatus('Unreachable (No Internet)');
+      } else if (networkDown) {
+        setConnectionStatus('backend_unavailable');
+        setBackendStatus('Unreachable');
+      } else {
+        setConnectionStatus('server_error');
+        setBackendStatus(errStatus >= 500 ? `Server Error (HTTP ${errStatus})` : 'Error Responding');
+      }
+      setError('Unable to connect to the server. Please check your internet connection and try again.');
+      if (errStatus !== 401 && errStatus !== 403) {
+        toastError('Connection Unavailable', 'Unable to connect to the server.');
       }
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
-  }, [selectedOutlet, toastError, role]);
+  }, [selectedOutlet, toastError, role, clearDashboardState, hasValidatedConnection]);
 
   useEffect(() => {
     fetchDashboardData();
-    // Auto-refresh periodically (every 60s) so live queue stays updated and day rollover is handled
-    const timer = setInterval(() => {
+
+    const handleOnline = () => {
+      setIsOnline(true);
       fetchDashboardData();
-    }, 60000);
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      clearDashboardState();
+      setConnectionStatus('offline');
+      setBackendStatus('Unreachable (No Internet)');
+      setError('Unable to connect to the server. Please check your internet connection and try again.');
+    };
+
+    const pollMs = connectionStatus === 'connected' ? 60000 : 10000;
+    const timer = setInterval(() => {
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        fetchDashboardData();
+      }
+    }, pollMs);
 
     const handleFeedbackUpdate = () => {
       fetchDashboardData();
     };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
     window.addEventListener('cms:feedback_created', handleFeedbackUpdate);
     window.addEventListener('campus-changed', handleFeedbackUpdate);
     window.addEventListener('academic-year-changed', handleFeedbackUpdate);
@@ -825,16 +951,22 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
 
     return () => {
       clearInterval(timer);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
       window.removeEventListener('cms:feedback_created', handleFeedbackUpdate);
       window.removeEventListener('campus-changed', handleFeedbackUpdate);
       window.removeEventListener('academic-year-changed', handleFeedbackUpdate);
       window.removeEventListener('cms-auth-login', handleFeedbackUpdate);
     };
-  }, [fetchDashboardData]);
+  }, [fetchDashboardData, connectionStatus, clearDashboardState]);
 
   return {
     loading,
     error,
+    isOnline,
+    connectionStatus,
+    backendStatus,
+    hasValidatedConnection,
     summary,
     salesData,
     liveOrders,
