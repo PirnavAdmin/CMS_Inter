@@ -9,7 +9,19 @@ import notificationHubService from '@/services/notificationHubService.js';
 const NotificationContext = createContext(null);
 
 export const NotificationProvider = ({ children }) => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
+  const roleStr = String(user?.role || '').toUpperCase();
+  const roleCodeStr = String(user?.roleCode || '').toUpperCase();
+  const isKitchenStaff = Boolean(
+    user &&
+      !roleStr.includes('CASHIER') &&
+      !roleStr.includes('MANAGER') &&
+      !roleStr.includes('ADMIN') &&
+      (roleStr.includes('CHEF') ||
+        roleStr.includes('STAFF') ||
+        roleCodeStr === 'CANTEEN_CHEF' ||
+        roleCodeStr === 'CANTEEN_STAFF')
+  );
   const toast = useToast();
   const toastRef = useRef(toast);
 
@@ -129,6 +141,25 @@ export const NotificationProvider = ({ children }) => {
       if (!newNotif) return;
       setIsConnected(true);
 
+      const catLower = String(newNotif.category || '').toLowerCase();
+      const entityLower = String(newNotif.entityType || '').toLowerCase();
+      const titleLower = String(newNotif.title || '').toLowerCase();
+      const msgLower = String(newNotif.message || '').toLowerCase();
+      const notifStatusLower = String(newNotif.status || newNotif.orderStatus || '').toLowerCase();
+      const isOrderNotif = catLower === 'order' || entityLower === 'order' || titleLower.includes('order');
+
+      let mappedStatus = 'Placed';
+      if (notifStatusLower.includes('ready') || titleLower.includes('ready')) mappedStatus = 'Ready for Pickup';
+      else if (notifStatusLower.includes('preparing') || titleLower.includes('preparing')) mappedStatus = 'Preparing';
+      else if (notifStatusLower.includes('accepted') || titleLower.includes('accepted') || msgLower.includes('accepted')) mappedStatus = 'Accepted';
+      else if (notifStatusLower.includes('cancelled') || notifStatusLower.includes('rejected') || titleLower.includes('cancelled') || titleLower.includes('rejected')) mappedStatus = 'Cancelled';
+      else if (notifStatusLower.includes('collected') || notifStatusLower.includes('completed') || titleLower.includes('collected') || titleLower.includes('completed')) mappedStatus = 'Collected';
+
+      // Kitchen staff must NOT receive popup, toast, or sound for Placed/Pending orders.
+      if (isKitchenStaff && isOrderNotif && mappedStatus === 'Placed') {
+        return;
+      }
+
       const normalized = {
         ...newNotif,
         id: newNotif.id ?? newNotif.notificationId ?? `notif-${Date.now()}`,
@@ -148,7 +179,6 @@ export const NotificationProvider = ({ children }) => {
       }
 
       if (toastRef.current) {
-        const titleLower = String(newNotif.title || '').toLowerCase();
         const typeLower = String(newNotif.type || '').toLowerCase();
         if (typeLower === 'danger' || titleLower.includes('cancelled')) {
           toastRef.current.error(newNotif.title, newNotif.message);
@@ -161,15 +191,7 @@ export const NotificationProvider = ({ children }) => {
         }
       }
 
-      if (String(newNotif.category || '').toLowerCase() === 'order' || String(newNotif.entityType || '').toLowerCase() === 'order') {
-        const tLower = String(newNotif.title || '').toLowerCase();
-        let mappedStatus = 'Placed';
-        if (tLower.includes('ready')) mappedStatus = 'Ready for Pickup';
-        else if (tLower.includes('preparing')) mappedStatus = 'Preparing';
-        else if (tLower.includes('accepted')) mappedStatus = 'Accepted';
-        else if (tLower.includes('cancelled')) mappedStatus = 'Cancelled';
-        else if (tLower.includes('collected') || tLower.includes('completed')) mappedStatus = 'Collected';
-
+      if (catLower === 'order' || entityLower === 'order') {
         notifyOrderStatusUpdated({
           id: newNotif.entityId ?? newNotif.referenceId,
           orderId: newNotif.entityId ?? newNotif.referenceId,
