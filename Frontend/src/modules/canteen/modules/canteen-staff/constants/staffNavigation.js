@@ -35,6 +35,14 @@ export const STAFF_NAV_CONFIG = [
         badge: null,
         description: 'Touch-friendly cooking cards, prep timers & station routing',
       },
+      {
+        id: 'menu-management',
+        label: 'Menu Management',
+        path: '/canteen-staff-dashboard/menu',
+        icon: 'UtensilsCrossed',
+        badge: null,
+        description: 'Manage outlet menu items, pricing, availability & daily capacity',
+      },
     ],
   },
   {

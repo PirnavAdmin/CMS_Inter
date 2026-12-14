@@ -6,7 +6,132 @@
 
 import { apiClient, API_ENDPOINTS } from '../../../services/api';
 import { ORDER_STATUS } from '../../../constants/appConstants';
-import { formatTimeIST, isSameIstDate, parseUtcDate } from '../../../utils/formatters';
+import { notifyOrderStatusUpdated } from '../../../utils/orderSync';
+import {
+  formatTimeIST,
+  getIstDateString,
+  isSameIstDate,
+  getServerNowMs,
+  isValidOrderTimestamp,
+  parseOrderTimestamp,
+  toCanonicalUtcIso
+} from '../../../utils/formatters';
+
+const extractValidTimestamp = (...candidates) => {
+  for (const val of candidates) {
+    if (isValidOrderTimestamp(val)) {
+      return val;
+    }
+  }
+  return null;
+};
+
+const extractTimelineEventTimestamp = (tl) => {
+  if (!tl || typeof tl !== 'object') return null;
+  const rawTs = tl.timestamp ?? tl.Timestamp;
+  const isoFromTs =
+    typeof rawTs === 'string' && /^\d{4}-\d{2}-\d{2}/.test(rawTs.trim())
+      ? rawTs.trim()
+      : null;
+
+  return extractValidTimestamp(
+    tl.fullTimestamp,
+    tl.FullTimestamp,
+    tl.occurredAt,
+    tl.OccurredAt,
+    tl.createdAt,
+    tl.CreatedAt,
+    tl.updatedAt,
+    tl.UpdatedAt,
+    tl.timestampUtc,
+    tl.TimestampUtc,
+    tl.recordedAt,
+    tl.RecordedAt,
+    tl.changedAt,
+    tl.ChangedAt,
+    tl.at,
+    tl.At,
+    tl.eventTime,
+    tl.EventTime,
+    tl.dateTime,
+    tl.DateTime,
+    isoFromTs,
+    tl.date,
+    tl.Date
+  );
+};
+
+const combineIstDateAndTimeLabel = (timeLabel, baseDateVal) => {
+  if (!timeLabel || !baseDateVal || typeof timeLabel !== 'string') return null;
+  const trimmed = timeLabel.trim();
+  const m = trimmed.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+  if (!m) return null;
+  const baseDateStr = getIstDateString(baseDateVal);
+  if (!baseDateStr) return null;
+
+  let hrs = parseInt(m[1], 10);
+  const mins = parseInt(m[2], 10);
+  const secs = m[3] ? parseInt(m[3], 10) : 0;
+  const ampm = m[4] ? m[4].toUpperCase() : '';
+  if (ampm === 'PM' && hrs < 12) hrs += 12;
+  if (ampm === 'AM' && hrs === 12) hrs = 0;
+  if (hrs > 23 || mins > 59 || secs > 59) return null;
+
+  const iso = `${baseDateStr}T${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}+05:30`;
+  return toCanonicalUtcIso(iso);
+};
+
+const extractElapsedSecondsField = (raw) => {
+  if (!raw || typeof raw !== 'object') return 0;
+  const candidate =
+    raw.elapsedSeconds ??
+    raw.ElapsedSeconds ??
+    raw.elapsed_seconds ??
+    raw.elapsedPrepSeconds ??
+    raw.prepElapsedSeconds ??
+    raw.preparationElapsedSeconds ??
+    0;
+  const parsed = Number(candidate);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 0;
+};
+
+const unwrapOrderEntity = (response) =>
+  response?.data?.order ??
+  response?.data?.item ??
+  response?.data ??
+  response?.order ??
+  response?.item ??
+  response;
+
+const emitOrderStatusBroadcast = (_orderId, _canonicalStatus, updatedOrder) => {
+  if (typeof window === 'undefined' || !updatedOrder) return;
+  notifyOrderStatusUpdated(updatedOrder);
+};
+
+// Runtime in-memory bridge (zero localStorage) so route transitions between Order Management
+// and KDS preserve freshly resolved preparation timestamps within the same authenticated session.
+const sessionPrepMetaCache = new Map();
+
+export const getSessionPrepMeta = (orderId) => {
+  const key = String(orderId ?? '').trim();
+  return key ? sessionPrepMetaCache.get(key) || null : null;
+};
+
+export const setSessionPrepMeta = (orderId, meta = {}) => {
+  const key = String(orderId ?? '').trim();
+  if (!key || !meta || typeof meta !== 'object') return;
+  const prev = sessionPrepMetaCache.get(key) || {};
+  sessionPrepMetaCache.set(key, {
+    prepStartedAt: meta.prepStartedAt || prev.prepStartedAt || null,
+    prepCompletedAt: meta.prepCompletedAt || prev.prepCompletedAt || null,
+    prepDurationSeconds: meta.prepDurationSeconds ?? prev.prepDurationSeconds ?? 0,
+    prepDurationFormatted: meta.prepDurationFormatted || prev.prepDurationFormatted || ''
+  });
+};
+
+export const clearSessionPrepMeta = () => {
+  sessionPrepMetaCache.clear();
+};
 
 export const formatDurationHMS = (totalSeconds) => {
   const safe = Math.max(0, Math.floor(Number(totalSeconds) || 0));
@@ -71,7 +196,16 @@ export const normalizeOrderStatus = (rawStatus) => {
   const s = String(rawStatus).trim().toLowerCase();
   if (s === 'placed' || s === 'new') return ORDER_STATUS.PLACED;
   if (s === 'accepted') return ORDER_STATUS.ACCEPTED;
-  if (s === 'preparing' || s === 'cooking' || s === 'in_progress') return ORDER_STATUS.PREPARING;
+  if (
+    s === 'preparing' ||
+    s === 'cooking' ||
+    s === 'in_progress' ||
+    s === 'preparation started' ||
+    s === 'preparation_started' ||
+    s === 'prep started'
+  ) {
+    return ORDER_STATUS.PREPARING;
+  }
   if (s === 'ready for pickup' || s === 'ready_for_pickup' || s === 'ready') return ORDER_STATUS.READY_FOR_PICKUP;
   if (s === 'collected' || s === 'completed') return 'Collected';
   if (s === 'cancelled' || s === 'canceled' || s === 'rejected') return ORDER_STATUS.CANCELLED;
@@ -91,7 +225,14 @@ export const isStatusAccepted = (status) => {
 
 export const isStatusPreparing = (status) => {
   const s = String(status || '').trim().toLowerCase();
-  return s === 'preparing' || s === 'cooking' || s === 'in_progress';
+  return (
+    s === 'preparing' ||
+    s === 'cooking' ||
+    s === 'in_progress' ||
+    s === 'preparation started' ||
+    s === 'preparation_started' ||
+    s === 'prep started'
+  );
 };
 
 export const isStatusReady = (status) => {
@@ -188,7 +329,7 @@ export const normalizeOrder = (raw) => {
   const id = raw.id ?? raw.Id ?? raw.orderId ?? raw.OrderId ?? '';
   const token = raw.token ?? raw.Token ?? raw.orderToken ?? (id ? `T-${String(id).slice(-3)}` : '');
   const orderNumber = raw.orderNumber ?? raw.OrderNumber ?? raw.orderCode ?? (id ? `ORD-${id}` : '');
-  const status = normalizeOrderStatus(raw.status ?? raw.Status ?? ORDER_STATUS.PLACED);
+  const status = normalizeOrderStatus(raw.status ?? raw.Status ?? raw.newStatus ?? raw.NewStatus ?? ORDER_STATUS.PLACED);
   const orderType = raw.orderType ?? raw.OrderType ?? 'Pickup';
   const orderDate = raw.orderDate ?? raw.OrderDate ?? raw.createdAt ?? raw.CreatedAt ?? null;
   const createdAt = raw.createdAt ?? raw.CreatedAt ?? orderDate;
@@ -222,41 +363,18 @@ export const normalizeOrder = (raw) => {
   const timeline = hasRealTimeline
     ? rawTimeline.map((tl) => {
       const rawTs = tl.timestamp ?? tl.Timestamp;
-      const isoFromTs =
-        typeof rawTs === 'string' && /^\d{4}-\d{2}-\d{2}/.test(rawTs.trim())
-          ? rawTs.trim()
-          : null;
+      const fullTimestamp =
+        extractTimelineEventTimestamp(tl) ||
+        combineIstDateAndTimeLabel(rawTs, orderDate || createdAt);
       return {
         status: normalizeOrderStatus(tl.status ?? tl.Status ?? status),
-        timestamp: rawTs ?? (tl.createdAt ? formatTimeIST(tl.createdAt) : '—'),
+        timestamp: rawTs ?? (fullTimestamp ? formatTimeIST(fullTimestamp) : '—'),
         note: tl.note ?? tl.Note ?? '',
         operator: tl.operator ?? tl.Operator ?? 'Staff',
-        fullTimestamp:
-          tl.fullTimestamp ??
-          tl.FullTimestamp ??
-          tl.createdAt ??
-          tl.CreatedAt ??
-          tl.updatedAt ??
-          tl.UpdatedAt ??
-          tl.timestampUtc ??
-          tl.TimestampUtc ??
-          tl.recordedAt ??
-          tl.RecordedAt ??
-          isoFromTs ??
-          null
+        fullTimestamp
       };
     })
-    : createdAt
-      ? [
-        {
-          status,
-          timestamp: formatTimeIST(createdAt),
-          note: `Order ${status}`,
-          operator: 'System',
-          fullTimestamp: createdAt
-        }
-      ]
-      : [];
+    : [];
 
   const totalAmount = Number(raw.totalAmount ?? raw.TotalAmount ?? raw.total ?? 0);
   const rawPayment = raw.payment ?? raw.Payment ?? {};
@@ -305,70 +423,99 @@ export const normalizeOrder = (raw) => {
     }
   }
 
-  let prepStartedAt =
-    raw.preparationStartedAt ??
-    raw.PreparationStartedAt ??
-    raw.preparation_started_at ??
-    raw.preparationStartTime ??
-    raw.PreparationStartTime ??
-    raw.prepStartedAt ??
-    raw.PrepStartedAt ??
-    raw.preparingAt ??
-    raw.PreparingAt ??
-    raw.startedAt ??
-    raw.StartedAt ??
-    raw.kitchenStartedAt ??
-    raw.KitchenStartedAt ??
-    raw.kdsStartedAt ??
-    null;
+  const refNowMs = getServerNowMs();
 
-  if (!prepStartedAt && hasRealTimeline) {
+  let rawPrepStartedAt = extractValidTimestamp(
+    raw.preparationStartedAt,
+    raw.PreparationStartedAt,
+    raw.preparation_started_at,
+    raw.preparationStartTime,
+    raw.PreparationStartTime,
+    raw.prepStartedAt,
+    raw.PrepStartedAt,
+    raw.prep_started_at,
+    raw.preparingAt,
+    raw.PreparingAt,
+    raw.preparing_at,
+    raw.startedPreparingAt,
+    raw.started_preparing_at,
+    raw.cookingStartedAt,
+    raw.cooking_started_at,
+    raw.kitchenStartedAt,
+    raw.KitchenStartedAt,
+    raw.kdsStartedAt,
+    raw.startedAt,
+    raw.StartedAt
+  );
+
+  if (!rawPrepStartedAt && hasRealTimeline) {
     for (const t of timeline) {
       if (t.note && t.note.includes('PREP_STARTED:')) {
         const match = t.note.match(/PREP_STARTED:([^\s;]+)/);
-        if (match && match[1]) {
-          prepStartedAt = match[1];
+        if (match && match[1] && isValidOrderTimestamp(match[1])) {
+          rawPrepStartedAt = match[1];
           break;
         }
       }
-      if (isStatusPreparing(t.status) && t.fullTimestamp) {
-        prepStartedAt = t.fullTimestamp;
+      if (isStatusPreparing(t.status) && t.fullTimestamp && isValidOrderTimestamp(t.fullTimestamp)) {
+        rawPrepStartedAt = t.fullTimestamp;
         break;
       }
       if (t.note && t.note.includes('PREP_COMPLETED:')) {
         const startMatch = t.note.match(/start=([^\s;]+)/);
-        if (startMatch && startMatch[1]) {
-          prepStartedAt = startMatch[1];
+        if (startMatch && startMatch[1] && isValidOrderTimestamp(startMatch[1])) {
+          rawPrepStartedAt = startMatch[1];
           break;
         }
       }
     }
   }
 
-  if (!prepStartedAt && isStatusPreparing(status)) {
-    const rawUpdatedAt = raw.updatedAt ?? raw.UpdatedAt ?? null;
-    if (rawUpdatedAt) {
-      const updatedObj = parseUtcDate(rawUpdatedAt);
-      const createdObj = parseUtcDate(createdAt);
-      if (updatedObj && (!createdObj || updatedObj.getTime() > createdObj.getTime())) {
-        prepStartedAt = rawUpdatedAt;
+  if (!rawPrepStartedAt && isStatusPreparing(status)) {
+    const elapsedSecs = extractElapsedSecondsField(raw);
+    if (elapsedSecs > 0) {
+      rawPrepStartedAt = new Date(refNowMs - elapsedSecs * 1000).toISOString();
+    } else {
+      const rawUpdatedAt = extractValidTimestamp(
+        raw.updatedAt,
+        raw.UpdatedAt,
+        raw.modifiedAt,
+        raw.ModifiedAt,
+        raw.statusUpdatedAt,
+        raw.StatusUpdatedAt
+      );
+      if (rawUpdatedAt) {
+        const updatedObj = parseOrderTimestamp(rawUpdatedAt, refNowMs);
+        const createdObj = parseOrderTimestamp(createdAt, refNowMs);
+        if (updatedObj && (!createdObj || updatedObj.getTime() > createdObj.getTime())) {
+          rawPrepStartedAt = rawUpdatedAt;
+        }
       }
     }
   }
 
-  let prepCompletedAt =
-    raw.preparationCompletedAt ??
-    raw.PreparationCompletedAt ??
-    raw.preparation_completed_at ??
-    raw.prepCompletedAt ??
-    raw.PrepCompletedAt ??
-    raw.readyAt ??
-    raw.ReadyAt ??
-    null;
+  let rawPrepCompletedAt = extractValidTimestamp(
+    raw.preparationCompletedAt,
+    raw.PreparationCompletedAt,
+    raw.preparation_completed_at,
+    raw.prepCompletedAt,
+    raw.PrepCompletedAt,
+    raw.prep_completed_at,
+    raw.readyForPickupAt,
+    raw.ready_for_pickup_at,
+    raw.readyAt,
+    raw.ReadyAt,
+    raw.ready_at,
+    raw.preparationEndTime,
+    raw.prepEndTime,
+    raw.completedPrepAt
+  );
   let prepDurationSeconds = Number(
     raw.prepDurationSeconds ??
     raw.preparationDurationSeconds ??
     raw.preparation_duration_seconds ??
+    raw.durationSeconds ??
+    raw.DurationSeconds ??
     0
   );
   let prepDurationFormatted = '';
@@ -381,22 +528,43 @@ export const normalizeOrder = (raw) => {
           prepDurationSeconds = parseInt(durMatch[1], 10);
         }
         const startMatch = t.note.match(/start=([^\s;]+)/);
-        if (startMatch && startMatch[1] && !prepStartedAt) {
-          prepStartedAt = startMatch[1];
+        if (startMatch && startMatch[1] && !rawPrepStartedAt && isValidOrderTimestamp(startMatch[1])) {
+          rawPrepStartedAt = startMatch[1];
         }
         const endMatch = t.note.match(/end=([^\s;]+)/);
-        if (endMatch && endMatch[1] && !prepCompletedAt) {
-          prepCompletedAt = endMatch[1];
+        if (endMatch && endMatch[1] && !rawPrepCompletedAt && isValidOrderTimestamp(endMatch[1])) {
+          rawPrepCompletedAt = endMatch[1];
         }
-      } else if (!prepCompletedAt && isStatusReady(t.status) && t.fullTimestamp) {
-        prepCompletedAt = t.fullTimestamp;
+      } else if (!rawPrepCompletedAt && isStatusReady(t.status) && t.fullTimestamp && isValidOrderTimestamp(t.fullTimestamp)) {
+        rawPrepCompletedAt = t.fullTimestamp;
       }
     }
   }
 
+  if (!rawPrepCompletedAt && isStatusReady(status)) {
+    const rawUpdatedAt = extractValidTimestamp(
+      raw.updatedAt,
+      raw.UpdatedAt,
+      raw.modifiedAt,
+      raw.ModifiedAt,
+      raw.statusUpdatedAt,
+      raw.StatusUpdatedAt
+    );
+    if (rawUpdatedAt) {
+      const updatedObj = parseOrderTimestamp(rawUpdatedAt, refNowMs);
+      const refStartObj = parseOrderTimestamp(rawPrepStartedAt || createdAt, refNowMs);
+      if (updatedObj && (!refStartObj || updatedObj.getTime() >= refStartObj.getTime())) {
+        rawPrepCompletedAt = rawUpdatedAt;
+      }
+    }
+  }
+
+  const prepStartedAt = toCanonicalUtcIso(rawPrepStartedAt, refNowMs);
+  const prepCompletedAt = toCanonicalUtcIso(rawPrepCompletedAt, refNowMs);
+
   if (prepDurationSeconds <= 0 && prepStartedAt && prepCompletedAt) {
-    const startObj = parseUtcDate(prepStartedAt);
-    const endObj = parseUtcDate(prepCompletedAt);
+    const startObj = parseOrderTimestamp(prepStartedAt, refNowMs);
+    const endObj = parseOrderTimestamp(prepCompletedAt, refNowMs);
     if (startObj && endObj) {
       prepDurationSeconds = Math.max(0, Math.floor((endObj.getTime() - startObj.getTime()) / 1000));
     }
@@ -484,10 +652,37 @@ export const staffOrderService = {
   getKdsOrders: async (params = {}) => {
     const response = await apiClient.get(API_ENDPOINTS.ORDERS.KDS, params);
     const raw = response?.data ?? response;
-    const list = Array.isArray(raw)
-      ? raw
-      : (Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw?.orders) ? raw.orders : []));
-    return list.map(normalizeOrder);
+    let rawList = [];
+    if (Array.isArray(raw)) {
+      rawList = raw;
+    } else if (raw && typeof raw === 'object') {
+      const grouped = [
+        raw.items,
+        raw.orders,
+        raw.tickets,
+        raw.activeQueue,
+        raw.activeOrders,
+        raw.preparingOrders,
+        raw.preparing,
+        raw.acceptedOrders,
+        raw.accepted,
+        raw.readyOrders,
+        raw.readyForPickup,
+        raw.ready
+      ].filter(Array.isArray);
+      rawList = grouped.flat();
+    }
+
+    const seenIds = new Set();
+    const normalized = [];
+    for (const entry of rawList) {
+      const item = normalizeOrder(entry);
+      const oid = String(item?.id ?? '');
+      if (oid && seenIds.has(oid)) continue;
+      if (oid) seenIds.add(oid);
+      normalized.push(item);
+    }
+    return normalized;
   },
 
   /**
@@ -616,7 +811,7 @@ export const staffOrderService = {
    * PATCH /api/v1/canteen-orders/{id}/status
    * Update order milestone status on live backend API
    */
-  updateOrderStatus: async (orderId, newStatus, staffNote = '', operatorName = 'Staff', extraPayload = {}) => {
+  updateOrderStatus: async (orderId, newStatus, staffNote = '', operatorName = 'Staff', extraPayload = {}, options = {}) => {
     const canonicalStatus = normalizeOrderStatus(newStatus);
     const payload = {
       status: canonicalStatus,
@@ -626,18 +821,23 @@ export const staffOrderService = {
     };
 
     const response = await apiClient.patch(API_ENDPOINTS.ORDERS.UPDATE_STATUS(orderId), payload);
-    const raw = response?.data?.order ?? response?.data ?? response?.order ?? response;
-    const updatedOrder = normalizeOrder(raw);
+    const entity = unwrapOrderEntity(response);
+    const safeRaw =
+      entity && typeof entity === 'object'
+        ? {
+            id: entity.id ?? entity.Id ?? entity.orderId ?? entity.OrderId ?? orderId,
+            status: entity.status ?? entity.Status ?? canonicalStatus,
+            ...entity
+          }
+        : { id: orderId, status: canonicalStatus };
+    const updatedOrder = normalizeOrder(safeRaw);
     if (isStatusCompleted(canonicalStatus)) {
-      updatedOrder.completedAt = new Date().toISOString();
+      updatedOrder.completedAt = new Date(getServerNowMs()).toISOString();
     }
 
-    window.dispatchEvent(new CustomEvent('cms:order_status_updated', {
-      detail: { orderId, newStatus: canonicalStatus, updatedOrder }
-    }));
-    window.dispatchEvent(new CustomEvent('cms:order_updated', {
-      detail: updatedOrder
-    }));
+    if (!options?.skipBroadcast) {
+      emitOrderStatusBroadcast(orderId, canonicalStatus, updatedOrder);
+    }
 
     return updatedOrder;
   },
@@ -657,24 +857,10 @@ export const staffOrderService = {
     return updated;
   },
 
-  startPreparation: async (orderId, operatorName = 'Kitchen Staff', existingOrder = null) => {
+  startOrderPreparation: async (orderId, operatorName = 'Kitchen Staff', existingOrder = null) => {
     const key = String(orderId ?? '').trim();
     if (!key) {
       throw new Error('Missing order ID for starting preparation.');
-    }
-
-    // Do not transition an order that is already in Preparing or beyond
-    if (
-      existingOrder &&
-      (isStatusPreparing(existingOrder.status) ||
-        isStatusReady(existingOrder.status) ||
-        isStatusCompleted(existingOrder.status))
-    ) {
-      if (existingOrder.prepStartedAt) {
-        return existingOrder;
-      }
-      const latest = await staffOrderService.getOrderById(orderId).catch(() => null);
-      return latest || existingOrder;
     }
 
     if (inFlightStartPrepMap.has(key)) {
@@ -683,7 +869,40 @@ export const staffOrderService = {
 
     const requestPromise = (async () => {
       try {
-        const startedAt = new Date().toISOString();
+        let currentOrder = existingOrder;
+        if (!currentOrder) {
+          currentOrder = await staffOrderService.getOrderById(orderId).catch(() => null);
+        }
+
+        // Do not re-transition or reset timer if already Preparing, Ready for Pickup, or Completed
+        if (
+          currentOrder &&
+          (isStatusPreparing(currentOrder.status) ||
+            isStatusReady(currentOrder.status) ||
+            isStatusCompleted(currentOrder.status))
+        ) {
+          if (currentOrder.prepStartedAt) {
+            setSessionPrepMeta(key, { prepStartedAt: currentOrder.prepStartedAt });
+            emitOrderStatusBroadcast(orderId, currentOrder.status, currentOrder);
+            return currentOrder;
+          }
+          const latest = await staffOrderService.getOrderById(orderId).catch(() => null);
+          const resolved = latest || currentOrder;
+          if (resolved?.prepStartedAt) {
+            setSessionPrepMeta(key, { prepStartedAt: resolved.prepStartedAt });
+          }
+          emitOrderStatusBroadcast(orderId, resolved.status, resolved);
+          return resolved;
+        }
+
+        // Validate order is currently Accepted before transitioning to Preparing
+        if (currentOrder && !isStatusAccepted(currentOrder.status)) {
+          throw new Error(
+            `Order #${currentOrder.token || key} must be Accepted before starting preparation (current status: ${currentOrder.status}).`
+          );
+        }
+
+        const startedAt = new Date(getServerNowMs()).toISOString();
         let updated;
         try {
           updated = await staffOrderService.updateOrderStatus(
@@ -693,8 +912,10 @@ export const staffOrderService = {
             operatorName,
             {
               preparationStartedAt: startedAt,
+              preparation_started_at: startedAt,
               prepStartedAt: startedAt
-            }
+            },
+            { skipBroadcast: true }
           );
         } catch (err) {
           const msg = String(err?.message || '');
@@ -706,6 +927,10 @@ export const staffOrderService = {
                 isStatusReady(latest.status) ||
                 isStatusCompleted(latest.status))
             ) {
+              if (latest.prepStartedAt) {
+                setSessionPrepMeta(key, { prepStartedAt: latest.prepStartedAt });
+              }
+              emitOrderStatusBroadcast(orderId, latest.status, latest);
               return latest;
             }
           }
@@ -714,17 +939,60 @@ export const staffOrderService = {
 
         if (!updated?.prepStartedAt) {
           const detailed = await staffOrderService.getOrderById(orderId).catch(() => null);
-          if (detailed?.prepStartedAt) {
-            return detailed;
+          let resolvedStart = detailed?.prepStartedAt || null;
+
+          if (!resolvedStart) {
+            const kdsList = await staffOrderService.getKdsOrders().catch(() => []);
+            const kdsMatch = Array.isArray(kdsList)
+              ? kdsList.find((k) => String(k?.id ?? '') === key)
+              : null;
+            resolvedStart = kdsMatch?.prepStartedAt || null;
           }
-          const serverStartAt = updated?.updatedAt || updated?.UpdatedAt || startedAt;
+
+          if (!resolvedStart) {
+            const candidateUpdated = toCanonicalUtcIso(
+              updated?.updatedAt ?? updated?.UpdatedAt,
+              getServerNowMs()
+            );
+            const createdObj = parseOrderTimestamp(
+              updated?.createdAt ?? currentOrder?.createdAt,
+              getServerNowMs()
+            );
+            const candidateObj = candidateUpdated ? new Date(candidateUpdated) : null;
+            if (
+              candidateUpdated &&
+              candidateObj &&
+              (!createdObj || candidateObj.getTime() > createdObj.getTime())
+            ) {
+              resolvedStart = candidateUpdated;
+            } else {
+              resolvedStart = startedAt;
+            }
+          }
+
           updated = {
+            ...(currentOrder || {}),
+            ...(detailed || {}),
             ...updated,
-            prepStartedAt: serverStartAt,
-            preparationStartedAt: serverStartAt
+            id: updated?.id || currentOrder?.id || orderId,
+            status: ORDER_STATUS.PREPARING,
+            prepStartedAt: resolvedStart,
+            preparationStartedAt: resolvedStart
+          };
+        } else if (currentOrder && (!updated.items || updated.items.length === 0)) {
+          updated = {
+            ...currentOrder,
+            ...updated,
+            status: ORDER_STATUS.PREPARING,
+            prepStartedAt: updated.prepStartedAt,
+            preparationStartedAt: updated.prepStartedAt
           };
         }
 
+        if (updated?.prepStartedAt) {
+          setSessionPrepMeta(key, { prepStartedAt: updated.prepStartedAt });
+        }
+        emitOrderStatusBroadcast(orderId, ORDER_STATUS.PREPARING, updated);
         return updated;
       } finally {
         inFlightStartPrepMap.delete(key);
@@ -735,13 +1003,24 @@ export const staffOrderService = {
     return requestPromise;
   },
 
+  startPreparation: (orderId, operatorName = 'Kitchen Staff', existingOrder = null) =>
+    staffOrderService.startOrderPreparation(orderId, operatorName, existingOrder),
+
   markReadyForPickup: async (orderId, operatorName = 'Kitchen Staff', existingOrder = null) => {
-    const prepCompletedAt = new Date().toISOString();
-    const existingStart = existingOrder?.prepStartedAt || null;
+    const key = String(orderId ?? '').trim();
+    const prepCompletedAt = new Date(getServerNowMs()).toISOString();
+    const sessionMeta = getSessionPrepMeta(key);
+    let existingStart = existingOrder?.prepStartedAt || sessionMeta?.prepStartedAt || null;
+
+    if (!existingStart) {
+      const detailedBefore = await staffOrderService.getOrderById(orderId).catch(() => null);
+      existingStart = detailedBefore?.prepStartedAt || null;
+    }
+
     let durationSecs = 0;
     if (existingStart) {
-      const startObj = parseUtcDate(existingStart);
-      const endObj = parseUtcDate(prepCompletedAt);
+      const startObj = parseOrderTimestamp(existingStart, getServerNowMs());
+      const endObj = parseOrderTimestamp(prepCompletedAt, getServerNowMs());
       if (startObj && endObj) {
         durationSecs = Math.max(0, Math.floor((endObj.getTime() - startObj.getTime()) / 1000));
       }
@@ -764,7 +1043,8 @@ export const staffOrderService = {
         ORDER_STATUS.READY_FOR_PICKUP,
         note,
         operatorName,
-        extraReadyPayload
+        extraReadyPayload,
+        { skipBroadcast: true }
       );
     } catch (err) {
       if (err.message && err.message.includes('Invalid status transition')) {
@@ -772,43 +1052,59 @@ export const staffOrderService = {
           orderId,
           ORDER_STATUS.PREPARING,
           `Preparation finalized by ${operatorName}`,
-          operatorName
+          operatorName,
+          {},
+          { skipBroadcast: true }
         );
         updated = await staffOrderService.updateOrderStatus(
           orderId,
           ORDER_STATUS.READY_FOR_PICKUP,
           note,
           operatorName,
-          extraReadyPayload
+          extraReadyPayload,
+          { skipBroadcast: true }
         );
       } else {
         throw err;
       }
     }
 
-    const resolvedStart = updated.prepStartedAt || existingStart || null;
-    const resolvedEnd = updated.prepCompletedAt || prepCompletedAt;
-    let resolvedDuration = updated.prepDurationSeconds || durationSecs;
+    const merged = existingOrder && (!updated?.items || updated.items.length === 0)
+      ? { ...existingOrder, ...updated }
+      : { ...updated };
+
+    const resolvedStart = merged.prepStartedAt || existingStart || null;
+    const resolvedEnd = merged.prepCompletedAt || prepCompletedAt;
+    let resolvedDuration = merged.prepDurationSeconds || durationSecs;
     if (resolvedDuration <= 0 && resolvedStart && resolvedEnd) {
-      const startObj = parseUtcDate(resolvedStart);
-      const endObj = parseUtcDate(resolvedEnd);
+      const startObj = parseOrderTimestamp(resolvedStart, getServerNowMs());
+      const endObj = parseOrderTimestamp(resolvedEnd, getServerNowMs());
       if (startObj && endObj) {
         resolvedDuration = Math.max(0, Math.floor((endObj.getTime() - startObj.getTime()) / 1000));
       }
     }
 
-    updated.status = ORDER_STATUS.READY_FOR_PICKUP;
+    merged.id = merged.id || existingOrder?.id || orderId;
+    merged.status = ORDER_STATUS.READY_FOR_PICKUP;
     if (resolvedStart) {
-      updated.prepStartedAt = resolvedStart;
-      updated.preparationStartedAt = resolvedStart;
+      merged.prepStartedAt = resolvedStart;
+      merged.preparationStartedAt = resolvedStart;
     }
-    updated.prepCompletedAt = resolvedEnd;
-    updated.preparationCompletedAt = resolvedEnd;
-    updated.prepDurationSeconds = resolvedDuration;
+    merged.prepCompletedAt = resolvedEnd;
+    merged.preparationCompletedAt = resolvedEnd;
+    merged.prepDurationSeconds = resolvedDuration;
     if (resolvedStart || resolvedDuration > 0) {
-      updated.prepDurationFormatted = formatDurationHMS(resolvedDuration);
+      merged.prepDurationFormatted = formatDurationHMS(resolvedDuration);
     }
-    return updated;
+
+    setSessionPrepMeta(key, {
+      prepStartedAt: resolvedStart,
+      prepCompletedAt: resolvedEnd,
+      prepDurationSeconds: resolvedDuration,
+      prepDurationFormatted: merged.prepDurationFormatted || ''
+    });
+    emitOrderStatusBroadcast(orderId, ORDER_STATUS.READY_FOR_PICKUP, merged);
+    return merged;
   },
 
   rejectOrder: async (orderId, reason = 'Item unavailable', operatorName = 'Staff') => {

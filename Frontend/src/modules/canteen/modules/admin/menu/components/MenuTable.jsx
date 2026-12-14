@@ -13,6 +13,8 @@ export const MenuTable = ({
   onToggleStatus,
   onTogglePublish,
   onDelete,
+  canEdit = true,
+  canDelete = true,
   footer
 }) => {
   const [popoverState, setPopoverState] = useState(null);
@@ -302,48 +304,55 @@ export const MenuTable = ({
       align: 'center',
       width: '74px',
       render: (_, row) => {
+        if (!canEdit && !canDelete) {
+          return <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>—</span>;
+        }
         return (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
             {/* Primary Action: Edit Item */}
-            <button
-              type="button"
-              onClick={() => onEdit(row)}
-              style={{
-                background: 'none',
-                border: '1px solid var(--border-color)',
-                borderRadius: '4px',
-                padding: '4px 5px',
-                color: 'var(--color-accent)',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-              title="Edit Item"
-            >
-              <Edit size={13} />
-            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => onEdit(row)}
+                style={{
+                  background: 'none',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '4px',
+                  padding: '4px 5px',
+                  color: 'var(--color-accent)',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+                title="Edit Item"
+              >
+                <Edit size={13} />
+              </button>
+            )}
 
             {/* Three Dots Button: Opens Floating Popover at Column */}
-            <button
-              type="button"
-              onClick={(e) => handleOpenPopover(e, row)}
-              style={{
-                background: popoverState?.row?.id === row.id ? 'var(--bg-muted)' : 'none',
-                border: '1px solid var(--border-color)',
-                borderRadius: '4px',
-                padding: '4px 5px',
-                color: 'var(--text-secondary)',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-              title="More actions"
-              aria-label="More actions"
-            >
-              <MoreVertical size={13} />
-            </button>
+            {(canEdit || canDelete) && (
+              <button
+                type="button"
+                onClick={(e) => handleOpenPopover(e, row)}
+                style={{
+                  background: popoverState?.row?.id === row.id ? 'var(--bg-muted)' : 'none',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: '4px',
+                  padding: '4px 5px',
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+                title="More actions"
+                aria-label="More actions"
+              >
+                <MoreVertical size={13} />
+              </button>
+            )}
           </div>
         );
       }
@@ -393,91 +402,99 @@ export const MenuTable = ({
               gap: '2px'
             }}
           >
-            <button
-              type="button"
-              onClick={() => {
-                setPopoverState(null);
-                onTogglePublish(targetRow);
-              }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '7px 10px',
-                borderRadius: 'var(--border-radius-sm)',
-                border: 'none',
-                background: 'none',
-                color: isPublished ? 'var(--color-warning)' : 'var(--color-primary)',
-                fontSize: '12.5px',
-                fontWeight: 500,
-                cursor: 'pointer',
-                width: '100%',
-                textAlign: 'left'
-              }}
-              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--bg-muted)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-            >
-              {isPublished ? <GlobeLock size={14} /> : <Globe size={14} />}
-              <span>{isPublished ? 'Unpublish (Draft)' : 'Publish Item'}</span>
-            </button>
+            {canEdit && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPopoverState(null);
+                    onTogglePublish(targetRow);
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '7px 10px',
+                    borderRadius: 'var(--border-radius-sm)',
+                    border: 'none',
+                    background: 'none',
+                    color: isPublished ? 'var(--color-warning)' : 'var(--color-primary)',
+                    fontSize: '12.5px',
+                    fontWeight: 500,
+                    cursor: 'pointer',
+                    width: '100%',
+                    textAlign: 'left'
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--bg-muted)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+                >
+                  {isPublished ? <GlobeLock size={14} /> : <Globe size={14} />}
+                  <span>{isPublished ? 'Unpublish (Draft)' : 'Publish Item'}</span>
+                </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setPopoverState(null);
-                onToggleStatus(targetRow);
-              }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '7px 10px',
-                borderRadius: 'var(--border-radius-sm)',
-                border: 'none',
-                background: 'none',
-                color: isActive ? 'var(--color-danger)' : 'var(--color-success)',
-                fontSize: '12.5px',
-                fontWeight: 500,
-                cursor: 'pointer',
-                width: '100%',
-                textAlign: 'left'
-              }}
-              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--bg-muted)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-            >
-              <Power size={14} />
-              <span>{isActive ? 'Deactivate Dish' : 'Activate Dish'}</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPopoverState(null);
+                    onToggleStatus(targetRow);
+                  }}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '7px 10px',
+                    borderRadius: 'var(--border-radius-sm)',
+                    border: 'none',
+                    background: 'none',
+                    color: isActive ? 'var(--color-danger)' : 'var(--color-success)',
+                    fontSize: '12.5px',
+                    fontWeight: 500,
+                    cursor: 'pointer',
+                    width: '100%',
+                    textAlign: 'left'
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--bg-muted)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+                >
+                  <Power size={14} />
+                  <span>{isActive ? 'Deactivate Dish' : 'Activate Dish'}</span>
+                </button>
+              </>
+            )}
 
-            <div style={{ height: '1px', backgroundColor: 'var(--border-color)', margin: '2px 0' }} />
+            {canEdit && canDelete && (
+              <div style={{ height: '1px', backgroundColor: 'var(--border-color)', margin: '2px 0' }} />
+            )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setPopoverState(null);
-                onDelete(targetRow);
-              }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '7px 10px',
-                borderRadius: 'var(--border-radius-sm)',
-                border: 'none',
-                background: 'none',
-                color: 'var(--color-danger)',
-                fontSize: '12.5px',
-                fontWeight: 500,
-                cursor: 'pointer',
-                width: '100%',
-                textAlign: 'left'
-              }}
-              onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--color-danger-bg)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
-            >
-              <Trash2 size={14} />
-              <span>Delete Menu Item</span>
-            </button>
+            {canDelete && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPopoverState(null);
+                  onDelete(targetRow);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '7px 10px',
+                  borderRadius: 'var(--border-radius-sm)',
+                  border: 'none',
+                  background: 'none',
+                  color: 'var(--color-danger)',
+                  fontSize: '12.5px',
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  width: '100%',
+                  textAlign: 'left'
+                }}
+                onMouseEnter={(e) => { e.currentTarget.style.backgroundColor = 'var(--color-danger-bg)'; }}
+                onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = 'transparent'; }}
+              >
+                <Trash2 size={14} />
+                <span>Delete Menu Item</span>
+              </button>
+            )}
           </div>
         </>
       )}
