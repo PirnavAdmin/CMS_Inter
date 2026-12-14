@@ -11,47 +11,15 @@ import SaaSCustomElementsDisplay from "./SaaSCustomElementsDisplay";
 import SaaSPrivacyModal from "./SaaSPrivacyModal";
 import landingPageApi from "../../../api/landingPageApi";
 import { buildWhatsAppUrl } from "./whatsappUtils";
+import {
+  DEFAULT_SAAS_LANDING_CONFIG,
+  normalizeSaasLandingConfig,
+} from "./saasLandingDefaults";
 import "./SaaSLandingPage.css";
 
 const LANDING_CONFIG_UPDATED_KEY = "cms_saas_landing_config_updated_at";
 
-export const DEFAULT_LANDING_CONFIG = {
-  brandName: "CMS Central",
-  brandBadge: "",
-  brandLogoUrl: "",
-  portalButtonText: "Login",
-  demoButtonText: "Book a Demo",
-  hero: {
-    badge: "Built for Multi-Campus Intermediate & Degree Colleges",
-    headline: "One platform for every college branch, class, and fee desk.",
-    subtext:
-      "Manage admissions, attendance, exams, fees, payroll, hostel, transport, library, and canteen together—without scattered spreadsheets or cross-campus data leaks.",
-    ctaText: "Explore Modules",
-    trustBullets: [
-      "Multi-Campus & Multi-College Isolation",
-      "Role-Based Access From One Login",
-      "Printable PDFs & Live Alerts",
-    ],
-  },
-  modules: {},
-  faqs: DEFAULT_FAQS,
-  contact: {
-    helpline: "",
-    email: "",
-    whatsappNumber: "+91 9908364909",
-    whatsappMessage: "Hello, I would like a walkthrough of CMS Central for our college.",
-    address: "",
-    hours: "",
-  },
-  customItems: {
-    branding: [],
-    hero: [],
-    feasibility: [],
-    modules: [],
-    faq: [],
-    contact: [],
-  },
-};
+export const DEFAULT_LANDING_CONFIG = DEFAULT_SAAS_LANDING_CONFIG;
 
 export default function SaaSLandingPage() {
   const [config, setConfig] = useState(DEFAULT_LANDING_CONFIG);
@@ -61,97 +29,7 @@ export default function SaaSLandingPage() {
     try {
       const data = await landingPageApi.getPublicConfig();
       if (!data) return;
-
-      let parsedHeaderBrand = {};
-      if (data.headerBrandJson || data.HeaderBrandJson) {
-        try {
-          parsedHeaderBrand = JSON.parse(data.headerBrandJson || data.HeaderBrandJson);
-        } catch {
-          // Ignore malformed custom brand JSON
-        }
-      }
-
-      const hasSaasBrandConfig = Boolean(
-        parsedHeaderBrand &&
-          typeof parsedHeaderBrand === "object" &&
-          Object.keys(parsedHeaderBrand).length > 0
-      );
-      if (!hasSaasBrandConfig) return;
-
-      const rawPortalText = parsedHeaderBrand.portalButtonText?.trim();
-      const normalizedPortalText =
-        !rawPortalText || /find\s*my\s*campus/i.test(rawPortalText) ? "Login" : rawPortalText;
-
-      setConfig({
-        ...DEFAULT_LANDING_CONFIG,
-        brandName:
-          parsedHeaderBrand.brandName?.trim() ||
-          data.collegeName?.trim() ||
-          DEFAULT_LANDING_CONFIG.brandName,
-        brandBadge: parsedHeaderBrand.brandBadge?.trim() ?? DEFAULT_LANDING_CONFIG.brandBadge,
-        brandLogoUrl:
-          parsedHeaderBrand.brandLogoUrl ??
-          data.headerLogo ??
-          DEFAULT_LANDING_CONFIG.brandLogoUrl,
-        portalButtonText: normalizedPortalText,
-        demoButtonText:
-          parsedHeaderBrand.demoButtonText?.trim() || DEFAULT_LANDING_CONFIG.demoButtonText,
-        hero: {
-          ...DEFAULT_LANDING_CONFIG.hero,
-          badge:
-            parsedHeaderBrand.hero?.badge?.trim() ||
-            DEFAULT_LANDING_CONFIG.hero.badge,
-          headline:
-            parsedHeaderBrand.hero?.headline?.trim() ||
-            DEFAULT_LANDING_CONFIG.hero.headline,
-          subtext:
-            parsedHeaderBrand.hero?.subtext?.trim() ||
-            DEFAULT_LANDING_CONFIG.hero.subtext,
-          ctaText:
-            parsedHeaderBrand.hero?.ctaText?.trim() || DEFAULT_LANDING_CONFIG.hero.ctaText,
-          trustBullets:
-            Array.isArray(parsedHeaderBrand.hero?.trustBullets) &&
-            parsedHeaderBrand.hero.trustBullets.some(Boolean)
-              ? parsedHeaderBrand.hero.trustBullets
-              : DEFAULT_LANDING_CONFIG.hero.trustBullets,
-        },
-        modules: {
-          ...(parsedHeaderBrand.modules || {}),
-        },
-        contact: {
-          ...DEFAULT_LANDING_CONFIG.contact,
-          helpline:
-            parsedHeaderBrand.contact?.helpline?.trim() ||
-            data.contactPhone?.trim() ||
-            DEFAULT_LANDING_CONFIG.contact.helpline,
-          email:
-            parsedHeaderBrand.contact?.email?.trim() ||
-            data.contactEmail?.trim() ||
-            DEFAULT_LANDING_CONFIG.contact.email,
-          whatsappNumber:
-            parsedHeaderBrand.contact?.whatsappNumber?.trim() ||
-            DEFAULT_LANDING_CONFIG.contact.whatsappNumber,
-          whatsappMessage:
-            parsedHeaderBrand.contact?.whatsappMessage?.trim() ||
-            DEFAULT_LANDING_CONFIG.contact.whatsappMessage,
-          address:
-            parsedHeaderBrand.contact?.address?.trim() ||
-            data.contactAddress?.trim() ||
-            DEFAULT_LANDING_CONFIG.contact.address,
-          hours:
-            parsedHeaderBrand.contact?.hours?.trim() ||
-            data.officeHours?.trim() ||
-            DEFAULT_LANDING_CONFIG.contact.hours,
-        },
-        faqs:
-          Array.isArray(parsedHeaderBrand.faqs) && parsedHeaderBrand.faqs.length > 0
-            ? parsedHeaderBrand.faqs
-            : DEFAULT_LANDING_CONFIG.faqs,
-        customItems: {
-          ...DEFAULT_LANDING_CONFIG.customItems,
-          ...(parsedHeaderBrand.customItems || {}),
-        },
-      });
+      setConfig(normalizeSaasLandingConfig(data));
     } catch {
       // Keep default application showcase copy on fallback
     }
@@ -246,6 +124,7 @@ export default function SaaSLandingPage() {
         brandLogoUrl={config.brandLogoUrl}
         portalButtonText={config.portalButtonText}
         demoButtonText={config.demoButtonText}
+        navLabels={config.navLabels}
         onOpenDemo={scrollToDemoForm}
       />
 
@@ -261,16 +140,21 @@ export default function SaaSLandingPage() {
           </div>
         )}
 
-        <SaaSFunctionalitySuite modulesConfig={config.modules} />
+        <SaaSFunctionalitySuite modulesConfig={config.modules} brandName={config.brandName} />
         {config.customItems?.modules?.length > 0 && (
           <div className="saas-container">
             <SaaSCustomElementsDisplay items={config.customItems.modules} />
           </div>
         )}
 
-        <SaaSSpecialtiesGrid />
+        <SaaSSpecialtiesGrid specialtiesConfig={config.specialtiesSection} />
+        {config.customItems?.specialties?.length > 0 && (
+          <div className="saas-container">
+            <SaaSCustomElementsDisplay items={config.customItems.specialties} />
+          </div>
+        )}
 
-        <SaaSFAQSection faqList={config.faqs} />
+        <SaaSFAQSection faqList={config.faqs} faqSectionConfig={config.faqSection} />
         {config.customItems?.faq?.length > 0 && (
           <div className="saas-container">
             <SaaSCustomElementsDisplay items={config.customItems.faq} />
@@ -293,6 +177,7 @@ export default function SaaSLandingPage() {
         brandLogoUrl={config.brandLogoUrl}
         portalButtonText={config.portalButtonText}
         contactConfig={config.contact}
+        footerConfig={config.footer}
         onOpenPrivacy={() => setPrivacyOpen(true)}
       />
 

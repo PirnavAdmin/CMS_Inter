@@ -12,7 +12,9 @@ import { MenuItemDetailsModal } from '../components/MenuItemDetailsModal';
 import { useCanteens } from '../../outlets/hooks/useCanteens';
 
 export const MenuListPage = () => {
-  const { selectedOutlet: globalOutlet, setSelectedOutlet: setGlobalOutlet } = useCanteens();
+  const { selectedOutlet: globalOutlet, setSelectedOutlet: setGlobalOutlet, myAssignedOutlet } = useCanteens();
+  const assignedOutletId = myAssignedOutlet?.outletId ?? myAssignedOutlet?.id ?? null;
+  const effectiveDefaultOutlet = assignedOutletId ? String(assignedOutletId) : (globalOutlet || 'ALL');
 
   const {
     menuItems,
@@ -24,18 +26,18 @@ export const MenuListPage = () => {
     deleteItem,
     resetDailyCapacity,
     restockMenuItem
-  } = useMenuItems(globalOutlet || 'ALL');
+  } = useMenuItems(effectiveDefaultOutlet);
 
-  // Filters state (syncs with global navbar outlet)
+  // Filters state (syncs with assigned outlet for Chef/Staff or global navbar outlet for Admin)
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [selectedFoodType, setSelectedFoodType] = useState('ALL');
-  const [selectedOutlet, setSelectedOutlet] = useState(globalOutlet || 'ALL');
+  const [selectedOutlet, setSelectedOutlet] = useState(effectiveDefaultOutlet);
   const [selectedStatus, setSelectedStatus] = useState('ALL');
 
   useEffect(() => {
-    setSelectedOutlet(globalOutlet || 'ALL');
-  }, [globalOutlet]);
+    setSelectedOutlet(assignedOutletId ? String(assignedOutletId) : (globalOutlet || 'ALL'));
+  }, [globalOutlet, assignedOutletId]);
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
@@ -86,7 +88,7 @@ export const MenuListPage = () => {
     setSearchTerm('');
     setSelectedCategory('ALL');
     setSelectedFoodType('ALL');
-    setSelectedOutlet('ALL');
+    setSelectedOutlet(assignedOutletId ? String(assignedOutletId) : 'ALL');
     setSelectedStatus('ALL');
     setCurrentPage(1);
   };
@@ -199,7 +201,13 @@ export const MenuListPage = () => {
         selectedFoodType={selectedFoodType}
         onFoodTypeChange={(v) => { setSelectedFoodType(v); setCurrentPage(1); }}
         selectedOutlet={selectedOutlet}
-        onOutletChange={(v) => { setSelectedOutlet(v); setGlobalOutlet(v); setCurrentPage(1); }}
+        onOutletChange={(v) => {
+          if (assignedOutletId) return;
+          setSelectedOutlet(v);
+          setGlobalOutlet(v);
+          setCurrentPage(1);
+        }}
+        lockedOutletId={assignedOutletId ? String(assignedOutletId) : null}
         selectedStatus={selectedStatus}
         onStatusChange={(v) => { setSelectedStatus(v); setCurrentPage(1); }}
         onReset={handleResetFilters}

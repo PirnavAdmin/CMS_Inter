@@ -251,6 +251,7 @@ export function normalizeNumberSeriesItem(item = {}) {
     id: code,
     key: code,
     seriesCode: code,
+    rawSeriesCode: item.seriesCode || item.SeriesCode || code.toUpperCase().replace(/-/g, "_"),
     slug: item.slug || code,
     name,
     seriesName: name,

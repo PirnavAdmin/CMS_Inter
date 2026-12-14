@@ -372,6 +372,124 @@
   .student-profile-compact .student-profile-read-field { grid-template-columns: minmax(90px, 38%) minmax(0, 1fr); }
 }
 
+/* Student profile read-only fields follow the Faculty Profile review cards. */
+.student-profile-compact .student-profile-overview {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px;
+}
+
+.student-profile-compact[data-active-section="overview"] .student-profile-overview > [data-profile-section="personal"],
+.student-profile-compact[data-active-section="overview"] .student-profile-overview > .student-profile-placement-section {
+  grid-column: 1 / -1;
+}
+
+.student-profile-compact .student-profile-view-section {
+  min-width: 0;
+  border-radius: 12px;
+}
+
+.student-profile-compact .student-profile-view-section-head {
+  padding: 12px 16px;
+  border-bottom: 0;
+  background: var(--cms-surface);
+}
+
+.student-profile-compact .student-profile-view-section-body {
+  min-width: 0;
+  padding: 8px 16px 16px;
+}
+
+.student-profile-compact .student-profile-read-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 10px 12px;
+}
+
+.student-profile-compact .student-profile-read-field {
+  display: flex;
+  min-width: 0;
+  min-height: 54px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 9px 12px;
+  border: 1px solid var(--cms-border);
+  border-radius: 8px;
+  background: var(--cms-subtle);
+}
+
+.student-profile-compact .student-profile-read-field span {
+  color: var(--cms-muted);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.student-profile-compact .student-profile-read-field strong {
+  min-width: 0;
+  color: var(--cms-text);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.student-profile-compact .student-profile-personal-layout {
+  grid-template-columns: 100px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+
+.student-profile-compact .student-profile-view-photo {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 100px;
+  height: 100px;
+  min-height: 0;
+  aspect-ratio: 1 / 1;
+  align-self: start;
+  justify-self: start;
+  flex-shrink: 0;
+  border-radius: 10px;
+}
+
+.student-profile-compact .student-profile-view-photo img {
+  object-fit: cover;
+  object-position: center;
+}
+
+@media (max-width: 1000px) {
+  .student-profile-compact .student-profile-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .student-profile-compact .student-profile-read-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .student-profile-compact .student-profile-read-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .student-profile-compact .student-profile-personal-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .student-profile-compact .student-profile-view-photo {
+    width: 76px;
+    min-height: 76px;
+    height: 76px;
+  }
+}
+
 /* Facility settlement preview for student management and portal fee screens. */
 .facility-settlement-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; }
 .facility-settlement-heading h3 { margin:0 0 6px; }

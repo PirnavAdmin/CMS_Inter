@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using CollegeManagement.API.Models.Pdf;
 
 namespace CollegeManagement.API.Services.Exports
 {
     public class SectionTimetablePdfModel
     {
+        public PdfCollegeBranding? Branding { get; set; }
         public string Title { get; set; } = "TIMETABLE";
         public string AcademicYearName { get; set; } = string.Empty;
         public string AcademicLevelName { get; set; } = string.Empty;

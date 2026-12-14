@@ -23,6 +23,7 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly IEmailService _emailService;
         private readonly IStaffExperienceService _experienceService;
         private readonly IConfiguration _configuration;
+        private readonly IPdfBrandingService _pdfBrandingService;
         private readonly ILogger<StaffTransferService> _logger;
 
         public StaffTransferService(
@@ -31,6 +32,7 @@ namespace CollegeManagement.API.Services.Implementations
             IEmailService emailService,
             IStaffExperienceService experienceService,
             IConfiguration configuration,
+            IPdfBrandingService pdfBrandingService,
             ILogger<StaffTransferService> logger)
         {
             _db = db;
@@ -38,6 +40,7 @@ namespace CollegeManagement.API.Services.Implementations
             _emailService = emailService;
             _experienceService = experienceService;
             _configuration = configuration;
+            _pdfBrandingService = pdfBrandingService;
             _logger = logger;
         }
 
@@ -104,9 +107,18 @@ namespace CollegeManagement.API.Services.Implementations
             if (staff == null)
                 throw new NotFoundException($"Staff with ID {dto.StaffId} not found.");
 
-            int fromCampusId = staff.CampusId ?? 1;
+            int? fromCampusIdNullable = staff.CampusId;
+            if (!fromCampusIdNullable.HasValue || fromCampusIdNullable.Value <= 0)
+            {
+                fromCampusIdNullable = await _db.Campuses
+                    .Where(c => c.IsActive)
+                    .OrderBy(c => c.CampusId)
+                    .Select(c => (int?)c.CampusId)
+                    .FirstOrDefaultAsync();
+            }
+            int fromCampusId = fromCampusIdNullable ?? 0;
 
-            if (fromCampusId == dto.ToCampusId)
+            if (fromCampusId > 0 && fromCampusId == dto.ToCampusId)
                 throw new ValidationException("Destination campus must be different from the source campus.");
 
             var existingPending = await _db.StaffTransfers
@@ -122,7 +134,15 @@ namespace CollegeManagement.API.Services.Implementations
             }
 
             // Generate atomic TRANSFER_ORDER_NO
-            var numRes = await _numberSeriesService.GenerateNextNumberAsync("TRANSFER_ORDER_NO", campusId: fromCampusId);
+            int? transferSeriesCampusId = fromCampusId > 0 ? fromCampusId : (int?)null;
+            var transferSeriesContext = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
+            {
+                CampusId = transferSeriesCampusId,
+                Dept = staff.Department?.Trim(),
+                Desig = staff.Designation?.Trim(),
+                Staff = $"{staff.FirstName} {staff.LastName}".Trim()
+            };
+            var numRes = await _numberSeriesService.GenerateNextNumberAsync("TRANSFER_ORDER_NO", transferSeriesContext, campusId: transferSeriesCampusId);
             string orderNo = numRes?.GeneratedNumber ?? $"TRF/{DateTime.UtcNow.Year}/{Guid.NewGuid().ToString().Substring(0, 4).ToUpperInvariant()}";
 
             var metaObj = new
@@ -541,8 +561,13 @@ namespace CollegeManagement.API.Services.Implementations
             if (transfer == null)
                 throw new NotFoundException($"Transfer record {transferId} not found.");
 
+            var branding = await _pdfBrandingService.ResolveAsync(
+                collegeId: transfer.FromCampus?.CollegeId ?? transfer.ToCampus?.CollegeId,
+                campusId: transfer.FromCampusId > 0 ? transfer.FromCampusId : transfer.Staff?.CampusId);
+
             var model = new StaffTransferOrderModel
             {
+                Branding = branding,
                 TransferOrderNumber = transfer.TransferOrderNumber,
                 StaffName = $"{transfer.Staff?.FirstName} {transfer.Staff?.LastName}".Trim(),
                 EmployeeId = transfer.Staff?.EmployeeId ?? "PCTCH0000",
@@ -555,7 +580,7 @@ namespace CollegeManagement.API.Services.Implementations
                 TransferType = transfer.TransferType,
                 TransferReason = transfer.Reason,
                 ApprovedBy = "Director of Human Resources",
-                InstitutionName = _configuration["InstitutionSettings:InstitutionName"] ?? "PIRNAV EDUCATIONAL SOCIETY"
+                InstitutionName = branding.CollegeName
             };
 
             var doc = new StaffTransferOrderDocument(model);

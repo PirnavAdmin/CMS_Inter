@@ -1,3 +1,4 @@
+using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Payroll;
 using CollegeManagement.API.Interfaces;
 using CollegeManagement.API.Repositories.Interfaces.Payroll;
@@ -5,6 +6,7 @@ using CollegeManagement.API.Services.Exports;
 using CollegeManagement.API.Services.Interfaces;
 using CollegeManagement.API.Services.Interfaces.LopConfiguration;
 using CollegeManagement.API.Services.Interfaces.Payroll;
+using Dapper;
 using Microsoft.Extensions.Logging;
 using QuestPDF.Fluent;
 
@@ -15,18 +17,24 @@ namespace CollegeManagement.API.Services.Implementations.Payroll
         private readonly IPayrollRepository _payrollRepository;
         private readonly IEmailService _emailService;
         private readonly ILopConfigurationService? _lopService;
+        private readonly IPdfBrandingService? _pdfBrandingService;
+        private readonly DatabaseContext? _dbContext;
         private readonly ILogger<PayrollService>? _logger;
 
         public PayrollService(
             IPayrollRepository payrollRepository,
             IEmailService emailService,
             ILogger<PayrollService>? logger = null,
-            ILopConfigurationService? lopService = null)
+            ILopConfigurationService? lopService = null,
+            IPdfBrandingService? pdfBrandingService = null,
+            DatabaseContext? dbContext = null)
         {
             _payrollRepository = payrollRepository;
             _emailService = emailService;
             _logger = logger;
             _lopService = lopService;
+            _pdfBrandingService = pdfBrandingService;
+            _dbContext = dbContext;
         }
 
         // Salary Structures
@@ -337,6 +345,26 @@ namespace CollegeManagement.API.Services.Implementations.Payroll
                 monthName = $"Month {payslip.PayrollMonth}";
             }
 
+            int? staffCampusId = null;
+            if (_dbContext != null && payslip.StaffId > 0)
+            {
+                try
+                {
+                    using var conn = _dbContext.CreateConnection();
+                    staffCampusId = await conn.QueryFirstOrDefaultAsync<int?>(
+                        "SELECT CampusId FROM Staff WHERE StaffId = @StaffId LIMIT 1;",
+                        new { payslip.StaffId });
+                }
+                catch { }
+            }
+
+            if (_pdfBrandingService == null)
+            {
+                throw new InvalidOperationException("PDF branding service is not configured.");
+            }
+
+            var branding = await _pdfBrandingService.ResolveAsync(campusId: staffCampusId);
+
             var model = new PayslipPdfModel
             {
                 PayslipId = payslip.PayslipId,
@@ -373,8 +401,8 @@ namespace CollegeManagement.API.Services.Implementations.Payroll
                 PayslipStatus = string.IsNullOrWhiteSpace(payslip.PayslipStatus) ? "Generated" : payslip.PayslipStatus,
                 GeneratedAt = payslip.GeneratedAt != default ? payslip.GeneratedAt : DateTime.UtcNow,
 
-                InstitutionName = "PIRNAV JUNIOR COLLEGE",
-                Subtitle = "Affiliated to State Board of Intermediate Education"
+                Branding = branding,
+                InstitutionName = branding.CollegeName
             };
 
             var document = new PayslipPdfDocument(model);

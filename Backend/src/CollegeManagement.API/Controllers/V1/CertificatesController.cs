@@ -27,19 +27,22 @@ public class CertificatesController : ControllerBase
     private readonly INotificationService _notificationService;
 
     private readonly IRealtimeEventService? _realtimeEventService;
+    private readonly IPdfBrandingService? _pdfBrandingService;
 
     public CertificatesController(
         ICertificateService service, 
         ITemplateService templateService,
         ICertificateExportService exportService,
         INotificationService notificationService,
-        IRealtimeEventService? realtimeEventService = null)
+        IRealtimeEventService? realtimeEventService = null,
+        IPdfBrandingService? pdfBrandingService = null)
     {
         _service = service;
         _templateService = templateService;
         _exportService = exportService;
         _notificationService = notificationService;
         _realtimeEventService = realtimeEventService;
+        _pdfBrandingService = pdfBrandingService;
     }
 
     private int? GetCampusIdFromRequest(int? queryCampusId)
@@ -846,7 +849,11 @@ public class CertificatesController : ControllerBase
     {
         campusId = GetCampusIdFromRequest(campusId);
         var certificates = await _service.GetAllAsync(search, status, certificateType, campusId, null, null, ct);
-        var bytes = _exportService.GenerateBulkCertificatesPdf(certificates, ct);
+        var effectiveCampusId = campusId ?? certificates.FirstOrDefault()?.CampusId;
+        var branding = _pdfBrandingService != null
+            ? await _pdfBrandingService.ResolveAsync(campusId: effectiveCampusId, cancellationToken: ct)
+            : null;
+        var bytes = _exportService.GenerateBulkCertificatesPdf(certificates, ct, branding);
         return File(bytes, "application/pdf", $"Bulk_Certificates_{DateTime.UtcNow:yyyy-MM-dd}.pdf");
     }
 }

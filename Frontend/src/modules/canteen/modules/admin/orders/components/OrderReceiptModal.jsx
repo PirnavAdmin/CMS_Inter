@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Printer, Download, X, Loader2 } from 'lucide-react';
 import { formatTimeIST, formatDate } from '../../../../utils/formatters';
+import PdfBrandingHeader from '@/components/common/PdfBrandingHeader.jsx';
 
 // Clean Rupee component that uses Segoe UI / Arial so html2canvas & printers NEVER turn ₹ into ?
 export const Rupee = ({ amount, bold = false, size = 'inherit' }) => {
@@ -496,10 +497,11 @@ export const OrderReceiptModal = ({ isOpen, onClose, order }) => {
               >
                 {/* Outlet Name (replaces shop name; address removed) */}
                 <div style={{ textAlign: 'center', marginBottom: '6px' }}>
+                  <PdfBrandingHeader center logoSize={32} />
                   <h2
                     style={{
                       margin: 0,
-                      fontSize: '16.5px',
+                      fontSize: '15px',
                       fontWeight: 800,
                       letterSpacing: '0.05em',
                       textTransform: 'uppercase',
@@ -508,9 +510,6 @@ export const OrderReceiptModal = ({ isOpen, onClose, order }) => {
                   >
                     {outletName}
                   </h2>
-                  <div style={{ fontSize: '10px', color: '#4b5563', marginTop: '2px', letterSpacing: '0.02em' }}>
-                    Apex Institute of Technology & Sciences
-                  </div>
                 </div>
 
                 {/* Dashed Separator */}
@@ -664,21 +663,13 @@ export const OrderReceiptModal = ({ isOpen, onClose, order }) => {
               }}
             >
               {/* Institutional Header */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #1e3a8a', paddingBottom: '16px', marginBottom: '20px' }}>
-                <div>
-                  <h1 style={{ margin: 0, fontSize: '20px', fontWeight: 800, color: '#1e3a8a', letterSpacing: '-0.02em' }}>
-                    Apex Institute of Technology & Sciences
-                  </h1>
-                  <div style={{ fontSize: '13px', fontWeight: 700, color: '#4b5563', marginTop: '2px' }}>
-                    Campus Dining Services • {outletName}
-                  </div>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ display: 'inline-block', backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '6px', padding: '6px 14px' }}>
-                    <div style={{ fontSize: '11px', color: '#1d4ed8', fontWeight: 600 }}>TOKEN NUMBER</div>
-                    <div style={{ fontSize: '20px', fontWeight: 800, color: '#1e3a8a' }}>{order.token}</div>
-                  </div>
-                </div>
+              <div style={{ marginBottom: '20px' }}>
+                <PdfBrandingHeader
+                  documentTitle={`TOKEN NUMBER: ${order.token}`}
+                  documentSubtitle={outletName}
+                  borderColor="#1e3a8a"
+                  accentColor="#1e3a8a"
+                />
               </div>
 
               {/* Receipt Details Grid */}

@@ -331,11 +331,15 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             return true;
         }
 
-        public async Task<int> ResetDailyCapacityAsync(int campusId, bool force = false)
+        public async Task<int> ResetDailyCapacityAsync(int campusId, bool force = false, int? outletId = null)
         {
             await EnsureExtraCapacityColumnAsync();
             var todayIst = IndianTime.Today;
             var query = _dbContext.CanteenMenuItems.Where(m => campusId <= 0 || m.CampusId == campusId);
+            if (outletId.HasValue && outletId.Value > 0)
+            {
+                query = query.Where(m => m.OutletId == outletId.Value);
+            }
             if (!force)
             {
                 query = query.Where(m => m.LastResetDate == null || m.LastResetDate < todayIst);

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using CollegeManagement.API.DTOs.Examination.Responses;
+using CollegeManagement.API.Services.Exports;
 using CollegeManagement.API.Services.Interfaces;
 using MiniExcelLibs;
 using QuestPDF.Fluent;
@@ -15,6 +16,13 @@ namespace CollegeManagement.API.Services.Implementations
 {
     public class ExaminationExportService : IExaminationExportService
     {
+        private readonly IPdfBrandingService _pdfBrandingService;
+
+        public ExaminationExportService(IPdfBrandingService pdfBrandingService)
+        {
+            _pdfBrandingService = pdfBrandingService;
+        }
+
         #region 1. Examinations List Exports
 
         public async Task<byte[]> GenerateExaminationsCsvAsync(IEnumerable<ExaminationResponse> examinations)
@@ -76,8 +84,12 @@ namespace CollegeManagement.API.Services.Implementations
             return ms.ToArray();
         }
 
-        public Task<byte[]> GenerateExaminationsPdfAsync(IEnumerable<ExaminationResponse> examinations)
+        public async Task<byte[]> GenerateExaminationsPdfAsync(IEnumerable<ExaminationResponse> examinations)
         {
+            var examList = examinations?.ToList() ?? new List<ExaminationResponse>();
+            var firstCampusId = examList.Select(e => e.CampusId).FirstOrDefault(id => id is > 0);
+            var branding = await _pdfBrandingService.ResolveAsync(campusId: firstCampusId);
+
             var pdfBytes = Document.Create(container =>
             {
                 container.Page(page =>
@@ -87,26 +99,17 @@ namespace CollegeManagement.API.Services.Implementations
                     page.PageColor(Colors.White);
                     page.DefaultTextStyle(x => x.FontSize(8).FontFamily("Arial"));
 
-                    page.Header().Row(row =>
-                    {
-                        row.RelativeItem().Column(column =>
+                    page.Header().Element(h =>
+                        PdfBrandingHeaderHelper.ComposeHeader(h, branding, new PdfBrandingHeaderOptions
                         {
-                            column.Item().Text(t =>
-                            {
-                                t.Span("PIRNAV JUNIOR COLLEGE — EXAMINATIONS LIST")
-                                    .FontSize(14)
-                                    .Bold()
-                                    .FontColor(Colors.Green.Darken2);
-                            });
-                            column.Item().Text(t =>
-                            {
-                                t.Span($"Generated On: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC")
-                                    .FontSize(8)
-                                    .Italic()
-                                    .FontColor(Colors.Grey.Medium);
-                            });
-                        });
-                    });
+                            LogoMaxSize = 34f,
+                            FontSize = 14f,
+                            PrimaryColorHex = "#15803D",
+                            BorderColorHex = "#166534",
+                            AccentColorHex = "#15803D",
+                            RightBadgeTitle = "EXAMINATIONS LIST",
+                            RightBadgeSubtitle = $"Generated On: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC"
+                        }));
 
                     page.Content().PaddingVertical(10).Table(table =>
                     {
@@ -137,7 +140,7 @@ namespace CollegeManagement.API.Services.Implementations
                         });
 
                         bool isAlternate = false;
-                        foreach (var e in examinations)
+                        foreach (var e in examList)
                         {
                             var bgColor = isAlternate ? Colors.Grey.Lighten4 : Colors.White;
 
@@ -165,7 +168,7 @@ namespace CollegeManagement.API.Services.Implementations
                 });
             }).GeneratePdf();
 
-            return Task.FromResult(pdfBytes);
+            return pdfBytes;
         }
 
         #endregion
@@ -226,9 +229,10 @@ namespace CollegeManagement.API.Services.Implementations
             return ms.ToArray();
         }
 
-        public Task<byte[]> GenerateTimetablePdfAsync(ExaminationResponse exam, IEnumerable<ExamScheduleResponse> schedules)
+        public async Task<byte[]> GenerateTimetablePdfAsync(ExaminationResponse exam, IEnumerable<ExamScheduleResponse> schedules)
         {
             var sortedSchedules = schedules.OrderBy(x => x.ExamDate).ThenBy(x => x.StartTime).ToList();
+            var branding = await _pdfBrandingService.ResolveAsync(campusId: exam.CampusId);
 
             var pdfBytes = Document.Create(container =>
             {
@@ -242,11 +246,16 @@ namespace CollegeManagement.API.Services.Implementations
                     // Header
                     page.Header().Column(col =>
                     {
-                        col.Item().AlignCenter().Text(t =>
-                        {
-                            t.Span("PIRNAV JUNIOR COLLEGE").FontSize(16).Bold().FontColor(Colors.Green.Darken3);
-                        });
-                        col.Item().AlignCenter().Text(t =>
+                        col.Item().Element(h =>
+                            PdfBrandingHeaderHelper.ComposeHeader(h, branding, new PdfBrandingHeaderOptions
+                            {
+                                LogoMaxSize = 36f,
+                                FontSize = 15f,
+                                PrimaryColorHex = "#166534",
+                                ShowBottomBorder = false,
+                                CenterAlign = true
+                            }));
+                        col.Item().PaddingTop(4).AlignCenter().Text(t =>
                         {
                             t.Span($"EXAMINATION TIMETABLE — {exam.ExamName.ToUpper()}").FontSize(12).Bold();
                         });
@@ -343,7 +352,7 @@ namespace CollegeManagement.API.Services.Implementations
                 });
             }).GeneratePdf();
 
-            return Task.FromResult(pdfBytes);
+            return pdfBytes;
         }
 
         #endregion
@@ -431,9 +440,12 @@ namespace CollegeManagement.API.Services.Implementations
             return ms.ToArray();
         }
 
-        public Task<byte[]> GenerateScheduledExamsPdfAsync(IEnumerable<ExaminationResponse> examinations)
+        public async Task<byte[]> GenerateScheduledExamsPdfAsync(IEnumerable<ExaminationResponse> examinations)
         {
             var scheduled = examinations.Where(x => x.Status == "SCHEDULED").ToList();
+            var firstCampusId = scheduled.Select(e => e.CampusId).FirstOrDefault(id => id is > 0)
+                             ?? examinations.Select(e => e.CampusId).FirstOrDefault(id => id is > 0);
+            var branding = await _pdfBrandingService.ResolveAsync(campusId: firstCampusId);
 
             var pdfBytes = Document.Create(container =>
             {
@@ -444,26 +456,17 @@ namespace CollegeManagement.API.Services.Implementations
                     page.PageColor(Colors.White);
                     page.DefaultTextStyle(x => x.FontSize(8).FontFamily("Arial"));
 
-                    page.Header().Row(row =>
-                    {
-                        row.RelativeItem().Column(column =>
+                    page.Header().Element(h =>
+                        PdfBrandingHeaderHelper.ComposeHeader(h, branding, new PdfBrandingHeaderOptions
                         {
-                            column.Item().Text(t =>
-                            {
-                                t.Span("SCHEDULED EXAMINATIONS EXPORT REPORT")
-                                    .FontSize(14)
-                                    .Bold()
-                                    .FontColor(Colors.Green.Darken2);
-                            });
-                            column.Item().Text(t =>
-                            {
-                                t.Span($"Generated: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC")
-                                    .FontSize(8)
-                                    .Italic()
-                                    .FontColor(Colors.Grey.Medium);
-                            });
-                        });
-                    });
+                            LogoMaxSize = 34f,
+                            FontSize = 14f,
+                            PrimaryColorHex = "#15803D",
+                            BorderColorHex = "#166534",
+                            AccentColorHex = "#15803D",
+                            RightBadgeTitle = "SCHEDULED EXAMINATIONS EXPORT REPORT",
+                            RightBadgeSubtitle = $"Generated: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC"
+                        }));
 
                     page.Content().PaddingVertical(10).Table(table =>
                     {
@@ -540,7 +543,7 @@ namespace CollegeManagement.API.Services.Implementations
                 });
             }).GeneratePdf();
 
-            return Task.FromResult(pdfBytes);
+            return pdfBytes;
         }
 
         #endregion
@@ -550,6 +553,12 @@ namespace CollegeManagement.API.Services.Implementations
         public byte[] GenerateHallTicketPdf(Models.Student student, Models.Examination exam, IEnumerable<Models.ExamSchedule> schedules)
         {
             QuestPDF.Settings.License = LicenseType.Community;
+            var branding = _pdfBrandingService
+                .ResolveAsync(
+                    collegeId: exam?.CollegeId,
+                    campusId: (student?.CampusId is > 0 ? student.CampusId : exam?.CampusId))
+                .GetAwaiter()
+                .GetResult();
 
             var pdfBytes = Document.Create(container =>
             {
@@ -562,11 +571,16 @@ namespace CollegeManagement.API.Services.Implementations
 
                     page.Header().Column(col =>
                     {
-                        col.Item().AlignCenter().Text(t =>
-                        {
-                            t.Span("COLLEGE MANAGEMENT SYSTEM").FontSize(16).Bold().FontColor(Colors.Green.Darken3);
-                        });
-                        col.Item().AlignCenter().Text("EXAMINATION HALL TICKET / ADMIT CARD").FontSize(12).Bold().FontColor(Colors.Grey.Darken3);
+                        col.Item().Element(h =>
+                            PdfBrandingHeaderHelper.ComposeHeader(h, branding, new PdfBrandingHeaderOptions
+                            {
+                                LogoMaxSize = 36f,
+                                FontSize = 15f,
+                                PrimaryColorHex = "#166534",
+                                ShowBottomBorder = false,
+                                CenterAlign = true
+                            }));
+                        col.Item().PaddingTop(4).AlignCenter().Text("EXAMINATION HALL TICKET / ADMIT CARD").FontSize(12).Bold().FontColor(Colors.Grey.Darken3);
                         col.Item().PaddingVertical(5).LineHorizontal(1).LineColor(Colors.Green.Darken2);
                     });
 

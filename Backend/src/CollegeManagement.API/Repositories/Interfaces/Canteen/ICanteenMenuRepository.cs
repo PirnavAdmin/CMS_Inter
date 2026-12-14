@@ -15,7 +15,7 @@ namespace CollegeManagement.API.Repositories.Interfaces.Canteen
         Task<int> GetActiveTodayOrderCountAsync(int menuItemId);
         Task<bool> DeductCapacityAsync(int menuItemId, int quantity);
         Task<bool> RestoreCapacityAsync(int menuItemId, int quantity);
-        Task<int> ResetDailyCapacityAsync(int campusId, bool force = false);
+        Task<int> ResetDailyCapacityAsync(int campusId, bool force = false, int? outletId = null);
     }
 }
 

@@ -1,43 +1,22 @@
 import React, { useState } from "react";
 import { ChevronDown, Check } from "lucide-react";
 import templates3d from "@/assets/settings-3d/templates.png";
+import { DEFAULT_FAQS_LIST, DEFAULT_FAQ_SECTION } from "./saasLandingDefaults";
 
-export const DEFAULT_FAQS = [
-  {
-    id: "1",
-    question: "Can we run multiple colleges and campus branches from one system?",
-    answer:
-      "Yes. Super Admin can add multiple colleges and campuses while keeping students, fee ledgers, and staff permissions strictly separated per campus.",
-  },
-  {
-    id: "2",
-    question: "How do Intermediate groups, exams, and marks moderation work?",
-    answer:
-      "Streams such as MPC, BiPC, CEC, MEC, and HEC support period timetables, Exam Cell duty schedules, hall tickets, and HOD/Principal verification before result release.",
-  },
-  {
-    id: "3",
-    question: "What fee collection and accounting workflows are included?",
-    answer:
-      "Colleges configure fee heads per campus, collect cash or Razorpay/UPI QR payments with printable PDF receipts, verify UTR references in the Accountant queue, and track concessions or refunds.",
-  },
-  {
-    id: "4",
-    question: "Are Staff self-service, Hostel, Transport, Library, and Canteen included?",
-    answer:
-      "Yes. Staff get onboarding profile links, camera photo capture, leaves, reimbursements, and payslips; dedicated portals handle hostel rooms/out-passes, bus routes/driver trips, library books, inventory, and canteen POS.",
-  },
-];
+export const DEFAULT_FAQS = DEFAULT_FAQS_LIST;
 
-const FAQ_HIGHLIGHTS = [
-  "Strict campus-level isolation across branches",
-  "MPC, BiPC, CEC, MEC & HEC workflow coverage",
-  "Cash, Razorpay & UPI UTR receipt verification",
-];
-
-const SaaSFAQSection = ({ faqList }) => {
+const SaaSFAQSection = ({ faqList, faqSectionConfig = {} }) => {
   const [openIndex, setOpenIndex] = useState(0);
   const faqsToRender = Array.isArray(faqList) && faqList.length > 0 ? faqList : DEFAULT_FAQS;
+
+  const sectionTag = faqSectionConfig.tag || DEFAULT_FAQ_SECTION.tag;
+  const sectionHeading = faqSectionConfig.heading || DEFAULT_FAQ_SECTION.heading;
+  const sectionLead = faqSectionConfig.lead || DEFAULT_FAQ_SECTION.lead;
+  const highlightsTitle = faqSectionConfig.highlightsTitle || DEFAULT_FAQ_SECTION.highlightsTitle;
+  const highlights =
+    Array.isArray(faqSectionConfig.highlights) && faqSectionConfig.highlights.some(Boolean)
+      ? faqSectionConfig.highlights.filter(Boolean)
+      : DEFAULT_FAQ_SECTION.highlights;
 
   const toggleFaq = (idx) => {
     setOpenIndex((prev) => (prev === idx ? -1 : idx));
@@ -51,18 +30,16 @@ const SaaSFAQSection = ({ faqList }) => {
             <div className="faq-3d-pedestal">
               <img src={templates3d} alt="" aria-hidden="true" className="faq-3d-img" />
             </div>
-            <div className="saas-section-tag">Questions &amp; Answers</div>
-            <h2>Before you schedule a walkthrough</h2>
-            <p>
-              Clear answers on multi-campus scope, Intermediate groups, fee counters, staff tools, and campus facilities.
-            </p>
+            <div className="saas-section-tag">{sectionTag}</div>
+            <h2>{sectionHeading}</h2>
+            <p>{sectionLead}</p>
           </div>
 
           <div className="faq-highlights-box">
-            <strong>Included in every college rollout</strong>
+            <strong>{highlightsTitle}</strong>
             <ul className="faq-highlights-list">
-              {FAQ_HIGHLIGHTS.map((item) => (
-                <li key={item}>
+              {highlights.map((item, idx) => (
+                <li key={`${idx}-${item}`}>
                   <Check size={14} aria-hidden="true" />
                   <span>{item}</span>
                 </li>

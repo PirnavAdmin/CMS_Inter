@@ -44,7 +44,8 @@ import templateApi from "@/api/templateApi.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
 import { readNumberSeriesSettings } from "@/data/numberSeriesData.js";
 import { getNumberSeriesList } from "@/api/numberSeriesApi.js";
-import pirnavCollegeCrest from "@/assets/pirnav-college-crest.png";
+import { resolvePdfCollegeBranding, renderJsPdfBrandingHeader } from "@/utils/pdfBranding.js";
+import PdfBrandingHeader from "@/components/common/PdfBrandingHeader.jsx";
 import templatesImage from "@/assets/settings-3d/templates.png";
 import "./OfferLetterConfigurationPage.css";
 
@@ -204,21 +205,22 @@ export default function OfferLetterConfigurationPage() {
   const navigate = useNavigate();
   const { selectedCampus, selectedCampusId, loading: campusLoading } = useCampusContext?.() || {};
   const { selectedBoard } = useAcademicContext?.() || {};
+  const [liveBranding, setLiveBranding] = useState(null);
+  useEffect(() => {
+    let active = true;
+    resolvePdfCollegeBranding()
+      .then((b) => { if (active) setLiveBranding(b); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
   const authUser = getAuthUser();
-  const isTenantCollege = Boolean(authUser?.collegeId && Number(authUser.collegeId) > 1);
   const resolvedCollegeName = (
+    liveBranding?.collegeName ||
     authUser?.collegeName ||
     selectedCampus?.collegeName ||
-    selectedCampus?.campusName ||
-    selectedCampus?.name ||
-    "Institution"
+    ""
   ).trim();
-  const resolvedCollegeInitials = resolvedCollegeName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 3)
-    .map((w) => w[0]?.toUpperCase() || "")
-    .join("") || "CMS";
 
   // 3 Tabs: catalog, editor, automation
   const [activeTab, setActiveTab] = useState("catalog");
@@ -1184,24 +1186,24 @@ export default function OfferLetterConfigurationPage() {
         return;
       }
 
-      const { jsPDF } = await import("jspdf");
+      const [{ jsPDF }, branding] = await Promise.all([
+        import("jspdf"),
+        resolvePdfCollegeBranding(),
+      ]);
       const doc = new jsPDF({ unit: "pt", format: "a4" });
-      const inst = tmpl?.institutionName || resolvedCollegeName;
-      let y = 54;
-      doc.setFont("times", "bold");
-      doc.setFontSize(15);
-      doc.text(inst.toUpperCase(), 48, y);
-      y += 16;
-      doc.setFontSize(10);
+      const { nextY } = renderJsPdfBrandingHeader(doc, branding, {
+        unit: "pt",
+        marginX: 48,
+        topY: 28,
+        primaryColor: [6, 95, 70],
+        accentColor: [4, 120, 87],
+        documentTitle: tmpl?.documentHeading || "OFFICIAL APPOINTMENT ORDER",
+        documentSubtitle: `Ref: ${offerLetterFormatPreview.replace("{SEQ}", activeCandidate.data.EmployeeId)} | Date: ${activeCandidate.data.OfferDate}`,
+      });
+      let y = nextY + 12;
+      doc.setTextColor(15, 23, 42);
       doc.setFont("times", "normal");
-      doc.text(tmpl?.departmentOffice || "OFFICE OF HUMAN RESOURCES & ADMINISTRATION", 48, y);
-      y += 14;
-      doc.setFont("times", "bold");
-      doc.text(tmpl?.documentHeading || "OFFICIAL APPOINTMENT ORDER", 48, y);
-      y += 22;
-      doc.setFont("times", "normal");
-      doc.text(`Ref: ${offerLetterFormatPreview.replace("{SEQ}", activeCandidate.data.EmployeeId)}   |   Date: ${activeCandidate.data.OfferDate}`, 48, y);
-      y += 24;
+      doc.setFontSize(11);
       doc.text(`Dear ${activeCandidate.data.StaffName},`, 48, y);
       y += 18;
       const openingLines = doc.splitTextToSize(resolveTokens(tmpl?.openingStatement || "", tmpl), 500);
@@ -1303,8 +1305,8 @@ export default function OfferLetterConfigurationPage() {
         </head>
         <body>
           <div class='header'>
-            <div class='inst-name'>${tmpl.institutionName || resolvedCollegeName}</div>
-            <div class='inst-sub'>${tmpl.departmentOffice || "DIRECTORATE OF INTERMEDIATE ACADEMICS & HUMAN RESOURCES"}</div>
+            ${liveBranding?.logoDataUrl ? `<img src='${liveBranding.logoDataUrl}' alt='${tmpl.institutionName || resolvedCollegeName}' style='max-height:48px;max-width:48px;margin-bottom:6px;' />` : ""}
+            <div class='inst-name'>${liveBranding?.collegeName || tmpl.institutionName || resolvedCollegeName}</div>
             <div class='doc-heading'>${tmpl.documentHeading || "OFFICIAL APPOINTMENT ORDER"}</div>
           </div>
 
@@ -1395,51 +1397,15 @@ export default function OfferLetterConfigurationPage() {
         }}
       >
         {/* Header / Letterhead */}
-        <div className="olc-sheet-header" style={{ borderBottom: "2px solid #0f172a", paddingBottom: "14px", marginBottom: "18px" }}>
-          <div className="olc-sheet-top-row" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-              {isTenantCollege ? (
-                <div
-                  style={{
-                    width: compact ? "44px" : "54px",
-                    height: compact ? "44px" : "54px",
-                    borderRadius: "50%",
-                    border: "2px solid #0f172a",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    fontWeight: 800,
-                    fontSize: compact ? "12px" : "14px",
-                    color: "#0f172a",
-                    flexShrink: 0,
-                  }}
-                >
-                  {resolvedCollegeInitials}
-                </div>
-              ) : (
-                <img
-                  src={pirnavCollegeCrest}
-                  alt="College Crest"
-                  style={{ width: compact ? "44px" : "54px", height: compact ? "44px" : "54px", objectFit: "contain" }}
-                />
-              )}
-              <div>
-                <h1 className="olc-sheet-inst-name" style={{ fontSize: compact ? "15px" : "18px", margin: 0, color: "#0f172a", fontWeight: 800 }}>
-                  {tmpl?.institutionName || resolvedCollegeName}
-                </h1>
-                <div className="olc-sheet-inst-dept" style={{ fontSize: compact ? "9.5px" : "11px", color: "#475569", fontWeight: 700, marginTop: "2px" }}>
-                  {tmpl.departmentOffice || "DIRECTORATE OF INTERMEDIATE ACADEMICS & HUMAN RESOURCES"}
-                </div>
-                <div className="olc-sheet-inst-sub" style={{ fontSize: compact ? "9px" : "10.5px", color: "#1e3a8a", fontWeight: 700, letterSpacing: "0.5px", marginTop: "3px" }}>
-                  {tmpl.documentHeading || "OFFICIAL APPOINTMENT ORDER"}
-                </div>
-              </div>
-            </div>
-            <div className="olc-sheet-meta" style={{ textAlign: "right", fontSize: compact ? "9px" : "10.5px", color: "#334155" }}>
-              <div><strong>Ref:</strong> {offerLetterFormatPreview.replace("{SEQ}", activeCandidate.data.EmployeeId)}</div>
-              <div style={{ marginTop: "2px" }}><strong>Date:</strong> {activeCandidate.data.OfferDate}</div>
-            </div>
-          </div>
+        <div className="olc-sheet-header" style={{ marginBottom: "18px" }}>
+          <PdfBrandingHeader
+            branding={liveBranding}
+            documentTitle={tmpl.documentHeading || "OFFICIAL APPOINTMENT ORDER"}
+            documentSubtitle={`Ref: ${offerLetterFormatPreview.replace("{SEQ}", activeCandidate.data.EmployeeId)} | Date: ${activeCandidate.data.OfferDate}`}
+            logoSize={compact ? 42 : 52}
+            borderColor="#0f172a"
+            accentColor="#065f46"
+          />
         </div>
 
         {/* Salutation */}

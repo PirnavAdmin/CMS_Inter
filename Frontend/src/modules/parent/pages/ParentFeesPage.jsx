@@ -8,6 +8,7 @@ import { Modal, Toast } from "@/shared/components/Ui.jsx";
 import ParentPayFeeScreen from "./ParentPayFeeScreen.jsx";
 import ParentCollectPaymentModal from "../components/ParentCollectPaymentModal.jsx";
 import { printReceiptElement } from "../utils/printReceipt.js";
+import PdfBrandingHeader from "@/components/common/PdfBrandingHeader.jsx";
 import "../ParentDashboard.css";
 
 export default function ParentFeesPage({ initialView }) {
@@ -447,11 +448,7 @@ export default function ParentFeesPage({ initialView }) {
             }
           >
             <div id="parent-fee-receipt-printable" className="parent-receipt-sheet">
-              <div className="parent-receipt-header">
-                <h2>PIRNAV JUNIOR COLLEGE</h2>
-                <p>Campus Road, Jubilee Hills, Hyderabad - 500033</p>
-                <div className="receipt-title-badge">OFFICIAL FEE PAYMENT RECEIPT</div>
-              </div>
+              <PdfBrandingHeader documentTitle="OFFICIAL FEE PAYMENT RECEIPT" />
 
               <div className="parent-receipt-meta-grid">
                 <div><span>Receipt Number:</span> <strong>{selectedReceipt.receiptNo}</strong></div>

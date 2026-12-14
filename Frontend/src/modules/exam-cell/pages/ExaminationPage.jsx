@@ -1407,10 +1407,12 @@ async function directExportSchedulePdf(
   const safeSchedules = ensureArray(schedules);
   if (!safeExams.length) return false;
 
-  const [{ jsPDF }, autoTableModule] = await Promise.all([
+  const [{ jsPDF }, autoTableModule, { resolvePdfCollegeBranding, renderJsPdfBrandingHeader }] = await Promise.all([
     import("jspdf"),
     import("jspdf-autotable"),
+    import("@/utils/pdfBranding.js"),
   ]);
+  const branding = await resolvePdfCollegeBranding();
   const autoTable = autoTableModule?.default || autoTableModule;
 
   const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
@@ -1418,7 +1420,16 @@ async function directExportSchedulePdf(
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 24;
   const contentWidth = pageWidth - margin * 2;
-  let currentY = margin;
+  const todayFormatted = formatDDMMYYYY(new Date());
+  const pdfTitleText = safeExams.length === 1 ? `${safeExams[0].name || safeExams[0].code || "Examination"} Schedule` : "Examination Schedules";
+  const { nextY } = renderJsPdfBrandingHeader(doc, branding, {
+    unit: "pt",
+    marginX: margin,
+    topY: margin,
+    documentTitle: pdfTitleText,
+    documentSubtitle: `Generated On: ${todayFormatted}`,
+  });
+  let currentY = nextY + 6;
 
   const THEMES = [
     { headerBg: [204, 227, 253], thBg: [226, 239, 254], border: [158, 197, 247], text: [15, 53, 103] }, // Blue
@@ -1433,7 +1444,6 @@ async function directExportSchedulePdf(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(15);
   doc.setTextColor(255, 255, 255);
-  const pdfTitleText = safeExams.length === 1 ? `${safeExams[0].name || safeExams[0].code || "Examination"} Schedule` : "Examination Schedules";
   doc.text(pdfTitleText, pageWidth / 2, currentY + 20, { align: "center" });
   currentY += 36;
 
@@ -1452,7 +1462,6 @@ async function directExportSchedulePdf(
   doc.setTextColor(30, 41, 59);
   doc.text("Generated On", margin + 10, currentY + 15);
 
-  const todayFormatted = formatDDMMYYYY(new Date());
   doc.setFont("helvetica", "bold");
   doc.text(todayFormatted, margin + labelW + 10, currentY + 15);
   currentY += genH + 14;
@@ -5130,95 +5139,51 @@ export default function ExaminationPage({ initialTab = "exams", initialExamId = 
       } else {
         let resolvedExamCode = "";
         try {
-          const targetCampus = Number(effectiveCampusId) || 1;
+          const parsedCampus = Number(effectiveCampusId);
+          const targetCampus = Number.isInteger(parsedCampus) && parsedCampus > 0 ? parsedCampus : undefined;
 
-          const generateNextExamCode = async () => {
-            const bName = nameOf(campusBoards.length > 0 ? campusBoards : boards, newRecord.boardId, "");
-            const ayName = nameOf(academicYears, newRecord.yearId || newRecord.academicYearId, "");
-
-            const genPayload = {
-              board: bName !== "—" ? bName : "",
-              dept: "",
-              type: "",
-              staff: "",
-              desig: "",
-              cert: "",
-              academicYear: ayName !== "—" ? ayName : "",
-              group: "",
-              section: "",
-              level: "",
-              exam: "",
-            };
-            const result = await generateNextNumber("EXAM_CODE", genPayload, targetCampus);
-            const generated = result?.generatedNumber ?? result?.generatedCode ?? result?.code;
-            if (!generated || String(generated) === "0000") {
-              throw new Error("The number-series service did not return a generated examination code.");
-            }
-            return String(generated);
-          };
-
-          // The atomic generation response is the source of truth for the saved exam code.
-          resolvedExamCode = await generateNextExamCode();
-
-          let res;
-          let attempt = 0;
-          const maxAttempts = 4;
-          while (attempt < maxAttempts) {
-            attempt++;
-            try {
-              res = await apiClient.post("/api/v1/examinations", {
-                campusId: Number(effectiveCampusId) || 1,
-                examCode: resolvedExamCode,
-                code: resolvedExamCode,
-                examName: newRecord.name,
-                name: newRecord.name,
-                examCategory: newRecord.examCategory,
-                category: newRecord.examCategory,
-                examinationCategory: newRecord.examCategory,
-                exam_category: newRecord.examCategory,
-                categoryName: newRecord.examCategory,
-                rawCategory: newRecord.rawCategory || newRecord.examCategory,
-                customCategoryName: newRecord.customCategoryName,
-                boardId: Number(newRecord.boardId) || newRecord.boardId,
-                academicYearId: Number(newRecord.yearId || newRecord.academicYearId) || 0,
-                yearId: Number(newRecord.yearId || newRecord.academicYearId) || 0,
-                academicLevelIds: (newRecord.levelIds || []).map((id) => Number(id) || id),
-                groupIds: (newRecord.groupIds || []).map((id) => Number(id) || id),
-                programIds: (newRecord.programIds || []).map((id) => Number(id) || id),
-                selectedSubjectIds: (newRecord.selectedSubjectIds || []).map((id) => Number(id) || id),
-                groupProgramSelections: Array.isArray(newRecord.groupProgramSelections)
-                  ? newRecord.groupProgramSelections.map((item) => ({
-                    groupId: Number(item?.groupId) || item?.groupId,
-                    programIds: Array.isArray(item?.programIds)
-                      ? item.programIds.map((pid) => Number(pid) || pid)
-                      : [],
-                  }))
+          // Let the backend ExaminationService validate everything first and atomically allocate EXAM_CODE on commit.
+          const res = await apiClient.post("/api/v1/examinations", {
+            ...(targetCampus ? { campusId: targetCampus } : {}),
+            examCode: "",
+            code: "",
+            examName: newRecord.name,
+            name: newRecord.name,
+            examCategory: newRecord.examCategory,
+            category: newRecord.examCategory,
+            examinationCategory: newRecord.examCategory,
+            exam_category: newRecord.examCategory,
+            categoryName: newRecord.examCategory,
+            rawCategory: newRecord.rawCategory || newRecord.examCategory,
+            customCategoryName: newRecord.customCategoryName,
+            boardId: Number(newRecord.boardId) || newRecord.boardId,
+            academicYearId: Number(newRecord.yearId || newRecord.academicYearId) || 0,
+            yearId: Number(newRecord.yearId || newRecord.academicYearId) || 0,
+            academicLevelIds: (newRecord.levelIds || []).map((id) => Number(id) || id),
+            groupIds: (newRecord.groupIds || []).map((id) => Number(id) || id),
+            programIds: (newRecord.programIds || []).map((id) => Number(id) || id),
+            selectedSubjectIds: (newRecord.selectedSubjectIds || []).map((id) => Number(id) || id),
+            groupProgramSelections: Array.isArray(newRecord.groupProgramSelections)
+              ? newRecord.groupProgramSelections.map((item) => ({
+                groupId: Number(item?.groupId) || item?.groupId,
+                programIds: Array.isArray(item?.programIds)
+                  ? item.programIds.map((pid) => Number(pid) || pid)
                   : [],
-                examPattern: newRecord.examPattern,
-                pattern: newRecord.examPattern,
-                examType: newRecord.examType,
-                selectedGroupPatterns: newRecord.selectedGroupPatterns,
-                startDate: newRecord.startDate,
-                endDate: newRecord.endDate,
-                description: newRecord.description,
-                status: "DRAFT",
-                scheduleMode: newRecord.scheduleMode,
-              });
-              break;
-            } catch (postErr) {
-              const errDetails = String(postErr?.response?.data?.details || postErr?.response?.data?.message || postErr?.message || "");
-              const isDuplicate = errDetails.includes("UX_Examinations_ExamCode") || errDetails.toLowerCase().includes("duplicate");
-
-              if (isDuplicate && attempt < maxAttempts) {
-                // Consume the next atomic sequence and retry with its generated code.
-                resolvedExamCode = await generateNextExamCode();
-                continue;
-              }
-              throw postErr;
-            }
-          }
+              }))
+              : [],
+            examPattern: newRecord.examPattern,
+            pattern: newRecord.examPattern,
+            examType: newRecord.examType,
+            selectedGroupPatterns: newRecord.selectedGroupPatterns,
+            startDate: newRecord.startDate,
+            endDate: newRecord.endDate,
+            description: newRecord.description,
+            status: "DRAFT",
+            scheduleMode: newRecord.scheduleMode,
+          });
 
           const createdPayload = res.data?.data || res.data || {};
+          resolvedExamCode = createdPayload.examCode ?? createdPayload.code ?? "";
           const createdId = normalizeId(createdPayload.examinationId ?? createdPayload.id);
           if (!createdId || createdId === "0") throw new Error("The backend did not return an examination ID. Reload before trying again.");
 
@@ -8779,53 +8744,30 @@ function ExamForm({
 
       if (!existing) {
         try {
-          const targetCampus = Number(campusId) || 1;
+          const parsedCampus = Number(campusId);
+          const targetCampus = Number.isInteger(parsedCampus) && parsedCampus > 0 ? parsedCampus : undefined;
           let previewRes;
+          const bName = nameOf(boards, form.boardId, "");
+          const ayName = nameOf(academicYears, form.yearId, "");
+          const cQuery = targetCampus ? `campusId=${targetCampus}&` : "";
+          const bQuery = bName && bName !== "—" ? `board=${encodeURIComponent(bName)}&` : "";
+          const ayQuery = ayName && ayName !== "—" ? `academicYear=${encodeURIComponent(ayName)}&` : "";
           try {
-            const bName = nameOf(boards, form.boardId, "");
-            const ayName = nameOf(academicYears, form.yearId, "");
-            const bQuery = bName && bName !== "—" ? `&board=${encodeURIComponent(bName)}` : "";
-            const ayQuery = ayName && ayName !== "—" ? `&academicYear=${encodeURIComponent(ayName)}` : "";
-            previewRes = await apiClient.get(`/api/v1/settings/number-series/EXAM_CODE?campusId=${targetCampus}${bQuery}${ayQuery}&_=${Date.now()}`);
+            previewRes = await apiClient.get(`/api/v1/settings/number-series/EXAM_CODE?${cQuery}${bQuery}${ayQuery}_=${Date.now()}`);
           } catch {
-            const bName = nameOf(boards, form.boardId, "");
-            const ayName = nameOf(academicYears, form.yearId, "");
-            const bQuery = bName && bName !== "—" ? `&board=${encodeURIComponent(bName)}` : "";
-            const ayQuery = ayName && ayName !== "—" ? `&academicYear=${encodeURIComponent(ayName)}` : "";
-            previewRes = await apiClient.get(`/api/v1/number-series/EXAM_CODE?campusId=${targetCampus}${bQuery}${ayQuery}&_=${Date.now()}`);
+            previewRes = await apiClient.get(`/api/v1/number-series/EXAM_CODE?${cQuery}${bQuery}${ayQuery}_=${Date.now()}`);
           }
           const body = previewRes?.data?.data ?? previewRes?.data;
           const seriesData = body?.data ?? body;
-          let preview = seriesData?.livePreview ?? seriesData?.nextCode ?? seriesData?.preview;
-          if (!preview && (seriesData?.currentSequence != null || seriesData?.startNumber != null) && seriesData?.formatPattern) {
-            const nextSeq = Number(seriesData.currentSequence ?? seriesData.startNumber) + 1;
-            const pattern = seriesData.formatPattern;
-            const numLen = Number(seriesData.numberLength) || 4;
-            const nowYear = new Date().getFullYear();
-            preview = String(pattern)
-              .replace(/{YEAR}/g, String(nowYear))
-              .replace(/{YYYY}/g, String(nowYear))
-              .replace(/{SEQ}/g, String(nextSeq).padStart(numLen, "0"));
-          }
+          const preview = seriesData?.livePreview ?? seriesData?.nextCode ?? seriesData?.preview;
           if (preview && preview !== "0000") {
-            finalExamCode = String(preview);
             setExamCodePreview(String(preview));
             setForm((prev) => ({ ...prev, code: String(preview) }));
           }
         } catch {
-          // fallback
+          // Preview fetch is informational; backend allocates the atomic code on save.
         }
-
-        if (!finalExamCode && examCodePreview && examCodePreview !== "0000") {
-          finalExamCode = examCodePreview;
-        }
-      }
-
-      if (!existing && !finalExamCode) {
-        const yearPart = form.yearId
-          ? (formYears.find((y) => normalizeId(y.id) === normalizeId(form.yearId))?.name || "").split("-")[0]
-          : new Date().getFullYear();
-        finalExamCode = `EXAM-${yearPart || new Date().getFullYear()}-${Date.now().toString().slice(-4)}`;
+        finalExamCode = "";
       }
 
       const payload = {

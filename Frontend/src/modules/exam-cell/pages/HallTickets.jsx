@@ -29,7 +29,7 @@ import "./HallTickets.css";
 
 const normalizeId = (val) => String(val ?? "").trim();
 
-const printAdmitCards = (tickets = [], options = {}) => {
+const printAdmitCards = async (tickets = [], options = {}) => {
   const list = Array.isArray(tickets) ? tickets : [tickets];
   if (list.length === 0) return;
 
@@ -38,6 +38,19 @@ const printAdmitCards = (tickets = [], options = {}) => {
     alert("Please allow popups for printing admit cards.");
     return;
   }
+  popup.document.write("<p style='font-family:sans-serif;padding:24px'>Preparing hall tickets...</p>");
+
+  const { resolvePdfCollegeBranding, buildPrintBrandingHeaderHtml } = await import("@/utils/pdfBranding.js");
+  const branding = await resolvePdfCollegeBranding({ campusId: list[0]?.campusId ?? null }).catch(() => null);
+  if (!branding?.collegeName) {
+    popup.close();
+    return;
+  }
+  const brandHeaderHtml = buildPrintBrandingHeaderHtml(branding, {
+    accentColor: "#15803d",
+    borderColor: "#1A2114",
+    documentTitle: "EXAMINATION ADMIT CARD / HALL TICKET",
+  });
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -78,11 +91,7 @@ const printAdmitCards = (tickets = [], options = {}) => {
 <body>
   ${list.map((t) => `
     <div class="admit-card">
-      <div class="header">
-        <h1 class="college-name">${options.collegeName || "COLLEGE EXAMINATION CELL"}</h1>
-        <div class="sub-header">Affiliated to Board of Intermediate Education · Campus: ${t.campusName || options.campusName || "Main Campus"}</div>
-        <h2 class="doc-title">EXAMINATION ADMIT CARD / HALL TICKET</h2>
-      </div>
+      ${brandHeaderHtml}
       <div class="details-grid">
         <table class="fields-table">
           <tr>

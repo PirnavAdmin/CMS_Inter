@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using CollegeManagement.API.Data;
 using CollegeManagement.API.Models.Settings;
 using CollegeManagement.API.Repositories.Interfaces;
+using CollegeManagement.API.Services.Interfaces;
 using Dapper;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -18,15 +19,22 @@ namespace CollegeManagement.API.Repositories.Implementations
     {
         private readonly AppDbContext _context;
         private readonly IHttpContextAccessor? _httpContextAccessor;
+        private readonly ITenantContext? _tenantContext;
 
-        public NumberSeriesRepository(AppDbContext context, IHttpContextAccessor? httpContextAccessor = null)
+        public NumberSeriesRepository(
+            AppDbContext context,
+            IHttpContextAccessor? httpContextAccessor = null,
+            ITenantContext? tenantContext = null)
         {
             _context = context;
             _httpContextAccessor = httpContextAccessor;
+            _tenantContext = tenantContext;
         }
 
         private int? ResolveCollegeId()
         {
+            if (_tenantContext?.CollegeId is > 0) return _tenantContext.CollegeId.Value;
+
             var claim = _httpContextAccessor?.HttpContext?.User?.FindFirst("CollegeId")?.Value
                      ?? _httpContextAccessor?.HttpContext?.User?.FindFirst("collegeId")?.Value;
             if (int.TryParse(claim, out int cid) && cid > 0) return cid;
@@ -39,9 +47,13 @@ namespace CollegeManagement.API.Repositories.Implementations
         {
             campusId = NormalizeCampusId(campusId);
 
+            // Authoritative active tenant / caller claim always takes precedence over campus fallback
+            var claimCid = ResolveCollegeId();
+            if (claimCid.HasValue && claimCid.Value > 0) return claimCid.Value;
+
+            var conn = await GetOpenConnectionAsync();
             if (campusId.HasValue && campusId.Value > 0)
             {
-                var conn = await GetOpenConnectionAsync();
                 var cid = await conn.QueryFirstOrDefaultAsync<int?>(
                     "SELECT `CollegeId` FROM `Campuses` WHERE `CampusId` = @CampusId LIMIT 1;",
                     new { CampusId = campusId.Value },
@@ -49,8 +61,10 @@ namespace CollegeManagement.API.Repositories.Implementations
                 if (cid.HasValue && cid.Value > 0) return cid.Value;
             }
 
-            var claimCid = ResolveCollegeId();
-            if (claimCid.HasValue && claimCid.Value > 0) return claimCid.Value;
+            var firstTenantCollege = await conn.QueryFirstOrDefaultAsync<int?>(
+                "SELECT `CollegeId` FROM `Colleges` WHERE `IsDeleted` = 0 ORDER BY `CollegeId` ASC LIMIT 1;",
+                transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
+            if (firstTenantCollege.HasValue && firstTenantCollege.Value > 0) return firstTenantCollege.Value;
 
             return 1;
         }
@@ -112,7 +126,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 new { CollegeId = collegeId, SeriesCode = "RECEIPT_NO", SeriesName = "Receipt No.", Prefix = "FEE", FormatPattern = "{CAMPUS}-{PREFIX}-{YYYYMMDD}-{SEQ}", NumberLength = 6, StartNumber = 1, CurrentSequence = 0, Description = "Configure receipt number format for fee collections.", CampusId = campusId, IsActive = 1 },
                 new { CollegeId = collegeId, SeriesCode = "OFFER_LETTER_NO", SeriesName = "Staff Offer Letter Number", Prefix = $"{acronym}-OL", FormatPattern = "{CAMPUS}-{PREFIX}/{YEAR}/{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Official serial numbering sequence for institutional faculty & staff offer letters.", CampusId = campusId, IsActive = 1 },
                 new { CollegeId = collegeId, SeriesCode = "TRANSFER_ORDER_NO", SeriesName = "Staff Transfer Order Number", Prefix = "TRF", FormatPattern = "{CAMPUS}-{PREFIX}/{YEAR}/{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Official serial numbering sequence for inter-campus faculty and staff transfer orders.", CampusId = campusId, IsActive = 1 },
-                new { CollegeId = collegeId, SeriesCode = "EXAM_CODE", SeriesName = "Exam Code", Prefix = "EXAM", FormatPattern = "{GROUP}-{TYPE}-{YEAR}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Configure code format for examination schedules and assessments.", CampusId = campusId, IsActive = 1 },
+                new { CollegeId = collegeId, SeriesCode = "EXAM_CODE", SeriesName = "Exam Code", Prefix = "EXAM", FormatPattern = "EXAM-{YEAR}-{SEQ}", NumberLength = 4, StartNumber = 1, CurrentSequence = 0, Description = "Configure code format for examination schedules and assessments.", CampusId = campusId, IsActive = 1 },
                 new { CollegeId = collegeId, SeriesCode = "CERTIFICATE_NO", SeriesName = "Certificate Number", Prefix = "CERT-", FormatPattern = "{PREFIX}{YYYY}{SEQ}", NumberLength = 5, StartNumber = 1, CurrentSequence = 0, Description = "Official sequential numbering for Bonafide, Study, Conduct and Transfer Certificates.", CampusId = campusId, IsActive = 1 }
             };
 
@@ -153,7 +167,8 @@ namespace CollegeManagement.API.Repositories.Implementations
                 transaction: _context.Database.CurrentTransaction?.GetDbTransaction())).ToList();
 
             if (!result.Any(r => !r.SeriesCode.Contains('|')) ||
-                !result.Any(r => string.Equals(r.SeriesCode, "CERTIFICATE_NO", StringComparison.OrdinalIgnoreCase)))
+                (campusId.HasValue && !result.Any(r => r.CampusId == campusId.Value && !r.SeriesCode.Contains('|'))) ||
+                !result.Any(r => string.Equals(r.SeriesCode, "CERTIFICATE_NO", StringComparison.OrdinalIgnoreCase) && (!campusId.HasValue || r.CampusId == campusId.Value)))
             {
                 await EnsureCollegeSeriesSeededAsync(effectiveCollegeId, campusId);
                 result = (await conn.QueryAsync<NumberSeriesConfiguration>(
@@ -332,7 +347,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                     existing = await GetByCodeAsync(baseCode, campusId);
                 }
 
-                if (existing == null)
+                if (existing == null || (campusId.HasValue && existing.CampusId != campusId.Value && targetCode == baseCode))
                 {
                     await EnsureCollegeSeriesSeededAsync(effectiveCollegeId, campusId);
                     existing = await GetByCodeAsync(targetCode, campusId) ?? await GetByCodeAsync(baseCode, campusId);
@@ -418,6 +433,27 @@ namespace CollegeManagement.API.Repositories.Implementations
                     await localTransaction.DisposeAsync();
                 }
             }
+        }
+
+        public async Task<bool> RollbackSequenceIfMatchesAsync(string seriesCode, int expectedSequence, int? campusId = null)
+        {
+            if (string.IsNullOrWhiteSpace(seriesCode) || expectedSequence <= 0) return false;
+
+            campusId = NormalizeCampusId(campusId);
+            var existing = await GetByCodeAsync(seriesCode.Trim(), campusId);
+            if (existing == null || existing.CurrentSequence != expectedSequence) return false;
+
+            var conn = await GetOpenConnectionAsync();
+            var rows = await conn.ExecuteAsync(@"
+                UPDATE `NumberSeriesConfigurations`
+                SET `CurrentSequence` = GREATEST(0, `CurrentSequence` - 1),
+                    `UpdatedAt` = UTC_TIMESTAMP()
+                WHERE `Id` = @id
+                  AND `CurrentSequence` = @expectedSequence;",
+                new { id = existing.Id, expectedSequence },
+                transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
+
+            return rows > 0;
         }
 
         private static (string Name, string Prefix, string Pattern, int Length, int Start) GetDefaultSeriesDefinition(string code)
@@ -510,6 +546,11 @@ namespace CollegeManagement.API.Repositories.Implementations
             }
 
             // 2. Board resolution
+            if ((!ctx.BoardId.HasValue || ctx.BoardId.Value <= 0) && !string.IsNullOrWhiteSpace(ctx.Board) && int.TryParse(ctx.Board.Trim(), out int parsedBoardId) && parsedBoardId > 0)
+            {
+                ctx.BoardId = parsedBoardId;
+                ctx.Board = null;
+            }
             if (ctx.BoardId.HasValue && ctx.BoardId.Value > 0 && (string.IsNullOrWhiteSpace(ctx.BoardCode) || string.IsNullOrWhiteSpace(ctx.Board)))
             {
                 var board = await conn.QueryFirstOrDefaultAsync<(string? BoardCode, string? BoardName)>(
@@ -521,6 +562,11 @@ namespace CollegeManagement.API.Repositories.Implementations
             }
 
             // 3. Academic Year resolution
+            if ((!ctx.AcademicYearId.HasValue || ctx.AcademicYearId.Value <= 0) && !string.IsNullOrWhiteSpace(ctx.AcademicYear) && int.TryParse(ctx.AcademicYear.Trim(), out int parsedAyId) && parsedAyId > 0)
+            {
+                ctx.AcademicYearId = parsedAyId;
+                ctx.AcademicYear = null;
+            }
             if (ctx.AcademicYearId.HasValue && ctx.AcademicYearId.Value > 0 && string.IsNullOrWhiteSpace(ctx.AcademicYear))
             {
                 var year = await conn.QueryFirstOrDefaultAsync<string>(

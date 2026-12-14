@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using CollegeManagement.API.DTOs.LandingPage;
@@ -43,6 +44,16 @@ namespace CollegeManagement.API.Controllers.V1
         {
             if (request == null)
                 return BadRequest(new { success = false, message = "Request body cannot be null." });
+
+            if (!ModelState.IsValid)
+            {
+                var firstError = ModelState.Values
+                    .SelectMany(v => v.Errors)
+                    .Select(e => e.ErrorMessage)
+                    .FirstOrDefault(m => !string.IsNullOrWhiteSpace(m))
+                    ?? "Landing page configuration validation failed.";
+                return BadRequest(new { success = false, message = firstError, errors = ModelState });
+            }
 
             try
             {

@@ -18,8 +18,9 @@ export const MenuModal = ({
   title = 'Add Menu Item',
   selectedOutlet: propSelectedOutlet
 }) => {
-  const { selectedOutlet: globalOutlet, canteens: contextCanteens } = useCanteens();
-  const activeSelectedOutlet = propSelectedOutlet !== undefined ? propSelectedOutlet : globalOutlet;
+  const { selectedOutlet: globalOutlet, canteens: contextCanteens, myAssignedOutlet } = useCanteens();
+  const assignedOutletId = myAssignedOutlet?.outletId ?? myAssignedOutlet?.id ?? null;
+  const activeSelectedOutlet = assignedOutletId ? String(assignedOutletId) : (propSelectedOutlet !== undefined ? propSelectedOutlet : globalOutlet);
 
   const [outlets, setOutlets] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -606,7 +607,8 @@ export const MenuModal = ({
                 Campus Outlet *
               </label>
               <select
-                value={formData.outletId}
+                value={assignedOutletId || formData.outletId}
+                disabled={Boolean(assignedOutletId)}
                 onChange={(e) => setFormData({ ...formData, outletId: Number(e.target.value) || 1 })}
                 style={{
                   width: '100%',
@@ -616,15 +618,26 @@ export const MenuModal = ({
                   backgroundColor: 'var(--bg-surface)',
                   color: 'var(--text-primary)',
                   border: '1px solid var(--border-color)',
-                  borderRadius: 'var(--border-radius-md)'
+                  borderRadius: 'var(--border-radius-md)',
+                  opacity: assignedOutletId ? 0.8 : 1
                 }}
               >
-                {campusOutlets.length > 0 ? (
-                  campusOutlets.map(out => (
+                {(assignedOutletId
+                  ? campusOutlets.filter(out => String(out.outletId || out.id) === String(assignedOutletId))
+                  : campusOutlets
+                ).length > 0 ? (
+                  (assignedOutletId
+                    ? campusOutlets.filter(out => String(out.outletId || out.id) === String(assignedOutletId))
+                    : campusOutlets
+                  ).map(out => (
                     <option key={out.outletId || out.id} value={out.outletId || out.id}>
                       {out.name} ({out.code || 'MC'})
                     </option>
                   ))
+                ) : assignedOutletId ? (
+                  <option value={assignedOutletId}>
+                    {myAssignedOutlet?.name || 'Assigned Canteen'} ({myAssignedOutlet?.code || 'OUT'})
+                  </option>
                 ) : (
                   <option value={1}>Main Canteen (MC-01)</option>
                 )}
