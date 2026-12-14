@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { Printer, Download, X, Loader2 } from 'lucide-react';
+import { Printer, Download, Loader2 } from 'lucide-react';
+import { Modal } from '../../../../components/modals/Modal';
 import { formatTimeIST, formatDate } from '../../../../utils/formatters';
 
 // Clean Rupee component that uses Segoe UI / Arial so html2canvas & printers NEVER turn ₹ into ?
@@ -252,126 +253,75 @@ export const OrderReceiptModal = ({ isOpen, onClose, order }) => {
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(15, 23, 42, 0.65)',
-        backdropFilter: 'blur(3px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 9999,
-        padding: '16px',
-        overflow: 'hidden'
-      }}
+    <Modal
+      isOpen={Boolean(isOpen && order)}
+      onClose={onClose}
+      title="Receipt Preview & Print"
+      subtitle={`Order ${order.token} (${order.id}) • ${outletName}`}
+      respectNavbar={true}
+      maxWidth={printFormat === 'thermal' ? '440px' : '740px'}
     >
-      <style>{`
-        .receipt-modal-scroll {
-          scrollbar-width: none;
-          -ms-overflow-style: none;
-          scroll-behavior: smooth;
-        }
-        .receipt-modal-scroll::-webkit-scrollbar {
-          display: none;
-          width: 0;
-          height: 0;
-        }
-      `}</style>
-
-      {/* Modal Container */}
-      <div
-        style={{
-          backgroundColor: 'var(--modal-bg, #ffffff)',
-          color: 'var(--text-primary, #1e293b)',
-          border: '1px solid var(--border-color, #e2e8f0)',
-          borderRadius: '16px',
-          width: '100%',
-          maxWidth: printFormat === 'thermal' ? '460px' : '780px',
-          maxHeight: '90vh',
-          display: 'flex',
-          flexDirection: 'column',
-          boxShadow: '0 20px 45px rgba(0, 0, 0, 0.25)',
-          overflow: 'hidden',
-          transition: 'max-width 0.25s ease'
-        }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Modal Top Bar */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        {/* Compact Action Toolbar */}
         <div
           className="no-print"
           style={{
-            padding: '14px 20px',
-            borderBottom: '1px solid var(--border-color, #e2e8f0)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '12px',
-            flexWrap: 'wrap',
-            flexShrink: 0
+            gap: '8px',
+            flexWrap: 'wrap'
           }}
         >
-          <div>
-            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 700, color: 'var(--text-primary)' }}>
-              Receipt Preview & Print
-            </h3>
-            <span style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
-              Order {order.token} ({order.id}) • {outletName}
-            </span>
+          {/* Format Switcher */}
+          <div
+            style={{
+              display: 'inline-flex',
+              backgroundColor: 'var(--bg-muted, #f1f5f9)',
+              padding: '3px',
+              borderRadius: '8px',
+              border: '1px solid var(--border-color, #e2e8f0)'
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => setPrintFormat('thermal')}
+              style={{
+                padding: '4px 10px',
+                borderRadius: '6px',
+                border: 'none',
+                fontSize: '11.5px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                backgroundColor: printFormat === 'thermal' ? 'var(--color-primary, #1e3a8a)' : 'transparent',
+                color: printFormat === 'thermal' ? '#ffffff' : 'var(--text-secondary, #64748b)',
+                transition: 'all 0.15s ease'
+              }}
+              title="Print as compact 80mm POS Thermal Slip"
+            >
+              Thermal Print
+            </button>
+            <button
+              type="button"
+              onClick={() => setPrintFormat('a4')}
+              style={{
+                padding: '4px 10px',
+                borderRadius: '6px',
+                border: 'none',
+                fontSize: '11.5px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                backgroundColor: printFormat === 'a4' ? 'var(--color-primary, #1e3a8a)' : 'transparent',
+                color: printFormat === 'a4' ? '#ffffff' : 'var(--text-secondary, #64748b)',
+                transition: 'all 0.15s ease'
+              }}
+              title="Print / Download as A4 Institutional Sheet"
+            >
+              A4 Size
+            </button>
           </div>
 
-          {/* Action Toolbar */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {/* Format Switcher */}
-            <div
-              style={{
-                display: 'inline-flex',
-                backgroundColor: 'var(--bg-muted, #f1f5f9)',
-                padding: '3px',
-                borderRadius: '8px',
-                border: '1px solid var(--border-color, #e2e8f0)'
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setPrintFormat('thermal')}
-                style={{
-                  padding: '4px 10px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  fontSize: '11.5px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  backgroundColor: printFormat === 'thermal' ? 'var(--color-primary, #1e3a8a)' : 'transparent',
-                  color: printFormat === 'thermal' ? '#ffffff' : 'var(--text-secondary, #64748b)',
-                  transition: 'all 0.15s ease'
-                }}
-                title="Print as compact 80mm POS Thermal Slip"
-              >
-                Thermal Print
-              </button>
-              <button
-                type="button"
-                onClick={() => setPrintFormat('a4')}
-                style={{
-                  padding: '4px 10px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  fontSize: '11.5px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  backgroundColor: printFormat === 'a4' ? 'var(--color-primary, #1e3a8a)' : 'transparent',
-                  color: printFormat === 'a4' ? '#ffffff' : 'var(--text-secondary, #64748b)',
-                  transition: 'all 0.15s ease'
-                }}
-                title="Print / Download as A4 Institutional Sheet"
-              >
-                A4 Size
-              </button>
-            </div>
-
             {/* Print Button */}
             <button
               type="button"
@@ -425,40 +375,21 @@ export const OrderReceiptModal = ({ isOpen, onClose, order }) => {
               )}
               <span>Download PDF</span>
             </button>
-
-            {/* Close Button */}
-            <button
-              type="button"
-              onClick={onClose}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: 'var(--text-muted, #94a3b8)',
-                cursor: 'pointer',
-                padding: '4px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: '4px'
-              }}
-              title="Close Preview"
-            >
-              <X size={18} />
-            </button>
           </div>
         </div>
 
-        {/* Modal Scrollable Body (Responsive with Hidden Scrollbar & Smooth Scroll) */}
+        {/* Receipt Preview Area */}
         <div
-          className="receipt-modal-scroll"
+          className="thin-scrollbar"
           style={{
-            padding: '20px 16px',
-            overflowY: 'auto',
+            padding: '14px 12px',
+            borderRadius: '10px',
             backgroundColor: 'var(--bg-app, #f8fafc)',
+            border: '1px solid var(--border-color, #e2e8f0)',
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'flex-start',
-            flex: 1
+            overflowX: 'auto'
           }}
         >
           {/* FORMAT 1: THERMAL RECEIPT SLIP (80mm) matching reference image */}
@@ -782,7 +713,7 @@ export const OrderReceiptModal = ({ isOpen, onClose, order }) => {
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };
 

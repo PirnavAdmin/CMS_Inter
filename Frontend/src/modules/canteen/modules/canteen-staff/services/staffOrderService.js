@@ -264,7 +264,9 @@ export const normalizeOrder = (raw) => {
   const paymentMethod = raw.paymentMethod ?? raw.PaymentMethod ?? rawPayment.method ?? '—';
   const payment = {
     method: paymentMethod,
-    status: paymentStatus
+    status: paymentStatus,
+    transactionId: rawPayment.transactionId ?? rawPayment.TransactionId ?? raw.transactionId ?? raw.TransactionId ?? raw.utrNumber ?? raw.UtrNumber ?? '',
+    paymentScreenshot: rawPayment.paymentScreenshot ?? rawPayment.PaymentScreenshot ?? rawPayment.proofUrl ?? rawPayment.ProofUrl ?? raw.paymentScreenshot ?? raw.PaymentScreenshot ?? raw.proofUrl ?? raw.ProofUrl ?? null
   };
 
   let completedAt = raw.completedAt ?? raw.CompletedAt ?? null;

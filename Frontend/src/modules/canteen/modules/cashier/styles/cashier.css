@@ -3,19 +3,24 @@
 
 /* Admin dashboard accent colors for cashier metrics. */
 .cashier-shell .cashier-kpis .kpi:nth-child(1)>span,
-.cashier-shell .cashier-kpis .kpi:nth-child(2)>span{color:var(--color-primary);background:var(--color-primary-light)}
-.cashier-shell .cashier-kpis .kpi:nth-child(3)>span{color:var(--color-warning);background:var(--color-warning-bg)}
-.cashier-shell .cashier-kpis .kpi:nth-child(4)>span{color:var(--color-success);background:var(--color-success-bg)}
+.cashier-shell .cashier-kpis .kpi:nth-child(3)>span{color:var(--color-primary);background:var(--color-primary-light)}
+.cashier-shell .cashier-kpis .kpi:nth-child(2)>span{color:var(--color-danger);background:var(--color-danger-bg)}
+.cashier-shell .cashier-kpis .kpi:nth-child(2) em{color:var(--color-danger-text,var(--color-danger));background:var(--color-danger-bg)}
+.cashier-shell .cashier-kpis .kpi:nth-child(4)>span{color:var(--color-warning);background:var(--color-warning-bg)}
+.cashier-shell .cashier-kpis .kpi:nth-child(5)>span{color:var(--color-success);background:var(--color-success-bg)}
 
-/* Compact cashier dashboard: uniform scrollable KPIs, adaptive cards, and staff widgets. */
-.cashier-shell .cashier-kpis{display:flex;flex-wrap:nowrap;gap:10px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;scrollbar-width:thin}
-.cashier-shell .cashier-kpis .kpi{flex:1 0 210px;min-width:210px;min-height:58px;padding:8px 12px;box-sizing:border-box;background:var(--cms-surface,var(--bg-surface));border:1px solid var(--cms-border,var(--border-color));box-shadow:var(--cms-shadow,var(--shadow-xs));border-radius:12px}
-.cashier-shell .cashier-kpis .kpi>span{padding:8px;border-radius:9px;flex-shrink:0}
+/* Compact cashier dashboard: uniform responsive KPIs, adaptive cards, and staff widgets. */
+.cashier-shell .cashier-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:10px}
+.cashier-shell .cashier-kpis .kpi{min-width:0;min-height:54px;padding:8px 10px;gap:9px;box-sizing:border-box;background:var(--cms-surface,var(--bg-surface));border:1px solid var(--cms-border,var(--border-color));box-shadow:var(--cms-shadow,var(--shadow-xs));border-radius:12px}
+.cashier-shell .cashier-kpis .kpi>span{padding:7px;border-radius:9px;flex-shrink:0}
 .cashier-shell .cashier-kpis .kpi>div{min-width:0;flex:1;gap:2px;align-items:flex-start;text-align:left}
-.cashier-shell .cashier-kpis .kpi small{font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;color:var(--cms-muted,var(--text-muted));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
-.cashier-shell .cashier-kpis .kpi .kpi-value-row{display:flex;flex-direction:row !important;align-items:center;justify-content:flex-start;gap:6px;flex-wrap:wrap;width:100%}
-.cashier-shell .cashier-kpis .kpi strong{font-size:17px;line-height:1.2;color:var(--cms-text,var(--text-primary))}
-.cashier-shell .cashier-kpis .kpi em{position:static;color:var(--color-success);background:var(--color-success-bg);padding:2px 6px;border-radius:99px;font-size:9px;font-style:normal;font-weight:700;text-transform:uppercase;white-space:nowrap;display:inline-block}
+.cashier-shell .cashier-kpis .kpi small{font-size:10px;text-transform:uppercase;letter-spacing:.03em;color:var(--cms-muted,var(--text-muted));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
+.cashier-shell .cashier-kpis .kpi .kpi-value-row{display:flex;flex-direction:row !important;align-items:center;justify-content:flex-start;gap:5px;flex-wrap:wrap;width:100%}
+.cashier-shell .cashier-kpis .kpi strong{font-size:15.5px;line-height:1.2;color:var(--cms-text,var(--text-primary))}
+.cashier-shell .cashier-kpis .kpi em{position:static;color:var(--color-success);background:var(--color-success-bg);padding:2px 5px;border-radius:99px;font-size:8.5px;font-style:normal;font-weight:700;text-transform:uppercase;white-space:nowrap;display:inline-block}
+@media(max-width:1180px){.cashier-shell .cashier-kpis{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}}
+@media(max-width:640px){.cashier-shell .cashier-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:400px){.cashier-shell .cashier-kpis{grid-template-columns:1fr}}
 .cashier-shell .canteen-cards-grid-3 .card-heading{padding:9px 12px;font-size:13.5px}
 .cashier-shell .canteen-cards-grid-3 .breakdown{padding:10px 14px 12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;flex:1 1 auto}
 .cashier-breakdown-chart{position:relative;width:138px;height:138px;flex-shrink:0}
@@ -49,7 +54,7 @@
 .cashier-order-queue-item{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--cms-primary-border,var(--border-color));border-radius:12px;background:var(--bg-surface);box-shadow:0 1px 3px rgba(15,23,42,.05);min-width:0}
 .cashier-order-customer-icon{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;color:var(--cms-primary,var(--color-accent));background:var(--cms-primary-soft,var(--color-primary-light));flex-shrink:0}
 .cashier-order-main-col{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
-.cashier-order-token{font-size:11px;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--cms-primary-soft,var(--color-primary-light));color:var(--cms-primary,var(--color-accent));white-space:nowrap;line-height:1.3}
+.cashier-shell .cashier-order-token,.cashier-order-token{font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:var(--cms-primary-soft,var(--color-primary-light));color:var(--cms-primary,var(--color-accent));white-space:nowrap;line-height:1.2}
 .cashier-order-customer-sub{font-size:11px;font-weight:600;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .cashier-order-items-count{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;color:var(--text-muted);white-space:nowrap}
 .cashier-order-items-count svg{color:var(--cms-primary,var(--color-accent));flex:none}
@@ -78,6 +83,16 @@
 .cashier-incoming-reject{background:var(--color-danger-bg);color:var(--color-danger-text);border-color:var(--color-danger-border)}
 .cashier-incoming-accept{background:var(--cms-primary,var(--color-accent));color:#fff}
 .cashier-incoming-reject:disabled,.cashier-incoming-accept:disabled{opacity:.6;cursor:not-allowed}
+.cashier-incoming-carousel{position:relative;width:100%;height:112px;border-radius:10px;overflow:hidden;border:1px solid var(--border-color);background:var(--bg-app);display:flex;align-items:center;justify-content:center}
+.cashier-incoming-carousel img{width:100%;height:100%;object-fit:cover;display:block}
+.cashier-incoming-carousel-fallback{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--text-muted);font-size:11.5px;width:100%;height:100%}
+.cashier-incoming-carousel-nav{position:absolute;top:50%;transform:translateY(-50%);width:24px;height:24px;border-radius:999px;border:1px solid rgba(255,255,255,0.35);background:rgba(15,23,42,0.58);color:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;backdrop-filter:blur(2px)}
+.cashier-incoming-carousel-nav.prev{left:6px}
+.cashier-incoming-carousel-nav.next{right:6px}
+.cashier-incoming-carousel-caption{position:absolute;left:0;right:0;bottom:0;padding:14px 8px 5px;background:linear-gradient(to top,rgba(15,23,42,0.78),transparent);color:#fff;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;font-weight:600}
+.cashier-incoming-carousel-dots{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:4px}
+.cashier-incoming-carousel-dot{width:6px;height:6px;border-radius:999px;border:none;padding:0;background:var(--border-color);cursor:pointer;transition:all .15s ease}
+.cashier-incoming-carousel-dot.is-active{width:14px;background:var(--cms-primary,var(--color-accent))}
 
 @media(max-width:620px){.cashier-order-queue-tabs button{font-size:11px}}
 @media(max-width:760px){.cashier-shell .cashier-page-title{flex-wrap:wrap}.cashier-shell .breakdown{flex-wrap:wrap;justify-content:flex-start}.cashier-shell .cashier-header{gap:8px}.cashier-shell .cashier-canteen{overflow:hidden;text-overflow:ellipsis;max-width:42vw}}

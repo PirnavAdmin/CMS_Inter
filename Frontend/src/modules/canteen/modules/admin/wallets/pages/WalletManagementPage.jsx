@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   Wallet,
   CheckCircle2,
@@ -16,6 +16,7 @@ import {
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { Card } from '../../../../components/common/Card';
 import { Button } from '../../../../components/common/Button';
+import { Pagination } from '../../../../components/common/Pagination';
 import { Modal } from '../../../../components/modals/Modal';
 import { walletService } from '../../../../services/walletService';
 import { getAuthUser } from '@/modules/auth/authStorage.js';
@@ -46,6 +47,8 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
   const [statusFilter, setStatusFilter] = useState('Pending');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [search, setSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(5);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState(null);
 
@@ -214,6 +217,26 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
   const pendingCount = topUps.filter((t) => t.status === 'Pending').length;
   const totalWalletFunds = wallets.reduce((sum, w) => sum + Number(w.balance || 0), 0);
 
+  const activeList = activeTab === 'pending' ? topUps : wallets;
+  const totalItems = activeList.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  const paginatedTopUps = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return topUps.slice(start, start + pageSize);
+  }, [topUps, currentPage, pageSize]);
+
+  const paginatedWallets = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return wallets.slice(start, start + pageSize);
+  }, [wallets, currentPage, pageSize]);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
       <PageHeader
@@ -252,9 +275,9 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
         style={{
           padding: '10px 14px',
           borderRadius: '10px',
-          backgroundColor: canEditWalletBalance ? '#eff6ff' : '#f8fafc',
-          border: `1px solid ${canEditWalletBalance ? '#bfdbfe' : '#e2e8f0'}`,
-          color: canEditWalletBalance ? '#1e40af' : '#475569',
+          backgroundColor: canEditWalletBalance ? 'var(--color-primary-light)' : 'var(--bg-surface)',
+          border: `1px solid ${canEditWalletBalance ? 'var(--color-primary-border)' : 'var(--border-color)'}`,
+          color: canEditWalletBalance ? 'var(--color-primary)' : 'var(--text-primary)',
           fontSize: '12.5px',
           display: 'flex',
           alignItems: 'center',
@@ -264,12 +287,12 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
         }}
       >
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-          <ShieldAlert size={16} />
+          <ShieldAlert size={16} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />
           {canEditWalletBalance
             ? 'Canteen Manager Access: You can verify top-ups, view all balances, and manually edit wallet balances.'
             : 'View & Verification Access: Admin/Cashier can inspect balances and approve/reject top-ups. Only Canteen Manager can edit balances.'}
         </span>
-        <span style={{ fontWeight: 700 }}>
+        <span style={{ fontWeight: 700, color: 'var(--color-primary)' }}>
           Total Campus Wallet Float: ₹{totalWalletFunds.toFixed(2)}
         </span>
       </div>
@@ -279,7 +302,7 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
         <div style={{ display: 'flex', gap: '8px' }}>
           <button
             type="button"
-            onClick={() => setActiveTab('pending')}
+            onClick={() => { setActiveTab('pending'); setCurrentPage(1); }}
             style={{
               padding: '9px 15px',
               border: 'none',
@@ -295,7 +318,7 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('wallets')}
+            onClick={() => { setActiveTab('wallets'); setCurrentPage(1); }}
             style={{
               padding: '9px 15px',
               border: 'none',
@@ -323,7 +346,7 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
               placeholder={activeTab === 'pending' ? 'Search by UTR, request ID, name, or roll/employee ID...' : 'Search by name, email, role, roll no, or employee ID...'}
               style={{
                 width: '100%',
@@ -339,7 +362,7 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
           {activeTab === 'pending' ? (
             <select
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
               style={{ height: '36px', padding: '0 10px', borderRadius: '8px', border: '1px solid var(--border-color)', fontSize: '13px' }}
             >
               <option value="Pending">Pending Verification</option>
@@ -350,7 +373,7 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
           ) : (
             <select
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              onChange={(e) => { setCategoryFilter(e.target.value); setCurrentPage(1); }}
               style={{ height: '36px', padding: '0 10px', borderRadius: '8px', border: '1px solid var(--border-color)', fontSize: '13px' }}
             >
               <option value="ALL">All Users (Students & Staff)</option>
@@ -381,14 +404,33 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
                   </tr>
                 </thead>
                 <tbody>
-                  {topUps.map((r) => (
+                  {paginatedTopUps.map((r) => (
                     <tr key={r.topUpRequestId} style={{ borderBottom: '1px solid var(--border-color)' }}>
                       <td style={{ padding: '10px 8px', whiteSpace: 'nowrap' }}>
                         <div>{formatDateTime(r.submittedAt)}</div>
                         <small style={{ color: 'var(--text-muted)', fontFamily: 'monospace' }}>{r.requestCode}</small>
                       </td>
                       <td style={{ padding: '10px 8px' }}>
-                        <div style={{ fontWeight: 600 }}>{r.userName}</div>
+                        <button
+                          type="button"
+                          onClick={() => openProofReviewModal(r, 'Preview')}
+                          title="View Request Preview"
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            padding: 0,
+                            margin: 0,
+                            fontWeight: 600,
+                            color: 'var(--color-primary)',
+                            cursor: 'pointer',
+                            textAlign: 'left',
+                            fontSize: 'inherit',
+                            textDecoration: 'underline',
+                            textUnderlineOffset: '2px'
+                          }}
+                        >
+                          {r.userName}
+                        </button>
                         <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
                           {r.userRole}{r.identifier ? ` · ${r.identifier}` : ''}
                         </div>
@@ -420,15 +462,81 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
                       </td>
                       <td style={{ padding: '10px 8px', textAlign: 'right' }}>
                         <div style={{ display: 'inline-flex', gap: '6px' }}>
-                          <Button variant="secondary" size="small" icon={Eye} onClick={() => openProofReviewModal(r, 'Approve')}>
-                            {r.status === 'Pending' ? 'Verify' : 'Proof'}
-                          </Button>
+                          {r.status === 'Pending' ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openProofReviewModal(r, 'Approve')}
+                                title="Verify & Approve"
+                                aria-label="Verify & Approve"
+                                style={{
+                                  background: 'none',
+                                  border: '1px solid var(--border-color)',
+                                  borderRadius: 'var(--border-radius-sm)',
+                                  padding: '5px',
+                                  color: '#16a34a',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center'
+                                }}
+                              >
+                                <CheckCircle2 size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openProofReviewModal(r, 'Reject')}
+                                title="Reject Request"
+                                aria-label="Reject Request"
+                                style={{
+                                  background: 'none',
+                                  border: '1px solid var(--border-color)',
+                                  borderRadius: 'var(--border-radius-sm)',
+                                  padding: '5px',
+                                  color: '#dc2626',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center'
+                                }}
+                              >
+                                <XCircle size={14} />
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openProofReviewModal(r, 'Preview')}
+                              title="View Proof"
+                              aria-label="View Proof"
+                              style={{
+                                background: 'none',
+                                border: '1px solid var(--border-color)',
+                                borderRadius: 'var(--border-radius-sm)',
+                                padding: '5px',
+                                color: 'var(--text-secondary)',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center'
+                              }}
+                            >
+                              <Eye size={14} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              <Pagination
+                currentPage={currentPage}
+                totalItems={topUps.length}
+                pageSize={pageSize}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }}
+              />
             </div>
           )
         ) : wallets.length === 0 ? (
@@ -447,7 +555,7 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
                 </tr>
               </thead>
               <tbody>
-                {wallets.map((w) => (
+                {paginatedWallets.map((w) => (
                   <tr key={w.userId} style={{ borderBottom: '1px solid var(--border-color)' }}>
                     <td style={{ padding: '10px 8px' }}>
                       <div style={{ fontWeight: 600 }}>{w.fullName}</div>
@@ -468,14 +576,28 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
                     </td>
                     <td style={{ padding: '10px 8px', textAlign: 'right' }}>
                       <div style={{ display: 'inline-flex', gap: '6px' }}>
-                        <Button variant="secondary" size="small" icon={History} onClick={() => openLedgerModal(w)}>
-                          Ledger
-                        </Button>
+                        <button
+                          type="button"
+                          onClick={() => openLedgerModal(w)}
+                          title="History"
+                          aria-label="History"
+                          style={{
+                            background: 'none',
+                            border: '1px solid var(--border-color)',
+                            borderRadius: 'var(--border-radius-sm)',
+                            padding: '5px',
+                            color: 'var(--text-secondary)',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}
+                        >
+                          <History size={14} />
+                        </button>
                         {canEditWalletBalance && (
-                          <Button
-                            variant="primary"
-                            size="small"
-                            icon={Edit3}
+                          <button
+                            type="button"
                             onClick={() => {
                               setAdjustModal(w);
                               setAdjustType('Credit');
@@ -483,9 +605,22 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
                               setAdjustReason('');
                               setAdjustError('');
                             }}
+                            title="Edit Balance"
+                            aria-label="Edit Balance"
+                            style={{
+                              background: 'none',
+                              border: '1px solid var(--border-color)',
+                              borderRadius: 'var(--border-radius-sm)',
+                              padding: '5px',
+                              color: 'var(--color-primary)',
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center'
+                            }}
                           >
-                            Edit Balance
-                          </Button>
+                            <Edit3 size={14} />
+                          </button>
                         )}
                       </div>
                     </td>
@@ -493,110 +628,94 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
                 ))}
               </tbody>
             </table>
+            <Pagination
+              currentPage={currentPage}
+              totalItems={wallets.length}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={(size) => { setPageSize(size); setCurrentPage(1); }}
+            />
           </div>
         )}
       </Card>
 
-      {/* Verify / Proof Modal */}
+      {/* Verify / Reject / Preview Modal */}
       <Modal
         isOpen={Boolean(reviewModal)}
         onClose={closeReviewModal}
-        title={`Top-Up Verification • ${reviewModal?.item?.requestCode || ''}`}
-        size="lg"
+        title={
+          reviewModal?.action === 'Preview'
+            ? `Top-Up Request Preview • ${reviewModal?.item?.requestCode || ''}`
+            : reviewModal?.action === 'Reject'
+              ? `Reject Top-Up Request • ${reviewModal?.item?.requestCode || ''}`
+              : `Verify & Credit Top-Up • ${reviewModal?.item?.requestCode || ''}`
+        }
+        respectNavbar={true}
+        maxWidth="540px"
+        footer={
+          reviewModal && (
+            reviewModal.item.status === 'Pending' && reviewModal.action !== 'Preview' ? (
+              <>
+                <Button variant="secondary" disabled={reviewing} onClick={closeReviewModal}>Cancel</Button>
+                <Button
+                  variant={reviewModal.action === 'Approve' ? 'primary' : 'danger'}
+                  loading={reviewing}
+                  disabled={reviewing}
+                  onClick={handleConfirmReview}
+                >
+                  {reviewModal.action === 'Approve'
+                    ? `Approve & Credit ₹${Number(reviewModal.item.amount).toFixed(2)}`
+                    : 'Confirm Rejection'}
+                </Button>
+              </>
+            ) : (
+              <Button variant="secondary" onClick={closeReviewModal}>Close</Button>
+            )
+          )
+        }
       >
         {reviewModal && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px', padding: '12px', borderRadius: '8px', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)', fontSize: '13px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px 12px', padding: '10px 12px', borderRadius: '8px', backgroundColor: 'var(--bg-app)', border: '1px solid var(--border-color)', fontSize: '12.5px' }}>
               <div><span style={{ color: 'var(--text-muted)' }}>User:</span> <strong>{reviewModal.item.userName}</strong></div>
               <div><span style={{ color: 'var(--text-muted)' }}>Role:</span> <strong>{reviewModal.item.userRole}</strong></div>
               <div><span style={{ color: 'var(--text-muted)' }}>Amount:</span> <strong>₹{Number(reviewModal.item.amount).toFixed(2)}</strong></div>
-              <div><span style={{ color: 'var(--text-muted)' }}>UTR:</span> <strong style={{ fontFamily: 'monospace' }}>{reviewModal.item.utrNumber}</strong></div>
+              <div style={{ wordBreak: 'break-all' }}><span style={{ color: 'var(--text-muted)' }}>UTR:</span> <strong style={{ fontFamily: 'monospace' }}>{reviewModal.item.utrNumber}</strong></div>
             </div>
 
             {reviewModal.item.remarks && (
-              <div style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
                 <strong>User Remarks:</strong> {reviewModal.item.remarks}
               </div>
             )}
 
-            <div style={{ border: '1px solid var(--border-color)', borderRadius: '8px', padding: '12px', textAlign: 'center', backgroundColor: '#f8fafc' }}>
+            <div style={{ border: '1px solid var(--border-color)', borderRadius: '8px', padding: '8px', textAlign: 'center', backgroundColor: 'var(--bg-app)' }}>
               {reviewProof?.loading ? (
-                <div style={{ padding: '24px', color: 'var(--text-muted)' }}>Loading receipt proof...</div>
+                <div style={{ padding: '18px', color: 'var(--text-muted)', fontSize: '12.5px' }}>Loading receipt proof...</div>
               ) : reviewProof?.none ? (
-                <div style={{ padding: '18px', color: 'var(--text-muted)' }}>No receipt attachment provided.</div>
+                <div style={{ padding: '14px', color: 'var(--text-muted)', fontSize: '12.5px' }}>No receipt attachment provided.</div>
               ) : reviewProof?.error ? (
-                <div style={{ padding: '18px', color: '#b91c1c' }}>{reviewProof.error}</div>
+                <div style={{ padding: '14px', color: '#b91c1c', fontSize: '12.5px' }}>{reviewProof.error}</div>
               ) : reviewProof?.url && reviewProof.type === 'application/pdf' ? (
-                <iframe title="Payment Proof PDF" sandbox="" src={reviewProof.url} style={{ width: '100%', height: '48vh', border: 0 }} />
+                <iframe title="Payment Proof PDF" sandbox="" src={reviewProof.url} style={{ width: '100%', height: '220px', border: 0 }} />
               ) : reviewProof?.url ? (
-                <img src={reviewProof.url} alt="Top-Up Receipt Proof" style={{ maxWidth: '100%', maxHeight: '48vh', objectFit: 'contain', borderRadius: '6px' }} />
+                <img src={reviewProof.url} alt="Top-Up Receipt Proof" style={{ maxWidth: '100%', maxHeight: '220px', objectFit: 'contain', borderRadius: '6px' }} />
               ) : null}
             </div>
 
-            {reviewModal.item.status === 'Pending' && (
-              <>
-                <div style={{ display: 'flex', gap: '10px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setReviewModal({ ...reviewModal, action: 'Approve' })}
-                    style={{
-                      flex: 1,
-                      padding: '9px',
-                      borderRadius: '8px',
-                      border: reviewModal.action === 'Approve' ? '2px solid #16a34a' : '1px solid var(--border-color)',
-                      backgroundColor: reviewModal.action === 'Approve' ? '#f0fdf4' : 'var(--bg-surface)',
-                      color: '#15803d',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    ✓ Approve & Credit ₹{Number(reviewModal.item.amount).toFixed(2)}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setReviewModal({ ...reviewModal, action: 'Reject' })}
-                    style={{
-                      flex: 1,
-                      padding: '9px',
-                      borderRadius: '8px',
-                      border: reviewModal.action === 'Reject' ? '2px solid #dc2626' : '1px solid var(--border-color)',
-                      backgroundColor: reviewModal.action === 'Reject' ? '#fef2f2' : 'var(--bg-surface)',
-                      color: '#b91c1c',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    ✕ Reject Request
-                  </button>
-                </div>
-
-                {reviewModal.action === 'Reject' && (
-                  <div>
-                    <label style={{ fontSize: '12.5px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
-                      Rejection Reason <span style={{ color: '#ef4444' }}>*</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={reviewModal.reason}
-                      onChange={(e) => setReviewModal({ ...reviewModal, reason: e.target.value })}
-                      placeholder="e.g. UTR mismatch or screenshot unclear"
-                      style={{ width: '100%', height: '36px', padding: '0 10px', borderRadius: '8px', border: '1px solid var(--border-color)', fontSize: '13px' }}
-                    />
-                  </div>
-                )}
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-                  <Button variant="secondary" disabled={reviewing} onClick={closeReviewModal}>Cancel</Button>
-                  <Button
-                    variant={reviewModal.action === 'Approve' ? 'primary' : 'danger'}
-                    loading={reviewing}
-                    disabled={reviewing}
-                    onClick={handleConfirmReview}
-                  >
-                    {reviewModal.action === 'Approve' ? 'Confirm Approval & Credit Balance' : 'Confirm Rejection'}
-                  </Button>
-                </div>
-              </>
+            {reviewModal.item.status === 'Pending' && reviewModal.action === 'Reject' && (
+              <div>
+                <label style={{ fontSize: '12px', fontWeight: 600, display: 'block', marginBottom: '4px' }}>
+                  Rejection Remarks <span style={{ color: '#ef4444' }}>*</span>
+                </label>
+                <input
+                  type="text"
+                  value={reviewModal.reason}
+                  onChange={(e) => setReviewModal({ ...reviewModal, reason: e.target.value })}
+                  placeholder="e.g. UTR mismatch or screenshot unclear"
+                  style={{ width: '100%', height: '34px', padding: '0 10px', borderRadius: '8px', border: '1px solid var(--border-color)', fontSize: '12.5px', backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' }}
+                />
+              </div>
             )}
           </div>
         )}
@@ -607,7 +726,8 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
         isOpen={Boolean(adjustModal)}
         onClose={() => !adjusting && setAdjustModal(null)}
         title={`Edit Wallet Balance • ${adjustModal?.fullName || ''}`}
-        size="md"
+        respectNavbar={true}
+        maxWidth="480px"
       >
         {adjustModal && (
           <form onSubmit={handleAdjustSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -678,27 +798,28 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
         )}
       </Modal>
 
-      {/* Inspect Wallet Ledger Modal */}
+      {/* Inspect Wallet History Modal */}
       <Modal
         isOpen={Boolean(ledgerModal)}
         onClose={() => setLedgerModal(null)}
-        title={`Wallet Ledger • ${ledgerModal?.account?.fullName || ''}`}
-        size="lg"
+        title={`Wallet History • ${ledgerModal?.account?.fullName || ''}`}
+        respectNavbar={true}
+        maxWidth="640px"
       >
         {ledgerModal?.loading ? (
-          <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading ledger...</div>
+          <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading history...</div>
         ) : !ledgerModal?.items?.length ? (
           <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>No transactions recorded for this user yet.</div>
         ) : (
-          <div style={{ maxHeight: '60vh', overflowY: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px' }}>
+          <div className="thin-scrollbar" style={{ maxHeight: '58vh', overflowY: 'auto', paddingRight: '4px' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11.5px', lineHeight: 1.35 }}>
               <thead>
-                <tr style={{ borderBottom: '1px solid var(--border-color)', textAlign: 'left', color: 'var(--text-muted)' }}>
-                  <th style={{ padding: '8px' }}>Date</th>
-                  <th style={{ padding: '8px' }}>Type</th>
-                  <th style={{ padding: '8px' }}>Used For</th>
-                  <th style={{ padding: '8px', textAlign: 'right' }}>Amount</th>
-                  <th style={{ padding: '8px', textAlign: 'right' }}>Balance</th>
+                <tr style={{ borderBottom: '1px solid var(--border-color)', textAlign: 'left', color: 'var(--text-muted)', fontSize: '11px' }}>
+                  <th style={{ padding: '6px', whiteSpace: 'nowrap' }}>Date</th>
+                  <th style={{ padding: '6px', whiteSpace: 'nowrap' }}>Type</th>
+                  <th style={{ padding: '6px' }}>Used For</th>
+                  <th style={{ padding: '6px', textAlign: 'right', whiteSpace: 'nowrap' }}>Amount</th>
+                  <th style={{ padding: '6px', textAlign: 'right', whiteSpace: 'nowrap' }}>Balance</th>
                 </tr>
               </thead>
               <tbody>
@@ -706,18 +827,18 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
                   const isCredit = t.transactionType === 'CREDIT';
                   return (
                     <tr key={t.transactionId} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                      <td style={{ padding: '8px', whiteSpace: 'nowrap' }}>{formatDateTime(t.createdAt)}</td>
-                      <td style={{ padding: '8px' }}>
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontWeight: 700, color: isCredit ? '#16a34a' : '#dc2626' }}>
-                          {isCredit ? <ArrowDownLeft size={12} /> : <ArrowUpRight size={12} />}
+                      <td style={{ padding: '6px', whiteSpace: 'nowrap', fontSize: '11px', color: 'var(--text-secondary)' }}>{formatDateTime(t.createdAt)}</td>
+                      <td style={{ padding: '6px', whiteSpace: 'nowrap' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontWeight: 700, fontSize: '11px', color: isCredit ? '#16a34a' : '#dc2626' }}>
+                          {isCredit ? <ArrowDownLeft size={11} /> : <ArrowUpRight size={11} />}
                           {t.transactionType}
                         </span>
                       </td>
-                      <td style={{ padding: '8px' }}>{t.usedFor}</td>
-                      <td style={{ padding: '8px', textAlign: 'right', fontWeight: 700, color: isCredit ? '#16a34a' : '#dc2626' }}>
+                      <td style={{ padding: '6px', fontSize: '11.5px', wordBreak: 'break-word' }}>{t.usedFor}</td>
+                      <td style={{ padding: '6px', textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap', fontSize: '11.5px', color: isCredit ? '#16a34a' : '#dc2626' }}>
                         {isCredit ? '+' : '-'}₹{Number(t.amount).toFixed(2)}
                       </td>
-                      <td style={{ padding: '8px', textAlign: 'right', fontWeight: 600 }}>₹{Number(t.balanceAfter).toFixed(2)}</td>
+                      <td style={{ padding: '6px', textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap', fontSize: '11.5px' }}>₹{Number(t.balanceAfter).toFixed(2)}</td>
                     </tr>
                   );
                 })}
