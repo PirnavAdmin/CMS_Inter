@@ -2,6 +2,7 @@ import React from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   Utensils,
+  UtensilsCrossed,
   X,
   LayoutDashboard,
   ClipboardList,
@@ -24,6 +25,7 @@ const ICON_MAP = {
   LayoutDashboard,
   ClipboardList,
   Flame,
+  UtensilsCrossed,
   Package: Boxes,
   Boxes,
   AlertTriangle,

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Eye, History, Pencil, Plus, Printer, RefreshCw, Trash2, WalletCards } from "lucide-react";
 import { ConfirmDialog, Modal } from "@/shared/components/Ui.jsx";
-import { COLLEGE_NAME, PAYMENT_METHODS } from "../../../data/feeManagementData.js";
+import { PAYMENT_METHODS } from "../../../data/feeManagementData.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
 import { useEffectivePermissions } from "@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js";
 import { adminIconAssets } from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
@@ -27,7 +27,6 @@ import AccountantFeeSetupModal from "../components/AccountantFeeSetupModal.jsx";
 import { useAccountantViewParams, FeeBadge, FeeCard, FeeFilter, FeeLoadState, FeeNotice, FeePagination, FeeSearch, FeeTable, FeeTabs } from "../components/AccountantUI.jsx";
 import "@/modules/admin/AdminFees/FeeManagementPage.css";
 import "./AccountantFeeManagement.css";
-import collegeLogo from "@/assets/pirnav-colleges-logo.png";
 import { PaymentSettingsLink } from "@/modules/admin/AdminSettings/PaymentGatewayConfigPage.jsx";
 
 const field = (label, key, type) => ({

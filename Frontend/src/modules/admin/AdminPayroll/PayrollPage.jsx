@@ -18,6 +18,7 @@ import apiClient, { getApiErrorMessage } from "@/api/apiClient.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
 import * as payrollApi from "@/api/payrollApi.js";
 import { useCampusContext } from "@/context/CampusContext.jsx";
+import PdfBrandingHeader from "@/components/common/PdfBrandingHeader.jsx";
 import { getAuthUser } from "@/modules/auth/authStorage.js";
 import "./PayrollPage.css";
 
@@ -2123,9 +2124,11 @@ function InteractivePayslipModal({ record, onClose, setToast }) {
           {/* Printable Payslip Card */}
           <div className="payslip-paper" ref={payslipPaperRef}>
             <div className="payslip-header">
-              <h2>PIRNAV JUNIOR COLLEGE</h2>
-              <p>Affiliated to State Board of Intermediate Education</p>
-              <p style={{ fontSize: "12px", color: "var(--cms-muted)" }}>Salary Payslip for the Month of {displayRecord.periodLabel || displayRecord.month || "—"}</p>
+              <PdfBrandingHeader
+                documentTitle="SALARY PAYSLIP"
+                documentSubtitle={`For the Month of ${displayRecord.periodLabel || displayRecord.month || "—"}`}
+                center
+              />
             </div>
 
             <div className="payslip-meta-grid">

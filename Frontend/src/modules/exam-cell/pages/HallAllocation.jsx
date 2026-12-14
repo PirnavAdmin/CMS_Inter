@@ -52,13 +52,26 @@ import {
 } from "@/utils/examinationUtils.js";
 import "./HallAllocation.css";
 
-const printDutiesRegister = (duties = [], campusId = 1) => {
+const printDutiesRegister = async (duties = [], campusId = 1) => {
   if (!duties || duties.length === 0) return;
   const popup = window.open("", "_blank", "width=1050,height=800");
   if (!popup) {
     alert("Please allow popups for printing invigilation duties register.");
     return;
   }
+  popup.document.write("<p style='font-family:sans-serif;padding:24px'>Preparing register...</p>");
+  const { resolvePdfCollegeBranding, buildPrintBrandingHeaderHtml } = await import("@/utils/pdfBranding.js");
+  const branding = await resolvePdfCollegeBranding({ campusId }).catch(() => null);
+  if (!branding?.collegeName) {
+    popup.close();
+    return;
+  }
+  const brandHeaderHtml = buildPrintBrandingHeaderHtml(branding, {
+    accentColor: "#15803d",
+    borderColor: "#1A2114",
+    documentTitle: "Official Invigilation Duties Register & Proctoring Roster",
+    documentSubtitle: `Generated on: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} · Total Duties: ${duties.length}`,
+  });
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -91,11 +104,7 @@ const printDutiesRegister = (duties = [], campusId = 1) => {
 </head>
 <body>
   <div class="sheet">
-    <div class="header">
-      <h1 class="college-name">COLLEGE EXAMINATION CELL</h1>
-      <h2 class="sub-title">Official Invigilation Duties Register & Proctoring Roster</h2>
-      <div class="meta">Campus ID: ${campusId || 1} · Generated on: ${new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} · Total Duties: ${duties.length}</div>
-    </div>
+    ${brandHeaderHtml}
     <table>
       <thead>
         <tr>
@@ -174,13 +183,26 @@ const printDutiesRegister = (duties = [], campusId = 1) => {
   popup.document.close();
 };
 
-const printDutyOrderSlip = (duty, campusId = 1) => {
+const printDutyOrderSlip = async (duty, campusId = 1) => {
   if (!duty) return;
   const popup = window.open("", "_blank", "width=850,height=750");
   if (!popup) {
     alert("Please allow popups for printing duty order slip.");
     return;
   }
+  popup.document.write("<p style='font-family:sans-serif;padding:24px'>Preparing duty order...</p>");
+  const { resolvePdfCollegeBranding, buildPrintBrandingHeaderHtml } = await import("@/utils/pdfBranding.js");
+  const branding = await resolvePdfCollegeBranding({ campusId }).catch(() => null);
+  if (!branding?.collegeName) {
+    popup.close();
+    return;
+  }
+  const brandHeaderHtml = buildPrintBrandingHeaderHtml(branding, {
+    accentColor: "#15803d",
+    borderColor: "#1A2114",
+    documentTitle: "Invigilation Duty Order & SOP Compliance Memorandum",
+    documentSubtitle: `Order Ref: DUTY-${duty.id}`,
+  });
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -213,11 +235,7 @@ const printDutyOrderSlip = (duty, campusId = 1) => {
 </head>
 <body>
   <div class="sheet">
-    <div class="header">
-      <h1 class="college-name">COLLEGE EXAMINATION CELL</h1>
-      <h2 class="sub-title">Invigilation Duty Order & SOP Compliance Memorandum</h2>
-      <div class="meta">Order Ref: DUTY-${duty.id} · Issued for Campus ID: ${campusId || 1}</div>
-    </div>
+    ${brandHeaderHtml}
 
     <div class="order-grid">
       <div class="order-box">
@@ -293,13 +311,26 @@ const printDutyOrderSlip = (duty, campusId = 1) => {
   popup.document.close();
 };
 
-const printSeatingPlan = (rows = [], currentExam = null, campusId = 1) => {
+const printSeatingPlan = async (rows = [], currentExam = null, campusId = 1) => {
   if (!rows || rows.length === 0) return;
   const popup = window.open("", "_blank", "width=1000,height=800");
   if (!popup) {
     alert("Please allow popups for printing seating plan.");
     return;
   }
+  popup.document.write("<p style='font-family:sans-serif;padding:24px'>Preparing seating plan...</p>");
+  const { resolvePdfCollegeBranding, buildPrintBrandingHeaderHtml } = await import("@/utils/pdfBranding.js");
+  const branding = await resolvePdfCollegeBranding({ campusId }).catch(() => null);
+  if (!branding?.collegeName) {
+    popup.close();
+    return;
+  }
+  const brandHeaderHtml = buildPrintBrandingHeaderHtml(branding, {
+    accentColor: "#15803d",
+    borderColor: "#1A2114",
+    documentTitle: "Official Seating Plan & Hall Distribution Register",
+    documentSubtitle: `Examination: ${currentExam?.name || "Academic Examination"}${currentExam?.examCode ? ` (${currentExam.examCode})` : ""}`,
+  });
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -328,11 +359,7 @@ const printSeatingPlan = (rows = [], currentExam = null, campusId = 1) => {
 </head>
 <body>
   <div class="sheet">
-    <div class="header">
-      <h1 class="college-name">COLLEGE EXAMINATION CELL</h1>
-      <h2 class="sub-title">Official Seating Plan & Hall Distribution Register</h2>
-      <div class="meta">Examination: <strong>${currentExam?.name || "Academic Examination"}</strong> ${currentExam?.examCode ? `(${currentExam.examCode})` : ""} · Campus ID: ${campusId || 1}</div>
-    </div>
+    ${brandHeaderHtml}
     <table>
       <thead>
         <tr>

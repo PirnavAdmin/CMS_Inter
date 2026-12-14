@@ -21,6 +21,7 @@ import {
   Mic,
   MoreVertical,
   Paperclip,
+  Pencil,
   Pin,
   PinOff,
   Plus,
@@ -43,6 +44,8 @@ import {
   pinChatSession,
   sendChatbotMessageStreaming,
 } from "@/api/chatbotApi.js";
+import { useCampusContext } from "@/context/CampusContext.jsx";
+import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import { useChatActions } from "./useChatActions.js";
 import "./ChatbotWidget.css";
 
@@ -222,7 +225,54 @@ function renderActionBadge(act, idx) {
       </div>
     );
   }
+  if (act.type === "EXPORT_DATA") {
+    return (
+      <div key={idx} className="cms-chatbot-action-pill">
+        <FileText size={13} />
+        <span>{act.payload?.label || "Export Triggered"}</span>
+      </div>
+    );
+  }
   return null;
+}
+
+function captureActiveScreenSummary() {
+  if (typeof document === "undefined") return "";
+  try {
+    const root =
+      document.querySelector(".cms-page-content") ||
+      document.querySelector("main") ||
+      document.querySelector("[role='main']") ||
+      document.body;
+    if (!root) return "";
+
+    const clone = root.cloneNode(true);
+    clone.querySelectorAll?.(".cms-chatbot-panel, .cms-chatbot-fab, script, style, svg").forEach((el) => el.remove());
+
+    const lines = [];
+    clone.querySelectorAll?.("h1, h2, h3, [class*='stat'], [class*='kpi'], [class*='metric'], [class*='card-title']").forEach((el) => {
+      const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (txt && txt.length >= 2 && txt.length <= 180) lines.push(txt);
+    });
+
+    clone.querySelectorAll?.("table tr").forEach((tr, idx) => {
+      if (idx > 14) return;
+      const cells = Array.from(tr.querySelectorAll("th, td"))
+        .map((c) => (c.textContent || "").replace(/\s+/g, " ").trim())
+        .filter(Boolean);
+      if (cells.length > 0) lines.push(cells.join(" | "));
+    });
+
+    if (lines.length < 3) {
+      const fallbackText = (clone.textContent || "").replace(/\s+/g, " ").trim();
+      if (fallbackText) lines.push(fallbackText.slice(0, 1800));
+    }
+
+    const joined = Array.from(new Set(lines)).join("\n");
+    return joined.length > 2800 ? joined.slice(0, 2800) : joined;
+  } catch {
+    return "";
+  }
 }
 
 function readAttachmentFile(file) {
@@ -271,6 +321,8 @@ function readAttachmentFile(file) {
 export default function ChatbotWidget() {
   const { pathname } = useLocation();
   const { executeActions } = useChatActions();
+  const { selectedCampus, selectedCampusId } = useCampusContext();
+  const { selectedAcademicYear, selectedAcademicYearId, selectedBoard } = useAcademicContext();
   const [isOpen, setIsOpen] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
   const [isMinimized, setIsMinimized] = useState(false);
@@ -288,6 +340,8 @@ export default function ChatbotWidget() {
   const [isWebSearchActive, setIsWebSearchActive] = useState(false);
   const [openSessionMenuId, setOpenSessionMenuId] = useState("");
   const [confirmDeleteSessionId, setConfirmDeleteSessionId] = useState("");
+  const [editingMsgId, setEditingMsgId] = useState("");
+  const [editingText, setEditingText] = useState("");
   const [isListening, setIsListening] = useState(false);
   const [voiceMode, setVoiceMode] = useState(null); // null | "prompt" | "assistant"
   const [isVoiceSpeaking, setIsVoiceSpeaking] = useState(false);
@@ -1036,6 +1090,7 @@ export default function ChatbotWidget() {
   const handleSelectSession = async (targetSessionId) => {
     const loaded = await fetchChatHistory(targetSessionId);
     if (!loaded) return;
+    handleCancelEditMessage();
     setSessionId(loaded.sessionId);
     setMessages(
       loaded.messages.length > 0
@@ -1055,6 +1110,7 @@ export default function ChatbotWidget() {
   };
 
   const handleNewChat = () => {
+    handleCancelEditMessage();
     setSessionId("");
     setConfirmStates({});
     setAttachments([]);
@@ -1091,8 +1147,14 @@ export default function ChatbotWidget() {
       });
       setConfirmStates((prev) => ({
         ...prev,
-        [actionKey]: { status: "confirmed", message: "Completed successfully." },
+        [actionKey]: { status: "confirmed", message: "Completed successfully & updated in CMS." },
       }));
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("cms:chatbot-refresh", { detail: payload }));
+      }
+      if (typeof payload.redirectRoute === "string" && payload.redirectRoute.startsWith("/")) {
+        executeActions([{ type: "NAVIGATE", payload: { route: payload.redirectRoute, label: payload.title || "Updated Page" } }]);
+      }
     } catch (err) {
       const msg =
         err?.response?.data?.message ||
@@ -1113,9 +1175,39 @@ export default function ChatbotWidget() {
     }));
   };
 
-  const handleSend = async (textToSend) => {
+  const handleStartEditMessage = (msg) => {
+    if (isSending || !msg) return;
+    const raw = String(msg.content || "").replace(/\n\n_Attached:[\s\S]*_$/i, "").trim();
+    setEditingMsgId(msg.id);
+    setEditingText(raw);
+  };
+
+  const handleCancelEditMessage = () => {
+    setEditingMsgId("");
+    setEditingText("");
+  };
+
+  const handleSaveEditedMessage = async (msg) => {
+    const trimmed = String(editingText || "").trim();
+    if (!trimmed || isSending) return;
+
+    const msgIndex = messages.findIndex((m) => m.id === msg.id);
+    if (msgIndex < 0) {
+      handleCancelEditMessage();
+      return;
+    }
+
+    const baseMessages = messages.slice(0, msgIndex);
+    const userTurnIndex = baseMessages.filter((m) => m.role === "user" && m.id !== "welcome").length;
+    handleCancelEditMessage();
+    await handleSend(trimmed, { editUserTurnIndex: userTurnIndex, baseMessages });
+  };
+
+  const handleSend = async (textToSend, options = {}) => {
     const trimmed = String(textToSend ?? input).trim();
-    const currentAttachments = attachments;
+    const hasCustomBase = Array.isArray(options.baseMessages);
+    const baseMessages = hasCustomBase ? options.baseMessages : messages;
+    const currentAttachments = hasCustomBase ? [] : attachments;
     if ((!trimmed && currentAttachments.length === 0) || isSending) return;
 
     const attachmentLabel =
@@ -1131,7 +1223,7 @@ export default function ChatbotWidget() {
     };
     const streamMsgId = `bot-${Date.now() + 1}`;
 
-    const nextHistory = [...messages, userMsg]
+    const nextHistory = [...baseMessages, userMsg]
       .filter((m) => m.id !== "welcome")
       .slice(-12)
       .map((m) => ({ role: m.role, content: m.content }));
@@ -1141,9 +1233,11 @@ export default function ChatbotWidget() {
       recognitionRef.current?.abort?.();
       setIsListening(false);
     }
-    setMessages((prev) => [...prev, userMsg]);
-    setInput("");
-    setAttachments([]);
+    setMessages([...baseMessages, userMsg]);
+    if (!hasCustomBase) {
+      setInput("");
+      setAttachments([]);
+    }
     setIsSending(true);
 
     try {
@@ -1152,9 +1246,17 @@ export default function ChatbotWidget() {
           message: trimmed,
           sessionId: sessionId || undefined,
           webSearch: isWebSearchActive,
+          editUserTurnIndex:
+            typeof options.editUserTurnIndex === "number" ? options.editUserTurnIndex : undefined,
           pageContext: {
             currentRoute: pathname,
             pageTitle: typeof document !== "undefined" ? document.title : "",
+            campusId: Number(selectedCampus?.id ?? selectedCampus?.campusId ?? selectedCampusId) || undefined,
+            campusName: selectedCampus?.name || selectedCampus?.campusName || undefined,
+            academicYearId: Number(selectedAcademicYear?.id ?? selectedAcademicYear?.academicYearId ?? selectedAcademicYearId) || undefined,
+            academicYearName: selectedAcademicYear?.name || selectedAcademicYear?.yearName || selectedAcademicYear?.label || undefined,
+            boardName: selectedBoard?.name || selectedBoard?.boardName || undefined,
+            screenSummary: captureActiveScreenSummary() || undefined,
           },
           history: nextHistory.slice(0, -1),
           attachments: currentAttachments,
@@ -1579,15 +1681,54 @@ export default function ChatbotWidget() {
                         msg.role === "user" ? "cms-chatbot-msg-user" : "cms-chatbot-msg-assistant"
                       }`}
                     >
-                      <div className="cms-chatbot-markdown">
-                        <ReactMarkdown
-                          remarkPlugins={[remarkGfm]}
-                          urlTransform={sanitizeMarkdownUrl}
-                          components={MARKDOWN_COMPONENTS}
-                        >
-                          {String(msg.content || "")}
-                        </ReactMarkdown>
-                      </div>
+                      {msg.role === "user" && editingMsgId === msg.id ? (
+                        <div className="cms-chatbot-edit-box">
+                          <textarea
+                            className="cms-chatbot-edit-textarea"
+                            value={editingText}
+                            onChange={(e) => setEditingText(e.target.value)}
+                            rows={Math.min(6, Math.max(2, editingText.split("\n").length))}
+                            autoFocus
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && !e.shiftKey) {
+                                e.preventDefault();
+                                handleSaveEditedMessage(msg);
+                              } else if (e.key === "Escape") {
+                                e.preventDefault();
+                                handleCancelEditMessage();
+                              }
+                            }}
+                            aria-label="Edit previous message"
+                          />
+                          <div className="cms-chatbot-edit-actions">
+                            <button
+                              type="button"
+                              className="cms-chatbot-edit-cancel-btn"
+                              onClick={handleCancelEditMessage}
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              className="cms-chatbot-edit-save-btn"
+                              disabled={!editingText.trim() || isSending}
+                              onClick={() => handleSaveEditedMessage(msg)}
+                            >
+                              Save &amp; Send
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="cms-chatbot-markdown">
+                          <ReactMarkdown
+                            remarkPlugins={[remarkGfm]}
+                            urlTransform={sanitizeMarkdownUrl}
+                            components={MARKDOWN_COMPONENTS}
+                          >
+                            {String(msg.content || "")}
+                          </ReactMarkdown>
+                        </div>
+                      )}
 
                       {msg.usedWebSearch && (
                         <div className="cms-chatbot-action-pill" style={{ marginRight: 6 }}>
@@ -1684,6 +1825,22 @@ export default function ChatbotWidget() {
                           }
                           return renderActionBadge(act, idx);
                         })}
+
+                      {msg.role === "user" && editingMsgId !== msg.id && (
+                        <div className="cms-chatbot-msg-user-footer">
+                          <button
+                            type="button"
+                            className="cms-chatbot-edit-btn"
+                            disabled={isSending}
+                            onClick={() => handleStartEditMessage(msg)}
+                            title="Edit message"
+                            aria-label="Edit message"
+                          >
+                            <Pencil size={11} />
+                            <span>Edit</span>
+                          </button>
+                        </div>
+                      )}
 
                       {msg.role === "assistant" && msg.id !== "welcome" && (
                         <div className="cms-chatbot-msg-footer">

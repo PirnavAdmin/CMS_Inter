@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace CollegeManagement.API.DTOs.Canteen.Menu
 {
@@ -17,6 +17,8 @@ namespace CollegeManagement.API.DTOs.Canteen.Menu
         public decimal DiscountPercent { get; set; }
         public int DailyCapacity { get; set; }
         public int RemainingCapacity { get; set; }
+        public int ExtraCapacityToday { get; set; }
+        public int EffectiveDailyCapacity => Math.Max(0, DailyCapacity + Math.Max(0, ExtraCapacityToday));
         public DateTime? LastResetDate { get; set; }
         public string Availability { get; set; } = "Available";
         public string Status { get; set; } = "Active";
@@ -115,6 +117,12 @@ namespace CollegeManagement.API.DTOs.Canteen.Menu
         public string? FoodType { get; set; }
         public string? Status { get; set; }
         public string? SearchTerm { get; set; }
+    }
+
+    public class RestockMenuItemDto
+    {
+        [Range(1, 10000, ErrorMessage = "Portions to add must be between 1 and 10000.")]
+        public int AddPortions { get; set; }
     }
 }
 

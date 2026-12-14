@@ -266,8 +266,15 @@ export const CANTEEN_STAFF_SIDEBAR_NAVIGATION = Object.freeze([
   { id: "canteen-staff-dashboard", permissionKey: "dashboard", label: "Dashboard", route: "/canteen-staff-dashboard", section: "Overview", legacyPermissionKeys: ["canteen-kitchen"], availableActions: [ACTIONS.VIEW] },
   { id: "canteen-staff-orders", permissionKey: "canteen-orders", label: "Order Management", route: "/canteen-staff-dashboard/board", section: "Operations", legacyPermissionKeys: ["canteen-kitchen"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
   { id: "canteen-staff-kds", permissionKey: "canteen-kitchen", label: "Kitchen Display (KDS)", route: "/canteen-staff-dashboard/kitchen", section: "Operations", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
+  { id: "canteen-staff-menu", permissionKey: "canteen-menu", label: "Menu Management", route: "/canteen-staff-dashboard/menu", section: "Operations", legacyPermissionKeys: ["canteen-management", "canteen-kitchen"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "canteen-staff-inventory", permissionKey: "canteen-inventory", label: "Inventory Management", route: "/canteen-staff-dashboard/inventory", section: "Inventory & Stock", legacyPermissionKeys: ["canteen-kitchen"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
   { id: "canteen-staff-expiry", permissionKey: "canteen-inventory", label: "Expiry Tracking", route: "/canteen-staff-dashboard/inventory/expiry", section: "Inventory & Stock", legacyPermissionKeys: ["canteen-kitchen"], availableActions: [ACTIONS.VIEW, ACTIONS.EDIT] },
+  { id: "canteen-staff-attendance", permissionKey: "staff-attendance", label: "Attendance", route: "/canteen-staff-dashboard/attendance", section: "Workplace & HR", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE] },
+  { id: "canteen-staff-leave", permissionKey: "staff-leave-management", label: "Leave Management", route: "/canteen-staff-dashboard/leave", section: "Workplace & HR", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
+  { id: "canteen-staff-reimbursement", permissionKey: "reimbursement", label: "Reimbursement", route: "/canteen-staff-dashboard/reimbursement", section: "Workplace & HR", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE] },
+  { id: "canteen-staff-holidays", permissionKey: "holiday-management", label: "Holidays", route: "/canteen-staff-dashboard/holidays", section: "Workplace & HR", availableActions: [ACTIONS.VIEW] },
+  { id: "canteen-staff-profile", permissionKey: "profile", label: "My Profile", route: "/canteen-staff-dashboard/profile", section: "Account", legacyPermissionKeys: ["my-profile"], availableActions: [ACTIONS.VIEW, ACTIONS.EDIT] },
+  { id: "canteen-staff-settings", permissionKey: "settings", label: "Settings", route: "/canteen-staff-dashboard/settings", section: "Account", availableActions: [ACTIONS.VIEW, ACTIONS.EDIT] },
 ]);
 
 // Permission-matrix catalog selection for every role supported by the CMS.

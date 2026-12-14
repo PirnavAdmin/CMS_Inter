@@ -6,6 +6,8 @@ import { FileText, Download, Printer, Plus, Eye, CheckCircle2, Users, Loader2 } 
 import ParentLayout from "../components/ParentLayout.jsx";
 import { useParentPortal, formatDate } from "../context/ParentPortalContext.jsx";
 import { Modal, Toast } from "@/shared/components/Ui.jsx";
+import PdfBrandingHeader from "@/components/common/PdfBrandingHeader.jsx";
+import { buildPrintBrandingHeaderHtml, resolvePdfCollegeBranding, renderJsPdfBrandingHeader } from "@/utils/pdfBranding.js";
 import {
   getStudentCertificates,
   requestStudentCertificate,
@@ -257,8 +259,19 @@ export default function ParentDocumentsPage() {
     }
   };
 
-  const handlePrintDocument = (doc = selectedDocModal) => {
+  const handlePrintDocument = async (doc = selectedDocModal) => {
     if (!doc || !child) return;
+
+    const printWindow = window.open("", "_blank", "width=850,height=900");
+    if (printWindow) {
+      printWindow.document.write("<p style='font-family:sans-serif;padding:24px'>Preparing document...</p>");
+    }
+
+    const branding = await resolvePdfCollegeBranding({ campusId: child?.campusId ?? null }).catch(() => null);
+    if (!branding?.collegeName) {
+      printWindow?.close();
+      return;
+    }
 
     const parentName = child.parentName || parentUser?.name || "Parent / Guardian";
     const studentName = child.name || "Student";
@@ -273,6 +286,10 @@ export default function ParentDocumentsPage() {
       ? doc.issuedDate
       : new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
     const purpose = doc.purpose || "Official Verification";
+    const brandHeaderHtml = buildPrintBrandingHeaderHtml(branding, {
+      documentTitle: docTitle,
+      documentSubtitle: `Certificate Ref No: ${docNo}`,
+    });
 
     const printHtml = `<!DOCTYPE html>
 <html lang="en">
@@ -391,12 +408,7 @@ export default function ParentDocumentsPage() {
 <body>
   <div class="cert-frame">
     <div>
-      <div class="cert-header">
-        <h1 class="college-name">PIRNAV JUNIOR COLLEGE</h1>
-        <p class="college-sub">Campus Road, Jubilee Hills, Hyderabad - 500033 • Recognized by State Board of Intermediate Education</p>
-        <div class="cert-title-badge">${docTitle}</div>
-        <div class="cert-meta">Certificate Ref No: <strong>${docNo}</strong></div>
-      </div>
+      ${brandHeaderHtml}
 
       <div class="cert-body">
         This is to certify that <strong>${studentName}</strong>, 
@@ -432,7 +444,6 @@ export default function ParentDocumentsPage() {
 </body>
 </html>`;
 
-    const printWindow = window.open("", "_blank", "width=850,height=900");
     if (printWindow) {
       printWindow.document.open();
       printWindow.document.write(printHtml);
@@ -479,7 +490,10 @@ export default function ParentDocumentsPage() {
       } catch (err) {
         // Fallback: Generate official PDF using jsPDF
         try {
-          const { jsPDF } = await import("jspdf");
+          const [{ jsPDF }, branding] = await Promise.all([
+            import("jspdf"),
+            resolvePdfCollegeBranding({ campusId: child?.campusId ?? null }),
+          ]);
           const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
           // Double border
@@ -489,31 +503,28 @@ export default function ParentDocumentsPage() {
           pdf.setLineWidth(0.5);
           pdf.rect(12, 12, 186, 273);
 
-          // College Header
-          pdf.setFont("helvetica", "bold");
-          pdf.setFontSize(20);
-          pdf.setTextColor(30, 58, 138);
-          pdf.text("PIRNAV JUNIOR COLLEGE", 105, 30, { align: "center" });
-
-          pdf.setFont("helvetica", "normal");
-          pdf.setFontSize(9);
-          pdf.setTextColor(71, 85, 105);
-          pdf.text("Campus Road, Jubilee Hills, Hyderabad - 500033 • Recognized by State Board", 105, 37, { align: "center" });
+          const { nextY } = renderJsPdfBrandingHeader(pdf, branding, {
+            unit: "mm",
+            marginX: 18,
+            topY: 18,
+            primaryColor: [30, 58, 138],
+            centerAlign: true,
+          });
 
           // Certificate Title
           pdf.setFont("helvetica", "bold");
           pdf.setFontSize(14);
           pdf.setTextColor(15, 23, 42);
-          pdf.text(String(doc.title || "OFFICIAL CERTIFICATE").toUpperCase(), 105, 52, { align: "center" });
+          pdf.text(String(doc.title || "OFFICIAL CERTIFICATE").toUpperCase(), 105, Math.max(46, nextY + 4), { align: "center" });
 
           pdf.setFont("helvetica", "normal");
           pdf.setFontSize(10);
           pdf.setTextColor(100, 116, 139);
-          pdf.text(`Certificate No: ${doc.docNo || "CERT-2026"}`, 105, 58, { align: "center" });
+          pdf.text(`Certificate No: ${doc.docNo || "CERT-2026"}`, 105, Math.max(52, nextY + 10), { align: "center" });
 
           // Divider
           pdf.setDrawColor(203, 213, 225);
-          pdf.line(20, 65, 190, 65);
+          pdf.line(20, Math.max(59, nextY + 17), 190, Math.max(59, nextY + 17));
 
           // Body
           pdf.setFont("helvetica", "normal");
@@ -784,14 +795,12 @@ export default function ParentDocumentsPage() {
             }
           >
             <div className="parent-receipt-sheet" id="parent-certificate-print-sheet">
-              <div className="parent-receipt-header">
-                <h2>PIRNAV JUNIOR COLLEGE</h2>
-                <p>Campus Road, Jubilee Hills, Hyderabad - 500033 • Recognized by State Board of Intermediate Education</p>
-                <strong style={{ display: "block", marginTop: 8, fontSize: 16, color: "#1e3a8a", letterSpacing: "0.5px" }}>
-                  {selectedDocModal.title.toUpperCase()}
-                </strong>
-                <div style={{ fontSize: 12, color: "var(--cms-muted)", marginTop: 4 }}>Certificate No: {selectedDocModal.docNo}</div>
-              </div>
+              <PdfBrandingHeader
+                campusId={child?.campusId ?? null}
+                documentTitle={selectedDocModal.title.toUpperCase()}
+                documentSubtitle={`Certificate No: ${selectedDocModal.docNo}`}
+                center
+              />
 
               <div style={{ fontSize: 14.5, lineHeight: 2, margin: "28px 0", color: "var(--cms-text)" }}>
                 This is to certify that <strong>{child.name}</strong>, Son/Daughter of <strong>Sri {child.parentName || parentUser?.name || "Parent/Guardian"}</strong>,

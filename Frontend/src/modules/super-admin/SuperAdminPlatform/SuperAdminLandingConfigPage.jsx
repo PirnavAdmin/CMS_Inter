@@ -1,7 +1,10 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import {
   PlusCircle,
   ChevronDown,
+  ChevronUp,
+  ArrowUp,
+  ArrowDown,
   FileText,
   MessageSquare,
   Image as ImageIcon,
@@ -18,210 +21,187 @@ import {
   Eye,
   RefreshCw,
   Sliders,
-  Zap,
+  ShieldCheck,
+  RotateCcw,
+  ExternalLink,
 } from "lucide-react";
+import brandCampus3d from "@/assets/sidebar-3d/board-academic-year.png";
 import landingPageApi from "@/api/landingPageApi.js";
+import { buildWhatsAppUrl } from "@/modules/landing/saas/whatsappUtils.js";
+import {
+  CONFIG_TABS,
+  MODULE_ORDER,
+  CORE_FIELD_RULES,
+  ALLOWED_IMAGE_TYPES,
+  MAX_IMAGE_BYTES,
+  buildInitialFormState,
+  mapApiDataToFormState,
+  resetTabDefaults,
+  validateEntireConfig,
+  buildSavePayload,
+} from "./landingConfigValidation.js";
 import "./SuperAdminLandingConfigPage.css";
 
-const CONFIG_TABS = [
-  { id: "branding", label: "Header & Branding", icon: Sliders },
-  { id: "hero", label: "First Page (Hero Section)", icon: Sparkles },
-  { id: "feasibility", label: "Feasibility & Metrics", icon: Zap },
-  { id: "modules", label: "Core Operational Modules", icon: Layers },
-  { id: "faq", label: "Client FAQ Accordion", icon: HelpCircle },
-  { id: "contact", label: "Corporate Sales & Contact", icon: Mail },
-];
-
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const PHONE_CHARS_REGEX = /^[+\d\s()-]+$/;
-const IMAGE_URL_REGEX = /^(https?:\/\/[^\s]+|\/[^\s]+|data:image\/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=]+)$/i;
-const ALLOWED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp", "image/svg+xml"]);
-const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
-
-const CORE_FIELD_RULES = {
-  brandName: { tab: "branding", label: "Platform Brand Name", required: true, min: 2, max: 80 },
-  brandBadge: { tab: "branding", label: "Header Brand Badge", required: false, max: 30 },
-  brandLogoUrl: { tab: "branding", label: "Brand Logo URL", required: false, max: 500, isImageUrl: true },
-  demoButtonText: { tab: "branding", label: "Demo CTA Button Label", required: true, min: 2, max: 40 },
-  portalButtonText: { tab: "branding", label: "Portal Login Button Label", required: true, min: 2, max: 30 },
-
-  eyebrow: { tab: "hero", label: "Hero Eyebrow Tagline Badge", required: true, min: 3, max: 150 },
-  headline: { tab: "hero", label: "Main Hero Headline", required: true, min: 5, max: 180 },
-  subtitle: { tab: "hero", label: "Value Proposition Subtext", required: true, min: 15, max: 600 },
-  primaryCtaText: { tab: "hero", label: "Primary Action Button Label", required: true, min: 2, max: 50 },
-  bullet1: { tab: "hero", label: "Trust Bullet 1", required: true, min: 3, max: 120 },
-  bullet2: { tab: "hero", label: "Trust Bullet 2", required: true, min: 3, max: 120 },
-  bullet3: { tab: "hero", label: "Trust Bullet 3", required: true, min: 3, max: 120 },
-
-  timelineMetric: { tab: "feasibility", label: "Deployment Timeline Metric", required: true, min: 2, max: 60 },
-  uptimeMetric: { tab: "feasibility", label: "Cloud Availability Uptime", required: true, min: 2, max: 60 },
-  hardwareMetric: { tab: "feasibility", label: "Local Hardware Footprint", required: true, min: 2, max: 60 },
-  isolationMetric: { tab: "feasibility", label: "Data Isolation Standard", required: true, min: 2, max: 60 },
-
-  module1Title: { tab: "modules", label: "Module 1 Title", required: true, min: 2, max: 80 },
-  module1Desc: { tab: "modules", label: "Module 1 Description", required: true, min: 10, max: 300 },
-  module2Title: { tab: "modules", label: "Module 2 Title", required: true, min: 2, max: 80 },
-  module2Desc: { tab: "modules", label: "Module 2 Description", required: true, min: 10, max: 300 },
-  module3Title: { tab: "modules", label: "Module 3 Title", required: true, min: 2, max: 80 },
-  module3Desc: { tab: "modules", label: "Module 3 Description", required: true, min: 10, max: 300 },
-  module4Title: { tab: "modules", label: "Module 4 Title", required: true, min: 2, max: 80 },
-  module4Desc: { tab: "modules", label: "Module 4 Description", required: true, min: 10, max: 300 },
-  module5Title: { tab: "modules", label: "Module 5 Title", required: true, min: 2, max: 80 },
-  module5Desc: { tab: "modules", label: "Module 5 Description", required: true, min: 10, max: 300 },
-  module6Title: { tab: "modules", label: "Module 6 Title", required: true, min: 2, max: 80 },
-  module6Desc: { tab: "modules", label: "Module 6 Description", required: true, min: 10, max: 300 },
-
-  contactPhone: { tab: "contact", label: "Executive Sales Helpline", required: true, max: 50, isPhoneList: true },
-  contactEmail: { tab: "contact", label: "Official Sales Email", required: true, max: 150, isEmail: true },
-  whatsappNumber: { tab: "contact", label: "Direct WhatsApp Number", required: false, max: 20, isSinglePhone: true },
-  whatsappMessage: { tab: "contact", label: "WhatsApp Greeting Message", required: false, max: 300 },
-  contactAddress: { tab: "contact", label: "Corporate Address", required: true, min: 5, max: 300 },
-  officeHours: { tab: "contact", label: "Support & Operational Desk Hours", required: true, min: 4, max: 120 },
+const TAB_ICONS = {
+  branding: Sliders,
+  hero: Sparkles,
+  modules: Layers,
+  specialties: ShieldCheck,
+  faq: HelpCircle,
+  contact: Mail,
 };
 
-function validatePhoneNumberSegment(raw) {
-  const segment = raw.trim();
-  if (!segment || !PHONE_CHARS_REGEX.test(segment)) return false;
-  const digits = segment.replace(/\D/g, "");
-  return digits.length >= 10 && digits.length <= 15;
+function CharCounter({ value, max }) {
+  if (!max) return null;
+  const len = String(value ?? "").length;
+  const ratio = len / max;
+  const stateClass = len > max ? "is-over" : ratio >= 0.85 ? "is-near" : "";
+  return (
+    <span className={`sa-char-counter ${stateClass}`}>
+      {len}/{max}
+    </span>
+  );
 }
 
-function validateCoreField(name, rawValue, allConfig) {
-  const rule = CORE_FIELD_RULES[name];
-  if (!rule) return "";
-  const val = String(rawValue ?? "").trim();
-
-  if (rule.required && !val) {
-    return `${rule.label} is required.`;
-  }
-  if (!val) {
-    return "";
-  }
-  if (rule.min && val.length < rule.min) {
-    return `${rule.label} must be at least ${rule.min} characters.`;
-  }
-  if (rule.max && val.length > rule.max) {
-    return `${rule.label} must not exceed ${rule.max} characters.`;
-  }
-  if (rule.isEmail && !EMAIL_REGEX.test(val)) {
-    return "Enter a valid email address (e.g., sales@cmscentral.com).";
-  }
-  if (rule.isPhoneList) {
-    const parts = val.split(/[/,]/).map((p) => p.trim()).filter(Boolean);
-    if (parts.length === 0 || !parts.every(validatePhoneNumberSegment)) {
-      return "Enter valid 10–15 digit phone number(s) separated by / if needed.";
-    }
-  }
-  if (rule.isSinglePhone && !validatePhoneNumberSegment(val)) {
-    return "Enter a valid 10–15 digit WhatsApp number (e.g., +91 9908364909).";
-  }
-  if (rule.isImageUrl && !IMAGE_URL_REGEX.test(val)) {
-    return "Enter a valid image URL (https://...) or upload a logo image.";
-  }
-  if (name === "whatsappMessage" && String(allConfig?.whatsappNumber ?? "").trim() && val.length < 5) {
-    return "WhatsApp Greeting Message must be at least 5 characters when WhatsApp number is set.";
-  }
-  return "";
+function LabelRow({ htmlFor, children, value, max, ruleName }) {
+  const effectiveMax = max ?? CORE_FIELD_RULES[ruleName]?.max;
+  return (
+    <div className="sa-label-row">
+      <label htmlFor={htmlFor}>{children}</label>
+      <CharCounter value={value} max={effectiveMax} />
+    </div>
+  );
 }
 
-function validateEntireConfig(cfg) {
-  const errors = {};
-  const tabByKey = {};
+function DynamicStringListEditor({
+  title,
+  hint,
+  prefix,
+  items = [],
+  minItems = 1,
+  maxItems = 5,
+  maxLength = 120,
+  placeholder = "Enter bullet item...",
+  itemLabel = "Item",
+  onChange,
+  fieldErrors = {},
+  touchedFields = {},
+  submitAttempted = false,
+  onFieldBlur,
+}) {
+  const listKey = `${prefix}_list`;
+  const listError = submitAttempted || touchedFields[listKey] ? fieldErrors[listKey] : "";
 
-  Object.keys(CORE_FIELD_RULES).forEach((name) => {
-    tabByKey[name] = CORE_FIELD_RULES[name].tab;
-    const msg = validateCoreField(name, cfg[name], cfg);
-    if (msg) errors[name] = msg;
-  });
+  const handleItemChange = (idx, val) => {
+    const next = [...items];
+    next[idx] = val;
+    onChange(next);
+  };
 
-  if (String(cfg.whatsappNumber ?? "").trim()) {
-    const msg = String(cfg.whatsappMessage ?? "").trim();
-    if (!msg) {
-      errors.whatsappMessage = "WhatsApp Greeting Message is required when a WhatsApp number is configured.";
-      tabByKey.whatsappMessage = "contact";
-    } else if (msg.length < 5) {
-      errors.whatsappMessage = "WhatsApp Greeting Message must be at least 5 characters.";
-      tabByKey.whatsappMessage = "contact";
-    }
-  }
+  const handleAdd = () => {
+    if (items.length >= maxItems) return;
+    onChange([...items, ""]);
+  };
 
-  (cfg.faqs || []).forEach((faq, idx) => {
-    const qKey = `faq_${idx}_question`;
-    const aKey = `faq_${idx}_answer`;
-    tabByKey[qKey] = "faq";
-    tabByKey[aKey] = "faq";
-    const q = String(faq?.question ?? "").trim();
-    const a = String(faq?.answer ?? "").trim();
+  const handleRemove = (idx) => {
+    if (items.length <= minItems) return;
+    onChange(items.filter((_, i) => i !== idx));
+    onFieldBlur?.(listKey);
+  };
 
-    if (!q) errors[qKey] = `FAQ #${idx + 1} question is required.`;
-    else if (q.length < 5) errors[qKey] = `FAQ #${idx + 1} question must be at least 5 characters.`;
-    else if (q.length > 250) errors[qKey] = `FAQ #${idx + 1} question must not exceed 250 characters.`;
+  const handleMove = (idx, dir) => {
+    const target = idx + dir;
+    if (target < 0 || target >= items.length) return;
+    const next = [...items];
+    [next[idx], next[target]] = [next[target], next[idx]];
+    onChange(next);
+  };
 
-    if (!a) errors[aKey] = `FAQ #${idx + 1} answer is required.`;
-    else if (a.length < 10) errors[aKey] = `FAQ #${idx + 1} answer must be at least 10 characters.`;
-    else if (a.length > 1200) errors[aKey] = `FAQ #${idx + 1} answer must not exceed 1200 characters.`;
-  });
+  return (
+    <div className="sa-repeater-box" id={`field-${listKey}`}>
+      <div className="sa-repeater-head">
+        <div>
+          <strong>
+            {title} ({items.length}/{maxItems})
+          </strong>
+          {hint && <small className="form-hint" style={{ display: "block" }}>{hint}</small>}
+        </div>
+        <button
+          type="button"
+          className="sa-btn is-outline is-compact"
+          onClick={handleAdd}
+          disabled={items.length >= maxItems}
+        >
+          <Plus size={14} /> Add {itemLabel}
+        </button>
+      </div>
 
-  CONFIG_TABS.forEach(({ id: sectionId }) => {
-    const sectionItems = cfg.customItems?.[sectionId] || [];
-    sectionItems.forEach((item, idx) => {
-      const labelKey = `custom_${sectionId}_${idx}_label`;
-      const valKey = `custom_${sectionId}_${idx}_value`;
-      tabByKey[labelKey] = sectionId;
-      tabByKey[valKey] = sectionId;
-      const lbl = String(item?.label ?? "").trim();
-      const val = String(item?.value ?? "").trim();
+      {listError && <span className="sa-field-error">{listError}</span>}
 
-      if (!lbl) errors[labelKey] = "Title / Label is required.";
-      else if (lbl.length < 2) errors[labelKey] = "Title / Label must be at least 2 characters.";
-      else if (lbl.length > 100) errors[labelKey] = "Title / Label must not exceed 100 characters.";
-
-      if (item?.type === "image") {
-        if (!val) errors[valKey] = "Provide a valid photo URL or upload an image.";
-        else if (val.length > 500) errors[valKey] = "Photo URL must not exceed 500 characters.";
-        else if (!IMAGE_URL_REGEX.test(val)) errors[valKey] = "Enter a valid image URL (https://...) or upload a photo.";
-      } else if (item?.type === "message") {
-        if (!val) errors[valKey] = "Description / Message Content is required.";
-        else if (val.length < 5) errors[valKey] = "Description must be at least 5 characters.";
-        else if (val.length > 1000) errors[valKey] = "Description must not exceed 1000 characters.";
-      } else {
-        if (!val) errors[valKey] = "Field Value / Content is required.";
-        else if (val.length > 250) errors[valKey] = "Field Value must not exceed 250 characters.";
-      }
-    });
-  });
-
-  return { errors, tabByKey };
+      <div className="sa-repeater-list">
+        {items.map((val, idx) => {
+          const key = `${prefix}_${idx}`;
+          const err = submitAttempted || touchedFields[key] ? fieldErrors[key] : "";
+          return (
+            <div key={key} className="sa-repeater-row-wrap">
+              <div className="sa-repeater-row">
+                <span className="sa-repeater-index">#{idx + 1}</span>
+                <input
+                  id={`field-${key}`}
+                  type="text"
+                  value={val}
+                  onChange={(e) => handleItemChange(idx, e.target.value)}
+                  onBlur={() => onFieldBlur?.(key)}
+                  placeholder={placeholder}
+                  aria-invalid={Boolean(err)}
+                  aria-describedby={err ? `err-${key}` : undefined}
+                />
+                <CharCounter value={val} max={maxLength} />
+                <div className="sa-row-actions">
+                  <button
+                    type="button"
+                    className="sa-icon-action-btn"
+                    onClick={() => handleMove(idx, -1)}
+                    disabled={idx === 0}
+                    title="Move up"
+                    aria-label={`Move ${itemLabel} ${idx + 1} up`}
+                  >
+                    <ArrowUp size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="sa-icon-action-btn"
+                    onClick={() => handleMove(idx, 1)}
+                    disabled={idx === items.length - 1}
+                    title="Move down"
+                    aria-label={`Move ${itemLabel} ${idx + 1} down`}
+                  >
+                    <ArrowDown size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="sa-icon-action-btn is-danger"
+                    onClick={() => handleRemove(idx)}
+                    disabled={items.length <= minItems}
+                    title={items.length <= minItems ? `At least ${minItems} required` : "Remove"}
+                    aria-label={`Remove ${itemLabel} ${idx + 1}`}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+              {err && (
+                <span id={`err-${key}`} className="sa-field-error">
+                  {err}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
-
-const DEFAULT_FAQS = [
-  {
-    id: "1",
-    question: "Can we import our existing student rosters and pending fee dues from Excel without losing data?",
-    answer: "Yes, 100%. Our dedicated deployment team handles white-glove Excel/CSV migration. All historical student profiles, pending fee balances, and academic streams (MPC, BiPC, CEC, MEC, HEC) are imported within 48 to 72 hours with zero class disruption.",
-  },
-  {
-    id: "2",
-    question: "Will CMS Central integrate with our existing fingerprint and RFID biometric turnstiles?",
-    answer: "Yes. CMS Central comes with pre-built hardware connectors for standard TCP/IP and cloud-enabled biometric machines (ESSL, Realtime, ZKTeco, and RFID scanners). There is no need to discard your existing hardware investment.",
-  },
-  {
-    id: "3",
-    question: "Does the system support Intermediate State Board grading and marks memorandums?",
-    answer: "Yes. The examination engine is pre-configured with intermediate first-year and second-year grading rules, practical exam marks moderation, QR-coded hall tickets, and one-click printable official marks memorandums.",
-  },
-  {
-    id: "4",
-    question: "How quickly are parent SMS notifications delivered when students arrive or depart?",
-    answer: "Alerts are triggered sub-second (typically within 3 seconds) through high-priority transactional SMS gateways and WhatsApp notifications as soon as the student taps their RFID card or fingerprint.",
-  },
-  {
-    id: "5",
-    question: "Can we manage multiple college campuses from one master dashboard?",
-    answer: "Yes. For multi-branch educational trusts, CMS Central provides an executive console to monitor fee collection velocity, attendance percentages, and admissions across all campuses in real-time.",
-  },
-];
-
 
 function CustomSectionManager({
   sectionId,
@@ -230,6 +210,7 @@ function CustomSectionManager({
   onAdd,
   onUpdate,
   onRemove,
+  onMove,
   onUploadImage,
   fieldErrors = {},
   touchedFields = {},
@@ -237,6 +218,7 @@ function CustomSectionManager({
   onFieldBlur,
 }) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [brokenImgMap, setBrokenImgMap] = useState({});
   const dropdownRef = useRef(null);
 
   useEffect(() => {
@@ -261,10 +243,9 @@ function CustomSectionManager({
             <PlusCircle size={18} className="sa-icon-accent" />
             <h3>Custom Dynamic Content &amp; Media ({sectionTitle})</h3>
           </div>
-          <p>Add custom text fields, rich descriptions/announcements, or photos to this page section.</p>
+          <p>Add extra info cards, announcements, or images displayed below this landing page section.</p>
         </div>
 
-        {/* Dropdown Add Button */}
         <div className="sa-custom-add-dropdown-wrap" ref={dropdownRef}>
           <button
             type="button"
@@ -273,7 +254,7 @@ function CustomSectionManager({
             aria-expanded={dropdownOpen}
           >
             <Plus size={16} />
-            <span>Add</span>
+            <span>Add Custom Block</span>
             <ChevronDown size={14} className={dropdownOpen ? "sa-chevron-up" : ""} />
           </button>
 
@@ -290,7 +271,7 @@ function CustomSectionManager({
                 <FileText size={16} className="sa-dropdown-icon is-field" />
                 <div className="sa-dropdown-text">
                   <strong>Add Custom Field</strong>
-                  <small>Key-value pair (e.g. Affiliation, Recognition, Timings)</small>
+                  <small>Key-value badge (e.g. Affiliation, Code, Award)</small>
                 </div>
               </button>
 
@@ -304,8 +285,8 @@ function CustomSectionManager({
               >
                 <MessageSquare size={16} className="sa-dropdown-icon is-message" />
                 <div className="sa-dropdown-text">
-                  <strong>Add Custom Message / Description</strong>
-                  <small>Detailed multiline notes, announcements, or disclaimers</small>
+                  <strong>Add Custom Message / Note</strong>
+                  <small>Multiline announcement or release highlight</small>
                 </div>
               </button>
 
@@ -320,7 +301,7 @@ function CustomSectionManager({
                 <ImageIcon size={16} className="sa-dropdown-icon is-image" />
                 <div className="sa-dropdown-text">
                   <strong>Add Custom Photo / Image</strong>
-                  <small>Upload photo or provide image URL with live preview</small>
+                  <small>Upload photo or provide image URL with preview</small>
                 </div>
               </button>
             </div>
@@ -328,169 +309,208 @@ function CustomSectionManager({
         </div>
       </div>
 
-      {/* Items List */}
       <div className="sa-custom-items-list">
         {items.length === 0 ? (
           <div className="sa-custom-empty-state">
-            <p>No custom fields, messages, or photos added to this section yet. Click the <strong>&ldquo;Add&rdquo;</strong> button above to customize.</p>
+            <p>
+              No custom fields, messages, or photos added to this section yet. Click <strong>&ldquo;Add Custom Block&rdquo;</strong> above to customize.
+            </p>
           </div>
         ) : (
-          items.map((item, idx) => (
-            <div key={item.id || idx} className="sa-custom-card">
-              <div className="sa-custom-card-header">
-                <div className="sa-custom-card-type">
+          items.map((item, idx) => {
+            const labelKey = `custom_${sectionId}_${idx}_label`;
+            const valueKey = `custom_${sectionId}_${idx}_value`;
+            const labelError = submitAttempted || touchedFields[labelKey] ? fieldErrors[labelKey] : "";
+            const valueError = submitAttempted || touchedFields[valueKey] ? fieldErrors[valueKey] : "";
+            const imgBroken = Boolean(brokenImgMap[`${idx}-${item.value}`]);
+
+            return (
+              <div key={item.id || idx} className="sa-custom-card">
+                <div className="sa-custom-card-header">
+                  <div className="sa-custom-card-type">
+                    {item.type === "field" && (
+                      <span className="sa-custom-pill is-field">
+                        <FileText size={13} /> Custom Field #{idx + 1}
+                      </span>
+                    )}
+                    {item.type === "message" && (
+                      <span className="sa-custom-pill is-message">
+                        <MessageSquare size={13} /> Custom Message #{idx + 1}
+                      </span>
+                    )}
+                    {item.type === "image" && (
+                      <span className="sa-custom-pill is-image">
+                        <ImageIcon size={13} /> Custom Photo #{idx + 1}
+                      </span>
+                    )}
+                  </div>
+                  <div className="sa-row-actions">
+                    <button
+                      type="button"
+                      className="sa-icon-action-btn"
+                      onClick={() => onMove(idx, -1)}
+                      disabled={idx === 0}
+                      title="Move up"
+                    >
+                      <ArrowUp size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className="sa-icon-action-btn"
+                      onClick={() => onMove(idx, 1)}
+                      disabled={idx === items.length - 1}
+                      title="Move down"
+                    >
+                      <ArrowDown size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className="sa-custom-delete-btn"
+                      onClick={() => onRemove(idx)}
+                      title="Remove this custom item"
+                    >
+                      <Trash2 size={14} /> Remove
+                    </button>
+                  </div>
+                </div>
+
+                <div className="sa-custom-card-body">
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor={`field-${labelKey}`} value={item.label} max={100}>
+                      Title / Label *
+                    </LabelRow>
+                    <input
+                      id={`field-${labelKey}`}
+                      type="text"
+                      value={item.label || ""}
+                      onChange={(e) => onUpdate(idx, "label", e.target.value)}
+                      onBlur={() => onFieldBlur?.(labelKey)}
+                      aria-invalid={Boolean(labelError)}
+                      aria-describedby={labelError ? `err-${labelKey}` : undefined}
+                      placeholder={
+                        item.type === "field"
+                          ? "e.g. Board Compatibility"
+                          : item.type === "message"
+                          ? "e.g. Academic Year Rollout Notice"
+                          : "e.g. Product Architecture Banner"
+                      }
+                    />
+                    {labelError && (
+                      <span id={`err-${labelKey}`} className="sa-field-error">
+                        {labelError}
+                      </span>
+                    )}
+                  </div>
+
                   {item.type === "field" && (
-                    <span className="sa-custom-pill is-field">
-                      <FileText size={13} /> Custom Field #{idx + 1}
-                    </span>
+                    <div className="sa-form-group" style={{ marginTop: "10px" }}>
+                      <LabelRow htmlFor={`field-${valueKey}`} value={item.value} max={250}>
+                        Field Value / Content *
+                      </LabelRow>
+                      <input
+                        id={`field-${valueKey}`}
+                        type="text"
+                        value={item.value || ""}
+                        onChange={(e) => onUpdate(idx, "value", e.target.value)}
+                        onBlur={() => onFieldBlur?.(valueKey)}
+                        aria-invalid={Boolean(valueError)}
+                        aria-describedby={valueError ? `err-${valueKey}` : undefined}
+                        placeholder="e.g. State Board & Degree Streams"
+                      />
+                      {valueError && (
+                        <span id={`err-${valueKey}`} className="sa-field-error">
+                          {valueError}
+                        </span>
+                      )}
+                    </div>
                   )}
+
                   {item.type === "message" && (
-                    <span className="sa-custom-pill is-message">
-                      <MessageSquare size={13} /> Custom Message #{idx + 1}
-                    </span>
+                    <div className="sa-form-group" style={{ marginTop: "10px" }}>
+                      <LabelRow htmlFor={`field-${valueKey}`} value={item.value} max={1000}>
+                        Description / Message Content *
+                      </LabelRow>
+                      <textarea
+                        id={`field-${valueKey}`}
+                        rows={3}
+                        value={item.value || ""}
+                        onChange={(e) => onUpdate(idx, "value", e.target.value)}
+                        onBlur={() => onFieldBlur?.(valueKey)}
+                        aria-invalid={Boolean(valueError)}
+                        aria-describedby={valueError ? `err-${valueKey}` : undefined}
+                        placeholder="Write your custom note or announcement..."
+                      />
+                      {valueError && (
+                        <span id={`err-${valueKey}`} className="sa-field-error">
+                          {valueError}
+                        </span>
+                      )}
+                    </div>
                   )}
+
                   {item.type === "image" && (
-                    <span className="sa-custom-pill is-image">
-                      <ImageIcon size={13} /> Custom Photo #{idx + 1}
-                    </span>
+                    <div className="sa-custom-image-manager" style={{ marginTop: "10px" }}>
+                      <LabelRow htmlFor={`field-${valueKey}`} value={item.value} max={500}>
+                        Photo Source (Upload or URL) *
+                      </LabelRow>
+                      <div className="sa-upload-row">
+                        <input
+                          id={`field-${valueKey}`}
+                          type="text"
+                          value={item.value || ""}
+                          onChange={(e) => {
+                            onUpdate(idx, "value", e.target.value);
+                            setBrokenImgMap((prev) => ({ ...prev, [`${idx}-${e.target.value}`]: false }));
+                          }}
+                          onBlur={() => onFieldBlur?.(valueKey)}
+                          aria-invalid={Boolean(valueError)}
+                          aria-describedby={valueError ? `err-${valueKey}` : undefined}
+                          placeholder="https://example.com/photo.jpg (or upload below)"
+                        />
+                        <label className="sa-upload-btn">
+                          <Upload size={14} /> Upload Photo
+                          <input
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                            onChange={(e) => onUploadImage(e, idx)}
+                            style={{ display: "none" }}
+                          />
+                        </label>
+                      </div>
+                      {valueError && (
+                        <span id={`err-${valueKey}`} className="sa-field-error">
+                          {valueError}
+                        </span>
+                      )}
+
+                      {item.value && (
+                        <div className="sa-custom-img-preview-box">
+                          {!imgBroken ? (
+                            <img
+                              src={item.value}
+                              alt={item.label || "Custom upload preview"}
+                              className="sa-custom-img-preview"
+                              onLoad={() =>
+                                setBrokenImgMap((prev) => ({ ...prev, [`${idx}-${item.value}`]: false }))
+                              }
+                              onError={() =>
+                                setBrokenImgMap((prev) => ({ ...prev, [`${idx}-${item.value}`]: true }))
+                              }
+                            />
+                          ) : (
+                            <span className="sa-field-error">
+                              Image failed to load — verify the URL is reachable.
+                            </span>
+                          )}
+                          <span className="sa-preview-hint">Live Photo Preview</span>
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
-                <button
-                  type="button"
-                  className="sa-custom-delete-btn"
-                  onClick={() => onRemove(idx)}
-                  title="Remove this custom item"
-                >
-                  <Trash2 size={14} /> Remove
-                </button>
               </div>
-
-              <div className="sa-custom-card-body">
-                {(() => {
-                  const labelKey = `custom_${sectionId}_${idx}_label`;
-                  const valueKey = `custom_${sectionId}_${idx}_value`;
-                  const labelError = (submitAttempted || touchedFields[labelKey]) ? fieldErrors[labelKey] : "";
-                  const valueError = (submitAttempted || touchedFields[valueKey]) ? fieldErrors[valueKey] : "";
-                  return (
-                    <>
-                      <div className="sa-form-group">
-                        <label htmlFor={`field-${labelKey}`}>Title / Label *</label>
-                        <input
-                          id={`field-${labelKey}`}
-                          type="text"
-                          value={item.label || ""}
-                          onChange={(e) => onUpdate(idx, "label", e.target.value)}
-                          onBlur={() => onFieldBlur?.(labelKey)}
-                          aria-invalid={Boolean(labelError)}
-                          aria-describedby={labelError ? `err-${labelKey}` : undefined}
-                          placeholder={
-                            item.type === "field"
-                              ? "e.g. Board Affiliation Code"
-                              : item.type === "message"
-                              ? "e.g. Special Principal's Message or Announcement"
-                              : "e.g. Campus Building or Laboratory Photo"
-                          }
-                        />
-                        {labelError && (
-                          <span id={`err-${labelKey}`} className="sa-field-error">
-                            {labelError}
-                          </span>
-                        )}
-                      </div>
-
-                      {item.type === "field" && (
-                        <div className="sa-form-group" style={{ marginTop: "10px" }}>
-                          <label htmlFor={`field-${valueKey}`}>Field Value / Content *</label>
-                          <input
-                            id={`field-${valueKey}`}
-                            type="text"
-                            value={item.value || ""}
-                            onChange={(e) => onUpdate(idx, "value", e.target.value)}
-                            onBlur={() => onFieldBlur?.(valueKey)}
-                            aria-invalid={Boolean(valueError)}
-                            aria-describedby={valueError ? `err-${valueKey}` : undefined}
-                            placeholder="e.g. BIE-TS-HYD-2024"
-                          />
-                          {valueError && (
-                            <span id={`err-${valueKey}`} className="sa-field-error">
-                              {valueError}
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      {item.type === "message" && (
-                        <div className="sa-form-group" style={{ marginTop: "10px" }}>
-                          <label htmlFor={`field-${valueKey}`}>Description / Message Content *</label>
-                          <textarea
-                            id={`field-${valueKey}`}
-                            rows={3}
-                            value={item.value || ""}
-                            onChange={(e) => onUpdate(idx, "value", e.target.value)}
-                            onBlur={() => onFieldBlur?.(valueKey)}
-                            aria-invalid={Boolean(valueError)}
-                            aria-describedby={valueError ? `err-${valueKey}` : undefined}
-                            placeholder="Write your custom note or description here..."
-                          />
-                          {valueError && (
-                            <span id={`err-${valueKey}`} className="sa-field-error">
-                              {valueError}
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      {item.type === "image" && (
-                        <div className="sa-custom-image-manager" style={{ marginTop: "10px" }}>
-                          <label htmlFor={`field-${valueKey}`}>Photo Source (Upload or URL) *</label>
-                          <div className="sa-upload-row">
-                            <input
-                              id={`field-${valueKey}`}
-                              type="text"
-                              value={item.value || ""}
-                              onChange={(e) => onUpdate(idx, "value", e.target.value)}
-                              onBlur={() => onFieldBlur?.(valueKey)}
-                              aria-invalid={Boolean(valueError)}
-                              aria-describedby={valueError ? `err-${valueKey}` : undefined}
-                              placeholder="https://example.com/photo.jpg (or upload below)"
-                            />
-                            <label className="sa-upload-btn">
-                              <Upload size={14} /> Upload Photo
-                              <input
-                                type="file"
-                                accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                                onChange={(e) => onUploadImage(e, idx)}
-                                style={{ display: "none" }}
-                              />
-                            </label>
-                          </div>
-                          {valueError && (
-                            <span id={`err-${valueKey}`} className="sa-field-error">
-                              {valueError}
-                            </span>
-                          )}
-
-                          {item.value && (
-                            <div className="sa-custom-img-preview-box">
-                              <img
-                                src={item.value}
-                                alt={item.label || "Custom upload preview"}
-                                className="sa-custom-img-preview"
-                                onError={(e) => {
-                                  e.target.style.display = "none";
-                                }}
-                              />
-                              <span className="sa-preview-hint">Live Photo Preview</span>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </>
-                  );
-                })()}
-              </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>
@@ -505,74 +525,32 @@ export default function SuperAdminLandingConfigPage() {
   const [toastPaused, setToastPaused] = useState(false);
   const [touchedFields, setTouchedFields] = useState({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [confirmResetAll, setConfirmResetAll] = useState(false);
+  const [confirmResetTab, setConfirmResetTab] = useState(null);
+  const [logoLoadError, setLogoLoadError] = useState(false);
+  const [expandedModules, setExpandedModules] = useState({ module6: true });
 
-  // Comprehensive SaaS Platform Marketing Configuration State
-  const [config, setConfig] = useState({
-    // Tab 1: Header & Platform Branding
-    brandName: "CMS Central",
-    brandBadge: "Cloud ERP",
-    brandLogoUrl: "",
-    portalButtonText: "Login",
-    demoButtonText: "Contact & Request Demo",
+  const [config, setConfig] = useState(() => buildInitialFormState());
+  const [savedSnapshot, setSavedSnapshot] = useState(() => JSON.stringify(buildInitialFormState()));
 
-    // Tab 2: First Page (Hero Section)
-    eyebrow: "Next-Gen Intermediate College Management Cloud ERP",
-    headline: "The Complete College Management Software for Intermediate Colleges",
-    subtitle:
-      "Run your entire intermediate college smoothly without paperwork or administrative confusion. CMS Central unifies student admissions, biometric attendance with instant parent SMS alerts, cashless UPI fee collections, and state board examination grading into one secure, intuitive cloud system.",
-    primaryCtaText: "Explore Application Features",
-    bullet1: "Instant 3-Sec Parent SMS Alerts",
-    bullet2: "100% Cashless Fee Collections",
-    bullet3: "Pre-Built for Intermediate Streams (MPC, BiPC, CEC, MEC, HEC)",
-
-    // Tab 3: Feasibility & Deployment Metrics
-    timelineMetric: "7 Days Turnkey",
-    uptimeMetric: "99.9% Cloud SLA",
-    hardwareMetric: "0 Local Servers",
-    isolationMetric: "100% Isolated Data",
-
-    // Tab 4: 6 Core Operational Modules (Fully Editable - No Mock Data)
-    module1Title: "Admissions & Student SIS",
-    module1Desc: "Digital inquiries, verified admissions, roll number allocation, and permanent marksheet digital archives.",
-    module2Title: "Biometric Attendance",
-    module2Desc: "Turnstile & RFID hardware sync with sub-second automated guardian SMS departure/arrival notifications.",
-    module3Title: "Exams & Gradebook",
-    module3Desc: "Board-compliant hall tickets, marks moderation, and one-click printable official marks memorandums.",
-    module4Title: "Dynamic Fee Engine & UPI",
-    module4Desc: "Zero cash leakage, dynamic UPI QR generation, instant digital receipts, and real-time bank ledger reconciliation.",
-    module5Title: "Timetable & Scheduling",
-    module5Desc: "Conflict-free intermediate class timetable grid generation and instant one-click faculty substitution routing.",
-    module6Title: "Multi-Campus Command",
-    module6Desc: "Consolidated executive supervision console for multi-branch intermediate educational trusts.",
-
-        // Dynamic Custom Elements & Media (Photos, Fields, Messages)
-    customItems: {
-      branding: [],
-      hero: [],
-      feasibility: [],
-      modules: [],
-      faq: [],
-      contact: [],
-    },
-
-    // Tab 5: Dynamic Client FAQ Accordion (Full Add/Edit/Delete Feasibility)
-    faqs: DEFAULT_FAQS,
-
-    // Tab 6: Corporate Sales & Contact Routing
-    contactEmail: "sales@cmscentral.com",
-    contactPhone: "+91 9908364909 / +91 9398649798",
-    whatsappNumber: "+91 9908364909",
-    whatsappMessage: "Hello, I am interested in scheduling a 1-on-1 demo of CMS Central for our Intermediate College.",
-    contactAddress: "Educational Tech District, Hyderabad / Vijayawada",
-    officeHours: "Monday – Saturday: 9:00 AM – 6:00 PM IST",
-  });
+  const isDirty = useMemo(() => JSON.stringify(config) !== savedSnapshot, [config, savedSnapshot]);
 
   useEffect(() => {
     if (!toast || toastPaused) return undefined;
-    const duration = toast.type === "error" ? 4500 : 3000;
+    const duration = toast.type === "error" ? 4500 : 3200;
     const timer = window.setTimeout(() => setToast(null), duration);
     return () => window.clearTimeout(timer);
   }, [toast, toastPaused]);
+
+  useEffect(() => {
+    if (!isDirty) return undefined;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isDirty]);
 
   const validation = useMemo(() => validateEntireConfig(config), [config]);
   const tabErrorCounts = useMemo(() => {
@@ -593,81 +571,12 @@ export default function SuperAdminLandingConfigPage() {
       try {
         const data = await landingPageApi.getConfig(1);
         if (data) {
-          let parsedHeaderBrand = {};
-          if (data.headerBrandJson || data.HeaderBrandJson) {
-            try {
-              parsedHeaderBrand = JSON.parse(data.headerBrandJson || data.HeaderBrandJson);
-            } catch {
-              // Ignore parse errors
-            }
-          }
-
-          const hasSaasBrandConfig = Boolean(parsedHeaderBrand && typeof parsedHeaderBrand === "object" && Object.keys(parsedHeaderBrand).length > 0);
-          if (!hasSaasBrandConfig) {
-            return;
-          }
-
-          setConfig((prev) => {
-            const rawPortalText = parsedHeaderBrand.portalButtonText?.trim();
-            const normalizedPortalText =
-              !rawPortalText || /find\s*my\s*campus/i.test(rawPortalText) ? "Login" : rawPortalText;
-
-            return {
-              ...prev,
-              brandName: parsedHeaderBrand.brandName || data.collegeName || prev.brandName,
-              brandBadge: parsedHeaderBrand.brandBadge ?? prev.brandBadge,
-              brandLogoUrl: parsedHeaderBrand.brandLogoUrl ?? data.headerLogo ?? prev.brandLogoUrl,
-              portalButtonText: normalizedPortalText,
-              demoButtonText: parsedHeaderBrand.demoButtonText || prev.demoButtonText,
-
-              eyebrow: parsedHeaderBrand.hero?.badge || data.landingBadge || prev.eyebrow,
-              headline: parsedHeaderBrand.hero?.headline || data.landingHeadline || prev.headline,
-              subtitle: parsedHeaderBrand.hero?.subtext || data.landingDescription || prev.subtitle,
-              primaryCtaText: parsedHeaderBrand.hero?.ctaText || prev.primaryCtaText,
-              bullet1: parsedHeaderBrand.hero?.trustBullets?.[0] || prev.bullet1,
-              bullet2: parsedHeaderBrand.hero?.trustBullets?.[1] || prev.bullet2,
-              bullet3: parsedHeaderBrand.hero?.trustBullets?.[2] || prev.bullet3,
-
-              timelineMetric: parsedHeaderBrand.feasibility?.timeline || prev.timelineMetric,
-              uptimeMetric: parsedHeaderBrand.feasibility?.uptime || prev.uptimeMetric,
-              hardwareMetric: parsedHeaderBrand.feasibility?.hardware || prev.hardwareMetric,
-              isolationMetric: parsedHeaderBrand.feasibility?.isolation || prev.isolationMetric,
-
-              module1Title: parsedHeaderBrand.modules?.module1Title || prev.module1Title,
-              module1Desc: parsedHeaderBrand.modules?.module1Desc || prev.module1Desc,
-              module2Title: parsedHeaderBrand.modules?.module2Title || prev.module2Title,
-              module2Desc: parsedHeaderBrand.modules?.module2Desc || prev.module2Desc,
-              module3Title: parsedHeaderBrand.modules?.module3Title || prev.module3Title,
-              module3Desc: parsedHeaderBrand.modules?.module3Desc || prev.module3Desc,
-              module4Title: parsedHeaderBrand.modules?.module4Title || prev.module4Title,
-              module4Desc: parsedHeaderBrand.modules?.module4Desc || prev.module4Desc,
-              module5Title: parsedHeaderBrand.modules?.module5Title || prev.module5Title,
-              module5Desc: parsedHeaderBrand.modules?.module5Desc || prev.module5Desc,
-              module6Title: parsedHeaderBrand.modules?.module6Title || prev.module6Title,
-              module6Desc: parsedHeaderBrand.modules?.module6Desc || prev.module6Desc,
-
-              customItems: {
-                branding: parsedHeaderBrand.customItems?.branding || [],
-                hero: parsedHeaderBrand.customItems?.hero || [],
-                feasibility: parsedHeaderBrand.customItems?.feasibility || [],
-                modules: parsedHeaderBrand.customItems?.modules || [],
-                faq: parsedHeaderBrand.customItems?.faq || [],
-                contact: parsedHeaderBrand.customItems?.contact || [],
-              },
-
-              faqs: Array.isArray(parsedHeaderBrand.faqs) && parsedHeaderBrand.faqs.length > 0 ? parsedHeaderBrand.faqs : prev.faqs,
-
-              contactEmail: data.contactEmail || parsedHeaderBrand.contact?.email || prev.contactEmail,
-              contactPhone: data.contactPhone || parsedHeaderBrand.contact?.helpline || prev.contactPhone,
-              whatsappNumber: parsedHeaderBrand.contact?.whatsappNumber ?? prev.whatsappNumber,
-              whatsappMessage: parsedHeaderBrand.contact?.whatsappMessage ?? prev.whatsappMessage,
-              contactAddress: data.contactAddress || parsedHeaderBrand.contact?.address || prev.contactAddress,
-              officeHours: data.officeHours || parsedHeaderBrand.contact?.hours || prev.officeHours,
-            };
-          });
+          const mapped = mapApiDataToFormState(data);
+          setConfig(mapped);
+          setSavedSnapshot(JSON.stringify(mapped));
         }
       } catch (err) {
-        console.warn("Could not load existing config, using live defaults:", err);
+        console.warn("Could not load existing config, using live SaaS defaults:", err);
       } finally {
         setLoading(false);
       }
@@ -677,14 +586,16 @@ export default function SuperAdminLandingConfigPage() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
+    if (name === "brandLogoUrl") setLogoLoadError(false);
     setConfig((prev) => ({ ...prev, [name]: value }));
   };
 
-  const handleFieldBlur = (name) => {
+  const handleFieldBlur = useCallback((name) => {
     setTouchedFields((prev) => (prev[name] ? prev : { ...prev, [name]: true }));
-  };
+  }, []);
 
-  const getFieldError = (name) => ((submitAttempted || touchedFields[name]) ? validation.errors[name] || "" : "");
+  const getFieldError = (name) =>
+    submitAttempted || touchedFields[name] ? validation.errors[name] || "" : "";
 
   const getInputAriaProps = (name, hintId = null) => {
     const errorMsg = getFieldError(name);
@@ -707,6 +618,70 @@ export default function SuperAdminLandingConfigPage() {
     );
   };
 
+  const focusValidationKey = useCallback(
+    (key) => {
+      const targetTab = validation.tabByKey[key] || activeTab;
+      setActiveTab(targetTab);
+      const matchedModule = MODULE_ORDER.find((m) => key.startsWith(m.key));
+      if (matchedModule) {
+        setExpandedModules((prev) => ({ ...prev, [matchedModule.key]: true }));
+      }
+      window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          const el = document.getElementById(`field-${key}`);
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth", block: "center" });
+            if (typeof el.focus === "function") el.focus({ preventScroll: true });
+          }
+        });
+      });
+    },
+    [validation.tabByKey, activeTab]
+  );
+
+  // Specialty cards handlers
+  const handleSpecialtyChange = (idx, field, value) => {
+    setConfig((prev) => {
+      const next = [...prev.specialties];
+      next[idx] = { ...next[idx], [field]: value };
+      return { ...prev, specialties: next };
+    });
+  };
+
+  const handleAddSpecialty = () => {
+    if ((config.specialties || []).length >= 8) {
+      setToast({ type: "error", message: "Maximum 8 specialty cards are allowed." });
+      return;
+    }
+    setConfig((prev) => ({
+      ...prev,
+      specialties: [
+        ...prev.specialties,
+        { id: `spec-${Date.now()}`, tag: "", title: "", description: "" },
+      ],
+    }));
+  };
+
+  const handleRemoveSpecialty = (idx) => {
+    if ((config.specialties || []).length <= 2) return;
+    setConfig((prev) => ({
+      ...prev,
+      specialties: prev.specialties.filter((_, i) => i !== idx),
+    }));
+    handleFieldBlur("specialties_list");
+  };
+
+  const handleMoveSpecialty = (idx, dir) => {
+    const target = idx + dir;
+    if (target < 0 || target >= config.specialties.length) return;
+    setConfig((prev) => {
+      const next = [...prev.specialties];
+      [next[idx], next[target]] = [next[target], next[idx]];
+      return { ...prev, specialties: next };
+    });
+  };
+
+  // FAQ handlers
   const handleFaqChange = (index, field, value) => {
     setConfig((prev) => {
       const nextFaqs = [...prev.faqs];
@@ -716,44 +691,46 @@ export default function SuperAdminLandingConfigPage() {
   };
 
   const handleAddFaq = () => {
+    if ((config.faqs || []).length >= 25) {
+      setToast({ type: "error", message: "Maximum 25 FAQ items can be added." });
+      return;
+    }
     setConfig((prev) => ({
       ...prev,
-      faqs: [
-        ...prev.faqs,
-        {
-          id: Date.now().toString(),
-          question: "",
-          answer: "",
-        },
-      ],
+      faqs: [...prev.faqs, { id: Date.now().toString(), question: "", answer: "" }],
     }));
   };
 
   const handleRemoveFaq = (index) => {
+    setConfig((prev) => ({
+      ...prev,
+      faqs: prev.faqs.filter((_, idx) => idx !== index),
+    }));
+    handleFieldBlur("faq_list");
+  };
+
+  const handleMoveFaq = (idx, dir) => {
+    const target = idx + dir;
+    if (target < 0 || target >= config.faqs.length) return;
     setConfig((prev) => {
-      const nextFaqs = prev.faqs.filter((_, idx) => idx !== index);
-      return { ...prev, faqs: nextFaqs };
+      const next = [...prev.faqs];
+      [next[idx], next[target]] = [next[target], next[idx]];
+      return { ...prev, faqs: next };
     });
   };
 
-  
+  // Custom block handlers
   const handleAddCustomItem = (sectionId, type) => {
-    setConfig((prev) => {
-      const existing = prev.customItems?.[sectionId] || [];
-      const newItem = {
-        id: Date.now().toString(),
-        type, // 'field' | 'message' | 'image'
-        label: "",
-        value: "",
-      };
-      return {
-        ...prev,
-        customItems: {
-          ...prev.customItems,
-          [sectionId]: [...existing, newItem],
-        },
-      };
-    });
+    setConfig((prev) => ({
+      ...prev,
+      customItems: {
+        ...prev.customItems,
+        [sectionId]: [
+          ...(prev.customItems?.[sectionId] || []),
+          { id: Date.now().toString(), type, label: "", value: "" },
+        ],
+      },
+    }));
   };
 
   const handleUpdateCustomItem = (sectionId, index, key, value) => {
@@ -763,25 +740,31 @@ export default function SuperAdminLandingConfigPage() {
       existing[index] = { ...existing[index], [key]: value };
       return {
         ...prev,
-        customItems: {
-          ...prev.customItems,
-          [sectionId]: existing,
-        },
+        customItems: { ...prev.customItems, [sectionId]: existing },
       };
     });
   };
 
   const handleRemoveCustomItem = (sectionId, index) => {
-    setConfig((prev) => {
-      const existing = (prev.customItems?.[sectionId] || []).filter((_, idx) => idx !== index);
-      return {
-        ...prev,
-        customItems: {
-          ...prev.customItems,
-          [sectionId]: existing,
-        },
-      };
-    });
+    setConfig((prev) => ({
+      ...prev,
+      customItems: {
+        ...prev.customItems,
+        [sectionId]: (prev.customItems?.[sectionId] || []).filter((_, idx) => idx !== index),
+      },
+    }));
+  };
+
+  const handleMoveCustomItem = (sectionId, idx, dir) => {
+    const list = config.customItems?.[sectionId] || [];
+    const target = idx + dir;
+    if (target < 0 || target >= list.length) return;
+    const next = [...list];
+    [next[idx], next[target]] = [next[target], next[idx]];
+    setConfig((prev) => ({
+      ...prev,
+      customItems: { ...prev.customItems, [sectionId]: next },
+    }));
   };
 
   const validateImageFile = (file) => {
@@ -828,10 +811,8 @@ export default function SuperAdminLandingConfigPage() {
     try {
       const url = await landingPageApi.uploadImage(file, slot, 1);
       if (url) {
-        setConfig((prev) => ({
-          ...prev,
-          brandLogoUrl: url,
-        }));
+        setLogoLoadError(false);
+        setConfig((prev) => ({ ...prev, brandLogoUrl: url }));
         setToast({ type: "success", message: "Platform logo uploaded successfully!" });
       }
     } catch (err) {
@@ -839,24 +820,53 @@ export default function SuperAdminLandingConfigPage() {
     }
   };
 
+  const handleResetAllDefaults = () => {
+    setConfig(buildInitialFormState());
+    setTouchedFields({});
+    setSubmitAttempted(false);
+    setConfirmResetAll(false);
+    setLogoLoadError(false);
+    setToast({
+      type: "success",
+      message: "Restored all sections to live defaults. Click Save Configuration to publish.",
+    });
+  };
+
+  const handleResetSection = (tabId) => {
+    const next = resetTabDefaults(config, tabId);
+    setConfig(next);
+    setConfirmResetTab(null);
+    if (tabId === "branding") setLogoLoadError(false);
+    const label = CONFIG_TABS.find((t) => t.id === tabId)?.label || "Section";
+    setToast({
+      type: "success",
+      message: `Reset "${label}" to defaults. Click Save Configuration to publish.`,
+    });
+  };
+
+  const handleDiscardChanges = () => {
+    try {
+      setConfig(JSON.parse(savedSnapshot));
+      setTouchedFields({});
+      setSubmitAttempted(false);
+      setLogoLoadError(false);
+      setToast({ type: "success", message: "Unsaved changes discarded." });
+    } catch {
+      // Ignore snapshot parse issues
+    }
+  };
+
   const handleSave = async (e) => {
     if (e) e.preventDefault();
     setSubmitAttempted(true);
 
-    const { errors, tabByKey } = validateEntireConfig(config);
+    const { errors } = validateEntireConfig(config);
     const errorKeys = Object.keys(errors);
     if (errorKeys.length > 0) {
-      const firstKey = errorKeys[0];
-      const firstTab = tabByKey[firstKey] || activeTab;
-      setActiveTab(firstTab);
+      focusValidationKey(errorKeys[0]);
       setToast({
         type: "error",
         message: `Please fix ${errorKeys.length} validation ${errorKeys.length === 1 ? "issue" : "issues"} before saving.`,
-      });
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
-          document.getElementById(`field-${firstKey}`)?.focus();
-        });
       });
       return;
     }
@@ -865,75 +875,10 @@ export default function SuperAdminLandingConfigPage() {
     setToast(null);
 
     try {
-      const fullPlatformConfig = {
-        brandName: config.brandName.trim() || "CMS Central",
-        brandBadge: config.brandBadge.trim(),
-        brandLogoUrl: config.brandLogoUrl.trim(),
-        portalButtonText: config.portalButtonText.trim() || "Login",
-        demoButtonText: config.demoButtonText.trim() || "Contact & Request Demo",
-        hero: {
-          badge: config.eyebrow.trim(),
-          headline: config.headline.trim(),
-          subtext: config.subtitle.trim(),
-          ctaText: config.primaryCtaText.trim(),
-          trustBullets: [
-            config.bullet1.trim(),
-            config.bullet2.trim(),
-            config.bullet3.trim(),
-          ],
-        },
-        feasibility: {
-          timeline: config.timelineMetric.trim(),
-          uptime: config.uptimeMetric.trim(),
-          hardware: config.hardwareMetric.trim(),
-          isolation: config.isolationMetric.trim(),
-        },
-        modules: {
-          module1Title: config.module1Title.trim(),
-          module1Desc: config.module1Desc.trim(),
-          module2Title: config.module2Title.trim(),
-          module2Desc: config.module2Desc.trim(),
-          module3Title: config.module3Title.trim(),
-          module3Desc: config.module3Desc.trim(),
-          module4Title: config.module4Title.trim(),
-          module4Desc: config.module4Desc.trim(),
-          module5Title: config.module5Title.trim(),
-          module5Desc: config.module5Desc.trim(),
-          module6Title: config.module6Title.trim(),
-          module6Desc: config.module6Desc.trim(),
-        },
-        customItems: config.customItems || {},
-        faqs: config.faqs.map((f) => ({
-          ...f,
-          question: f.question.trim(),
-          answer: f.answer.trim(),
-        })),
-        contact: {
-          helpline: config.contactPhone.trim(),
-          email: config.contactEmail.trim(),
-          whatsappNumber: config.whatsappNumber.trim(),
-          whatsappMessage: config.whatsappMessage.trim(),
-          address: config.contactAddress.trim(),
-          hours: config.officeHours.trim(),
-        },
-      };
-
-      const payload = {
-        campusId: 1,
-        collegeName: config.brandName.trim(),
-        landingBadge: config.eyebrow.trim(),
-        landingHeadline: config.headline.trim(),
-        landingDescription: config.subtitle.trim(),
-        footerDescription: `The Next-Generation Intermediate College Operating System. Powering academic excellence and synchronized operations.`,
-        headerLogo: config.brandLogoUrl.trim(),
-        contactEmail: config.contactEmail.trim(),
-        contactPhone: config.contactPhone.trim(),
-        contactAddress: config.contactAddress.trim(),
-        officeHours: config.officeHours.trim(),
-        headerBrandJson: JSON.stringify(fullPlatformConfig),
-      };
-
+      const payload = buildSavePayload(config);
       await landingPageApi.saveConfig(payload);
+      setSavedSnapshot(JSON.stringify(config));
+      setSubmitAttempted(false);
       setToast({
         type: "success",
         message: "Landing Page Configuration saved and published to the live landing page.",
@@ -948,40 +893,82 @@ export default function SuperAdminLandingConfigPage() {
     }
   };
 
+  const errorEntries = Object.entries(validation.errors);
+  const waPreviewUrl = buildWhatsAppUrl(config.whatsappNumber, config.whatsappMessage);
+
+  const renderSectionResetControl = (tabId) => (
+    <div className="sa-section-reset-wrap">
+      {confirmResetTab === tabId ? (
+        <div className="sa-inline-confirm">
+          <span>Reset this tab?</span>
+          <button
+            type="button"
+            className="sa-btn is-outline is-compact"
+            onClick={() => handleResetSection(tabId)}
+          >
+            Confirm
+          </button>
+          <button
+            type="button"
+            className="sa-btn is-outline is-compact"
+            onClick={() => setConfirmResetTab(null)}
+          >
+            Cancel
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="sa-btn is-outline is-compact"
+          onClick={() => setConfirmResetTab(tabId)}
+        >
+          <RotateCcw size={13} /> Reset Section
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div className="sa-landing-config-container">
-      {/* Page Title & Header Actions */}
       <header className="sa-config-header">
         <div>
-
           <h1>Landing Page Configuration &amp; Customization</h1>
           <p>
-            Easily configure and customize every section of the public-facing SaaS landing page for <strong>CMS Central</strong>.
-            Clients and colleges will see this branding when viewing the product demo portal.
+            Customize every section of the public SaaS landing page to match your brand and workflow needs, with
+            live visual previews, reorderable cards, character guides, and automatic validation.
           </p>
         </div>
         <div className="sa-config-header-actions">
-          <a
-            href="/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="sa-btn is-outline"
-          >
-            <Eye size={16} /> Preview Live Landing Page
+          {confirmResetAll ? (
+            <div className="sa-inline-confirm">
+              <span>Reset all 6 tabs?</span>
+              <button type="button" className="sa-btn is-outline" onClick={handleResetAllDefaults}>
+                Confirm Reset
+              </button>
+              <button type="button" className="sa-btn is-outline" onClick={() => setConfirmResetAll(false)}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className="sa-btn is-outline"
+              onClick={() => setConfirmResetAll(true)}
+              title="Reset all tabs to live landing page defaults"
+            >
+              <RotateCcw size={15} /> Reset All Defaults
+            </button>
+          )}
+          <a href="/" target="_blank" rel="noopener noreferrer" className="sa-btn is-outline">
+            <Eye size={16} /> Preview Live Page
           </a>
-          <button
-            type="button"
-            className="sa-btn is-primary"
-            onClick={handleSave}
-            disabled={saving}
-          >
+          <button type="button" className="sa-btn is-primary" onClick={handleSave} disabled={saving}>
             {saving ? <RefreshCw className="animate-spin" size={16} /> : <Save size={16} />}
-            {saving ? "Saving Changes..." : "Save Configuration"}
+            {saving ? "Saving..." : "Save Configuration"}
           </button>
         </div>
       </header>
 
-      {/* Notifications Toast */}
       {toast && (
         <div
           className={`sa-toast sa-toast-${toast.type}`}
@@ -994,15 +981,45 @@ export default function SuperAdminLandingConfigPage() {
         >
           {toast.type === "success" ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
           <span>{toast.message}</span>
-          <button type="button" onClick={() => setToast(null)} aria-label="Dismiss notification">&times;</button>
+          <button type="button" onClick={() => setToast(null)} aria-label="Dismiss notification">
+            &times;
+          </button>
         </div>
       )}
 
-      {/* Structured Section Navigation Tabs */}
+      {submitAttempted && errorEntries.length > 0 && (
+        <div className="sa-validation-summary" role="alert">
+          <div className="sa-validation-summary-head">
+            <AlertCircle size={17} />
+            <strong>
+              {errorEntries.length} validation {errorEntries.length === 1 ? "issue needs" : "issues need"} attention (click an issue to jump right to it):
+            </strong>
+          </div>
+          <div className="sa-validation-chips">
+            {errorEntries.slice(0, 6).map(([key, msg]) => {
+              const tabLabel = CONFIG_TABS.find((t) => t.id === validation.tabByKey[key])?.label || "Section";
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className="sa-validation-chip"
+                  onClick={() => focusValidationKey(key)}
+                >
+                  <span>{tabLabel}:</span> {msg}
+                </button>
+              );
+            })}
+            {errorEntries.length > 6 && (
+              <span className="sa-validation-more">+{errorEntries.length - 6} more</span>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="sa-config-tabs-wrapper">
         <div className="sa-config-tabs-nav" role="tablist" aria-label="Landing Page Configuration Sections">
           {CONFIG_TABS.map((tab) => {
-            const Icon = tab.icon;
+            const Icon = TAB_ICONS[tab.id] || Layers;
             const isActive = activeTab === tab.id;
             const errCount = tabErrorCounts[tab.id] || 0;
             return (
@@ -1010,7 +1027,10 @@ export default function SuperAdminLandingConfigPage() {
                 key={tab.id}
                 type="button"
                 className={`sa-config-tab-btn ${isActive ? "is-active" : ""}`}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setConfirmResetTab(null);
+                }}
                 role="tab"
                 aria-selected={isActive}
               >
@@ -1030,21 +1050,59 @@ export default function SuperAdminLandingConfigPage() {
         </div>
       ) : (
         <form onSubmit={handleSave} className="sa-config-form" noValidate>
-          {/* TAB 1: Header & Platform Branding */}
+          {/* TAB 1: Sticky Header & Platform Branding */}
           {activeTab === "branding" && (
-            <>
             <div className="sa-card">
-              <div className="sa-card-header">
-                <Sliders size={20} className="sa-icon-accent" />
-                <div>
-                  <h2>Header Identity &amp; Platform Branding</h2>
-                  <small>Configure the top sticky header brand name, logo, and action buttons.</small>
+              <div className="sa-card-header sa-card-header-actions">
+                <div className="sa-header-title-wrap">
+                  <Sliders size={20} className="sa-icon-accent" />
+                  <div>
+                    <h2>Sticky Header &amp; Platform Branding</h2>
+                    <small>Controls the top navigation bar, brand identity, section link labels, and portal button.</small>
+                  </div>
                 </div>
+                {renderSectionResetControl("branding")}
+              </div>
+
+              {/* Live Sticky Header Visual Preview */}
+              <div className="sa-live-preview-strip" aria-label="Live header bar preview">
+                <div className="sa-live-preview-label">LIVE STICKY HEADER PREVIEW</div>
+                <div className="sa-preview-navbar-mock">
+                  <div className="sa-preview-brand">
+                    <img
+                      src={(!logoLoadError && config.brandLogoUrl) || brandCampus3d}
+                      alt="Brand logo preview"
+                      className="sa-preview-logo-img"
+                      onError={() => {
+                        if (config.brandLogoUrl) setLogoLoadError(true);
+                      }}
+                    />
+                    <span className="sa-preview-brand-name">{config.brandName || "CMS Central"}</span>
+                    {config.brandBadge?.trim() && (
+                      <span className="sa-preview-badge">{config.brandBadge.trim()}</span>
+                    )}
+                  </div>
+                  <div className="sa-preview-nav-links">
+                    <span className="is-active">{config.navOverviewLabel || "Overview"}</span>
+                    <span>{config.navModulesLabel || "College Modules"}</span>
+                    <span>{config.navSpecialtiesLabel || "Specialties"}</span>
+                    <span>{config.navFaqLabel || "FAQ"}</span>
+                    <span>{config.demoButtonText || "Book a Demo"}</span>
+                  </div>
+                  <span className="sa-preview-login-pill">{config.portalButtonText || "Login"}</span>
+                </div>
+                {logoLoadError && config.brandLogoUrl && (
+                  <span className="sa-field-error" style={{ marginTop: "8px" }}>
+                    Logo image URL could not be loaded — falling back to default 3D crest until fixed.
+                  </span>
+                )}
               </div>
 
               <div className="sa-form-grid">
                 <div className="sa-form-group">
-                  <label htmlFor="field-brandName">Platform Brand Name *</label>
+                  <LabelRow htmlFor="field-brandName" value={config.brandName} ruleName="brandName">
+                    Platform Brand Name *
+                  </LabelRow>
                   <input
                     type="text"
                     name="brandName"
@@ -1055,32 +1113,40 @@ export default function SuperAdminLandingConfigPage() {
                     {...getInputAriaProps("brandName", "hint-brandName")}
                   />
                   {renderFieldError("brandName")}
-                  <small id="hint-brandName" className="form-hint">Displayed on the left side of the sticky header and footer.</small>
+                  <small id="hint-brandName" className="form-hint">
+                    Shown in the sticky header, Hero 3D card, Demo card, Privacy modal, and Footer.
+                  </small>
                 </div>
 
                 <div className="sa-form-group">
-                  <label htmlFor="field-brandBadge">Header Brand Badge / Tagline</label>
+                  <LabelRow htmlFor="field-brandBadge" value={config.brandBadge} ruleName="brandBadge">
+                    Header Brand Badge (Optional)
+                  </LabelRow>
                   <input
                     type="text"
                     name="brandBadge"
                     value={config.brandBadge}
                     onChange={handleChange}
-                    placeholder="Cloud ERP"
+                    placeholder="Leave blank for clean logo bar"
                     {...getInputAriaProps("brandBadge", "hint-brandBadge")}
                   />
                   {renderFieldError("brandBadge")}
-                  <small id="hint-brandBadge" className="form-hint">Subtle pill badge next to the platform name.</small>
+                  <small id="hint-brandBadge" className="form-hint">
+                    Optional subtle pill next to your platform name (max 30 chars).
+                  </small>
                 </div>
 
                 <div className="sa-form-group full-width">
-                  <label htmlFor="field-brandLogoUrl">Brand Logo Image</label>
+                  <LabelRow htmlFor="field-brandLogoUrl" value={config.brandLogoUrl} ruleName="brandLogoUrl">
+                    Brand Logo Image (Optional)
+                  </LabelRow>
                   <div className="sa-upload-row">
                     <input
                       type="text"
                       name="brandLogoUrl"
                       value={config.brandLogoUrl}
                       onChange={handleChange}
-                      placeholder="https://example.com/logo.png (or upload below)"
+                      placeholder="Leave empty for default 3D Crest, or enter URL / upload (PNG, JPG, WebP, SVG <= 2MB)"
                       {...getInputAriaProps("brandLogoUrl")}
                     />
                     <label className="sa-upload-btn">
@@ -1092,27 +1158,26 @@ export default function SuperAdminLandingConfigPage() {
                         style={{ display: "none" }}
                       />
                     </label>
+                    {config.brandLogoUrl && (
+                      <button
+                        type="button"
+                        className="sa-btn is-outline"
+                        onClick={() => {
+                          setLogoLoadError(false);
+                          setConfig((prev) => ({ ...prev, brandLogoUrl: "" }));
+                        }}
+                      >
+                        Reset Default Logo
+                      </button>
+                    )}
                   </div>
                   {renderFieldError("brandLogoUrl")}
                 </div>
 
                 <div className="sa-form-group">
-                  <label htmlFor="field-demoButtonText">Special Demo CTA Button Label *</label>
-                  <input
-                    type="text"
-                    name="demoButtonText"
-                    value={config.demoButtonText}
-                    onChange={handleChange}
-                    placeholder="Contact & Request Demo"
-                    required
-                    {...getInputAriaProps("demoButtonText", "hint-demoButtonText")}
-                  />
-                  {renderFieldError("demoButtonText")}
-                  <small id="hint-demoButtonText" className="form-hint">The standout action button in the sticky header.</small>
-                </div>
-
-                <div className="sa-form-group">
-                  <label htmlFor="field-portalButtonText">Portal Login Button Label *</label>
+                  <LabelRow htmlFor="field-portalButtonText" value={config.portalButtonText} ruleName="portalButtonText">
+                    Portal Login Button Label *
+                  </LabelRow>
                   <input
                     type="text"
                     name="portalButtonText"
@@ -1123,517 +1188,1217 @@ export default function SuperAdminLandingConfigPage() {
                     {...getInputAriaProps("portalButtonText", "hint-portalButtonText")}
                   />
                   {renderFieldError("portalButtonText")}
-                  <small id="hint-portalButtonText" className="form-hint">Button in the header and footer that navigates directly to the Login page.</small>
+                  <small id="hint-portalButtonText" className="form-hint">
+                    Action button in the sticky header and footer portal link.
+                  </small>
+                </div>
+
+                <div className="sa-form-group">
+                  <LabelRow htmlFor="field-demoButtonText" value={config.demoButtonText} ruleName="demoButtonText">
+                    Header Demo Nav Label *
+                  </LabelRow>
+                  <input
+                    type="text"
+                    name="demoButtonText"
+                    value={config.demoButtonText}
+                    onChange={handleChange}
+                    placeholder="Book a Demo"
+                    required
+                    {...getInputAriaProps("demoButtonText", "hint-demoButtonText")}
+                  />
+                  {renderFieldError("demoButtonText")}
+                  <small id="hint-demoButtonText" className="form-hint">
+                    Last anchor link in the sticky navbar scrolling to Book a Live Demo.
+                  </small>
+                </div>
+
+                <div className="sa-form-group">
+                  <LabelRow htmlFor="field-navOverviewLabel" value={config.navOverviewLabel} ruleName="navOverviewLabel">
+                    Nav Link 1 (Overview) *
+                  </LabelRow>
+                  <input
+                    type="text"
+                    name="navOverviewLabel"
+                    value={config.navOverviewLabel}
+                    onChange={handleChange}
+                    required
+                    {...getInputAriaProps("navOverviewLabel")}
+                  />
+                  {renderFieldError("navOverviewLabel")}
+                </div>
+
+                <div className="sa-form-group">
+                  <LabelRow htmlFor="field-navModulesLabel" value={config.navModulesLabel} ruleName="navModulesLabel">
+                    Nav Link 2 (College Modules) *
+                  </LabelRow>
+                  <input
+                    type="text"
+                    name="navModulesLabel"
+                    value={config.navModulesLabel}
+                    onChange={handleChange}
+                    required
+                    {...getInputAriaProps("navModulesLabel")}
+                  />
+                  {renderFieldError("navModulesLabel")}
+                </div>
+
+                <div className="sa-form-group">
+                  <LabelRow htmlFor="field-navSpecialtiesLabel" value={config.navSpecialtiesLabel} ruleName="navSpecialtiesLabel">
+                    Nav Link 3 (Specialties) *
+                  </LabelRow>
+                  <input
+                    type="text"
+                    name="navSpecialtiesLabel"
+                    value={config.navSpecialtiesLabel}
+                    onChange={handleChange}
+                    required
+                    {...getInputAriaProps("navSpecialtiesLabel")}
+                  />
+                  {renderFieldError("navSpecialtiesLabel")}
+                </div>
+
+                <div className="sa-form-group">
+                  <LabelRow htmlFor="field-navFaqLabel" value={config.navFaqLabel} ruleName="navFaqLabel">
+                    Nav Link 4 (FAQ) *
+                  </LabelRow>
+                  <input
+                    type="text"
+                    name="navFaqLabel"
+                    value={config.navFaqLabel}
+                    onChange={handleChange}
+                    required
+                    {...getInputAriaProps("navFaqLabel")}
+                  />
+                  {renderFieldError("navFaqLabel")}
                 </div>
               </div>
             </div>
-            <CustomSectionManager
-              sectionId="branding"
-              sectionTitle="Header & Branding"
-              items={config.customItems?.branding || []}
-              onAdd={(type) => handleAddCustomItem("branding", type)}
-              onUpdate={(index, key, val) => handleUpdateCustomItem("branding", index, key, val)}
-              onRemove={(index) => handleRemoveCustomItem("branding", index)}
-              onUploadImage={(e, index) => handleUploadCustomImage(e, "branding", index)}
-              fieldErrors={validation.errors}
-              touchedFields={touchedFields}
-              submitAttempted={submitAttempted}
-              onFieldBlur={handleFieldBlur}
-            />
-            </>
           )}
 
           {/* TAB 2: First Page (Hero Section) */}
           {activeTab === "hero" && (
             <>
-            <div className="sa-card">
-              <div className="sa-card-header">
-                <Sparkles size={20} className="sa-icon-accent" />
-                <div>
-                  <h2>First Page: Hero Section Value Proposition</h2>
-                  <small>Headlines and value proposition visible above the fold for Intermediate Colleges.</small>
-                </div>
-              </div>
-
-              <div className="sa-form-grid">
-                <div className="sa-form-group full-width">
-                  <label htmlFor="field-eyebrow">Hero Eyebrow Tagline Badge *</label>
-                  <input
-                    type="text"
-                    name="eyebrow"
-                    value={config.eyebrow}
-                    onChange={handleChange}
-                    placeholder="Next-Gen Intermediate College Management Cloud ERP"
-                    required
-                    {...getInputAriaProps("eyebrow")}
-                  />
-                  {renderFieldError("eyebrow")}
+              <div className="sa-card">
+                <div className="sa-card-header sa-card-header-actions">
+                  <div className="sa-header-title-wrap">
+                    <Sparkles size={20} className="sa-icon-accent" />
+                    <div>
+                      <h2>First Page: Hero Showcase &amp; 3D Stage</h2>
+                      <small>Content rendered immediately above the fold in the Hero viewport.</small>
+                    </div>
+                  </div>
+                  {renderSectionResetControl("hero")}
                 </div>
 
-                <div className="sa-form-group full-width">
-                  <label htmlFor="field-headline">Main Hero Headline *</label>
-                  <input
-                    type="text"
-                    name="headline"
-                    value={config.headline}
-                    onChange={handleChange}
-                    placeholder="The Complete College Management Software for Intermediate Colleges"
-                    required
-                    {...getInputAriaProps("headline", "hint-headline")}
-                  />
-                  {renderFieldError("headline")}
-                  <small id="hint-headline" className="form-hint">Displayed in a single, high-clarity solid color (no two-tone text).</small>
-                </div>
+                <div className="sa-form-grid">
+                  <div className="sa-form-group full-width">
+                    <LabelRow htmlFor="field-eyebrow" value={config.eyebrow} ruleName="eyebrow">
+                      Hero Badge Label *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="eyebrow"
+                      value={config.eyebrow}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("eyebrow")}
+                    />
+                    {renderFieldError("eyebrow")}
+                  </div>
 
-                <div className="sa-form-group full-width">
-                  <label htmlFor="field-subtitle">Value Proposition Subtext *</label>
-                  <textarea
-                    name="subtitle"
-                    rows={3}
-                    value={config.subtitle}
-                    onChange={handleChange}
-                    placeholder="Run your entire intermediate college smoothly without paperwork..."
-                    required
-                    {...getInputAriaProps("subtitle")}
-                  />
-                  {renderFieldError("subtitle")}
-                </div>
+                  <div className="sa-form-group full-width">
+                    <LabelRow htmlFor="field-headline" value={config.headline} ruleName="headline">
+                      Main Hero Headline *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="headline"
+                      value={config.headline}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("headline")}
+                    />
+                    {renderFieldError("headline")}
+                  </div>
 
-                <div className="sa-form-group full-width">
-                  <label htmlFor="field-primaryCtaText">Primary Action Button Label *</label>
-                  <input
-                    type="text"
-                    name="primaryCtaText"
-                    value={config.primaryCtaText}
-                    onChange={handleChange}
-                    placeholder="Explore Application Features"
-                    required
-                    {...getInputAriaProps("primaryCtaText")}
-                  />
-                  {renderFieldError("primaryCtaText")}
-                </div>
+                  <div className="sa-form-group full-width">
+                    <LabelRow htmlFor="field-subtitle" value={config.subtitle} ruleName="subtitle">
+                      Hero Subtext *
+                    </LabelRow>
+                    <textarea
+                      name="subtitle"
+                      rows={3}
+                      value={config.subtitle}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("subtitle")}
+                    />
+                    {renderFieldError("subtitle")}
+                  </div>
 
-                <div className="sa-form-group">
-                  <label htmlFor="field-bullet1">Trust Bullet 1 *</label>
-                  <input
-                    type="text"
-                    name="bullet1"
-                    value={config.bullet1}
-                    onChange={handleChange}
-                    placeholder="Instant 3-Sec Parent SMS Alerts"
-                    required
-                    {...getInputAriaProps("bullet1")}
-                  />
-                  {renderFieldError("bullet1")}
-                </div>
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-heroDemoCtaText" value={config.heroDemoCtaText} ruleName="heroDemoCtaText">
+                      Primary Demo CTA Button *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="heroDemoCtaText"
+                      value={config.heroDemoCtaText}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("heroDemoCtaText")}
+                    />
+                    {renderFieldError("heroDemoCtaText")}
+                  </div>
 
-                <div className="sa-form-group">
-                  <label htmlFor="field-bullet2">Trust Bullet 2 *</label>
-                  <input
-                    type="text"
-                    name="bullet2"
-                    value={config.bullet2}
-                    onChange={handleChange}
-                    placeholder="100% Cashless Fee Collections"
-                    required
-                    {...getInputAriaProps("bullet2")}
-                  />
-                  {renderFieldError("bullet2")}
-                </div>
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-primaryCtaText" value={config.primaryCtaText} ruleName="primaryCtaText">
+                      Secondary Explore CTA Button *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="primaryCtaText"
+                      value={config.primaryCtaText}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("primaryCtaText")}
+                    />
+                    {renderFieldError("primaryCtaText")}
+                  </div>
 
-                <div className="sa-form-group full-width">
-                  <label htmlFor="field-bullet3">Trust Bullet 3 *</label>
-                  <input
-                    type="text"
-                    name="bullet3"
-                    value={config.bullet3}
-                    onChange={handleChange}
-                    placeholder="Pre-Built for Intermediate Streams (MPC, BiPC, CEC, MEC, HEC)"
-                    required
-                    {...getInputAriaProps("bullet3")}
-                  />
-                  {renderFieldError("bullet3")}
-                </div>
-              </div>
-            </div>
-            <CustomSectionManager
-              sectionId="hero"
-              sectionTitle="First Page (Hero Section)"
-              items={config.customItems?.hero || []}
-              onAdd={(type) => handleAddCustomItem("hero", type)}
-              onUpdate={(index, key, val) => handleUpdateCustomItem("hero", index, key, val)}
-              onRemove={(index) => handleRemoveCustomItem("hero", index)}
-              onUploadImage={(e, index) => handleUploadCustomImage(e, "hero", index)}
-              fieldErrors={validation.errors}
-              touchedFields={touchedFields}
-              submitAttempted={submitAttempted}
-              onFieldBlur={handleFieldBlur}
-            />
-            </>
-          )}
+                  <div className="sa-form-group full-width">
+                    <DynamicStringListEditor
+                      title="Hero Trust Highlights"
+                      hint="Add 1 to 5 crisp trust bullets shown below the Hero CTA buttons."
+                      prefix="heroBullet"
+                      items={config.heroBullets}
+                      minItems={1}
+                      maxItems={5}
+                      maxLength={120}
+                      placeholder="e.g. Multi-Campus & Multi-College Isolation"
+                      itemLabel="Highlight"
+                      onChange={(next) => setConfig((prev) => ({ ...prev, heroBullets: next }))}
+                      fieldErrors={validation.errors}
+                      touchedFields={touchedFields}
+                      submitAttempted={submitAttempted}
+                      onFieldBlur={handleFieldBlur}
+                    />
+                  </div>
 
-          {/* TAB 3: Feasibility & Deployment Metrics */}
-          {activeTab === "feasibility" && (
-            <>
-            <div className="sa-card">
-              <div className="sa-card-header">
-                <Zap size={20} className="sa-icon-accent" />
-                <div>
-                  <h2>Second Page: Application Feasibility &amp; Metrics</h2>
-                  <small>Concrete operational metrics highlighting why CMS Central is 100% practical to adopt.</small>
-                </div>
-              </div>
-
-              <div className="sa-form-grid">
-                <div className="sa-form-group">
-                  <label htmlFor="field-timelineMetric">Deployment Timeline Metric *</label>
-                  <input
-                    type="text"
-                    name="timelineMetric"
-                    value={config.timelineMetric}
-                    onChange={handleChange}
-                    placeholder="7 Days Turnkey"
-                    required
-                    {...getInputAriaProps("timelineMetric", "hint-timelineMetric")}
-                  />
-                  {renderFieldError("timelineMetric")}
-                  <small id="hint-timelineMetric" className="form-hint">Label: Typical Deployment Timeline</small>
-                </div>
-
-                <div className="sa-form-group">
-                  <label htmlFor="field-uptimeMetric">Cloud Availability Uptime *</label>
-                  <input
-                    type="text"
-                    name="uptimeMetric"
-                    value={config.uptimeMetric}
-                    onChange={handleChange}
-                    placeholder="99.9% Cloud SLA"
-                    required
-                    {...getInputAriaProps("uptimeMetric", "hint-uptimeMetric")}
-                  />
-                  {renderFieldError("uptimeMetric")}
-                  <small id="hint-uptimeMetric" className="form-hint">Label: Cloud Availability Uptime</small>
-                </div>
-
-                <div className="sa-form-group">
-                  <label htmlFor="field-hardwareMetric">Local Hardware Footprint *</label>
-                  <input
-                    type="text"
-                    name="hardwareMetric"
-                    value={config.hardwareMetric}
-                    onChange={handleChange}
-                    placeholder="0 Local Servers"
-                    required
-                    {...getInputAriaProps("hardwareMetric", "hint-hardwareMetric")}
-                  />
-                  {renderFieldError("hardwareMetric")}
-                  <small id="hint-hardwareMetric" className="form-hint">Label: Local Hardware Footprint</small>
-                </div>
-
-                <div className="sa-form-group">
-                  <label htmlFor="field-isolationMetric">Data Isolation Standard *</label>
-                  <input
-                    type="text"
-                    name="isolationMetric"
-                    value={config.isolationMetric}
-                    onChange={handleChange}
-                    placeholder="100% Isolated Data"
-                    required
-                    {...getInputAriaProps("isolationMetric", "hint-isolationMetric")}
-                  />
-                  {renderFieldError("isolationMetric")}
-                  <small id="hint-isolationMetric" className="form-hint">Label: Isolated Tenant Data Sovereignty</small>
-                </div>
-              </div>
-            </div>
-            <CustomSectionManager
-              sectionId="feasibility"
-              sectionTitle="Feasibility & Metrics"
-              items={config.customItems?.feasibility || []}
-              onAdd={(type) => handleAddCustomItem("feasibility", type)}
-              onUpdate={(index, key, val) => handleUpdateCustomItem("feasibility", index, key, val)}
-              onRemove={(index) => handleRemoveCustomItem("feasibility", index)}
-              onUploadImage={(e, index) => handleUploadCustomImage(e, "feasibility", index)}
-              fieldErrors={validation.errors}
-              touchedFields={touchedFields}
-              submitAttempted={submitAttempted}
-              onFieldBlur={handleFieldBlur}
-            />
-            </>
-          )}
-
-          {/* TAB 4: Core Operational Modules (Fully Editable Form - ZERO Mock Data) */}
-          {activeTab === "modules" && (
-            <>
-            <div className="sa-card">
-              <div className="sa-card-header">
-                <Layers size={20} className="sa-icon-accent" />
-                <div>
-                  <h2>Third Page: Core Operational Modules Customization</h2>
-                  <small>Customize the titles and operational descriptions of all 6 intermediate application engines.</small>
-                </div>
-              </div>
-
-              <div className="sa-form-grid">
-                {[1, 2, 3, 4, 5, 6].map((num) => {
-                  const titleName = `module${num}Title`;
-                  const descName = `module${num}Desc`;
-                  return (
-                    <React.Fragment key={num}>
-                      <div className="sa-form-group">
-                        <label htmlFor={`field-${titleName}`}>Module {num} Title *</label>
-                        <input
-                          type="text"
-                          name={titleName}
-                          value={config[titleName]}
-                          onChange={handleChange}
-                          required
-                          {...getInputAriaProps(titleName)}
-                        />
-                        {renderFieldError(titleName)}
-                      </div>
-                      <div className="sa-form-group">
-                        <label htmlFor={`field-${descName}`}>Module {num} Highlight Description *</label>
-                        <input
-                          type="text"
-                          name={descName}
-                          value={config[descName]}
-                          onChange={handleChange}
-                          required
-                          {...getInputAriaProps(descName)}
-                        />
-                        {renderFieldError(descName)}
-                      </div>
-                    </React.Fragment>
-                  );
-                })}
-              </div>
-            </div>
-            <CustomSectionManager
-              sectionId="modules"
-              sectionTitle="Core Operational Modules"
-              items={config.customItems?.modules || []}
-              onAdd={(type) => handleAddCustomItem("modules", type)}
-              onUpdate={(index, key, val) => handleUpdateCustomItem("modules", index, key, val)}
-              onRemove={(index) => handleRemoveCustomItem("modules", index)}
-              onUploadImage={(e, index) => handleUploadCustomImage(e, "modules", index)}
-              fieldErrors={validation.errors}
-              touchedFields={touchedFields}
-              submitAttempted={submitAttempted}
-              onFieldBlur={handleFieldBlur}
-            />
-            </>
-          )}
-
-          {/* TAB 5: Client FAQ Accordion (Full Add/Edit/Delete Feasibility) */}
-          {activeTab === "faq" && (
-            <>
-            <div className="sa-card">
-              <div className="sa-card-header sa-card-header-actions">
-                <div className="sa-header-title-wrap">
-                  <HelpCircle size={20} className="sa-icon-accent" />
-                  <div>
-                    <h2>Client Frequently Asked Questions (FAQ)</h2>
-                    <small>
-                      Configure questions and answers displayed in the interactive accordion on the landing page.
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-heroStageTitleSuffix" value={config.heroStageTitleSuffix} ruleName="heroStageTitleSuffix">
+                      Right 3D Stage Card Title *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="heroStageTitleSuffix"
+                      value={config.heroStageTitleSuffix}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("heroStageTitleSuffix", "hint-heroStageTitleSuffix")}
+                    />
+                    {renderFieldError("heroStageTitleSuffix")}
+                    <small id="hint-heroStageTitleSuffix" className="form-hint">
+                      Displayed right after &ldquo;{config.brandName || "CMS Central"}&rdquo; in the 3D hero card.
                     </small>
                   </div>
+
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-heroStageSubtitle" value={config.heroStageSubtitle} ruleName="heroStageSubtitle">
+                      Right 3D Stage Subtitle *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="heroStageSubtitle"
+                      value={config.heroStageSubtitle}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("heroStageSubtitle")}
+                    />
+                    {renderFieldError("heroStageSubtitle")}
+                  </div>
                 </div>
-                <button
-                  type="button"
-                  className="sa-btn is-outline sa-add-faq-btn"
-                  onClick={handleAddFaq}
-                >
-                  <Plus size={16} /> Add New FAQ Question
-                </button>
               </div>
 
-              <div className="sa-faq-builder-list">
-                {config.faqs.length === 0 ? (
-                  <div className="sa-empty-faq-box">
-                    <p>No FAQs configured. Click &ldquo;Add New FAQ Question&rdquo; above to create one.</p>
+              <CustomSectionManager
+                sectionId="hero"
+                sectionTitle="Hero Section"
+                items={config.customItems?.hero || []}
+                onAdd={(type) => handleAddCustomItem("hero", type)}
+                onUpdate={(index, key, val) => handleUpdateCustomItem("hero", index, key, val)}
+                onRemove={(index) => handleRemoveCustomItem("hero", index)}
+                onMove={(idx, dir) => handleMoveCustomItem("hero", idx, dir)}
+                onUploadImage={(e, index) => handleUploadCustomImage(e, "hero", index)}
+                fieldErrors={validation.errors}
+                touchedFields={touchedFields}
+                submitAttempted={submitAttempted}
+                onFieldBlur={handleFieldBlur}
+              />
+            </>
+          )}
+
+          {/* TAB 3: College Modules (Collapsible Interactive Tabs) */}
+          {activeTab === "modules" && (
+            <>
+              <div className="sa-card">
+                <div className="sa-card-header sa-card-header-actions">
+                  <div className="sa-header-title-wrap">
+                    <Layers size={20} className="sa-icon-accent" />
+                    <div>
+                      <h2>College Modules Interactive Suite</h2>
+                      <small>Expand any module tab below to edit its tab label, headline, summary, capability bullets, and 3D stage panel.</small>
+                    </div>
                   </div>
-                ) : (
-                  config.faqs.map((faq, idx) => {
-                    const qKey = `faq_${idx}_question`;
-                    const aKey = `faq_${idx}_answer`;
+                  <div className="sa-row-actions">
+                    <button
+                      type="button"
+                      className="sa-btn is-outline is-compact"
+                      onClick={() => {
+                        const allOpen = MODULE_ORDER.every((m) => expandedModules[m.key]);
+                        const next = {};
+                        MODULE_ORDER.forEach((m) => { next[m.key] = !allOpen; });
+                        setExpandedModules(next);
+                      }}
+                    >
+                      {MODULE_ORDER.every((m) => expandedModules[m.key]) ? "Collapse All" : "Expand All"}
+                    </button>
+                    {renderSectionResetControl("modules")}
+                  </div>
+                </div>
+
+                <div className="sa-form-grid" style={{ marginBottom: "22px" }}>
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-modulesEyebrow" value={config.modulesEyebrow} ruleName="modulesEyebrow">
+                      Section Eyebrow *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="modulesEyebrow"
+                      value={config.modulesEyebrow}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("modulesEyebrow")}
+                    />
+                    {renderFieldError("modulesEyebrow")}
+                  </div>
+
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-modulesHeading" value={config.modulesHeading} ruleName="modulesHeading">
+                      Section Heading *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="modulesHeading"
+                      value={config.modulesHeading}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("modulesHeading")}
+                    />
+                    {renderFieldError("modulesHeading")}
+                  </div>
+
+                  <div className="sa-form-group full-width">
+                    <LabelRow htmlFor="field-modulesSubtext" value={config.modulesSubtext} ruleName="modulesSubtext">
+                      Section Subtext *
+                    </LabelRow>
+                    <textarea
+                      name="modulesSubtext"
+                      rows={2}
+                      value={config.modulesSubtext}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("modulesSubtext")}
+                    />
+                    {renderFieldError("modulesSubtext")}
+                  </div>
+                </div>
+
+                <div className="sa-subblock-stack">
+                  {MODULE_ORDER.map(({ key, label }) => {
+                    const tName = `${key}Title`;
+                    const hName = `${key}Headline`;
+                    const dName = `${key}Desc`;
+                    const stName = `${key}StageTitle`;
+                    const snName = `${key}StageNote`;
+                    const bulletsName = `${key}Bullets`;
+                    const isOpen = Boolean(expandedModules[key]);
+
+                    const modErrCount = Object.keys(validation.errors).filter(
+                      (errKey) =>
+                        (submitAttempted || touchedFields[errKey]) &&
+                        (errKey.startsWith(key) || validation.tabByKey[`__mod_${errKey}`] === key)
+                    ).length;
+
                     return (
-                      <div key={faq.id || idx} className="sa-faq-item-card">
+                      <div key={key} className={`sa-faq-item-card sa-module-accordion ${isOpen ? "is-open" : ""}`}>
+                        <button
+                          type="button"
+                          className="sa-accordion-trigger"
+                          aria-expanded={isOpen}
+                          onClick={() =>
+                            setExpandedModules((prev) => ({ ...prev, [key]: !prev[key] }))
+                          }
+                        >
+                          <div className="sa-accordion-title-group">
+                            <span className="sa-faq-badge">{label}</span>
+                            <strong className="sa-accordion-preview-title">
+                              {config[tName] || label}
+                            </strong>
+                            {modErrCount > 0 && (
+                              <span className="sa-tab-error-badge">{modErrCount}</span>
+                            )}
+                          </div>
+                          {isOpen ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
+                        </button>
+
+                        {isOpen && (
+                          <div className="sa-accordion-body">
+                            <div className="sa-form-grid">
+                              <div className="sa-form-group">
+                                <LabelRow htmlFor={`field-${tName}`} value={config[tName]} ruleName={tName}>
+                                  Tab Label *
+                                </LabelRow>
+                                <input
+                                  type="text"
+                                  name={tName}
+                                  value={config[tName]}
+                                  onChange={handleChange}
+                                  required
+                                  {...getInputAriaProps(tName)}
+                                />
+                                {renderFieldError(tName)}
+                              </div>
+
+                              <div className="sa-form-group">
+                                <LabelRow htmlFor={`field-${stName}`} value={config[stName]} ruleName={stName}>
+                                  3D Stage Title *
+                                </LabelRow>
+                                <input
+                                  type="text"
+                                  name={stName}
+                                  value={config[stName]}
+                                  onChange={handleChange}
+                                  required
+                                  {...getInputAriaProps(stName)}
+                                />
+                                {renderFieldError(stName)}
+                              </div>
+
+                              <div className="sa-form-group full-width">
+                                <LabelRow htmlFor={`field-${hName}`} value={config[hName]} ruleName={hName}>
+                                  Panel Headline *
+                                </LabelRow>
+                                <input
+                                  type="text"
+                                  name={hName}
+                                  value={config[hName]}
+                                  onChange={handleChange}
+                                  required
+                                  {...getInputAriaProps(hName)}
+                                />
+                                {renderFieldError(hName)}
+                              </div>
+
+                              <div className="sa-form-group full-width">
+                                <LabelRow htmlFor={`field-${dName}`} value={config[dName]} ruleName={dName}>
+                                  Workflow Summary *
+                                </LabelRow>
+                                <textarea
+                                  name={dName}
+                                  rows={2}
+                                  value={config[dName]}
+                                  onChange={handleChange}
+                                  required
+                                  {...getInputAriaProps(dName)}
+                                />
+                                {renderFieldError(dName)}
+                              </div>
+
+                              <div className="sa-form-group full-width">
+                                <DynamicStringListEditor
+                                  title="Key Workflow Bullets"
+                                  hint="1 to 5 bullet highlights shown inside this module tab."
+                                  prefix={`${key}Bullet`}
+                                  items={config[bulletsName] || []}
+                                  minItems={1}
+                                  maxItems={5}
+                                  maxLength={160}
+                                  placeholder="Describe a real workflow inside this module..."
+                                  itemLabel="Capability"
+                                  onChange={(next) =>
+                                    setConfig((prev) => ({ ...prev, [bulletsName]: next }))
+                                  }
+                                  fieldErrors={validation.errors}
+                                  touchedFields={touchedFields}
+                                  submitAttempted={submitAttempted}
+                                  onFieldBlur={handleFieldBlur}
+                                />
+                              </div>
+
+                              <div className="sa-form-group full-width">
+                                <LabelRow htmlFor={`field-${snName}`} value={config[snName]} ruleName={snName}>
+                                  3D Stage Note *
+                                </LabelRow>
+                                <input
+                                  type="text"
+                                  name={snName}
+                                  value={config[snName]}
+                                  onChange={handleChange}
+                                  required
+                                  {...getInputAriaProps(snName)}
+                                />
+                                {renderFieldError(snName)}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <CustomSectionManager
+                sectionId="modules"
+                sectionTitle="College Modules"
+                items={config.customItems?.modules || []}
+                onAdd={(type) => handleAddCustomItem("modules", type)}
+                onUpdate={(index, key, val) => handleUpdateCustomItem("modules", index, key, val)}
+                onRemove={(index) => handleRemoveCustomItem("modules", index)}
+                onMove={(idx, dir) => handleMoveCustomItem("modules", idx, dir)}
+                onUploadImage={(e, index) => handleUploadCustomImage(e, "modules", index)}
+                fieldErrors={validation.errors}
+                touchedFields={touchedFields}
+                submitAttempted={submitAttempted}
+                onFieldBlur={handleFieldBlur}
+              />
+            </>
+          )}
+
+          {/* TAB 4: Our Specialties (Dynamic 2-8 Card Showcase) */}
+          {activeTab === "specialties" && (
+            <>
+              <div className="sa-card">
+                <div className="sa-card-header sa-card-header-actions">
+                  <div className="sa-header-title-wrap">
+                    <ShieldCheck size={20} className="sa-icon-accent" />
+                    <div>
+                      <h2>Specialties Section &amp; Cards ({(config.specialties || []).length}/8)</h2>
+                      <small>Add, remove, reorder, and customize specialty cards displayed in the Specialties grid.</small>
+                    </div>
+                  </div>
+                  <div className="sa-row-actions">
+                    <button
+                      type="button"
+                      className="sa-btn is-outline is-compact"
+                      onClick={handleAddSpecialty}
+                      disabled={(config.specialties || []).length >= 8}
+                    >
+                      <Plus size={14} /> Add Specialty Card
+                    </button>
+                    {renderSectionResetControl("specialties")}
+                  </div>
+                </div>
+
+                <div className="sa-form-grid" style={{ marginBottom: "22px" }}>
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-specialtiesTag" value={config.specialtiesTag} ruleName="specialtiesTag">
+                      Section Eyebrow Tag *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="specialtiesTag"
+                      value={config.specialtiesTag}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("specialtiesTag")}
+                    />
+                    {renderFieldError("specialtiesTag")}
+                  </div>
+
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-specialtiesHeading" value={config.specialtiesHeading} ruleName="specialtiesHeading">
+                      Section Heading *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="specialtiesHeading"
+                      value={config.specialtiesHeading}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("specialtiesHeading")}
+                    />
+                    {renderFieldError("specialtiesHeading")}
+                  </div>
+
+                  <div className="sa-form-group full-width">
+                    <LabelRow htmlFor="field-specialtiesLead" value={config.specialtiesLead} ruleName="specialtiesLead">
+                      Section Lead Paragraph *
+                    </LabelRow>
+                    <textarea
+                      name="specialtiesLead"
+                      rows={2}
+                      value={config.specialtiesLead}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("specialtiesLead")}
+                    />
+                    {renderFieldError("specialtiesLead")}
+                  </div>
+                </div>
+
+                {renderFieldError("specialties_list")}
+
+                <div className="sa-subblock-stack" id="field-specialties_list">
+                  {(config.specialties || []).map((spec, idx) => {
+                    const tKey = `spec_${idx}_tag`;
+                    const titleKey = `spec_${idx}_title`;
+                    const dKey = `spec_${idx}_desc`;
+
+                    return (
+                      <div key={spec.id || idx} className="sa-faq-item-card">
                         <div className="sa-faq-card-top">
-                          <span className="sa-faq-badge">Question #{idx + 1}</span>
-                          <button
-                            type="button"
-                            className="sa-faq-delete-btn"
-                            onClick={() => handleRemoveFaq(idx)}
-                            title="Delete this question"
-                          >
-                            <Trash2 size={15} /> Remove
-                          </button>
+                          <span className="sa-faq-badge">Specialty Card #{idx + 1}</span>
+                          <div className="sa-row-actions">
+                            <button
+                              type="button"
+                              className="sa-icon-action-btn"
+                              onClick={() => handleMoveSpecialty(idx, -1)}
+                              disabled={idx === 0}
+                              title="Move up"
+                            >
+                              <ArrowUp size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="sa-icon-action-btn"
+                              onClick={() => handleMoveSpecialty(idx, 1)}
+                              disabled={idx === config.specialties.length - 1}
+                              title="Move down"
+                            >
+                              <ArrowDown size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="sa-faq-delete-btn"
+                              onClick={() => handleRemoveSpecialty(idx)}
+                              disabled={config.specialties.length <= 2}
+                              title={config.specialties.length <= 2 ? "Minimum 2 cards required" : "Remove card"}
+                            >
+                              <Trash2 size={14} /> Remove
+                            </button>
+                          </div>
                         </div>
 
-                        <div className="sa-form-group">
-                          <label htmlFor={`field-${qKey}`}>Question *</label>
-                          <input
-                            type="text"
-                            value={faq.question}
-                            onChange={(e) => handleFaqChange(idx, "question", e.target.value)}
-                            placeholder="e.g. Can we import our existing student rosters from Excel?"
-                            required
-                            {...getInputAriaProps(qKey)}
-                          />
-                          {renderFieldError(qKey)}
-                        </div>
+                        <div className="sa-form-grid">
+                          <div className="sa-form-group">
+                            <LabelRow htmlFor={`field-${tKey}`} value={spec.tag} max={30}>
+                              Pill Tag *
+                            </LabelRow>
+                            <input
+                              type="text"
+                              value={spec.tag}
+                              onChange={(e) => handleSpecialtyChange(idx, "tag", e.target.value)}
+                              placeholder="e.g. Isolation"
+                              required
+                              {...getInputAriaProps(tKey)}
+                            />
+                            {renderFieldError(tKey)}
+                          </div>
 
-                        <div className="sa-form-group" style={{ marginTop: "12px" }}>
-                          <label htmlFor={`field-${aKey}`}>Answer Explanation *</label>
-                          <textarea
-                            rows={3}
-                            value={faq.answer}
-                            onChange={(e) => handleFaqChange(idx, "answer", e.target.value)}
-                            placeholder="Provide a clear, reassuring answer for prospective college correspondents..."
-                            required
-                            {...getInputAriaProps(aKey)}
-                          />
-                          {renderFieldError(aKey)}
+                          <div className="sa-form-group">
+                            <LabelRow htmlFor={`field-${titleKey}`} value={spec.title} max={100}>
+                              Card Title *
+                            </LabelRow>
+                            <input
+                              type="text"
+                              value={spec.title}
+                              onChange={(e) => handleSpecialtyChange(idx, "title", e.target.value)}
+                              placeholder="e.g. Strict Multi-College & Multi-Campus Isolation"
+                              required
+                              {...getInputAriaProps(titleKey)}
+                            />
+                            {renderFieldError(titleKey)}
+                          </div>
+
+                          <div className="sa-form-group full-width">
+                            <LabelRow htmlFor={`field-${dKey}`} value={spec.description} max={320}>
+                              Card Description *
+                            </LabelRow>
+                            <textarea
+                              rows={2}
+                              value={spec.description}
+                              onChange={(e) => handleSpecialtyChange(idx, "description", e.target.value)}
+                              placeholder="Describe this architectural strength clearly..."
+                              required
+                              {...getInputAriaProps(dKey)}
+                            />
+                            {renderFieldError(dKey)}
+                          </div>
                         </div>
                       </div>
                     );
-                  })
-                )}
+                  })}
+                </div>
               </div>
-            </div>
-            <CustomSectionManager
-              sectionId="faq"
-              sectionTitle="Client FAQ Accordion"
-              items={config.customItems?.faq || []}
-              onAdd={(type) => handleAddCustomItem("faq", type)}
-              onUpdate={(index, key, val) => handleUpdateCustomItem("faq", index, key, val)}
-              onRemove={(index) => handleRemoveCustomItem("faq", index)}
-              onUploadImage={(e, index) => handleUploadCustomImage(e, "faq", index)}
-              fieldErrors={validation.errors}
-              touchedFields={touchedFields}
-              submitAttempted={submitAttempted}
-              onFieldBlur={handleFieldBlur}
-            />
+
+              <CustomSectionManager
+                sectionId="specialties"
+                sectionTitle="Specialties"
+                items={config.customItems?.specialties || []}
+                onAdd={(type) => handleAddCustomItem("specialties", type)}
+                onUpdate={(index, key, val) => handleUpdateCustomItem("specialties", index, key, val)}
+                onRemove={(index) => handleRemoveCustomItem("specialties", index)}
+                onMove={(idx, dir) => handleMoveCustomItem("specialties", idx, dir)}
+                onUploadImage={(e, index) => handleUploadCustomImage(e, "specialties", index)}
+                fieldErrors={validation.errors}
+                touchedFields={touchedFields}
+                submitAttempted={submitAttempted}
+                onFieldBlur={handleFieldBlur}
+              />
             </>
           )}
 
-          {/* TAB 6: Corporate Sales & Contact */}
+          {/* TAB 5: FAQ Accordion */}
+          {activeTab === "faq" && (
+            <>
+              <div className="sa-card">
+                <div className="sa-card-header sa-card-header-actions">
+                  <div className="sa-header-title-wrap">
+                    <HelpCircle size={20} className="sa-icon-accent" />
+                    <div>
+                      <h2>FAQ Intro Panel &amp; Rollout Highlights</h2>
+                      <small>Controls the left intro card rendered alongside the FAQ accordion.</small>
+                    </div>
+                  </div>
+                  {renderSectionResetControl("faq")}
+                </div>
+
+                <div className="sa-form-grid">
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-faqTag" value={config.faqTag} ruleName="faqTag">
+                      Section Tag *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="faqTag"
+                      value={config.faqTag}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("faqTag")}
+                    />
+                    {renderFieldError("faqTag")}
+                  </div>
+
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-faqHeading" value={config.faqHeading} ruleName="faqHeading">
+                      Section Heading *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="faqHeading"
+                      value={config.faqHeading}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("faqHeading")}
+                    />
+                    {renderFieldError("faqHeading")}
+                  </div>
+
+                  <div className="sa-form-group full-width">
+                    <LabelRow htmlFor="field-faqLead" value={config.faqLead} ruleName="faqLead">
+                      Section Lead Paragraph *
+                    </LabelRow>
+                    <textarea
+                      name="faqLead"
+                      rows={2}
+                      value={config.faqLead}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("faqLead")}
+                    />
+                    {renderFieldError("faqLead")}
+                  </div>
+
+                  <div className="sa-form-group full-width">
+                    <LabelRow htmlFor="field-faqHighlightsTitle" value={config.faqHighlightsTitle} ruleName="faqHighlightsTitle">
+                      Highlights Box Heading *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="faqHighlightsTitle"
+                      value={config.faqHighlightsTitle}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("faqHighlightsTitle")}
+                    />
+                    {renderFieldError("faqHighlightsTitle")}
+                  </div>
+
+                  <div className="sa-form-group full-width">
+                    <DynamicStringListEditor
+                      title="Rollout Highlights"
+                      hint="Add 1 to 6 checklist bullets inside the FAQ highlights box."
+                      prefix="faqHighlight"
+                      items={config.faqHighlights}
+                      minItems={1}
+                      maxItems={6}
+                      maxLength={120}
+                      placeholder="e.g. Strict campus-level isolation across branches"
+                      itemLabel="Highlight"
+                      onChange={(next) => setConfig((prev) => ({ ...prev, faqHighlights: next }))}
+                      fieldErrors={validation.errors}
+                      touchedFields={touchedFields}
+                      submitAttempted={submitAttempted}
+                      onFieldBlur={handleFieldBlur}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="sa-card">
+                <div className="sa-card-header sa-card-header-actions">
+                  <div className="sa-header-title-wrap">
+                    <HelpCircle size={20} className="sa-icon-accent" />
+                    <div>
+                      <h2>FAQ Accordion Questions ({config.faqs.length}/25)</h2>
+                      <small>Add, edit, reorder, or remove questions shown in the interactive FAQ deck.</small>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="sa-btn is-outline sa-add-faq-btn"
+                    onClick={handleAddFaq}
+                  >
+                    <Plus size={16} /> Add New FAQ Question
+                  </button>
+                </div>
+
+                {renderFieldError("faq_list")}
+
+                <div className="sa-faq-builder-list" id="field-faq_list">
+                  {config.faqs.length === 0 ? (
+                    <div className="sa-empty-faq-box">
+                      <p>No FAQs configured. Click &ldquo;Add New FAQ Question&rdquo; above to add one.</p>
+                    </div>
+                  ) : (
+                    config.faqs.map((faq, idx) => {
+                      const qKey = `faq_${idx}_question`;
+                      const aKey = `faq_${idx}_answer`;
+                      return (
+                        <div key={faq.id || idx} className="sa-faq-item-card">
+                          <div className="sa-faq-card-top">
+                            <span className="sa-faq-badge">Question #{idx + 1}</span>
+                            <div className="sa-row-actions">
+                              <button
+                                type="button"
+                                className="sa-icon-action-btn"
+                                onClick={() => handleMoveFaq(idx, -1)}
+                                disabled={idx === 0}
+                                title="Move up"
+                              >
+                                <ArrowUp size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                className="sa-icon-action-btn"
+                                onClick={() => handleMoveFaq(idx, 1)}
+                                disabled={idx === config.faqs.length - 1}
+                                title="Move down"
+                              >
+                                <ArrowDown size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                className="sa-faq-delete-btn"
+                                onClick={() => handleRemoveFaq(idx)}
+                                title="Delete this question"
+                              >
+                                <Trash2 size={15} /> Remove
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="sa-form-group">
+                            <LabelRow htmlFor={`field-${qKey}`} value={faq.question} max={250}>
+                              Question *
+                            </LabelRow>
+                            <input
+                              type="text"
+                              value={faq.question}
+                              onChange={(e) => handleFaqChange(idx, "question", e.target.value)}
+                              placeholder="e.g. Can we run multiple colleges and campus branches from one system?"
+                              required
+                              {...getInputAriaProps(qKey)}
+                            />
+                            {renderFieldError(qKey)}
+                          </div>
+
+                          <div className="sa-form-group" style={{ marginTop: "12px" }}>
+                            <LabelRow htmlFor={`field-${aKey}`} value={faq.answer} max={1200}>
+                              Answer Explanation *
+                            </LabelRow>
+                            <textarea
+                              rows={3}
+                              value={faq.answer}
+                              onChange={(e) => handleFaqChange(idx, "answer", e.target.value)}
+                              placeholder="Provide a clear, accurate answer..."
+                              required
+                              {...getInputAriaProps(aKey)}
+                            />
+                            {renderFieldError(aKey)}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+
+              <CustomSectionManager
+                sectionId="faq"
+                sectionTitle="FAQ Accordion"
+                items={config.customItems?.faq || []}
+                onAdd={(type) => handleAddCustomItem("faq", type)}
+                onUpdate={(index, key, val) => handleUpdateCustomItem("faq", index, key, val)}
+                onRemove={(index) => handleRemoveCustomItem("faq", index)}
+                onMove={(idx, dir) => handleMoveCustomItem("faq", idx, dir)}
+                onUploadImage={(e, index) => handleUploadCustomImage(e, "faq", index)}
+                fieldErrors={validation.errors}
+                touchedFields={touchedFields}
+                submitAttempted={submitAttempted}
+                onFieldBlur={handleFieldBlur}
+              />
+            </>
+          )}
+
+          {/* TAB 6: Book a Demo, WhatsApp & Footer */}
           {activeTab === "contact" && (
             <>
-            <div className="sa-card">
-              <div className="sa-card-header">
-                <Mail size={20} className="sa-icon-accent" />
-                <div>
-                  <h2>Demo Request Routing &amp; Corporate Sales Helpline</h2>
-                  <small>Official contact details displayed on the demo form, helpline desk, WhatsApp, and footer.</small>
+              <div className="sa-card">
+                <div className="sa-card-header sa-card-header-actions">
+                  <div className="sa-header-title-wrap">
+                    <Mail size={20} className="sa-icon-accent" />
+                    <div>
+                      <h2>Book a Demo Walkthrough &amp; Form Copy</h2>
+                      <small>Controls the Schedule a Walkthrough left deck and Book a Live Demo right form header.</small>
+                    </div>
+                  </div>
+                  {renderSectionResetControl("contact")}
+                </div>
+
+                <div className="sa-form-grid">
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-demoTag" value={config.demoTag} ruleName="demoTag">
+                      Walkthrough Eyebrow Tag *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="demoTag"
+                      value={config.demoTag}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("demoTag")}
+                    />
+                    {renderFieldError("demoTag")}
+                  </div>
+
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-demoHeading" value={config.demoHeading} ruleName="demoHeading">
+                      Walkthrough Heading (Optional override)
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="demoHeading"
+                      value={config.demoHeading}
+                      onChange={handleChange}
+                      placeholder={`Defaults to: See how ${config.brandName || "CMS Central"} fits your college`}
+                      {...getInputAriaProps("demoHeading")}
+                    />
+                    {renderFieldError("demoHeading")}
+                  </div>
+
+                  <div className="sa-form-group full-width">
+                    <LabelRow htmlFor="field-demoLead" value={config.demoLead} ruleName="demoLead">
+                      Walkthrough Lead Description *
+                    </LabelRow>
+                    <textarea
+                      name="demoLead"
+                      rows={2}
+                      value={config.demoLead}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("demoLead")}
+                    />
+                    {renderFieldError("demoLead")}
+                  </div>
+
+                  <div className="sa-form-group full-width">
+                    <DynamicStringListEditor
+                      title="Walkthrough Checklist Points"
+                      hint="Add 1 to 6 topics covered during live walkthrough sessions."
+                      prefix="walkthroughPoint"
+                      items={config.walkthroughPoints}
+                      minItems={1}
+                      maxItems={6}
+                      maxLength={140}
+                      placeholder="e.g. Multi-college & branch campus isolation setup"
+                      itemLabel="Point"
+                      onChange={(next) => setConfig((prev) => ({ ...prev, walkthroughPoints: next }))}
+                      fieldErrors={validation.errors}
+                      touchedFields={touchedFields}
+                      submitAttempted={submitAttempted}
+                      onFieldBlur={handleFieldBlur}
+                    />
+                  </div>
+
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-demoFormTitle" value={config.demoFormTitle} ruleName="demoFormTitle">
+                      Demo Form Card Title *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="demoFormTitle"
+                      value={config.demoFormTitle}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("demoFormTitle")}
+                    />
+                    {renderFieldError("demoFormTitle")}
+                  </div>
+
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-demoFormSubtitle" value={config.demoFormSubtitle} ruleName="demoFormSubtitle">
+                      Demo Form Subtitle (Optional override)
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="demoFormSubtitle"
+                      value={config.demoFormSubtitle}
+                      onChange={handleChange}
+                      placeholder={`Defaults to: Schedule a walkthrough of ${config.brandName || "CMS Central"} for your campus team.`}
+                      {...getInputAriaProps("demoFormSubtitle")}
+                    />
+                    {renderFieldError("demoFormSubtitle")}
+                  </div>
                 </div>
               </div>
 
-              <div className="sa-form-grid">
-                <div className="sa-form-group">
-                  <label htmlFor="field-contactPhone">Executive Sales Helpline *</label>
-                  <input
-                    type="text"
-                    name="contactPhone"
-                    value={config.contactPhone}
-                    onChange={handleChange}
-                    placeholder="+91 9908364909 / +91 9398649798"
-                    required
-                    {...getInputAriaProps("contactPhone", "hint-contactPhone")}
-                  />
-                  {renderFieldError("contactPhone")}
-                  <small id="hint-contactPhone" className="form-hint">Displayed in the direct sales desk and footer.</small>
+              <div className="sa-card">
+                <div className="sa-card-header">
+                  <Mail size={20} className="sa-icon-accent" />
+                  <div>
+                    <h2>WhatsApp Chat &amp; Onboarding Desk Details</h2>
+                    <small>At least one direct channel (WhatsApp, Helpline, or Email) is required for visitor inquiries.</small>
+                  </div>
                 </div>
 
-                <div className="sa-form-group">
-                  <label htmlFor="field-contactEmail">Official Sales &amp; Inquiries Email *</label>
-                  <input
-                    type="email"
-                    name="contactEmail"
-                    value={config.contactEmail}
-                    onChange={handleChange}
-                    placeholder="sales@cmscentral.com"
-                    required
-                    {...getInputAriaProps("contactEmail", "hint-contactEmail")}
-                  />
-                  {renderFieldError("contactEmail")}
-                  <small id="hint-contactEmail" className="form-hint">Official email displayed across the landing page.</small>
-                </div>
+                <div className="sa-form-grid">
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-whatsappNumber" value={config.whatsappNumber} ruleName="whatsappNumber">
+                      Direct WhatsApp Number
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="whatsappNumber"
+                      value={config.whatsappNumber}
+                      onChange={handleChange}
+                      placeholder="+91 9908364909"
+                      {...getInputAriaProps("whatsappNumber", "hint-whatsappNumber")}
+                    />
+                    {renderFieldError("whatsappNumber")}
+                    <small id="hint-whatsappNumber" className="form-hint">
+                      Powers the floating WhatsApp button &amp; Direct WhatsApp Chat card (opens wa.me).
+                    </small>
+                  </div>
 
-                <div className="sa-form-group">
-                  <label htmlFor="field-whatsappNumber">Direct WhatsApp Consultation Number</label>
-                  <input
-                    type="text"
-                    name="whatsappNumber"
-                    value={config.whatsappNumber}
-                    onChange={handleChange}
-                    placeholder="+91 9908364909"
-                    {...getInputAriaProps("whatsappNumber", "hint-whatsappNumber")}
-                  />
-                  {renderFieldError("whatsappNumber")}
-                  <small id="hint-whatsappNumber" className="form-hint">Enables 1-click WhatsApp consultation desk and floating pill.</small>
-                </div>
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-whatsappMessage" value={config.whatsappMessage} ruleName="whatsappMessage">
+                      WhatsApp Greeting Message
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="whatsappMessage"
+                      value={config.whatsappMessage}
+                      onChange={handleChange}
+                      placeholder="Hello, I would like a walkthrough of CMS Central for our college."
+                      {...getInputAriaProps("whatsappMessage", "hint-whatsappMessage")}
+                    />
+                    {renderFieldError("whatsappMessage")}
+                    <small id="hint-whatsappMessage" className="form-hint">
+                      Required (5–300 chars) when a WhatsApp number is configured.
+                    </small>
+                  </div>
 
-                <div className="sa-form-group">
-                  <label htmlFor="field-whatsappMessage">WhatsApp Default Greeting Message</label>
-                  <input
-                    type="text"
-                    name="whatsappMessage"
-                    value={config.whatsappMessage}
-                    onChange={handleChange}
-                    placeholder="Hello, I am interested in scheduling a 1-on-1 demo of CMS Central for our Intermediate College."
-                    {...getInputAriaProps("whatsappMessage", "hint-whatsappMessage")}
-                  />
-                  {renderFieldError("whatsappMessage")}
-                  <small id="hint-whatsappMessage" className="form-hint">Pre-filled text when a college client taps WhatsApp.</small>
-                </div>
+                  {waPreviewUrl && (
+                    <div className="sa-form-group full-width">
+                      <div className="sa-wa-preview-bar">
+                        <span>Live WhatsApp Deep Link:</span>
+                        <a href={waPreviewUrl} target="_blank" rel="noopener noreferrer">
+                          {waPreviewUrl} <ExternalLink size={13} />
+                        </a>
+                      </div>
+                    </div>
+                  )}
 
-                <div className="sa-form-group full-width">
-                  <label htmlFor="field-contactAddress">Corporate Headquarters / Registered Address *</label>
-                  <input
-                    type="text"
-                    name="contactAddress"
-                    value={config.contactAddress}
-                    onChange={handleChange}
-                    placeholder="Educational Tech District, Hyderabad / Vijayawada"
-                    required
-                    {...getInputAriaProps("contactAddress")}
-                  />
-                  {renderFieldError("contactAddress")}
-                </div>
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-contactPhone" value={config.contactPhone} ruleName="contactPhone">
+                      Onboarding Helpline (Optional)
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="contactPhone"
+                      value={config.contactPhone}
+                      onChange={handleChange}
+                      placeholder="e.g. +91 9908364909 (optional)"
+                      {...getInputAriaProps("contactPhone", "hint-contactPhone")}
+                    />
+                    {renderFieldError("contactPhone")}
+                    <small id="hint-contactPhone" className="form-hint">
+                      10–15 digit phone number(s). Leave blank to omit from Onboarding Desk &amp; Footer.
+                    </small>
+                  </div>
 
-                <div className="sa-form-group full-width">
-                  <label htmlFor="field-officeHours">Support &amp; Operational Desk Hours *</label>
-                  <input
-                    type="text"
-                    name="officeHours"
-                    value={config.officeHours}
-                    onChange={handleChange}
-                    placeholder="Monday – Saturday: 9:00 AM – 6:00 PM IST"
-                    required
-                    {...getInputAriaProps("officeHours")}
-                  />
-                  {renderFieldError("officeHours")}
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-contactEmail" value={config.contactEmail} ruleName="contactEmail">
+                      Onboarding Desk Email (Optional)
+                    </LabelRow>
+                    <input
+                      type="email"
+                      name="contactEmail"
+                      value={config.contactEmail}
+                      onChange={handleChange}
+                      placeholder="e.g. onboarding@cmscentral.com (optional)"
+                      {...getInputAriaProps("contactEmail", "hint-contactEmail")}
+                    />
+                    {renderFieldError("contactEmail")}
+                    <small id="hint-contactEmail" className="form-hint">
+                      Shown on Onboarding Desk, Privacy modal, and Footer when provided.
+                    </small>
+                  </div>
+
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-contactAddress" value={config.contactAddress} ruleName="contactAddress">
+                      Office Address (Optional)
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="contactAddress"
+                      value={config.contactAddress}
+                      onChange={handleChange}
+                      placeholder="Leave blank if hidden in Footer"
+                      {...getInputAriaProps("contactAddress")}
+                    />
+                    {renderFieldError("contactAddress")}
+                  </div>
+
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-officeHours" value={config.officeHours} ruleName="officeHours">
+                      Support Hours (Optional)
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="officeHours"
+                      value={config.officeHours}
+                      onChange={handleChange}
+                      placeholder="e.g. Mon – Sat: 9:00 AM – 6:00 PM IST"
+                      {...getInputAriaProps("officeHours")}
+                    />
+                    {renderFieldError("officeHours")}
+                  </div>
                 </div>
               </div>
-            </div>
-            <CustomSectionManager
-              sectionId="contact"
-              sectionTitle="Corporate Sales & Contact"
-              items={config.customItems?.contact || []}
-              onAdd={(type) => handleAddCustomItem("contact", type)}
-              onUpdate={(index, key, val) => handleUpdateCustomItem("contact", index, key, val)}
-              onRemove={(index) => handleRemoveCustomItem("contact", index)}
-              onUploadImage={(e, index) => handleUploadCustomImage(e, "contact", index)}
-              fieldErrors={validation.errors}
-              touchedFields={touchedFields}
-              submitAttempted={submitAttempted}
-              onFieldBlur={handleFieldBlur}
-            />
+
+              <div className="sa-card">
+                <div className="sa-card-header">
+                  <Layers size={20} className="sa-icon-accent" />
+                  <div>
+                    <h2>Footer Summary &amp; Copyright</h2>
+                    <small>Controls the multi-column SaaS footer brand description and bottom copyright note.</small>
+                  </div>
+                </div>
+
+                <div className="sa-form-grid">
+                  <div className="sa-form-group full-width">
+                    <LabelRow htmlFor="field-footerTagline" value={config.footerTagline} ruleName="footerTagline">
+                      Footer Brand Description *
+                    </LabelRow>
+                    <textarea
+                      name="footerTagline"
+                      rows={3}
+                      value={config.footerTagline}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("footerTagline")}
+                    />
+                    {renderFieldError("footerTagline")}
+                  </div>
+
+                  <div className="sa-form-group full-width">
+                    <LabelRow htmlFor="field-footerCopyrightNote" value={config.footerCopyrightNote} ruleName="footerCopyrightNote">
+                      Copyright Bar Tagline *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="footerCopyrightNote"
+                      value={config.footerCopyrightNote}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("footerCopyrightNote", "hint-footerCopyrightNote")}
+                    />
+                    {renderFieldError("footerCopyrightNote")}
+                    <small id="hint-footerCopyrightNote" className="form-hint">
+                      Live preview: &copy; {new Date().getFullYear()} {config.brandName || "CMS Central"}.{" "}
+                      {config.footerCopyrightNote || "Built for real college operations."}
+                    </small>
+                  </div>
+                </div>
+              </div>
+
+              <CustomSectionManager
+                sectionId="contact"
+                sectionTitle="Demo & Contact"
+                items={config.customItems?.contact || []}
+                onAdd={(type) => handleAddCustomItem("contact", type)}
+                onUpdate={(index, key, val) => handleUpdateCustomItem("contact", index, key, val)}
+                onRemove={(index) => handleRemoveCustomItem("contact", index)}
+                onMove={(idx, dir) => handleMoveCustomItem("contact", idx, dir)}
+                onUploadImage={(e, index) => handleUploadCustomImage(e, "contact", index)}
+                fieldErrors={validation.errors}
+                touchedFields={touchedFields}
+                submitAttempted={submitAttempted}
+                onFieldBlur={handleFieldBlur}
+              />
             </>
           )}
         </form>
+      )}
+
+      {/* Sticky Bottom Save Bar when Unsaved Changes Exist */}
+      {isDirty && !loading && (
+        <div className="sa-sticky-save-bar" role="region" aria-label="Unsaved configuration changes">
+          <div className="sa-sticky-save-info">
+            <span className="sa-dirty-dot" aria-hidden="true" />
+            <span>
+              You have unsaved landing page changes
+              {errorEntries.length > 0 && submitAttempted ? ` (${errorEntries.length} issues to fix)` : "."}
+            </span>
+          </div>
+          <div className="sa-sticky-save-actions">
+            <button type="button" className="sa-btn is-outline is-compact" onClick={handleDiscardChanges}>
+              Discard Changes
+            </button>
+            <button
+              type="button"
+              className="sa-btn is-primary is-compact"
+              onClick={handleSave}
+              disabled={saving}
+            >
+              {saving ? <RefreshCw className="animate-spin" size={14} /> : <Save size={14} />}
+              {saving ? "Publishing..." : "Save & Publish"}
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

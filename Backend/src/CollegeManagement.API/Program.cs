@@ -362,6 +362,7 @@ builder.Services.AddHttpClient("GeminiChatbot", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(30);
 });
+builder.Services.AddSingleton<IChatbotNlpService, ChatbotNlpService>();
 builder.Services.AddScoped<IWebSearchService, WebSearchService>();
 builder.Services.AddScoped<IChatModerationService, ChatModerationService>();
 builder.Services.AddScoped<IChatbotService, ChatbotService>();
@@ -432,6 +433,7 @@ builder.Services.AddScoped<IPaymentSettlementService, PaymentSettlementService>(
 builder.Services.AddScoped<IPaymentProofStorageService, PaymentProofStorageService>();
 builder.Services.AddScoped<IPaymentUtrVerificationService, PaymentUtrVerificationService>();
 builder.Services.AddScoped<IPaymentLedgerService, PaymentLedgerService>();
+builder.Services.AddScoped<IPdfBrandingService, PdfBrandingService>();
 builder.Services.AddScoped<IFeeReceiptPdfService, FeeReceiptPdfService>();
 builder.Services.AddSingleton<CollegeManagement.API.Services.Implementations.PaymentEmailDispatchSignal>();
 builder.Services.AddScoped<IPaymentEmailOutboxService, PaymentEmailOutboxService>();
@@ -683,6 +685,8 @@ builder.Services.AddAuthorization(options =>
         policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Manager", "Canteen Admin"));
     options.AddPolicy("RequireStrictCanteenAdmin", policy =>
         policy.RequireRole("Canteen Manager", "Canteen Admin"));
+    options.AddPolicy("RequireCanteenMenuAccess", policy =>
+        policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Manager", "Canteen Admin", "Canteen Chef", "Canteen Staff"));
     options.AddPolicy("RequireCanteenStaffOrAdmin", policy =>
         policy.RequireRole("Super Admin", "Admin", "Principal", "Canteen Manager", "Canteen Admin", "Canteen Chef", "Canteen Staff", "Cashier", "Staff"));
     options.AddPolicy("RequireCanteenCashierOrAdmin", policy =>

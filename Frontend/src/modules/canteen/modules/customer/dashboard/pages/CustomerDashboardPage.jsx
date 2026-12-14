@@ -12,7 +12,8 @@ import {
   UtensilsCrossed,
   X,
   Zap,
-  ArrowRight
+  ArrowRight,
+  Store
 } from 'lucide-react';
 import { useAuth } from '../../../../app/providers/AuthProvider';
 import { useTheme } from '../../../../hooks/useTheme';
@@ -30,7 +31,9 @@ export const CustomerDashboardPage = () => {
   const { user } = useAuth();
   const { isDark } = useTheme();
   const {
+    canteens = [],
     selectedOutlet,
+    setSelectedOutlet,
     allFoodItems = [],
     categories = [],
     selectedCategory,
@@ -519,46 +522,43 @@ export const CustomerDashboardPage = () => {
           )}
         </button>
 
-        {/* Dietary Filter Segmented Control - Small, Compact & Theme Based */}
+        {/* Canteen Outlet Selector - Default First Outlet & Persists on Refresh */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)' }}>Diet:</span>
-          <div style={{
-            display: 'inline-flex',
-            backgroundColor: 'var(--bg-app)',
-            padding: '2px',
-            borderRadius: '9999px',
-            border: '1px solid var(--border-color)',
-            gap: '2px'
-          }}>
-            {[
-              { id: 'ALL', label: 'All', activeBg: isDark ? '#334155' : '#1e293b', activeColor: '#ffffff', activeBorder: isDark ? '#475569' : '#1e293b' },
-              { id: 'VEG', label: '• Veg Only', activeBg: '#16a34a', activeColor: '#ffffff', activeBorder: '#16a34a', idleColor: '#16a34a' },
-              { id: 'NON_VEG', label: '▲ Non-Veg', activeBg: '#dc2626', activeColor: '#ffffff', activeBorder: '#dc2626', idleColor: '#dc2626' }
-            ].map((diet) => {
-              const isSelected = selectedDiet === diet.id;
-              return (
-                <button
-                  key={diet.id}
-                  type="button"
-                  onClick={() => handleDietSelect(diet.id)}
-                  style={{
-                    border: isSelected ? `1px solid ${diet.activeBorder}` : '1px solid transparent',
-                    borderRadius: '9999px',
-                    padding: '4px 10px',
-                    fontSize: '11px',
-                    fontWeight: isSelected ? 800 : 600,
-                    cursor: 'pointer',
-                    backgroundColor: isSelected ? diet.activeBg : 'transparent',
-                    color: isSelected ? diet.activeColor : (diet.idleColor || 'var(--text-secondary)'),
-                    boxShadow: isSelected ? '0 1px 3px rgba(0,0,0,0.15)' : 'none',
-                    transition: 'all 0.15s ease'
-                  }}
-                >
-                  {diet.label}
-                </button>
-              );
-            })}
-          </div>
+          <Store size={14} style={{ color: 'var(--color-accent)', flexShrink: 0 }} />
+          <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-secondary)' }}>Outlet:</span>
+          <select
+            aria-label="Select Canteen Outlet"
+            value={String(selectedOutlet?.id || canteens[0]?.id || '')}
+            onChange={(e) => {
+              const target = canteens.find((c) => String(c.id) === String(e.target.value));
+              if (target && setSelectedOutlet) {
+                setSelectedOutlet(target);
+              }
+            }}
+            style={{
+              height: '32px',
+              padding: '0 26px 0 10px',
+              borderRadius: '9999px',
+              border: '1px solid var(--border-color)',
+              backgroundColor: 'var(--bg-app)',
+              color: 'var(--text-primary)',
+              fontSize: '12px',
+              fontWeight: 700,
+              cursor: 'pointer',
+              outline: 'none',
+              maxWidth: '190px'
+            }}
+          >
+            {canteens.length === 0 ? (
+              <option value="">Loading outlets...</option>
+            ) : (
+              canteens.map((c) => (
+                <option key={c.id} value={String(c.id)}>
+                  {c.name}
+                </option>
+              ))
+            )}
+          </select>
         </div>
       </div>
 

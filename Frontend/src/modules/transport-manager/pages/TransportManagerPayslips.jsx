@@ -1,6 +1,7 @@
 import { SkeletonRow } from "@/shared/components/Skeleton.jsx";
 import { useTransportNavigation, useTransportRouteValue, useTransportRecord } from "../TransportManagerContext.jsx";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import PdfBrandingHeader from "@/components/common/PdfBrandingHeader.jsx";
 import {
   Wallet,
   Calendar,
@@ -380,15 +381,11 @@ export default function TransportManagerPayslips() {
 
             <div className="cms-modal-body">
               {/* Institution & Staff Details */}
-              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 16, borderBottom: "1px solid var(--cms-border)", paddingBottom: 12 }}>
-                <div>
-                  <h4 style={{ margin: "0 0 2px", fontSize: 15, fontWeight: 700 }}>Pirnav Colleges</h4>
-                  <span style={{ fontSize: 12, color: "var(--cms-muted)" }}>Transport Operations Division</span>
-                </div>
-                <div style={{ textAlign: "right" }}>
-                  <div style={{ fontSize: 13, fontWeight: 700 }}>{viewingPayslip.employeeName || profileData.name || "muzan kibutsuzi"}</div>
-                  <span style={{ fontSize: 12, color: "var(--cms-muted)" }}>{viewingPayslip.designation || profileData.role || "Transport Manager"} ({viewingPayslip.employeeId || effectiveEmployeeId})</span>
-                </div>
+              <div style={{ marginBottom: 16 }}>
+                <PdfBrandingHeader
+                  documentTitle={viewingPayslip.employeeName || profileData.name || "Employee"}
+                  documentSubtitle={`${viewingPayslip.designation || profileData.role || "Transport Manager"} (${viewingPayslip.employeeId || effectiveEmployeeId})`}
+                />
               </div>
 
               {/* Earnings & Deductions Tables */}

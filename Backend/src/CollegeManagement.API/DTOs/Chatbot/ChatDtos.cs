@@ -11,6 +11,8 @@ public class ChatMessageRequestDto
 
     public bool WebSearch { get; set; } = false;
 
+    public int? EditUserTurnIndex { get; set; }
+
     public ChatPageContextDto? PageContext { get; set; }
 
     public List<ChatTurnDto>? History { get; set; }
@@ -41,6 +43,13 @@ public class ChatPageContextDto
     public string? PageTitle { get; set; }
     public string? SubjectName { get; set; }
     public string? TopicTitle { get; set; }
+    public int? CampusId { get; set; }
+    public string? CampusName { get; set; }
+    public int? AcademicYearId { get; set; }
+    public string? AcademicYearName { get; set; }
+    public string? BoardName { get; set; }
+    [MaxLength(4000)]
+    public string? ScreenSummary { get; set; }
 }
 
 public class ChatTurnDto

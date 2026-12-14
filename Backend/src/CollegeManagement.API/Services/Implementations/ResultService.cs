@@ -7,6 +7,7 @@ using AutoMapper;
 using CollegeManagement.API.DTOs.Result;
 using CollegeManagement.API.Exceptions;
 using CollegeManagement.API.Repositories.Interfaces;
+using CollegeManagement.API.Services.Exports;
 using CollegeManagement.API.Services.Interfaces;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
@@ -28,6 +29,7 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly IEvaluationRepository _evaluationRepository;
         private readonly IMapper _mapper;
         private readonly IMemoryCache _cache;
+        private readonly IPdfBrandingService _pdfBrandingService;
         private readonly ILogger<ResultService> _logger;
 
         // Track cache keys for targeted invalidation
@@ -42,6 +44,7 @@ namespace CollegeManagement.API.Services.Implementations
             IEvaluationRepository evaluationRepository,
             IMapper mapper,
             IMemoryCache cache,
+            IPdfBrandingService pdfBrandingService,
             ILogger<ResultService> logger)
         {
             _resultRepository = resultRepository;
@@ -49,6 +52,7 @@ namespace CollegeManagement.API.Services.Implementations
             _evaluationRepository = evaluationRepository;
             _mapper = mapper;
             _cache = cache;
+            _pdfBrandingService = pdfBrandingService;
             _logger = logger;
         }
 
@@ -524,6 +528,7 @@ namespace CollegeManagement.API.Services.Implementations
             int groupId,
             int examId)
         {
+            var branding = await _pdfBrandingService.ResolveAsync();
             var memo = await GetStudentMemoAsync(studentId, examId);
             if (memo != null)
             {
@@ -534,7 +539,15 @@ namespace CollegeManagement.API.Services.Implementations
                         page.Size(PageSizes.A4);
                         page.Margin(25);
 
-                        page.Header().AlignCenter().Text("STUDENT MARKS MEMO").FontSize(18).Bold();
+                        page.Header().Element(h =>
+                            PdfBrandingHeaderHelper.ComposeHeader(h, branding, new PdfBrandingHeaderOptions
+                            {
+                                LogoMaxSize = 36f,
+                                FontSize = 15f,
+                                PrimaryColorHex = "#1E3A8A",
+                                RightBadgeTitle = "STUDENT MARKS MEMO",
+                                RightBadgeSubtitle = $"Printed on {DateTime.Now:dd-MM-yyyy HH:mm}"
+                            }));
 
                         page.Content().Column(col =>
                         {

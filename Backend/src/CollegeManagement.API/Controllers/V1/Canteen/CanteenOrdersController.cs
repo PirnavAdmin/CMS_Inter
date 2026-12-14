@@ -225,7 +225,14 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                     }
                 }
                 var userName = User.ResolveUserName();
-                var updated = await _orderService.CancelOrderAsync(id, dto, campusId, userName);
+                var role = User.ResolveUserRole();
+                bool isCustomerSelfCancel =
+                    !role.Contains("Admin", StringComparison.OrdinalIgnoreCase) &&
+                    !role.Contains("Manager", StringComparison.OrdinalIgnoreCase) &&
+                    !role.Contains("Cashier", StringComparison.OrdinalIgnoreCase) &&
+                    !role.Contains("Chef", StringComparison.OrdinalIgnoreCase) &&
+                    !role.Contains("Canteen", StringComparison.OrdinalIgnoreCase);
+                var updated = await _orderService.CancelOrderAsync(id, dto, campusId, userName, isCustomerSelfCancel);
                 return Ok(CanteenApiResponse<OrderDto>.SuccessResponse(updated, "Order cancelled successfully."));
             }
             catch (KeyNotFoundException ex)

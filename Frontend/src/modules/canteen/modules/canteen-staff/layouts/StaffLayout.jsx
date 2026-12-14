@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 import { Boxes } from 'lucide-react';
 import DashboardLayout from '@/shared/layouts/DashboardLayout/DashboardLayout.jsx';
 import dashboardIcon from '@/assets/sidebar-3d/dashboard.png';
+import subjectsIcon from '@/assets/sidebar-3d/subjects.png';
 import attendanceIcon from '@/assets/dashboard-3d/mark-attendance.png';
 import marksEvaluationIcon from '@/assets/sidebar-3d/marks-evaluation.png';
 import timetableIcon from '@/assets/sidebar-3d/timetable.png';
@@ -13,11 +14,13 @@ import staffIcon from '@/assets/dashboard-3d/teaching-staff.png';
 import boardAcademicYearIcon from '@/assets/sidebar-3d/board-academic-year.png';
 import { STAFF_NAV_CONFIG } from '../constants/staffNavigation';
 import StaffOrderNotificationCard from '../components/StaffOrderNotificationCard';
+import { CanteenNavbarOutletPill } from '../../../components/common/CanteenNavbarOutletPill';
 
 const STAFF_ICON_MAP = {
   LayoutDashboard: dashboardIcon,
   ClipboardList: attendanceIcon,
   Flame: marksEvaluationIcon,
+  UtensilsCrossed: subjectsIcon,
   Boxes,
   AlertTriangle: timetableIcon,
   CalendarCheck: { src: managementIconsSprite, position: '50% 0%' },
@@ -47,6 +50,7 @@ export const StaffLayout = () => {
       profilePath="/canteen-staff-dashboard/profile"
       settingsPath="/canteen-staff-dashboard/settings"
       showBoardSelector={false}
+      extraSelectorsSlot={<CanteenNavbarOutletPill allowSwitch />}
       hidePageHeader
     >
       <div className="canteen-staff-cms-content">

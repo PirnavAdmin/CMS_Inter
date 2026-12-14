@@ -8,13 +8,19 @@ const SaaSFooter = ({
   brandLogoUrl = "",
   portalButtonText = "Login",
   contactConfig,
+  footerConfig,
   onOpenPrivacy,
 }) => {
   const c = contactConfig || {};
+  const f = footerConfig || {};
   const email = c.email || c.salesEmail || "";
   const phone = c.helpline || c.phone || "";
   const address = c.address || "";
   const hours = c.hours || "";
+  const tagline =
+    f.tagline?.trim() ||
+    "Multi-college and multi-campus management software supporting MPC, BiPC, CEC, MEC, and HEC academic groups, fee ledgers, moderated exam workflows, and campus portals.";
+  const copyrightNote = f.copyrightNote?.trim() || "Built for real college operations.";
   const year = new Date().getFullYear();
 
   const loginLabel =
@@ -37,9 +43,7 @@ const SaaSFooter = ({
               </div>
               <span>{brandName}</span>
             </div>
-            <p className="footer-tagline">
-              Multi-college and multi-campus management software supporting MPC, BiPC, CEC, MEC, and HEC academic groups, fee ledgers, moderated exam workflows, and campus portals.
-            </p>
+            <p className="footer-tagline">{tagline}</p>
             {(email || phone || address || hours) ? (
               <div className="footer-contact-items">
                 {email && (
@@ -139,7 +143,7 @@ const SaaSFooter = ({
 
         <div className="footer-bottom-bar">
           <span>
-            &copy; {year} {brandName}. Built for real college operations.
+            &copy; {year} {brandName}. {copyrightNote}
           </span>
           <div className="footer-security-pills">
             <span>

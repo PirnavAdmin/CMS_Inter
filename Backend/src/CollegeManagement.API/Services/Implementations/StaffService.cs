@@ -58,6 +58,8 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly Microsoft.AspNetCore.Http.IHttpContextAccessor? _httpContextAccessor;
         private readonly ITenantCatalogService? _tenantCatalogService;
         private readonly ITenantContext? _tenantContext;
+        private readonly IUserEmailSyncService? _userEmailSyncService;
+        private readonly IPdfBrandingService? _pdfBrandingService;
 
         private const decimal HoursPerClassPeriod = 1.0m;
         private const long MaxPhotoFileSizeBytes = 5 * 1024 * 1024; // 5 MB
@@ -86,7 +88,9 @@ namespace CollegeManagement.API.Services.Implementations
             IAuditLoggingService auditLogger,
             Microsoft.AspNetCore.Http.IHttpContextAccessor? httpContextAccessor = null,
             ITenantCatalogService? tenantCatalogService = null,
-            ITenantContext? tenantContext = null)
+            ITenantContext? tenantContext = null,
+            IUserEmailSyncService? userEmailSyncService = null,
+            IPdfBrandingService? pdfBrandingService = null)
         {
             _staffRepository = staffRepository;
             _allocationRepository = allocationRepository;
@@ -109,6 +113,8 @@ namespace CollegeManagement.API.Services.Implementations
             _httpContextAccessor = httpContextAccessor;
             _tenantCatalogService = tenantCatalogService;
             _tenantContext = tenantContext;
+            _userEmailSyncService = userEmailSyncService;
+            _pdfBrandingService = pdfBrandingService;
         }
 
         private async Task<int?> ResolveEffectiveCollegeIdAsync(int? campusId = null)
@@ -607,30 +613,42 @@ namespace CollegeManagement.API.Services.Implementations
             return MapToFullProfileDto(staff);
         }
 
-        public async Task<string> GetNextEmployeeIdAsync(string staffType, int campusId = 1)
+        public async Task<string> GetNextEmployeeIdAsync(string staffType, int? campusId = null)
         {
+            int? resolvedCampusId = campusId.HasValue && campusId.Value > 0 ? campusId.Value : null;
             var isTeaching = !string.Equals(staffType?.Replace("-", ""), "NonTeaching", StringComparison.OrdinalIgnoreCase);
             var seriesCode = isTeaching ? "TEACHING_STAFF_ID" : "NON_TEACHING_STAFF_ID";
-            var generatedDto = await _numberSeriesService.GenerateNextNumberAsync(seriesCode, null, campusId);
-            
+            var ctx = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
+            {
+                CampusId = resolvedCampusId,
+                Type = staffType
+            };
+            var generatedDto = await _numberSeriesService.GenerateNextNumberAsync(seriesCode, ctx, resolvedCampusId);
+
             if (generatedDto != null && !string.IsNullOrWhiteSpace(generatedDto.GeneratedNumber))
             {
                 return generatedDto.GeneratedNumber;
             }
-            return await _staffRepository.GenerateNextEmployeeIdAsync(staffType, campusId);
+            return await _staffRepository.GenerateNextEmployeeIdAsync(staffType, resolvedCampusId ?? 0);
         }
 
-        public async Task<string> GetNextEmployeeIdPreviewAsync(string staffType, int campusId = 1)
+        public async Task<string> GetNextEmployeeIdPreviewAsync(string staffType, int? campusId = null)
         {
+            int? resolvedCampusId = campusId.HasValue && campusId.Value > 0 ? campusId.Value : null;
             var isTeaching = !string.Equals(staffType?.Replace("-", ""), "NonTeaching", StringComparison.OrdinalIgnoreCase);
             var seriesCode = isTeaching ? "TEACHING_STAFF_ID" : "NON_TEACHING_STAFF_ID";
-            var preview = await _numberSeriesService.GetLivePreviewAsync(seriesCode, campusId: campusId);
-            
+            var ctx = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
+            {
+                CampusId = resolvedCampusId,
+                Type = staffType
+            };
+            var preview = await _numberSeriesService.GetLivePreviewAsync(seriesCode, campusId: resolvedCampusId, context: ctx);
+
             if (!string.IsNullOrWhiteSpace(preview) && preview != "0")
             {
                 return preview;
             }
-            return await _staffRepository.GenerateNextEmployeeIdAsync(staffType, campusId);
+            return await _staffRepository.GenerateNextEmployeeIdAsync(staffType, resolvedCampusId ?? 0);
         }
 
         public async Task<StaffDashboardStatsDto> GetDashboardStatsAsync(int? boardId = null, int? campusId = null)
@@ -987,8 +1005,16 @@ namespace CollegeManagement.API.Services.Implementations
                 }
 
                 // 2. Auto generate Employee ID if not supplied, or atomically advance series sequence when matching active series
+                var staffSeriesContext = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
+                {
+                    CampusId = targetCampusId,
+                    Dept = staff.Department?.Trim(),
+                    Desig = staff.Designation?.Trim(),
+                    Type = staffType,
+                    Staff = $"{staff.FirstName} {staff.LastName}".Trim()
+                };
                 var seriesConfig = await _numberSeriesService.GetSeriesByCodeAsync(activeSeriesCode, targetCampusId);
-                var currentSeriesPreview = await _numberSeriesService.GetLivePreviewAsync(activeSeriesCode, campusId: targetCampusId);
+                var currentSeriesPreview = await _numberSeriesService.GetLivePreviewAsync(activeSeriesCode, campusId: targetCampusId, context: staffSeriesContext);
                 bool shouldUseAutoSeries = string.IsNullOrWhiteSpace(employeeId)
                     || string.Equals(employeeId, currentSeriesPreview, StringComparison.OrdinalIgnoreCase)
                     || (seriesConfig != null && !string.IsNullOrWhiteSpace(seriesConfig.Prefix) && employeeId.StartsWith(seriesConfig.Prefix, StringComparison.OrdinalIgnoreCase));
@@ -998,7 +1024,7 @@ namespace CollegeManagement.API.Services.Implementations
                     bool assigned = false;
                     for (int attempt = 0; attempt < 50; attempt++)
                     {
-                        var generatedDto = await _numberSeriesService.GenerateNextNumberAsync(activeSeriesCode, null, targetCampusId);
+                        var generatedDto = await _numberSeriesService.GenerateNextNumberAsync(activeSeriesCode, staffSeriesContext, targetCampusId);
                         if (generatedDto != null && !string.IsNullOrWhiteSpace(generatedDto.GeneratedNumber))
                         {
                             employeeId = generatedDto.GeneratedNumber;
@@ -2888,7 +2914,13 @@ namespace CollegeManagement.API.Services.Implementations
             var profile = await GetStaffProfileFullAsync(id);
             var fullName = string.IsNullOrWhiteSpace(profile.MiddleName) ? $"{profile.FirstName} {profile.LastName}".Trim() : $"{profile.FirstName} {profile.MiddleName} {profile.LastName}".Trim();
 
-            var institutionName = _configuration["InstitutionSettings:InstitutionName"] ?? (!string.IsNullOrWhiteSpace(profile.BoardName) ? profile.BoardName : "College Management System");
+            if (_pdfBrandingService == null)
+            {
+                throw new InvalidOperationException("PDF branding service is not configured.");
+            }
+
+            var branding = await _pdfBrandingService.ResolveAsync(campusId: profile.CampusId);
+            var institutionName = branding.CollegeName;
 
             var doc = Document.Create(container =>
             {
@@ -2903,15 +2935,19 @@ namespace CollegeManagement.API.Services.Implementations
                     {
                         col.Item().Row(r =>
                         {
-                            r.RelativeItem().Column(c =>
+                            r.RelativeItem().Element(left =>
+                                CollegeManagement.API.Services.Exports.PdfBrandingHeaderHelper.ComposeHeader(left, branding, new CollegeManagement.API.Services.Exports.PdfBrandingHeaderOptions
+                                {
+                                    LogoMaxSize = 36f,
+                                    FontSize = 15.5f,
+                                    PrimaryColorHex = "#15803D",
+                                    ShowBottomBorder = false
+                                }));
+                            r.ConstantItem(150).AlignRight().Column(c =>
                             {
-                                c.Item().Text(institutionName.ToUpperInvariant()).Bold().FontSize(18).FontColor(Colors.Green.Darken2);
-                                c.Item().Text("Staff Member Official Profile Summary").FontSize(10).FontColor(Colors.Grey.Darken1);
-                            });
-                            r.ConstantItem(120).AlignRight().Column(c =>
-                            {
-                                c.Item().Text($"Employee ID: {profile.EmployeeId}").Bold().FontSize(10);
-                                c.Item().Text($"Status: {profile.Status}").FontColor(Colors.Green.Darken1);
+                                c.Item().AlignRight().Text("Staff Official Profile Summary").Bold().FontSize(9.5f).FontColor("#15803D");
+                                c.Item().AlignRight().Text($"Employee ID: {profile.EmployeeId}").Bold().FontSize(9.5f);
+                                c.Item().AlignRight().Text($"Status: {profile.Status}").FontColor(Colors.Green.Darken1);
                             });
                         });
                         col.Item().PaddingTop(5).PaddingBottom(10).LineHorizontal(1).LineColor(Colors.Grey.Lighten1);
@@ -3106,17 +3142,27 @@ namespace CollegeManagement.API.Services.Implementations
             }
             var payroll = await GetStaffPayrollDetailsAsync(id);
 
-            // 2. Reuse already allocated OfferLetterNumber, or generate atomically only if not yet assigned
-            string offerNo = staff?.OfferLetterNumber ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(offerNo))
-            {
-                var numRes = await _numberSeriesService.GenerateNextNumberAsync("OFFER_LETTER_NO", campusId: profile.CampusId);
-                offerNo = numRes?.GeneratedNumber ?? $"PC-OL/{DateTime.UtcNow.Year}/{profile.EmployeeId}";
-            }
-
             string staffFullName = string.IsNullOrWhiteSpace(profile.MiddleName)
                 ? $"{profile.FirstName} {profile.LastName}".Trim()
                 : $"{profile.FirstName} {profile.MiddleName} {profile.LastName}".Trim();
+
+            // 2. Reuse already allocated OfferLetterNumber, or generate atomically only if not yet assigned
+            string offerNo = staff?.OfferLetterNumber ?? string.Empty;
+            int? generatedOfferSeq = null;
+            if (string.IsNullOrWhiteSpace(offerNo))
+            {
+                var offerSeriesContext = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
+                {
+                    CampusId = profile.CampusId,
+                    Dept = profile.Department?.Trim(),
+                    Desig = profile.Designation?.Trim(),
+                    Type = profile.StaffType?.Trim(),
+                    Staff = staffFullName
+                };
+                var numRes = await _numberSeriesService.GenerateNextNumberAsync("OFFER_LETTER_NO", offerSeriesContext, campusId: profile.CampusId);
+                offerNo = numRes?.GeneratedNumber ?? $"PC-OL/{DateTime.UtcNow.Year}/{profile.EmployeeId}";
+                generatedOfferSeq = numRes?.SequenceNumber;
+            }
 
             // Determine role category and specific target template
             bool isPrincipal = string.Equals(profile.RoleName, "Principal", StringComparison.OrdinalIgnoreCase)
@@ -3139,10 +3185,15 @@ namespace CollegeManagement.API.Services.Implementations
                 : isNonTeaching ? "Non-Teaching Staff"
                 : "Teaching Staff";
 
-            // Intermediate College defaults tailored to tenant institution
-            var (resolvedCollegeId, institutionName) = await ResolveTenantInstitutionAsync(profile.CampusId);
-            if (string.IsNullOrWhiteSpace(institutionName) && !string.IsNullOrWhiteSpace(profile.CampusName))
-                institutionName = profile.CampusName;
+            // Authoritative registered college branding
+            if (_pdfBrandingService == null)
+            {
+                throw new InvalidOperationException("PDF branding service is not configured.");
+            }
+
+            var branding = await _pdfBrandingService.ResolveAsync(campusId: profile.CampusId);
+            int? resolvedCollegeId = branding.CollegeId > 0 ? branding.CollegeId : null;
+            string institutionName = branding.CollegeName;
             string documentHeading = isPrincipal
                 ? "EXECUTIVE APPOINTMENT & PRINCIPAL COMMISSION – INTERMEDIATE COLLEGE"
                 : isHOD
@@ -3219,8 +3270,6 @@ namespace CollegeManagement.API.Services.Implementations
                         signatoryName = asn.GetString()!;
                     if (root.TryGetProperty("authorizedSignatoryRole", out var asr) && !string.IsNullOrWhiteSpace(asr.GetString()))
                         signatoryRole = asr.GetString()!;
-                    if (root.TryGetProperty("institutionName", out var inProp) && !string.IsNullOrWhiteSpace(inProp.GetString()))
-                        institutionName = inProp.GetString()!;
                     if (root.TryGetProperty("openingStatement", out var osProp) && !string.IsNullOrWhiteSpace(osProp.GetString()))
                         openingStatement = osProp.GetString()!;
                     if (root.TryGetProperty("termsAndConditions", out var tcProp) && !string.IsNullOrWhiteSpace(tcProp.GetString()))
@@ -3306,6 +3355,7 @@ namespace CollegeManagement.API.Services.Implementations
                 Designation = profile.Designation,
                 Department = profile.Department,
                 PrimaryCampus = primaryCampus,
+                Branding = branding,
                 InstitutionName = institutionName,
                 DocumentHeading = documentHeading,
                 DepartmentOffice = departmentOffice,

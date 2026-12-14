@@ -1,9 +1,8 @@
-﻿using System.Data;
+using System.Collections.Concurrent;
+using System.Data;
 using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Canteen.Menu;
 using CollegeManagement.API.Helpers.Canteen;
-using CollegeManagement.API.Models.Canteen;
-using CollegeManagement.API.Models.Canteen;
 using CollegeManagement.API.Models.Canteen;
 using CollegeManagement.API.Repositories.Interfaces.Canteen;
 using Dapper;
@@ -13,6 +12,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
 {
     public class CanteenMenuRepository : ICanteenMenuRepository
     {
+        private static readonly ConcurrentDictionary<string, bool> _extraCapacityColumnReady = new(StringComparer.OrdinalIgnoreCase);
         private readonly AppDbContext _dbContext;
         private readonly DatabaseContext _connectionFactory;
 
@@ -22,108 +22,89 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             _connectionFactory = connectionFactory;
         }
 
-        public async Task<IEnumerable<CanteenMenuItem>> GetAllAsync(int campusId, MenuItemFilterDto? filter = null)
+        private async Task EnsureExtraCapacityColumnAsync()
         {
+            var conn = _dbContext.Database.GetDbConnection();
+            var dbKey = conn.Database ?? "default";
+            if (_extraCapacityColumnReady.ContainsKey(dbKey)) return;
+
+            var shouldClose = conn.State != ConnectionState.Open;
+            if (shouldClose) await conn.OpenAsync();
             try
             {
-                using var connection = _connectionFactory.CreateConnection();
-                var items = await connection.QueryAsync<CanteenMenuItem, CanteenCategory, CanteenOutlet, CanteenMenuItem>(
-                    "sp_Canteen_GetAllMenuItems",
-                    (item, category, outlet) =>
-                    {
-                        item.Category = category;
-                        item.Outlet = outlet;
-                        return item;
-                    },
-                    new
-                    {
-                        p_CampusId = campusId,
-                        p_OutletId = filter?.OutletId ?? 0,
-                        p_CategoryId = filter?.CategoryId ?? 0,
-                        p_FoodType = filter?.FoodType,
-                        p_Status = filter?.Status,
-                        p_SearchTerm = filter?.SearchTerm
-                    },
-                    splitOn: "CategoryId,OutletId",
-                    commandType: CommandType.StoredProcedure);
+                var exists = await conn.ExecuteScalarAsync<int>(
+                    @"SELECT COUNT(1)
+                      FROM INFORMATION_SCHEMA.COLUMNS
+                      WHERE TABLE_SCHEMA = DATABASE()
+                        AND TABLE_NAME = 'CanteenMenuItems'
+                        AND COLUMN_NAME = 'ExtraCapacityToday'");
 
-                return items;
+                if (exists == 0)
+                {
+                    await conn.ExecuteAsync(
+                        "ALTER TABLE `CanteenMenuItems` ADD COLUMN `ExtraCapacityToday` INT NOT NULL DEFAULT 0 AFTER `RemainingCapacity`");
+                }
+                _extraCapacityColumnReady[dbKey] = true;
             }
             catch
             {
-                var query = _dbContext.CanteenMenuItems
-                    .Include(m => m.Category)
-                    .Include(m => m.Outlet)
-                    .Include(m => m.Variants)
-                    .Include(m => m.AddOns)
-                    .Where(m => m.CampusId == campusId);
-
-                if (filter != null)
-                {
-                    if (filter.OutletId.HasValue && filter.OutletId.Value > 0)
-                    {
-                        query = query.Where(m => m.OutletId == filter.OutletId.Value);
-                    }
-                    if (filter.CategoryId.HasValue && filter.CategoryId.Value > 0)
-                    {
-                        query = query.Where(m => m.CategoryId == filter.CategoryId.Value);
-                    }
-                    if (!string.IsNullOrWhiteSpace(filter.FoodType) && filter.FoodType != "ALL")
-                    {
-                        query = query.Where(m => m.FoodType == filter.FoodType);
-                    }
-                    if (!string.IsNullOrWhiteSpace(filter.Status) && filter.Status != "ALL")
-                    {
-                        query = query.Where(m => m.Status == filter.Status);
-                    }
-                    if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
-                    {
-                        var term = filter.SearchTerm.Trim().ToLower();
-                        query = query.Where(m => m.Name.ToLower().Contains(term) || m.Code.ToLower().Contains(term));
-                    }
-                }
-
-                return await query.OrderBy(m => m.Code).AsNoTracking().ToListAsync();
+                // Ignore if concurrent DDL already added the column
+                _extraCapacityColumnReady[dbKey] = true;
             }
+            finally
+            {
+                if (shouldClose && conn.State == ConnectionState.Open)
+                    await conn.CloseAsync();
+            }
+        }
+
+        public async Task<IEnumerable<CanteenMenuItem>> GetAllAsync(int campusId, MenuItemFilterDto? filter = null)
+        {
+            await EnsureExtraCapacityColumnAsync();
+            var query = _dbContext.CanteenMenuItems
+                .Include(m => m.Category)
+                .Include(m => m.Outlet)
+                .Include(m => m.Variants)
+                .Include(m => m.AddOns)
+                .Where(m => m.CampusId == campusId);
+
+            if (filter != null)
+            {
+                if (filter.OutletId.HasValue && filter.OutletId.Value > 0)
+                {
+                    query = query.Where(m => m.OutletId == filter.OutletId.Value);
+                }
+                if (filter.CategoryId.HasValue && filter.CategoryId.Value > 0)
+                {
+                    query = query.Where(m => m.CategoryId == filter.CategoryId.Value);
+                }
+                if (!string.IsNullOrWhiteSpace(filter.FoodType) && filter.FoodType != "ALL")
+                {
+                    query = query.Where(m => m.FoodType == filter.FoodType);
+                }
+                if (!string.IsNullOrWhiteSpace(filter.Status) && filter.Status != "ALL")
+                {
+                    query = query.Where(m => m.Status == filter.Status);
+                }
+                if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
+                {
+                    var term = filter.SearchTerm.Trim().ToLower();
+                    query = query.Where(m => m.Name.ToLower().Contains(term) || m.Code.ToLower().Contains(term));
+                }
+            }
+
+            return await query.OrderBy(m => m.Code).AsNoTracking().ToListAsync();
         }
 
         public async Task<CanteenMenuItem?> GetByIdAsync(int id, int campusId)
         {
-            try
-            {
-                using var connection = _connectionFactory.CreateConnection();
-                using var multi = await connection.QueryMultipleAsync(
-                    "sp_Canteen_GetMenuItemById",
-                    new { p_MenuItemId = id, p_CampusId = campusId },
-                    commandType: CommandType.StoredProcedure);
-
-                var menuItem = await multi.ReadFirstOrDefaultAsync<CanteenMenuItem>();
-                if (menuItem != null)
-                {
-                    menuItem.Variants = (await multi.ReadAsync<CanteenMenuItemVariant>()).ToList();
-                    menuItem.AddOns = (await multi.ReadAsync<CanteenMenuItemAddon>()).ToList();
-
-                    if (menuItem.CategoryId > 0)
-                    {
-                        menuItem.Category = await _dbContext.CanteenCategories.AsNoTracking().FirstOrDefaultAsync(c => c.CategoryId == menuItem.CategoryId);
-                    }
-                    if (menuItem.OutletId > 0)
-                    {
-                        menuItem.Outlet = await _dbContext.CanteenOutlets.AsNoTracking().FirstOrDefaultAsync(o => o.OutletId == menuItem.OutletId);
-                    }
-                }
-
-                return menuItem;
-            }
-            catch
-            {
-                return await _dbContext.CanteenMenuItems
-                    .Include(m => m.Category)
-                    .Include(m => m.Outlet)
-                    .Include(m => m.Variants)
-                    .Include(m => m.AddOns)
-                    .FirstOrDefaultAsync(m => m.MenuItemId == id && m.CampusId == campusId);
-            }
+            await EnsureExtraCapacityColumnAsync();
+            return await _dbContext.CanteenMenuItems
+                .Include(m => m.Category)
+                .Include(m => m.Outlet)
+                .Include(m => m.Variants)
+                .Include(m => m.AddOns)
+                .FirstOrDefaultAsync(m => m.MenuItemId == id && m.CampusId == campusId);
         }
 
         public async Task<bool> ExistsByCodeAsync(string code, int campusId, int? excludeId = null)
@@ -209,78 +190,11 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
 
         public async Task<CanteenMenuItem> UpdateAsync(CanteenMenuItem item)
         {
-            try
-            {
-                using var connection = _connectionFactory.CreateConnection();
-                var updated = await connection.QueryFirstOrDefaultAsync<CanteenMenuItem>(
-                    "sp_Canteen_UpdateMenuItem",
-                    new
-                    {
-                        p_MenuItemId = item.MenuItemId,
-                        p_CampusId = item.CampusId,
-                        p_OutletId = item.OutletId,
-                        p_CategoryId = item.CategoryId,
-                        p_Code = item.Code,
-                        p_Name = item.Name,
-                        p_Description = item.Description,
-                        p_FoodType = item.FoodType,
-                        p_Price = item.Price,
-                        p_DailyCapacity = item.DailyCapacity,
-                        p_RemainingCapacity = item.RemainingCapacity,
-                        p_Availability = item.Availability,
-                        p_Status = item.Status,
-                        p_PublicationStatus = item.PublicationStatus,
-                        p_ServingSize = item.ServingSize,
-                        p_Calories = item.Calories,
-                        p_ImageUrl = item.ImageUrl,
-                        p_AllergensJson = item.AllergensJson,
-                        p_WorkingDaysJson = item.WorkingDaysJson,
-                        p_StartTime = item.StartTime,
-                        p_EndTime = item.EndTime
-                    },
-                    commandType: CommandType.StoredProcedure);
-
-                if (item.Variants != null)
-                {
-                    await connection.ExecuteAsync(
-                        "sp_Canteen_ClearMenuItemVariants",
-                        new { p_MenuItemId = item.MenuItemId },
-                        commandType: CommandType.StoredProcedure);
-
-                    foreach (var v in item.Variants)
-                    {
-                        await connection.ExecuteAsync(
-                            "sp_Canteen_AddMenuItemVariant",
-                            new { p_MenuItemId = item.MenuItemId, p_Name = v.Name, p_Price = v.Price },
-                            commandType: CommandType.StoredProcedure);
-                    }
-                }
-
-                if (item.AddOns != null)
-                {
-                    await connection.ExecuteAsync(
-                        "sp_Canteen_ClearMenuItemAddons",
-                        new { p_MenuItemId = item.MenuItemId },
-                        commandType: CommandType.StoredProcedure);
-
-                    foreach (var a in item.AddOns)
-                    {
-                        await connection.ExecuteAsync(
-                            "sp_Canteen_AddMenuItemAddon",
-                            new { p_MenuItemId = item.MenuItemId, p_Name = a.Name, p_Price = a.Price },
-                            commandType: CommandType.StoredProcedure);
-                    }
-                }
-
-                return updated ?? item;
-            }
-            catch
-            {
-                item.UpdatedAt = DateTime.UtcNow;
-                _dbContext.CanteenMenuItems.Update(item);
-                await _dbContext.SaveChangesAsync();
-                return item;
-            }
+            await EnsureExtraCapacityColumnAsync();
+            item.UpdatedAt = DateTime.UtcNow;
+            _dbContext.CanteenMenuItems.Update(item);
+            await _dbContext.SaveChangesAsync();
+            return item;
         }
 
         public async Task<bool> DeleteAsync(int id, int campusId)
@@ -375,93 +289,73 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
 
         public async Task<bool> DeductCapacityAsync(int menuItemId, int quantity)
         {
-            try
+            await EnsureExtraCapacityColumnAsync();
+            var item = await _dbContext.CanteenMenuItems.FindAsync(menuItemId);
+            if (item == null) return false;
+
+            var todayIst = IndianTime.Today;
+            if (item.LastResetDate == null || item.LastResetDate.Value.Date < todayIst)
             {
-                using var connection = _connectionFactory.CreateConnection();
-                var result = await connection.QueryFirstOrDefaultAsync(
-                    "sp_Canteen_DeductMenuItemCapacity",
-                    new { p_MenuItemId = menuItemId, p_Quantity = quantity },
-                    commandType: CommandType.StoredProcedure);
-                return result != null;
+                item.RemainingCapacity = item.DailyCapacity;
+                item.ExtraCapacityToday = 0;
+                if (item.Availability == "SoldOut") item.Availability = "Available";
+                item.LastResetDate = todayIst;
             }
-            catch
-            {
-                var item = await _dbContext.CanteenMenuItems.FindAsync(menuItemId);
-                if (item == null) return false;
 
-                if (item.LastResetDate == null || item.LastResetDate < DateTime.UtcNow.Date)
-                {
-                    item.RemainingCapacity = item.DailyCapacity;
-                    if (item.Availability == "SoldOut") item.Availability = "Available";
-                    item.LastResetDate = DateTime.UtcNow.Date;
-                }
+            item.RemainingCapacity = Math.Max(0, item.RemainingCapacity - quantity);
+            item.HistoricalOrderCount += quantity;
+            if (item.RemainingCapacity <= 0) item.Availability = "SoldOut";
+            item.UpdatedAt = DateTime.UtcNow;
 
-                item.RemainingCapacity = Math.Max(0, item.RemainingCapacity - quantity);
-                item.HistoricalOrderCount += quantity;
-                if (item.RemainingCapacity <= 0) item.Availability = "SoldOut";
-                item.UpdatedAt = DateTime.UtcNow;
-
-                await _dbContext.SaveChangesAsync();
-                return true;
-            }
+            await _dbContext.SaveChangesAsync();
+            return true;
         }
 
         public async Task<bool> RestoreCapacityAsync(int menuItemId, int quantity)
         {
-            try
-            {
-                using var connection = _connectionFactory.CreateConnection();
-                var result = await connection.QueryFirstOrDefaultAsync(
-                    "sp_Canteen_RestoreMenuItemCapacity",
-                    new { p_MenuItemId = menuItemId, p_Quantity = quantity },
-                    commandType: CommandType.StoredProcedure);
-                return result != null;
-            }
-            catch
-            {
-                var item = await _dbContext.CanteenMenuItems.FindAsync(menuItemId);
-                if (item == null) return false;
+            if (quantity <= 0) return false;
+            await EnsureExtraCapacityColumnAsync();
+            var item = await _dbContext.CanteenMenuItems.FindAsync(menuItemId);
+            if (item == null) return false;
 
-                item.RemainingCapacity = Math.Min(item.DailyCapacity, item.RemainingCapacity + quantity);
-                item.HistoricalOrderCount = Math.Max(0, item.HistoricalOrderCount - quantity);
-                if (item.Availability == "SoldOut" && item.RemainingCapacity > 0) item.Availability = "Available";
-                item.UpdatedAt = DateTime.UtcNow;
-
-                await _dbContext.SaveChangesAsync();
-                return true;
+            var maxToday = Math.Max(0, item.DailyCapacity) + Math.Max(0, item.ExtraCapacityToday);
+            item.RemainingCapacity = Math.Min(maxToday, Math.Max(0, item.RemainingCapacity) + quantity);
+            item.HistoricalOrderCount = Math.Max(0, item.HistoricalOrderCount - quantity);
+            if (string.Equals(item.Availability, "SoldOut", StringComparison.OrdinalIgnoreCase) && item.RemainingCapacity > 0)
+            {
+                item.Availability = "Available";
             }
+            item.UpdatedAt = DateTime.UtcNow;
+
+            await _dbContext.SaveChangesAsync();
+            return true;
         }
 
-        public async Task<int> ResetDailyCapacityAsync(int campusId, bool force = false)
+        public async Task<int> ResetDailyCapacityAsync(int campusId, bool force = false, int? outletId = null)
         {
-            try
+            await EnsureExtraCapacityColumnAsync();
+            var todayIst = IndianTime.Today;
+            var query = _dbContext.CanteenMenuItems.Where(m => campusId <= 0 || m.CampusId == campusId);
+            if (outletId.HasValue && outletId.Value > 0)
             {
-                using var connection = _connectionFactory.CreateConnection();
-                return await connection.ExecuteScalarAsync<int>(
-                    "sp_Canteen_ResetDailyMenuCapacity",
-                    new { p_CampusId = campusId, p_Force = force },
-                    commandType: CommandType.StoredProcedure);
+                query = query.Where(m => m.OutletId == outletId.Value);
             }
-            catch
+            if (!force)
             {
-                var query = _dbContext.CanteenMenuItems.Where(m => campusId <= 0 || m.CampusId == campusId);
-                if (!force)
-                {
-                    var today = DateTime.UtcNow.Date;
-                    query = query.Where(m => m.LastResetDate == null || m.LastResetDate < today);
-                }
-
-                var items = await query.ToListAsync();
-                foreach (var item in items)
-                {
-                    item.RemainingCapacity = item.DailyCapacity;
-                    if (item.Availability == "SoldOut") item.Availability = "Available";
-                    item.LastResetDate = DateTime.UtcNow.Date;
-                    item.UpdatedAt = DateTime.UtcNow;
-                }
-
-                return await _dbContext.SaveChangesAsync();
+                query = query.Where(m => m.LastResetDate == null || m.LastResetDate < todayIst);
             }
+
+            var items = await query.ToListAsync();
+            foreach (var item in items)
+            {
+                item.RemainingCapacity = item.DailyCapacity;
+                item.ExtraCapacityToday = 0;
+                if (item.Availability == "SoldOut") item.Availability = "Available";
+                item.LastResetDate = todayIst;
+                item.UpdatedAt = DateTime.UtcNow;
+            }
+
+            return await _dbContext.SaveChangesAsync();
         }
     }
 }

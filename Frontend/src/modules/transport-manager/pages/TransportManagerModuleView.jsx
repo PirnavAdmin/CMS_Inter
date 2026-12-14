@@ -1,6 +1,7 @@
 import { SkeletonRow } from "@/shared/components/Skeleton.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import PdfBrandingHeader from "@/components/common/PdfBrandingHeader.jsx";
 import { useNavigate, Link } from "react-router-dom";
 import { useTransportNavigation, useTransportRouteValue, validTransportPage } from "../TransportManagerContext.jsx";
 import {
@@ -195,26 +196,37 @@ function exportRows(filename, rows, columns) {
 }
 
 async function exportTablePdf(filename, report) {
-  const [{ jsPDF }, autoTableModule] = await Promise.all([
+  const [{ jsPDF }, autoTableModule, { resolvePdfCollegeBranding, renderJsPdfBrandingHeader }] = await Promise.all([
     import("jspdf"),
     import("jspdf-autotable"),
+    import("@/utils/pdfBranding.js"),
   ]);
+  const branding = await resolvePdfCollegeBranding();
   const autoTable = autoTableModule.default || autoTableModule.autoTable;
   const document = new jsPDF({ orientation: report.columns.length > 6 ? "landscape" : "portrait", unit: "pt", format: "a4" });
   const pageWidth = document.internal.pageSize.getWidth();
-  document.setFont("helvetica", "bold");
-  document.setFontSize(17);
-  document.text("Pirnav College", pageWidth / 2, 38, { align: "center" });
-  document.setFontSize(13);
-  document.text("Transport Management", pageWidth / 2, 58, { align: "center" });
+  const { nextY } = renderJsPdfBrandingHeader(document, branding, {
+    unit: "pt",
+    marginX: 40,
+    topY: 16,
+    documentTitle: "Transport Management",
+    documentSubtitle: `${report.section} / ${report.subsection}`,
+  });
+  let cursorY = nextY + 6;
   document.setFont("helvetica", "normal");
-  document.setFontSize(11);
-  document.text(`Current Section: ${report.section} / ${report.subsection}`, 40, 82);
+  document.setFontSize(10);
+  document.setTextColor(35, 42, 30);
   const filterText = report.filters.map(({ label, value }) => `${label}: ${value}`).filter(Boolean).join("  |  ");
-  if (filterText) document.text(filterText, 40, 99, { maxWidth: pageWidth - 80 });
+  if (filterText) {
+    document.text(filterText, 40, cursorY, { maxWidth: pageWidth - 80 });
+    cursorY += 16;
+  }
   const searchText = report.query.trim() ? `Search: ${report.query.trim()}` : "";
-  if (searchText) document.text(searchText, 40, filterText ? 116 : 99, { maxWidth: pageWidth - 80 });
-  const startY = filterText && searchText ? 132 : filterText || searchText ? 116 : 100;
+  if (searchText) {
+    document.text(searchText, 40, cursorY, { maxWidth: pageWidth - 80 });
+    cursorY += 16;
+  }
+  const startY = cursorY + 4;
   const body = report.rows.length
     ? report.rows.map((row) => report.columns.map((column) => getColumnValue(row, column)))
     : [["No records found."]];
@@ -5121,10 +5133,10 @@ export default function TransportManagerModuleView({ defaultSection = "setup", d
       {printPayload ? createPortal(
         <div className="cms-transport-print-root">
           <header className="cms-transport-print-header">
-            <strong>Pirnav College</strong>
-            <h1>Transport Management</h1>
-            <p>Current Section: {printPayload.section} / {printPayload.subsection}</p>
-            {printPayload.subtitle ? <small>{printPayload.subtitle}</small> : null}
+            <PdfBrandingHeader
+              documentTitle="Transport Management"
+              documentSubtitle={`${printPayload.section} / ${printPayload.subsection}${printPayload.subtitle ? ` — ${printPayload.subtitle}` : ""}`}
+            />
           </header>
           <div className="cms-transport-print-meta">
             {printPayload.query?.trim() ? <span>Search: {printPayload.query.trim()}</span> : null}

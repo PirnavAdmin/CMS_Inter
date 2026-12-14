@@ -1,4 +1,5 @@
 using System;
+using CollegeManagement.API.Models.Pdf;
 
 namespace CollegeManagement.API.Services.Exports
 {
@@ -41,8 +42,8 @@ namespace CollegeManagement.API.Services.Exports
         public string PayslipStatus { get; set; } = "Generated";
         public DateTime GeneratedAt { get; set; } = DateTime.UtcNow;
 
-        // Institution branding
-        public string InstitutionName { get; set; } = "PIRNAV JUNIOR COLLEGE";
-        public string Subtitle { get; set; } = "Affiliated to State Board of Intermediate Education";
+        // Institution branding (authoritative registered college name & logo)
+        public PdfCollegeBranding? Branding { get; set; }
+        public string InstitutionName { get; set; } = string.Empty;
     }
 }

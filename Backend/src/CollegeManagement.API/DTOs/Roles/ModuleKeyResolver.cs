@@ -178,7 +178,35 @@ namespace CollegeManagement.API.DTOs.Roles
             { "receptionist-department-portal", "Department & Designation" },
             { "non-teaching-department", "Department & Designation" },
             { "receptionist-help-support", "Settings" },
-            { "non-teaching-support", "Settings" }
+            { "non-teaching-support", "Settings" },
+
+            // Canteen Portal Aliases
+            { "canteen-management", "Canteen Management" },
+            { "canteen-dashboard", "Canteen Management" },
+            { "canteen-outlets", "Canteen Management" },
+            { "canteen-categories", "Canteen Management" },
+            { "canteen-menu", "Canteen Management" },
+            { "canteen-orders", "Canteen Management" },
+            { "canteen-inventory", "Canteen Management" },
+            { "canteen-reports", "Canteen Management" },
+            { "canteen-feedback", "Canteen Management" },
+            { "canteen-wallets", "Canteen Management" },
+            { "canteen-settings", "Canteen Management" },
+            { "canteen-pos", "Canteen POS" },
+            { "canteen-kitchen", "Canteen Kitchen" },
+            { "canteen-ordering", "Canteen Ordering" },
+            { "canteen-staff-dashboard", "Dashboard" },
+            { "canteen-staff-orders", "Canteen Management" },
+            { "canteen-staff-kds", "Canteen Kitchen" },
+            { "canteen-staff-menu", "Canteen Management" },
+            { "canteen-staff-inventory", "Canteen Management" },
+            { "canteen-staff-expiry", "Canteen Management" },
+            { "canteen-staff-attendance", "Staff Attendance" },
+            { "canteen-staff-leave", "Staff Leave Management" },
+            { "canteen-staff-reimbursement", "Staff Reimbursements" },
+            { "canteen-staff-holidays", "Holiday Management" },
+            { "canteen-staff-profile", "My Profile" },
+            { "canteen-staff-settings", "Settings" }
         };
 
         public static string ResolveToSubModule(string? moduleId)
