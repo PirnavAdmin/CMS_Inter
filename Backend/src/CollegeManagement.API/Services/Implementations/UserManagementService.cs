@@ -1,17 +1,61 @@
+using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Users;
+using CollegeManagement.API.Exceptions;
 using CollegeManagement.API.Models;
 using CollegeManagement.API.Repositories.Interfaces;
 using CollegeManagement.API.Services.Interfaces;
+using Microsoft.EntityFrameworkCore;
 
 namespace CollegeManagement.API.Services.Implementations
 {
     public class UserManagementService : IUserManagementService
     {
         private readonly IUserRepository _userRepository;
+        private readonly AppDbContext? _context;
+        private readonly ITenantCatalogService? _tenantCatalog;
+        private readonly ITenantContext? _tenantContext;
 
-        public UserManagementService(IUserRepository userRepository)
+        public UserManagementService(
+            IUserRepository userRepository,
+            AppDbContext? context = null,
+            ITenantCatalogService? tenantCatalog = null,
+            ITenantContext? tenantContext = null)
         {
             _userRepository = userRepository;
+            _context = context;
+            _tenantCatalog = tenantCatalog;
+            _tenantContext = tenantContext;
+        }
+
+        private async Task EnsureEmailAvailableAsync(string normalizedEmail, int? excludeUserId = null, int? excludeStaffId = null)
+        {
+            var existingUser = await _userRepository.GetByEmailAsync(normalizedEmail);
+            if (existingUser != null && (!excludeUserId.HasValue || existingUser.UserId != excludeUserId.Value))
+            {
+                throw new ConflictException($"Email address '{normalizedEmail}' is already registered to another user account.");
+            }
+
+            if (_context != null && !normalizedEmail.EndsWith("@college.local", StringComparison.OrdinalIgnoreCase))
+            {
+                bool staffExists = await _context.Staffs
+                    .IgnoreQueryFilters()
+                    .AsNoTracking()
+                    .AnyAsync(s => !s.IsDeleted && s.Email != null && s.Email.Trim().ToLower() == normalizedEmail && (!excludeStaffId.HasValue || s.Id != excludeStaffId.Value));
+                if (staffExists)
+                {
+                    throw new ConflictException($"Email address '{normalizedEmail}' is already registered to a staff account. Each email can only be used once.");
+                }
+            }
+
+            if (_tenantCatalog != null && _tenantCatalog.IsMultiTenancyEnabled)
+            {
+                var globalConflict = await _tenantCatalog.FindGlobalEmailConflictAsync(normalizedEmail, _tenantContext?.CollegeId, excludeUserId);
+                if (globalConflict != null)
+                {
+                    string collegeLabel = !string.IsNullOrWhiteSpace(globalConflict.CollegeName) ? globalConflict.CollegeName : $"College #{globalConflict.CollegeId}";
+                    throw new ConflictException($"Email address '{normalizedEmail}' is already registered in '{collegeLabel}'. Each email can only be used once across all roles and colleges.");
+                }
+            }
         }
 
         public async Task<List<UserResponse>> GetAllUsersAsync()
@@ -46,11 +90,13 @@ namespace CollegeManagement.API.Services.Implementations
 
         public async Task<UserResponse> CreateUserAsync(CreateUserRequest request)
         {
-            var existingUser = await _userRepository.GetByEmailAsync(request.Email);
-            if (existingUser != null)
+            var normalizedEmail = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(normalizedEmail))
             {
-                throw new Exception("User with this email already exists.");
+                throw new ValidationException("Email is required.");
             }
+
+            await EnsureEmailAvailableAsync(normalizedEmail);
 
             // Hashing password, in a real scenario use proper hashing like BCrypt.Net.BCrypt.HashPassword
             // But per instruction, check how it's done or use BCryptNet if available. Let's use BCrypt
@@ -59,7 +105,7 @@ namespace CollegeManagement.API.Services.Implementations
             var user = new User
             {
                 FullName = request.FullName,
-                Email = request.Email,
+                Email = normalizedEmail,
                 PasswordHash = hashedPassword,
                 PhoneNumber = request.PhoneNumber,
                 RoleId = request.RoleId
@@ -69,6 +115,17 @@ namespace CollegeManagement.API.Services.Implementations
 
             // Fetch again to get Role name
             var createdUser = await _userRepository.GetByIdAsync(user.UserId) ?? user;
+
+            if (_tenantCatalog != null && _tenantCatalog.IsMultiTenancyEnabled && _tenantContext?.CollegeId is > 0)
+            {
+                await _tenantCatalog.UpsertUserDirectoryEntriesAsync(
+                    _tenantContext.CollegeId.Value,
+                    createdUser.UserId,
+                    normalizedEmail,
+                    createdUser.Role?.RoleName,
+                    string.Equals(createdUser.Role?.RoleName, "Super Admin", StringComparison.OrdinalIgnoreCase),
+                    true);
+            }
 
             return new UserResponse
             {
@@ -86,14 +143,10 @@ namespace CollegeManagement.API.Services.Implementations
             var user = await _userRepository.GetByIdAsync(id);
             if (user == null) return null;
 
-            var normalizedEmail = request.Email.Trim().ToUpperInvariant();
+            var normalizedEmail = (request.Email ?? string.Empty).Trim().ToLowerInvariant();
             if (!string.Equals(user.Email, normalizedEmail, StringComparison.OrdinalIgnoreCase))
             {
-                var existingUser = await _userRepository.GetByEmailAsync(normalizedEmail);
-                if (existingUser != null && existingUser.UserId != id)
-                {
-                    throw new Exception("Email is already in use by another user.");
-                }
+                await EnsureEmailAvailableAsync(normalizedEmail, id, user.StaffId);
             }
 
             user.FullName = request.FullName;
@@ -111,9 +164,21 @@ namespace CollegeManagement.API.Services.Implementations
             if (user.StaffId.HasValue && user.StaffId.Value > 0)
             {
                 await _userRepository.UpdateRoleByStaffIdAsync(user.StaffId.Value, request.RoleId);
+                await _userRepository.UpdateEmailByStaffIdAsync(user.StaffId.Value, normalizedEmail);
             }
 
             var updatedUser = await _userRepository.GetByIdAsync(id) ?? user;
+
+            if (_tenantCatalog != null && _tenantCatalog.IsMultiTenancyEnabled && _tenantContext?.CollegeId is > 0)
+            {
+                await _tenantCatalog.UpsertUserDirectoryEntriesAsync(
+                    _tenantContext.CollegeId.Value,
+                    updatedUser.UserId,
+                    normalizedEmail,
+                    updatedUser.Role?.RoleName,
+                    string.Equals(updatedUser.Role?.RoleName, "Super Admin", StringComparison.OrdinalIgnoreCase),
+                    updatedUser.IsActive);
+            }
 
             return new UserResponse
             {
@@ -132,6 +197,10 @@ namespace CollegeManagement.API.Services.Implementations
             if (user == null) return false;
 
             await _userRepository.DeleteAsync(id);
+            if (_tenantCatalog != null && _tenantCatalog.IsMultiTenancyEnabled && _tenantContext?.CollegeId is > 0)
+            {
+                await _tenantCatalog.RemoveUserDirectoryEntriesAsync(_tenantContext.CollegeId.Value, id);
+            }
             return true;
         }
     }

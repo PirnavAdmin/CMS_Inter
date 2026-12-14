@@ -74,7 +74,11 @@ export const CanteenListPage = () => {
         const matchesCode = c.code?.toLowerCase().includes(query);
         const matchesCampus = c.campus?.toLowerCase().includes(query);
         const matchesLoc = c.location?.toLowerCase().includes(query);
-        if (!matchesName && !matchesCode && !matchesCampus && !matchesLoc) {
+        const matchesChef = c.assignedChef?.toLowerCase().includes(query);
+        const matchesCashier = c.assignedCashier?.toLowerCase().includes(query);
+        const matchesPhone = c.contactPhone?.toLowerCase().includes(query);
+        const matchesEmail = c.contactEmail?.toLowerCase().includes(query);
+        if (!matchesName && !matchesCode && !matchesCampus && !matchesLoc && !matchesChef && !matchesCashier && !matchesPhone && !matchesEmail) {
           return false;
         }
       }

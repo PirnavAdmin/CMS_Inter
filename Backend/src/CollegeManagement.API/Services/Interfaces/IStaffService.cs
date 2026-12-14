@@ -65,5 +65,8 @@ namespace CollegeManagement.API.Services.Interfaces
         Task<StaffResponseDto> VerifyStaffOnboardingAsync(int staffId, VerifyStaffOnboardingDto dto, int adminUserId);
         Task<StaffResponseDto> ApproveStaffOfferLetterAsync(int staffId, ApproveStaffOfferLetterDto dto, int adminUserId);
         Task<StaffResponseDto> RejectStaffOfferLetterAsync(int staffId, RejectStaffOfferLetterDto dto, int adminUserId);
+
+        Task<(bool Available, string? Message)> CheckEmailAvailabilityAsync(string email, int? excludeStaffId = null);
+        Task<Dictionary<string, string>> CheckEmailsAvailabilityAsync(IEnumerable<string> emails, int? excludeStaffId = null);
     }
 }

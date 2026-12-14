@@ -120,18 +120,59 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             existing.FssaiLicenseNo = dto.FssaiLicenseNo?.Trim();
             existing.FssaiValidTill = dto.FssaiValidTill;
             var trimmedContact = dto.ContactNumber?.Trim();
-            if (string.IsNullOrWhiteSpace(trimmedContact) && !string.IsNullOrWhiteSpace(dto.AdminContactJson))
+            string? existingEmail = null;
+            string? existingPhone = null;
+            string? existingManagerName = null;
+            string? existingManagerRole = null;
+
+            if (!string.IsNullOrWhiteSpace(existing.AdminContactJson))
             {
                 try
                 {
-                    using var doc = System.Text.Json.JsonDocument.Parse(dto.AdminContactJson);
-                    if (doc.RootElement.TryGetProperty("phone", out var phoneProp) && phoneProp.ValueKind == System.Text.Json.JsonValueKind.String)
+                    using var existingDoc = System.Text.Json.JsonDocument.Parse(existing.AdminContactJson);
+                    if (existingDoc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object)
                     {
-                        trimmedContact = phoneProp.GetString()?.Trim();
+                        if (existingDoc.RootElement.TryGetProperty("email", out var eEl) && eEl.ValueKind == System.Text.Json.JsonValueKind.String)
+                            existingEmail = eEl.GetString()?.Trim();
+                        if (existingDoc.RootElement.TryGetProperty("phone", out var pEl) && pEl.ValueKind == System.Text.Json.JsonValueKind.String)
+                            existingPhone = pEl.GetString()?.Trim();
+                        if (existingDoc.RootElement.TryGetProperty("name", out var nEl) && nEl.ValueKind == System.Text.Json.JsonValueKind.String)
+                            existingManagerName = nEl.GetString()?.Trim();
+                        if (existingDoc.RootElement.TryGetProperty("role", out var rEl) && rEl.ValueKind == System.Text.Json.JsonValueKind.String)
+                            existingManagerRole = rEl.GetString()?.Trim();
                     }
                 }
                 catch { }
             }
+
+            string? mergedAdminContactJson = dto.AdminContactJson;
+            if (!string.IsNullOrWhiteSpace(dto.AdminContactJson))
+            {
+                try
+                {
+                    var incomingDict = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object?>>(dto.AdminContactJson) ?? new();
+                    var incomingPhone = incomingDict.TryGetValue("phone", out var ip) ? ip?.ToString()?.Trim() : null;
+                    var incomingEmail = incomingDict.TryGetValue("email", out var ie) ? ie?.ToString()?.Trim() : null;
+
+                    if (string.IsNullOrWhiteSpace(trimmedContact) && !string.IsNullOrWhiteSpace(incomingPhone))
+                        trimmedContact = incomingPhone;
+                    if (string.IsNullOrWhiteSpace(trimmedContact))
+                        trimmedContact = !string.IsNullOrWhiteSpace(existing.ContactNumber) ? existing.ContactNumber : existingPhone;
+
+                    if (string.IsNullOrWhiteSpace(incomingPhone) && !string.IsNullOrWhiteSpace(trimmedContact))
+                        incomingDict["phone"] = trimmedContact;
+                    if (string.IsNullOrWhiteSpace(incomingEmail) && !string.IsNullOrWhiteSpace(existingEmail))
+                        incomingDict["email"] = existingEmail;
+                    if ((!incomingDict.TryGetValue("name", out var inName) || string.IsNullOrWhiteSpace(inName?.ToString())) && !string.IsNullOrWhiteSpace(existingManagerName))
+                        incomingDict["name"] = existingManagerName;
+                    if ((!incomingDict.TryGetValue("role", out var inRole) || string.IsNullOrWhiteSpace(inRole?.ToString())) && !string.IsNullOrWhiteSpace(existingManagerRole))
+                        incomingDict["role"] = existingManagerRole;
+
+                    mergedAdminContactJson = System.Text.Json.JsonSerializer.Serialize(incomingDict);
+                }
+                catch { }
+            }
+
             if (!string.IsNullOrWhiteSpace(trimmedContact))
             {
                 existing.ContactNumber = trimmedContact;
@@ -139,7 +180,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             existing.Status = dto.Status;
             existing.IsOrderAcceptanceEnabled = dto.IsOrderAcceptanceEnabled;
             if (dto.WorkingDays != null) existing.WorkingDays = dto.WorkingDays;
-            if (dto.AdminContactJson != null) existing.AdminContactJson = dto.AdminContactJson;
+            if (mergedAdminContactJson != null) existing.AdminContactJson = mergedAdminContactJson;
             existing.UpdatedAt = DateTime.UtcNow;
 
             await _repository.UpdateAsync(existing);
@@ -296,6 +337,73 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
 
         private static CanteenOutletDto MapToDto(CanteenOutlet outlet)
         {
+            string? assignedChef = null;
+            string? assignedCashier = null;
+            string? contactEmail = null;
+            string? contactPhone = outlet.ContactNumber;
+            string? managerName = null;
+            string? managerRole = null;
+            var assignedStaff = new List<CanteenAssignedStaffItemDto>();
+
+            if (!string.IsNullOrWhiteSpace(outlet.AdminContactJson))
+            {
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(outlet.AdminContactJson);
+                    var root = doc.RootElement;
+                    if (root.ValueKind == System.Text.Json.JsonValueKind.Object)
+                    {
+                        string? GetStr(string prop) =>
+                            root.TryGetProperty(prop, out var el) && el.ValueKind == System.Text.Json.JsonValueKind.String
+                                ? el.GetString()?.Trim()
+                                : null;
+
+                        assignedChef = GetStr("assignedChef") ?? GetStr("chef");
+                        assignedCashier = GetStr("assignedCashier") ?? GetStr("cashier");
+                        contactEmail = GetStr("email");
+                        var jsonPhone = GetStr("phone");
+                        if (string.IsNullOrWhiteSpace(contactPhone) && !string.IsNullOrWhiteSpace(jsonPhone))
+                        {
+                            contactPhone = jsonPhone;
+                        }
+                        managerName = GetStr("name");
+                        managerRole = GetStr("role");
+
+                        if (root.TryGetProperty("assignedStaff", out var staffArr) && staffArr.ValueKind == System.Text.Json.JsonValueKind.Array)
+                        {
+                            foreach (var item in staffArr.EnumerateArray())
+                            {
+                                if (item.ValueKind != System.Text.Json.JsonValueKind.Object) continue;
+                                var sName = item.TryGetProperty("name", out var nEl) && nEl.ValueKind == System.Text.Json.JsonValueKind.String ? nEl.GetString()?.Trim() : null;
+                                if (string.IsNullOrWhiteSpace(sName)) continue;
+                                var sId = item.TryGetProperty("id", out var idEl) && idEl.ValueKind == System.Text.Json.JsonValueKind.String ? idEl.GetString()?.Trim() : "";
+                                var sRole = item.TryGetProperty("role", out var rEl) && rEl.ValueKind == System.Text.Json.JsonValueKind.String ? rEl.GetString()?.Trim() : "";
+                                var sPhone = item.TryGetProperty("phone", out var pEl) && pEl.ValueKind == System.Text.Json.JsonValueKind.String ? pEl.GetString()?.Trim() : null;
+                                var sStatus = item.TryGetProperty("status", out var stEl) && stEl.ValueKind == System.Text.Json.JsonValueKind.String ? stEl.GetString()?.Trim() : "Active";
+                                assignedStaff.Add(new CanteenAssignedStaffItemDto
+                                {
+                                    Id = sId ?? string.Empty,
+                                    Name = sName,
+                                    Role = sRole ?? string.Empty,
+                                    Phone = sPhone,
+                                    Status = string.IsNullOrWhiteSpace(sStatus) ? "Active" : sStatus
+                                });
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            if (!string.IsNullOrWhiteSpace(assignedChef) && !assignedStaff.Any(s => s.Id == "STF-CHEF" || s.Role.Contains("Chef", StringComparison.OrdinalIgnoreCase)))
+            {
+                assignedStaff.Add(new CanteenAssignedStaffItemDto { Id = "STF-CHEF", Name = assignedChef, Role = "Lead Chef", Status = "Active" });
+            }
+            if (!string.IsNullOrWhiteSpace(assignedCashier) && !assignedStaff.Any(s => s.Id == "STF-CASH" || s.Role.Contains("Cashier", StringComparison.OrdinalIgnoreCase)))
+            {
+                assignedStaff.Add(new CanteenAssignedStaffItemDto { Id = "STF-CASH", Name = assignedCashier, Role = "Billing Cashier", Status = "Active" });
+            }
+
             return new CanteenOutletDto
             {
                 OutletId = outlet.OutletId,
@@ -307,7 +415,14 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 CloseTime = outlet.CloseTime,
                 FssaiLicenseNo = outlet.FssaiLicenseNo,
                 FssaiValidTill = outlet.FssaiValidTill,
-                ContactNumber = outlet.ContactNumber,
+                ContactNumber = contactPhone,
+                ContactPhone = contactPhone,
+                ContactEmail = string.IsNullOrWhiteSpace(contactEmail) ? null : contactEmail,
+                AssignedChef = string.IsNullOrWhiteSpace(assignedChef) ? null : assignedChef,
+                AssignedCashier = string.IsNullOrWhiteSpace(assignedCashier) ? null : assignedCashier,
+                ManagerName = string.IsNullOrWhiteSpace(managerName) ? null : managerName,
+                ManagerRole = string.IsNullOrWhiteSpace(managerRole) ? null : managerRole,
+                AssignedStaff = assignedStaff,
                 Status = outlet.Status,
                 IsOrderAcceptanceEnabled = outlet.IsOrderAcceptanceEnabled,
                 WorkingDays = outlet.WorkingDays,

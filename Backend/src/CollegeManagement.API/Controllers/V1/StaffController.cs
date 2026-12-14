@@ -261,6 +261,36 @@ namespace CollegeManagement.API.Controllers.V1
             return Ok(new { nextEmployeeId = nextId, employeeId = nextId, staffType = type });
         }
 
+        public sealed class CheckStaffEmailsBatchRequest
+        {
+            public List<string> Emails { get; set; } = new();
+            public int? ExcludeStaffId { get; set; }
+        }
+
+        /// <summary>
+        /// GET /api/v1/staff/check-email
+        /// Checks whether an email address is unique across all campuses and colleges.
+        /// </summary>
+        [HttpGet("check-email")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        public async Task<IActionResult> CheckEmailAvailability([FromQuery] string email, [FromQuery] int? excludeStaffId = null)
+        {
+            var (available, message) = await _staffService.CheckEmailAvailabilityAsync(email ?? string.Empty, excludeStaffId);
+            return Ok(new { available, message });
+        }
+
+        /// <summary>
+        /// POST /api/v1/staff/check-emails
+        /// Batch checks email uniqueness across all campuses and colleges (used for Excel bulk import pre-validation).
+        /// </summary>
+        [HttpPost("check-emails")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        public async Task<IActionResult> CheckEmailsAvailability([FromBody] CheckStaffEmailsBatchRequest request)
+        {
+            var conflicts = await _staffService.CheckEmailsAvailabilityAsync(request?.Emails ?? new List<string>(), request?.ExcludeStaffId);
+            return Ok(new { conflicts });
+        }
+
         /// <summary>
         /// 4. GET /api/v1/staff/dropdown
         /// Get list of staff for dropdown selection with optional staffType filter.

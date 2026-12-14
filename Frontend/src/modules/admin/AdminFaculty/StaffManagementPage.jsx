@@ -500,6 +500,13 @@ const resolveToastProps = (toastVal) => {
     lower.includes("must follow") ||
     lower.includes("already exists") ||
     lower.includes("already registered") ||
+    lower.includes("already in use") ||
+    lower.includes("already assigned") ||
+    lower.includes("already taken") ||
+    lower.includes("duplicate") ||
+    lower.includes("conflict") ||
+    lower.includes("multiple colleges") ||
+    lower.includes("can only be used once") ||
     lower.includes("not match") ||
     lower.includes("required") ||
     lower.includes("error");
@@ -4284,7 +4291,7 @@ function StaffList({ records = [], setRecords, forced, canteenMode = false }) {
 
     try {
       const reader = new FileReader();
-      reader.onload = (evt) => {
+      reader.onload = async (evt) => {
         try {
           const bstr = evt.target.result;
           const wb = XLSX.read(bstr, { type: "binary", cellDates: true });
@@ -4429,6 +4436,27 @@ function StaffList({ records = [], setRecords, forced, canteenMode = false }) {
               originalRaw: raw,
             };
           });
+
+          // Authoritative backend check across all campuses, roles, and colleges
+          if (seenEmailsInFile.size > 0) {
+            try {
+              const chkRes = await staffApi.checkStaffEmailsBatch(Array.from(seenEmailsInFile));
+              const serverConflicts = chkRes?.data?.conflicts || {};
+              const normalizedConflicts = {};
+              Object.entries(serverConflicts).forEach(([k, v]) => {
+                normalizedConflicts[String(k).trim().toLowerCase()] = v;
+              });
+              validatedRows.forEach((row) => {
+                const em = String(row.email || "").trim().toLowerCase();
+                if (em && normalizedConflicts[em]) {
+                  row.errors.push(normalizedConflicts[em]);
+                  row.isValid = false;
+                }
+              });
+            } catch {
+              // Keep local validation if batch endpoint is unavailable
+            }
+          }
 
           setImportModalState({
             isOpen: true,
@@ -5948,6 +5976,24 @@ function TeachingForm({ records, setRecords, existing }) {
     return () => { isMounted = false; };
   }, [existing, records, activeCampusId, campusLoading, selectedCampus]);
 
+  useEffect(() => {
+    const emailVal = String(values.email || "").trim().toLowerCase();
+    const existingEmail = String(existing?.email || "").trim().toLowerCase();
+    if (!emailVal || !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(emailVal) || (existing && emailVal === existingEmail)) {
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await staffApi.checkStaffEmail(emailVal, existing?.id || null);
+        if (!cancelled && res?.data && res.data.available === false) {
+          setErrors((prev) => ({ ...prev, email: res.data.message || "Email is already registered." }));
+        }
+      } catch { }
+    }, 350);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [values.email, existing?.id, existing?.email]);
+
   const submit = async (e) => {
     e.preventDefault();
     if (submitting) return;
@@ -5956,6 +6002,19 @@ function TeachingForm({ records, setRecords, existing }) {
       setErrors(formErrors);
       setToast({ message: "Please fill in all mandatory fields marked with an asterisk (*).", type: "error" });
       return;
+    }
+    const cleanEmailForCheck = String(values.email || "").trim().toLowerCase();
+    const existingEmailForCheck = String(existing?.email || "").trim().toLowerCase();
+    if (cleanEmailForCheck && (!existing || cleanEmailForCheck !== existingEmailForCheck)) {
+      try {
+        const checkRes = await staffApi.checkStaffEmail(cleanEmailForCheck, existing?.id || null);
+        if (checkRes?.data && checkRes.data.available === false) {
+          const msg = checkRes.data.message || `Email '${cleanEmailForCheck}' is already registered.`;
+          setErrors({ email: msg });
+          setToast({ message: msg, type: "error" });
+          return;
+        }
+      } catch { }
     }
     setErrors({});
     const fullName = [values.firstName, values.middleName, values.lastName].filter(Boolean).join(" ") || values.employeeId || "Teaching Staff";
@@ -6444,7 +6503,25 @@ function NonTeachingForm({ records, setRecords, existing, canteenMode = false })
     };
   }, [values.pin]);
 
-  const next = () => {
+  useEffect(() => {
+    const emailVal = String(values.email || "").trim().toLowerCase();
+    const existingEmail = String(existing?.email || "").trim().toLowerCase();
+    if (!emailVal || !/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(emailVal) || (existing && emailVal === existingEmail)) {
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await staffApi.checkStaffEmail(emailVal, existing?.id || null);
+        if (!cancelled && res?.data && res.data.available === false) {
+          setErrors((prev) => ({ ...prev, email: res.data.message || "Email is already registered." }));
+        }
+      } catch { }
+    }, 350);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [values.email, existing?.id, existing?.email]);
+
+  const next = async () => {
     const currentFields = getNonTeachingStepFields(step, values, { canteenMode, outletNames });
     const stepErrors = validateStepFields(currentFields, values, activeBoardName);
 
@@ -6452,6 +6529,22 @@ function NonTeachingForm({ records, setRecords, existing, canteenMode = false })
       setErrors(stepErrors);
       setToast("Please fill in all mandatory fields marked with an asterisk (*).");
       return;
+    }
+
+    if (step === 1) {
+      const cleanEmail = String(values.email || "").trim().toLowerCase();
+      const existingEmail = String(existing?.email || "").trim().toLowerCase();
+      if (cleanEmail && (!existing || cleanEmail !== existingEmail)) {
+        try {
+          const checkRes = await staffApi.checkStaffEmail(cleanEmail, existing?.id || null);
+          if (checkRes?.data && checkRes.data.available === false) {
+            const msg = checkRes.data.message || `Email '${cleanEmail}' is already registered.`;
+            setErrors({ email: msg });
+            setToast({ message: msg, type: "error" });
+            return;
+          }
+        } catch { }
+      }
     }
 
     setErrors({});
@@ -6474,6 +6567,20 @@ function NonTeachingForm({ records, setRecords, existing, canteenMode = false })
         setStep(i);
         return;
       }
+    }
+    const cleanEmail = String(values.email || "").trim().toLowerCase();
+    const existingEmail = String(existing?.email || "").trim().toLowerCase();
+    if (cleanEmail && (!existing || cleanEmail !== existingEmail)) {
+      try {
+        const checkRes = await staffApi.checkStaffEmail(cleanEmail, existing?.id || null);
+        if (checkRes?.data && checkRes.data.available === false) {
+          const msg = checkRes.data.message || `Email '${cleanEmail}' is already registered.`;
+          setErrors({ email: msg });
+          setToast({ message: msg, type: "error" });
+          setStep(1);
+          return;
+        }
+      } catch { }
     }
 
     const deptVal = String(values?.department || "").trim().toLowerCase();

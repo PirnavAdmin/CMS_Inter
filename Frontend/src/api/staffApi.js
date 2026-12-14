@@ -74,6 +74,21 @@ export const getStaffByEmployeeId = (employeeId) => {
   return api.get(`/api/v1/staff/by-employee-id/${encodeURIComponent(employeeId)}`);
 };
 
+// 4c. Check email uniqueness across all campuses and colleges
+export const checkStaffEmail = (email, excludeStaffId = null) => {
+  const params = { email };
+  if (excludeStaffId) params.excludeStaffId = excludeStaffId;
+  return api.get("/api/v1/staff/check-email", { params, skipGlobalLoader: true });
+};
+
+// 4d. Batch check email uniqueness for Excel bulk import preview
+export const checkStaffEmailsBatch = (emails = [], excludeStaffId = null) => {
+  return api.post("/api/v1/staff/check-emails", {
+    emails,
+    ...(excludeStaffId ? { excludeStaffId } : {}),
+  }, { skipGlobalLoader: true });
+};
+
 // 5. Create new staff member
 export const createStaff = (data) => {
   return api.post("/api/v1/staff", data);

@@ -269,7 +269,7 @@ namespace CollegeManagement.API.Repositories.Implementations
         public async Task<bool> UpdateEmailByStaffIdAsync(int staffId, string newEmail, IDbConnection? connection = null, IDbTransaction? transaction = null)
         {
             var conn = connection ?? Connection;
-            var normalizedEmail = newEmail.Trim().ToUpperInvariant();
+            var normalizedEmail = newEmail.Trim().ToLowerInvariant();
             await conn.ExecuteAsync(
                 "sp_UpdateUserEmailByLinkedEntity",
                 new { p_StaffId = staffId, p_StudentId = (int?)null, p_Email = normalizedEmail },
@@ -281,7 +281,7 @@ namespace CollegeManagement.API.Repositories.Implementations
         public async Task<bool> UpdateEmailByStudentIdAsync(int studentId, string newEmail, IDbConnection? connection = null, IDbTransaction? transaction = null)
         {
             var conn = connection ?? Connection;
-            var normalizedEmail = newEmail.Trim().ToUpperInvariant();
+            var normalizedEmail = newEmail.Trim().ToLowerInvariant();
             await conn.ExecuteAsync(
                 "sp_UpdateUserEmailByLinkedEntity",
                 new { p_StaffId = (int?)null, p_StudentId = studentId, p_Email = normalizedEmail },

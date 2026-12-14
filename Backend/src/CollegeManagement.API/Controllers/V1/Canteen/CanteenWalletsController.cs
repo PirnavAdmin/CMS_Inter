@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Asp.Versioning;
+using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Canteen.Wallet;
 using CollegeManagement.API.Helpers.Canteen;
 using CollegeManagement.API.Services.Interfaces.Canteen;
@@ -21,13 +22,16 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
     {
         private readonly ICanteenWalletService _walletService;
         private readonly ILogger<CanteenWalletsController> _logger;
+        private readonly AppDbContext _dbContext;
 
         public CanteenWalletsController(
             ICanteenWalletService walletService,
-            ILogger<CanteenWalletsController> logger)
+            ILogger<CanteenWalletsController> logger,
+            AppDbContext dbContext)
         {
             _walletService = walletService;
             _logger = logger;
+            _dbContext = dbContext;
         }
 
         /// <summary>
@@ -202,6 +206,12 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             CancellationToken ct)
         {
             var campusId = User.ResolveCampusId(Request);
+            if (User.IsOutletRestrictedRole())
+            {
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue)
+                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
+            }
             var list = await _walletService.GetAllWalletsAsync(campusId, search, userCategory, ct);
             return Ok(CanteenApiResponse<IReadOnlyList<WalletAccountItemDto>>.SuccessResponse(list));
         }
@@ -220,6 +230,12 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             CancellationToken ct = default)
         {
             var campusId = User.ResolveCampusId(Request);
+            if (User.IsOutletRestrictedRole())
+            {
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue)
+                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
+            }
             var result = await _walletService.GetWalletTransactionsByWalletIdAsync(walletId, campusId, type, category, page, pageSize, ct);
             return Ok(CanteenApiResponse<PagedWalletTransactionsDto>.SuccessResponse(result));
         }
@@ -235,6 +251,12 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             CancellationToken ct)
         {
             var campusId = User.ResolveCampusId(Request);
+            if (User.IsOutletRestrictedRole())
+            {
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue)
+                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
+            }
             var list = await _walletService.GetTopUpRequestsAsync(campusId, status, search, ct);
             return Ok(CanteenApiResponse<IReadOnlyList<WalletTopUpRequestDto>>.SuccessResponse(list));
         }
@@ -286,6 +308,12 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             try
             {
                 var campusId = User.ResolveCampusId(Request);
+                if (User.IsOutletRestrictedRole())
+                {
+                    var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                    if (!liveOutletId.HasValue)
+                        return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
+                }
                 var reviewerId = User.ResolveUserId();
                 var reviewerName = User.ResolveUserName();
                 var reviewerRole = User.ResolveUserRole();

@@ -169,6 +169,7 @@ builder.Services.AddSingleton<ITenantCatalogService, TenantCatalogService>();
 builder.Services.AddSingleton<ITenantJobRunner, TenantJobRunner>();
 builder.Services.AddSingleton<ITenantProvisioningService, TenantProvisioningService>();
 builder.Services.AddSingleton<ITenantMigrationService, TenantMigrationService>();
+builder.Services.AddScoped<IUserEmailSyncService, UserEmailSyncService>();
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 var serverVersion = new MySqlServerVersion(new Version(8, 0, 30));
@@ -361,6 +362,9 @@ builder.Services.AddHttpClient("GeminiChatbot", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(30);
 });
+builder.Services.AddSingleton<IChatbotNlpService, ChatbotNlpService>();
+builder.Services.AddScoped<IWebSearchService, WebSearchService>();
+builder.Services.AddScoped<IChatModerationService, ChatModerationService>();
 builder.Services.AddScoped<IChatbotService, ChatbotService>();
 builder.Services.AddRateLimiter(options =>
 {

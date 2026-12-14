@@ -240,9 +240,24 @@ export function FacultyProvider({ children }) {
 
             const docsArray = Array.isArray(apiStaff.documentsList)
               ? apiStaff.documentsList
-              : (Array.isArray(apiStaff.documents)
-                  ? apiStaff.documents
-                  : (typeof apiStaff.documentsJson === "string" ? JSON.parse(apiStaff.documentsJson || "[]") : []));
+              : (Array.isArray(apiStaff.DocumentsList)
+                  ? apiStaff.DocumentsList
+                  : (Array.isArray(apiStaff.documents)
+                      ? apiStaff.documents
+                      : (typeof apiStaff.documentsJson === "string" ? JSON.parse(apiStaff.documentsJson || "[]") : [])));
+
+            const emergencyObj =
+              (apiStaff.emergencyContact && typeof apiStaff.emergencyContact === "object"
+                ? apiStaff.emergencyContact
+                : typeof apiStaff.emergencyContactJson === "string"
+                  ? (() => {
+                      try {
+                        return JSON.parse(apiStaff.emergencyContactJson || "{}");
+                      } catch {
+                        return {};
+                      }
+                    })()
+                  : {}) || {};
 
             const eduArray = Array.isArray(apiStaff.educationList)
               ? apiStaff.educationList
@@ -293,6 +308,13 @@ export function FacultyProvider({ children }) {
               accountType: apiStaff.accountType || apiStaff.bankDetails?.accountType || current.accountType || "",
               uanNumber: apiStaff.uanNumber || apiStaff.pfNumber || apiStaff.bankDetails?.uanNumber || apiStaff.bankDetails?.pfNumber || current.uanNumber || "",
               pfNumber: apiStaff.pfNumber || apiStaff.uanNumber || apiStaff.bankDetails?.pfNumber || apiStaff.bankDetails?.uanNumber || current.pfNumber || "",
+              contactName: apiStaff.contactName || apiStaff.emergencyName || emergencyObj.contactName || emergencyObj.ContactName || current.contactName || "",
+              emergencyName: apiStaff.emergencyName || apiStaff.contactName || emergencyObj.contactName || emergencyObj.ContactName || current.emergencyName || "",
+              emergencyRelationship: apiStaff.emergencyRelationship || apiStaff.relationship || emergencyObj.relationship || emergencyObj.Relationship || current.emergencyRelationship || "",
+              relationship: apiStaff.relationship || apiStaff.emergencyRelationship || emergencyObj.relationship || emergencyObj.Relationship || current.relationship || "",
+              emergencyMobile: apiStaff.emergencyMobile || apiStaff.emergencyContactPhone || emergencyObj.mobile || emergencyObj.Mobile || current.emergencyMobile || "",
+              emergencyAlternate: apiStaff.emergencyAlternate || emergencyObj.alternateMobile || emergencyObj.AlternateMobile || current.emergencyAlternate || "",
+              emergencyAddress: apiStaff.emergencyAddress || emergencyObj.address || emergencyObj.Address || current.emergencyAddress || "",
               department: apiStaff.department || apiStaff.departmentName || current.department,
               designation: apiStaff.designation || apiStaff.designationName || current.designation,
               allocatedSubjects: apiStaff.allocatedSubjects || apiStaff.subjects || current.allocatedSubjects || [],

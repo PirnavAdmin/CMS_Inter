@@ -48,10 +48,14 @@ export const FeedbackPage = () => {
         if (selectedStatus !== 'ALL' && item.status !== selectedStatus) return false;
         if (selectedRating !== 'ALL' && String(item.rating) !== selectedRating) return false;
         if (selectedOutlet !== 'ALL') {
-          const matchesId = String(item.outletId ?? item.canteenId ?? '') === String(selectedOutlet);
-          const matchesName = selectedOutletObj && item.outletName &&
-            item.outletName.toLowerCase().includes(selectedOutletObj.name.toLowerCase());
-          if (!matchesId && !matchesName) return false;
+          const itemOutletId = item.outletId ?? item.canteenId ?? null;
+          if (itemOutletId !== null && itemOutletId !== undefined && itemOutletId !== '') {
+            if (String(itemOutletId) !== String(selectedOutlet)) return false;
+          } else {
+            const matchesName = selectedOutletObj && item.outletName &&
+              item.outletName.trim().toLowerCase() === selectedOutletObj.name.trim().toLowerCase();
+            if (!matchesName) return false;
+          }
         }
         return true;
       })

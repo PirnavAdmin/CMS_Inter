@@ -1,4 +1,5 @@
 using CollegeManagement.API.DTOs.Users;
+using CollegeManagement.API.Exceptions;
 using CollegeManagement.API.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -41,6 +42,10 @@ namespace CollegeManagement.API.Controllers.V1
                 var user = await _userManagementService.CreateUserAsync(request);
                 return CreatedAtAction(nameof(GetUserById), new { id = user.UserId }, new { success = true, data = user });
             }
+            catch (ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
+            }
             catch (Exception ex)
             {
                 return BadRequest(new { success = false, message = ex.Message });
@@ -56,6 +61,10 @@ namespace CollegeManagement.API.Controllers.V1
                 if (user == null) return NotFound(new { success = false, message = "User not found" });
 
                 return Ok(new { success = true, data = user });
+            }
+            catch (ConflictException ex)
+            {
+                return Conflict(new { success = false, message = ex.Message });
             }
             catch (Exception ex)
             {

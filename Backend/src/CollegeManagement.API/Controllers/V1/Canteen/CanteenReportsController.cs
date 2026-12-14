@@ -52,10 +52,12 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         public async Task<IActionResult> GetSalesReport([FromQuery] ReportFilterDto filter)
         {
             var campusId = User.ResolveCampusId(Request);
-            var assignedOutletId = User.ResolveOutletId();
-            if (string.Equals(User.ResolveUserRole(), "Cashier", StringComparison.OrdinalIgnoreCase) && assignedOutletId.HasValue)
+            if (User.IsOutletRestrictedRole())
             {
-                filter.OutletId = assignedOutletId.Value;
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue)
+                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
+                filter.OutletId = liveOutletId.Value;
             }
             filter.ReportType = "sales_summary";
             await ApplyAcademicYearScopeAsync(filter);
@@ -67,10 +69,12 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         public async Task<IActionResult> GetItemWiseReport([FromQuery] ReportFilterDto filter)
         {
             var campusId = User.ResolveCampusId(Request);
-            var assignedOutletId = User.ResolveOutletId();
-            if (string.Equals(User.ResolveUserRole(), "Cashier", StringComparison.OrdinalIgnoreCase) && assignedOutletId.HasValue)
+            if (User.IsOutletRestrictedRole())
             {
-                filter.OutletId = assignedOutletId.Value;
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue)
+                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
+                filter.OutletId = liveOutletId.Value;
             }
             filter.ReportType = "item_wise";
             await ApplyAcademicYearScopeAsync(filter);
@@ -82,10 +86,12 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         public async Task<IActionResult> ExportReport([FromQuery] ReportFilterDto filter)
         {
             var campusId = User.ResolveCampusId(Request);
-            var assignedOutletId = User.ResolveOutletId();
-            if (string.Equals(User.ResolveUserRole(), "Cashier", StringComparison.OrdinalIgnoreCase) && assignedOutletId.HasValue)
+            if (User.IsOutletRestrictedRole())
             {
-                filter.OutletId = assignedOutletId.Value;
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue)
+                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
+                filter.OutletId = liveOutletId.Value;
             }
             await ApplyAcademicYearScopeAsync(filter);
             var result = await _reportService.GetReportDataAsync(campusId, filter);

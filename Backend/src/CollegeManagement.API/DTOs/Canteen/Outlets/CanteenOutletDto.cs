@@ -12,6 +12,13 @@ namespace CollegeManagement.API.DTOs.Canteen.Outlets
         public string? FssaiLicenseNo { get; set; }
         public DateTime? FssaiValidTill { get; set; }
         public string? ContactNumber { get; set; }
+        public string? ContactPhone { get; set; }
+        public string? ContactEmail { get; set; }
+        public string? AssignedChef { get; set; }
+        public string? AssignedCashier { get; set; }
+        public string? ManagerName { get; set; }
+        public string? ManagerRole { get; set; }
+        public List<CanteenAssignedStaffItemDto> AssignedStaff { get; set; } = new();
         public string Status { get; set; } = "Active";
         public bool IsOrderAcceptanceEnabled { get; set; } = true;
         public string? WorkingDays { get; set; }
@@ -19,6 +26,15 @@ namespace CollegeManagement.API.DTOs.Canteen.Outlets
         public DateTime CreatedAt { get; set; }
         public DateTime? UpdatedAt { get; set; }
         public CanteenOutletSettingDto? Settings { get; set; }
+    }
+
+    public class CanteenAssignedStaffItemDto
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string Role { get; set; } = string.Empty;
+        public string? Phone { get; set; }
+        public string Status { get; set; } = "Active";
     }
 
     public class CanteenOutletSettingDto

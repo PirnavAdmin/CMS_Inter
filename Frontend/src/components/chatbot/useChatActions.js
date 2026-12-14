@@ -67,6 +67,14 @@ export function useChatActions() {
             consumePendingChatAction("cms:chatbot-filter");
           }
           window.dispatchEvent(new CustomEvent("cms:chatbot-filter", { detail: payload }));
+        } else if (type === "EXPORT_DATA" && typeof window !== "undefined") {
+          storePendingAction("cms:chatbot-export", payload);
+          if (typeof payload.route === "string" && payload.route.startsWith("/") && pathname !== payload.route) {
+            navigate(payload.route);
+          } else {
+            consumePendingChatAction("cms:chatbot-export");
+          }
+          window.dispatchEvent(new CustomEvent("cms:chatbot-export", { detail: payload }));
         }
       }
     },

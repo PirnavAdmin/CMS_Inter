@@ -22,4 +22,29 @@ public interface IChatbotService
         string sessionId,
         ClaimsPrincipal user,
         CancellationToken cancellationToken = default);
+
+    Task<bool> SetSessionPinnedAsync(
+        string sessionId,
+        bool isPinned,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> DeleteSessionAsync(
+        string sessionId,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken = default);
+
+    Task<ImageQuotaResponseDto> GetImageQuotaAsync(
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken = default);
+
+    Task<EnhanceImagePromptResponseDto> EnhanceImagePromptAsync(
+        string prompt,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken = default);
+
+    Task<GenerateImageResponseDto> GenerateImagesAsync(
+        GenerateImageRequestDto request,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken = default);
 }

@@ -12,13 +12,20 @@ namespace CollegeManagement.API.Services
     public class StudentService : IStudentService
     {
         private readonly IStudentRepository _repository;
-        private readonly Microsoft.AspNetCore.Hosting.IWebHostEnvironment? _environment; private readonly INumberSeriesService _numberSeriesService;
+        private readonly Microsoft.AspNetCore.Hosting.IWebHostEnvironment? _environment;
+        private readonly INumberSeriesService _numberSeriesService;
+        private readonly IUserEmailSyncService? _userEmailSyncService;
 
-        public StudentService(IStudentRepository repository, INumberSeriesService numberSeriesService, Microsoft.AspNetCore.Hosting.IWebHostEnvironment? environment = null)
+        public StudentService(
+            IStudentRepository repository,
+            INumberSeriesService numberSeriesService,
+            Microsoft.AspNetCore.Hosting.IWebHostEnvironment? environment = null,
+            IUserEmailSyncService? userEmailSyncService = null)
         {
             _repository = repository;
             _numberSeriesService = numberSeriesService;
             _environment = environment;
+            _userEmailSyncService = userEmailSyncService;
         }
 
         // =========================================================
@@ -86,7 +93,26 @@ namespace CollegeManagement.API.Services
             int studentId,
             UpdateStudentRequest request)
         {
-            return await _repository.UpdateAsync(studentId, request);
+            var existing = await _repository.GetByIdAsync(studentId);
+            var updated = await _repository.UpdateAsync(studentId, request);
+            if (updated != null && _userEmailSyncService != null && !string.IsNullOrWhiteSpace(request.Email))
+            {
+                var newEmail = request.Email.Trim().ToLowerInvariant();
+                var oldEmail = existing?.Email?.Trim().ToLowerInvariant();
+                if (!string.Equals(oldEmail, newEmail, StringComparison.OrdinalIgnoreCase))
+                {
+                    await _userEmailSyncService.SyncEmailChangeAsync(new EmailChangeSyncRequest
+                    {
+                        StudentId = studentId,
+                        OldEmail = oldEmail,
+                        NewEmail = newEmail,
+                        RoleName = "Student",
+                        AdmissionNumber = updated.AdmissionNumber,
+                        Phone = updated.MobileNumber
+                    });
+                }
+            }
+            return updated;
         }
 
         public async Task<bool> DeleteAsync(int studentId)
@@ -109,9 +135,25 @@ namespace CollegeManagement.API.Services
             int studentId,
             StudentProfileDto request)
         {
-            return await _repository.UpdateProfileAsync(
-                studentId,
-                request);
+            var existing = await _repository.GetByIdAsync(studentId);
+            var updated = await _repository.UpdateProfileAsync(studentId, request);
+            if (updated != null && _userEmailSyncService != null && !string.IsNullOrWhiteSpace(request.Email))
+            {
+                var newEmail = request.Email.Trim().ToLowerInvariant();
+                var oldEmail = existing?.Email?.Trim().ToLowerInvariant();
+                if (!string.Equals(oldEmail, newEmail, StringComparison.OrdinalIgnoreCase))
+                {
+                    await _userEmailSyncService.SyncEmailChangeAsync(new EmailChangeSyncRequest
+                    {
+                        StudentId = studentId,
+                        OldEmail = oldEmail,
+                        NewEmail = newEmail,
+                        RoleName = "Student",
+                        AdmissionNumber = existing?.AdmissionNumber
+                    });
+                }
+            }
+            return updated;
         }
 
 
@@ -555,7 +597,24 @@ namespace CollegeManagement.API.Services
                 throw new KeyNotFoundException($"Student with ID {studentId} not found.");
             }
 
-            return await _repository.UpdateSelfProfileAsync(studentId, request);
+            var updated = await _repository.UpdateSelfProfileAsync(studentId, request);
+            if (updated && _userEmailSyncService != null && !string.IsNullOrWhiteSpace(request.Email))
+            {
+                var newEmail = request.Email.Trim().ToLowerInvariant();
+                var oldEmail = student.Email?.Trim().ToLowerInvariant();
+                if (!string.Equals(oldEmail, newEmail, StringComparison.OrdinalIgnoreCase))
+                {
+                    await _userEmailSyncService.SyncEmailChangeAsync(new EmailChangeSyncRequest
+                    {
+                        StudentId = studentId,
+                        OldEmail = oldEmail,
+                        NewEmail = newEmail,
+                        RoleName = "Student",
+                        AdmissionNumber = student.AdmissionNumber
+                    });
+                }
+            }
+            return updated;
         }
 
         public async Task<IEnumerable<ParentChildDto>> GetParentChildrenAsync(int parentUserId)

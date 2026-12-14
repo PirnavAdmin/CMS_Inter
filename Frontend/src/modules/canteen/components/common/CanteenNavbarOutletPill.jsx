@@ -1,0 +1,175 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import { Store, ChevronDown, CheckCircle2 } from 'lucide-react';
+import { useCanteensContext } from '../../app/providers/CanteenProvider';
+import { useAuth } from '../../app/providers/AuthProvider';
+
+export function CanteenNavbarOutletPill({ allowSwitch = false, alignRight = false }) {
+  const { user } = useAuth();
+  const {
+    canteens = [],
+    selectedOutlet,
+    setSelectedOutlet,
+    selectedOutletObj,
+    myAssignedOutlet,
+    myAssignedOutletLoaded,
+    isRestrictedToAssignedOutlet,
+  } = useCanteensContext();
+
+  const [open, setOpen] = useState(false);
+  const [panelPos, setPanelPos] = useState(null);
+  const wrapRef = useRef(null);
+  const panelRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const updatePosition = () => {
+      if (!wrapRef.current) return;
+      const rect = wrapRef.current.getBoundingClientRect();
+      setPanelPos({
+        top: rect.bottom + 8,
+        left: alignRight ? undefined : rect.left,
+        right: alignRight ? Math.max(12, window.innerWidth - rect.right) : undefined,
+      });
+    };
+    updatePosition();
+
+    const handleOutside = (e) => {
+      if (
+        wrapRef.current?.contains(e.target) ||
+        panelRef.current?.contains(e.target)
+      ) {
+        return;
+      }
+      setOpen(false);
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [open, alignRight]);
+
+  const isFixedOutlet = !allowSwitch || isRestrictedToAssignedOutlet;
+  const assignedName =
+    myAssignedOutlet?.name ||
+    myAssignedOutlet?.outletName ||
+    user?.outletName ||
+    user?.assignedOutlet?.name ||
+    '';
+
+  const outletName = isFixedOutlet
+    ? (assignedName || (myAssignedOutletLoaded ? 'No Outlet' : 'Loading...'))
+    : (
+      myAssignedOutlet?.name ||
+      selectedOutletObj?.name ||
+      (selectedOutlet === 'ALL' ? 'All Outlets' : '') ||
+      user?.outletName ||
+      user?.assignedOutlet?.name ||
+      'Main Canteen'
+    );
+
+  const canSwitch = Boolean(allowSwitch && !isRestrictedToAssignedOutlet && canteens.length > 0);
+
+  if (!canSwitch) {
+    return (
+      <div className="cms-academic-dropdown-wrap" ref={wrapRef}>
+        <div
+          className="cms-academic-btn"
+          style={{ cursor: 'default', userSelect: 'none' }}
+          aria-label="Assigned Canteen Outlet"
+          title={outletName}
+        >
+          <div className="cms-academic-btn-icon">
+            <Store size={16} color="var(--cms-primary)" />
+          </div>
+          <div className="cms-academic-btn-text">
+            <span className="cms-academic-btn-label">Outlet</span>
+            <span className="cms-academic-btn-value">{outletName}</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="cms-academic-dropdown-wrap" ref={wrapRef} style={open ? { zIndex: 120 } : undefined}>
+      <button
+        type="button"
+        className={`cms-academic-btn ${open ? 'is-open' : ''}`}
+        onClick={() => setOpen((v) => !v)}
+        aria-label="Select Canteen Outlet"
+        aria-expanded={open}
+        title={outletName}
+      >
+        <div className="cms-academic-btn-icon">
+          <Store size={16} color="var(--cms-primary)" />
+        </div>
+        <div className="cms-academic-btn-text">
+          <span className="cms-academic-btn-label">Outlet</span>
+          <span className="cms-academic-btn-value">{outletName}</span>
+        </div>
+        <ChevronDown size={12} className="cms-academic-btn-arrow" />
+      </button>
+
+      {open && panelPos && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={panelRef}
+          className="cms-academic-dropdown-panel"
+          style={{
+            position: 'fixed',
+            top: panelPos.top,
+            left: panelPos.left ?? 'auto',
+            right: panelPos.right ?? 'auto',
+            zIndex: 9999,
+            marginTop: 0,
+          }}
+        >
+          <div className="cms-academic-panel-header">Select Canteen Outlet</div>
+          <div className="cms-academic-panel-list">
+            <button
+              type="button"
+              className={`cms-academic-panel-item ${selectedOutlet === 'ALL' ? 'is-selected' : ''}`}
+              onClick={() => {
+                setSelectedOutlet('ALL');
+                setOpen(false);
+              }}
+            >
+              <span className="cms-academic-item-name">All Campus Outlets</span>
+              {selectedOutlet === 'ALL' && <CheckCircle2 size={15} className="cms-academic-check" />}
+            </button>
+            {canteens.map((c) => {
+              const cid = String(c.outletId ?? c.id);
+              const isSelected = String(selectedOutlet) === cid;
+              return (
+                <button
+                  key={cid}
+                  type="button"
+                  className={`cms-academic-panel-item ${isSelected ? 'is-selected' : ''}`}
+                  onClick={() => {
+                    setSelectedOutlet(cid);
+                    setOpen(false);
+                  }}
+                >
+                  <span className="cms-academic-item-name">{c.name}</span>
+                  {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>,
+        document.body
+      )}
+    </div>
+  );
+}
+
+export default CanteenNavbarOutletPill;

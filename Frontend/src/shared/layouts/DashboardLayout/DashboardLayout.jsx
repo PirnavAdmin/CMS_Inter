@@ -722,6 +722,7 @@ export default function DashboardLayout({
   hidePageHeader = false,
   contentClassName = "",
   topSelectorsSlot = null,
+  extraSelectorsSlot = null,
 }) {
   const { ready, navOpen, setNavOpen, facultyOpen, setFacultyOpen } = useSidebar();
   const {
@@ -1729,6 +1730,7 @@ export default function DashboardLayout({
                       </div>
                     )}
                   </div>
+                  {extraSelectorsSlot}
                 </div>
               </>
             )}

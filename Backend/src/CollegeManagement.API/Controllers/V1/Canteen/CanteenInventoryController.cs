@@ -1,4 +1,5 @@
-﻿using Asp.Versioning;
+using Asp.Versioning;
+using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Canteen.Inventory;
 using CollegeManagement.API.Helpers.Canteen;
 using CollegeManagement.API.Services.Interfaces.Canteen;
@@ -14,10 +15,12 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
     public class CanteenInventoryController : ControllerBase
     {
         private readonly ICanteenInventoryService _inventoryService;
+        private readonly AppDbContext _dbContext;
 
-        public CanteenInventoryController(ICanteenInventoryService inventoryService)
+        public CanteenInventoryController(ICanteenInventoryService inventoryService, AppDbContext dbContext)
         {
             _inventoryService = inventoryService;
+            _dbContext = dbContext;
         }
 
         [HttpGet]
@@ -25,6 +28,13 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         public async Task<IActionResult> GetItems([FromQuery] int? outletId, [FromQuery] string? storeType)
         {
             var campusId = User.ResolveCampusId(Request);
+            if (User.IsOutletRestrictedRole())
+            {
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue)
+                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
+                outletId = liveOutletId.Value;
+            }
             var items = await _inventoryService.GetItemsAsync(campusId, outletId, storeType);
             return Ok(CanteenApiResponse<IEnumerable<InventoryItemDto>>.SuccessResponse(items));
         }
@@ -235,6 +245,13 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         public async Task<IActionResult> GetStockRequests([FromQuery] int? outletId, [FromQuery] string? status)
         {
             var campusId = User.ResolveCampusId(Request);
+            if (User.IsOutletRestrictedRole())
+            {
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue)
+                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
+                outletId = liveOutletId.Value;
+            }
             var requests = await _inventoryService.GetStockRequestsAsync(campusId, outletId, status);
             return Ok(CanteenApiResponse<IEnumerable<StockRequestDto>>.SuccessResponse(requests));
         }
@@ -249,6 +266,13 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
 
             var campusId = User.ResolveCampusId(Request);
+            if (User.IsOutletRestrictedRole())
+            {
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue)
+                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
+                dto.OutletId = liveOutletId.Value;
+            }
             var userName = User.ResolveUserName();
             var created = await _inventoryService.CreateStockRequestAsync(dto, campusId, userName);
             return Ok(CanteenApiResponse<StockRequestDto>.SuccessResponse(created, $"Stock requisition #{created.RequestId} submitted successfully."));

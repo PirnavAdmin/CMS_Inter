@@ -951,15 +951,16 @@
   color: #94a3b8 !important;
 }
 
-/* Filter Tabs - Compact & Responsive */
+/* Filter Tabs - Spacious, Theme-Aware & Responsive */
 .sp-att-filter-tabs {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  background: #f0f3e6;
-  padding: 2px;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: var(--cms-subtle, #f4f2fa);
+  padding: 4px;
   border-radius: 999px;
-  border: 1px solid #e1e7d2;
+  border: 1px solid var(--cms-border, #e2e8f0);
 }
 
 [data-theme="dark"] .sp-att-filter-tabs,
@@ -969,11 +970,13 @@
   border-color: rgba(255, 255, 255, 0.12) !important;
 }
 
-.sp-att-filter-btn {
-  padding: 4px 11px;
+.sp-att-filter-tabs .sp-att-filter-btn {
+  padding: 5px 12px !important;
   border-radius: 999px;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
   border: none;
   background: transparent;
   color: var(--cms-muted, #7b8275);
@@ -981,8 +984,9 @@
   transition: all 0.18s ease;
 }
 
-.sp-att-filter-btn:hover {
+.sp-att-filter-tabs .sp-att-filter-btn:hover {
   color: var(--cms-text, #171a17);
+  background: var(--cms-hover, rgba(0, 0, 0, 0.04));
 }
 
 [data-theme="dark"] .sp-att-filter-btn,

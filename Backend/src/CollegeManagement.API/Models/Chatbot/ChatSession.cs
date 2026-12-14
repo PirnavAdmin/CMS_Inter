@@ -32,5 +32,9 @@ public class ChatSession
 
     public bool IsActive { get; set; } = true;
 
+    public bool IsPinned { get; set; } = false;
+
+    public DateTime? PinnedAt { get; set; }
+
     public ICollection<ChatMessage> Messages { get; set; } = new List<ChatMessage>();
 }

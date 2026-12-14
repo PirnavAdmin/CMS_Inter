@@ -9,6 +9,10 @@ public class ChatMessageRequestDto
 
     public string? SessionId { get; set; }
 
+    public bool WebSearch { get; set; } = false;
+
+    public int? EditUserTurnIndex { get; set; }
+
     public ChatPageContextDto? PageContext { get; set; }
 
     public List<ChatTurnDto>? History { get; set; }
@@ -39,6 +43,13 @@ public class ChatPageContextDto
     public string? PageTitle { get; set; }
     public string? SubjectName { get; set; }
     public string? TopicTitle { get; set; }
+    public int? CampusId { get; set; }
+    public string? CampusName { get; set; }
+    public int? AcademicYearId { get; set; }
+    public string? AcademicYearName { get; set; }
+    public string? BoardName { get; set; }
+    [MaxLength(4000)]
+    public string? ScreenSummary { get; set; }
 }
 
 public class ChatTurnDto
@@ -53,9 +64,19 @@ public class ChatMessageResponseDto
     public string Reply { get; set; } = string.Empty;
     public string ResolvedRole { get; set; } = string.Empty;
     public bool UsedAiModel { get; set; }
+    public bool UsedWebSearch { get; set; }
+    public List<ChatCitationDto> Citations { get; set; } = new();
     public List<string> DataSourcesUsed { get; set; } = new();
     public List<ChatActionDto> Actions { get; set; } = new();
     public List<ChatQuickActionDto> Suggestions { get; set; } = new();
+}
+
+public class ChatCitationDto
+{
+    public string Title { get; set; } = string.Empty;
+    public string Url { get; set; } = string.Empty;
+    public string Source { get; set; } = string.Empty;
+    public string? PublishedDate { get; set; }
 }
 
 public class ChatActionDto
@@ -87,6 +108,58 @@ public class ChatSessionSummaryDto
     public DateTime CreatedAt { get; set; }
     public DateTime LastMessageAt { get; set; }
     public int MessageCount { get; set; }
+    public bool IsPinned { get; set; }
+    public DateTime? PinnedAt { get; set; }
+}
+
+public class ChatSessionPinRequestDto
+{
+    public bool IsPinned { get; set; }
+}
+
+public class EnhanceImagePromptRequestDto
+{
+    [Required]
+    [MaxLength(1500)]
+    public string Prompt { get; set; } = string.Empty;
+}
+
+public class EnhanceImagePromptResponseDto
+{
+    public string OriginalPrompt { get; set; } = string.Empty;
+    public string EnhancedPrompt { get; set; } = string.Empty;
+}
+
+public class GenerateImageRequestDto
+{
+    [Required]
+    [MaxLength(1500)]
+    public string Prompt { get; set; } = string.Empty;
+
+    [Range(1, 5)]
+    public int Quantity { get; set; } = 1;
+
+    [MaxLength(64)]
+    public string? SessionId { get; set; }
+
+    public bool WebSearch { get; set; } = false;
+}
+
+public class ImageQuotaResponseDto
+{
+    public int DailyLimit { get; set; }
+    public int UsedToday { get; set; }
+    public int RemainingToday { get; set; }
+}
+
+public class GenerateImageResponseDto
+{
+    public string? SessionId { get; set; }
+    public string PromptUsed { get; set; } = string.Empty;
+    public List<string> Images { get; set; } = new();
+    public int DailyLimit { get; set; }
+    public int UsedToday { get; set; }
+    public int RemainingToday { get; set; }
 }
 
 public class ChatHistoryMessageDto
@@ -95,6 +168,8 @@ public class ChatHistoryMessageDto
     public string Role { get; set; } = "user";
     public string Content { get; set; } = string.Empty;
     public bool UsedAiModel { get; set; }
+    public bool UsedWebSearch { get; set; }
+    public List<ChatCitationDto> Citations { get; set; } = new();
     public List<string> DataSourcesUsed { get; set; } = new();
     public List<ChatActionDto> Actions { get; set; } = new();
     public DateTime CreatedAt { get; set; }

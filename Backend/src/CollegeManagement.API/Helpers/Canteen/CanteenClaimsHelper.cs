@@ -97,5 +97,45 @@ namespace CollegeManagement.API.Helpers.Canteen
 
             return (ay.StartDate.ToDateTime(TimeOnly.MinValue), ay.EndDate.ToDateTime(TimeOnly.MaxValue));
         }
+
+        public static bool IsOutletRestrictedRole(this ClaimsPrincipal? user)
+        {
+            var role = user.ResolveUserRole();
+            if (string.IsNullOrWhiteSpace(role)) return false;
+            if (role.Contains("Admin", StringComparison.OrdinalIgnoreCase) ||
+                role.Contains("Manager", StringComparison.OrdinalIgnoreCase) ||
+                role.Contains("Principal", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            return role.Contains("Cashier", StringComparison.OrdinalIgnoreCase)
+                || role.Contains("Chef", StringComparison.OrdinalIgnoreCase)
+                || role.Contains("Canteen Staff", StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static async Task<int?> ResolveLiveAssignedOutletIdAsync(
+            AppDbContext dbContext,
+            ClaimsPrincipal? user,
+            int campusId)
+        {
+            var userId = user.ResolveUserId();
+            if (userId > 0)
+            {
+                var assignedOutletId = await (
+                    from a in dbContext.CanteenStaffAssignments.AsNoTracking()
+                    join o in dbContext.CanteenOutlets.AsNoTracking() on a.OutletId equals o.OutletId
+                    where a.UserId == userId && a.IsActive && o.Code != "WH-01"
+                    orderby (o.CampusId == campusId ? 0 : 1), (a.UpdatedAt ?? a.AssignedAt) descending
+                    select (int?)o.OutletId
+                ).FirstOrDefaultAsync();
+
+                if (assignedOutletId.HasValue && assignedOutletId.Value > 0)
+                {
+                    return assignedOutletId.Value;
+                }
+            }
+
+            return null;
+        }
     }
 }

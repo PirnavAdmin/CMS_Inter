@@ -370,6 +370,8 @@ export default function FacultyProfile() {
   const [editPersonal, setEditPersonal] = useState({});
   const [editBank, setEditBank] = useState({});
   const [editAddress, setEditAddress] = useState({});
+  const [editEmergency, setEditEmergency] = useState({});
+  const [isUploadingDoc, setIsUploadingDoc] = useState(false);
 
   const editBankConstraints = useMemo(
     () => getBankFieldConstraints(editBank?.bankName),
@@ -1275,21 +1277,31 @@ export default function FacultyProfile() {
       alternateMobile: data.alternateMobile || "",
     };
 
-    return { personal, bank, address, experience: expItems, documents: docsList };
+    const emergency = {
+      contactName: (data.contactName || data.emergencyName || data.emergencyContactName || data.emergencyContact?.contactName || "").trim(),
+      relationship: (data.emergencyRelationship || data.relationship || data.emergencyContact?.relationship || "").trim(),
+      mobile: (data.emergencyMobile || data.emergencyContactPhone || data.emergencyContact?.mobile || "").trim(),
+      alternateMobile: (data.emergencyAlternate || data.emergencyContact?.alternateMobile || "").trim(),
+      address: (data.emergencyAddress || data.emergencyContact?.address || "").trim(),
+    };
+
+    return { personal, bank, address, emergency, experience: expItems, documents: docsList };
   };
 
   const syncAllSectionsToBackend = async (targetStaffId, currentData) => {
     if (!targetStaffId) return null;
-    const { personal, bank, address, experience, documents } = getFormattedDraftPayload(currentData);
+    const { personal, bank, address, emergency, experience, documents } = getFormattedDraftPayload(currentData);
 
     const hasBank = Boolean(bank.accountNumber || bank.ifscCode || bank.bankName);
     const hasAddress = Boolean(address.houseNumber || address.street || address.city || address.pincode || address.state);
+    const hasEmergency = Boolean(emergency.contactName || emergency.mobile || emergency.relationship);
     const draftPayload = {
       sectionName: "All",
       personal,
       Personal: personal,
       ...(hasBank ? { bank, Bank: bank } : {}),
       ...(hasAddress ? { address, Address: address } : {}),
+      ...(hasEmergency ? { emergency, Emergency: emergency } : {}),
       ...(experience.length > 0 ? { experience, Experience: experience } : {}),
       ...(documents.length > 0 ? { documents, Documents: documents } : {}),
     };
@@ -1349,13 +1361,65 @@ export default function FacultyProfile() {
       }
       if (!deleted) {
         await apiClient.post(apiEndpoints.faculty.saveProfileDraft(targetStaffId), {
-          sectionName: "Documents",
+          sectionName: "DocumentsUpdate",
           documents: updated,
           Documents: updated,
         }).catch(() => {});
       }
     }
     notify("Document removed.");
+  };
+
+  const uploadSelectedDocument = async (targetStaffId, docState = newDoc) => {
+    if (!docState?.file) {
+      notify("Please select a file to upload.", "error");
+      return null;
+    }
+    if (!targetStaffId) {
+      notify("Staff record not resolved. Please save basic profile first.", "error");
+      return null;
+    }
+
+    setIsUploadingDoc(true);
+    try {
+      const docType = docState.type || "Aadhaar Card Copy";
+      const formData = new FormData();
+      formData.append("file", docState.file);
+      formData.append("documentType", docType);
+      const upRes = await apiClient.post(apiEndpoints.faculty.uploadDocument(targetStaffId), formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      const upData = upRes?.data?.data || upRes?.data || {};
+      const serverDocs =
+        upData.documentsList || upData.DocumentsList || upData.documents || upData.Documents;
+      const nextDocs = Array.isArray(serverDocs) ? serverDocs : safeDocuments;
+      const nextPct =
+        upData.profileCompletionPercentage ?? upData.ProfileCompletionPercentage;
+      const nextStatus = upData.profileStatus ?? upData.ProfileStatus;
+
+      const updatedProfile = {
+        ...profileData,
+        documents: nextDocs,
+        documentsList: nextDocs,
+        ...(nextPct !== undefined
+          ? { profileCompletionPercentage: nextPct, profileCompletion: nextPct }
+          : {}),
+        ...(nextStatus ? { profileStatus: nextStatus } : {}),
+      };
+      setProfileData(updatedProfile);
+      persistStaffProfile(updatedProfile);
+      setNewDoc({ type: "Aadhaar Card Copy", title: "", file: null });
+      if (docFileRef.current) docFileRef.current.value = "";
+      notify("Document uploaded and saved successfully!");
+      return updatedProfile;
+    } catch (e) {
+      console.error("Document upload failed:", e);
+      const msg = extractBackendErrorMsg(e, "Failed to upload document.");
+      notify(msg, "error");
+      return null;
+    } finally {
+      setIsUploadingDoc(false);
+    }
   };
 
   const handleSaveAndNext = async () => {
@@ -1391,6 +1455,15 @@ export default function FacultyProfile() {
             fatherOrHusbandName: profileData.fatherOrHusbandName || profileData.guardianName,
             nationality: profileData.nationality || "Indian",
           };
+          if (profileData.contactName || profileData.emergencyName || profileData.emergencyMobile) {
+            payload.Emergency = {
+              contactName: profileData.contactName || profileData.emergencyName || "",
+              relationship: profileData.emergencyRelationship || profileData.relationship || "",
+              mobile: profileData.emergencyMobile || "",
+              alternateMobile: profileData.emergencyAlternate || "",
+              address: profileData.emergencyAddress || "",
+            };
+          }
           break;
         case 2:
           sectionName = "Bank";
@@ -1445,36 +1518,37 @@ export default function FacultyProfile() {
             status: e.status || "Verified",
           }));
           break;
-        case 5:
-          sectionName = "Documents";
-          payload.Documents = (profileData.documents || []).map((d) => ({
-            id: String(d.id),
-            name: d.name || d.title,
-            type: d.type,
-            format: d.format,
-            size: d.size,
-            url: d.url,
-          }));
+        case 5: {
+          let activeDocs = toObjectArray(profileData.documents, profileData.documentsList);
+          if (newDoc?.file) {
+            const uploaded = await uploadSelectedDocument(targetStaffId, newDoc);
+            if (!uploaded) return;
+            activeDocs = toObjectArray(uploaded.documents, uploaded.documentsList);
+          }
+          if (activeDocs.length > 0) {
+            sectionName = "Documents";
+            payload.Documents = activeDocs.map((d, idx) => ({
+              id: String(d.id || idx + 1),
+              name: d.name || d.title || "Document",
+              type: d.type || "Document",
+              format: d.format || "",
+              size: d.size || "Unknown",
+              url: d.url || "",
+            }));
+          }
           break;
+        }
         default:
           break;
       }
 
       if (payload.Personal) payload.personal = payload.Personal;
+      if (payload.Emergency) payload.emergency = payload.Emergency;
       if (payload.Bank) payload.bank = payload.Bank;
       if (payload.Address) payload.address = payload.Address;
       if (payload.Experience) payload.experience = payload.Experience;
       if (payload.Documents) {
-        payload.documents = toObjectArray(profileData.documents, profileData.documentsList)
-          .filter((d) => d && typeof d === "object")
-          .map((d, idx) => ({
-            id: String(d.id || idx + 1),
-            name: d.name || d.title || "Document",
-            type: d.type || "Document",
-            format: d.format || "",
-            size: d.size || "Unknown",
-            url: d.url || "",
-          }));
+        payload.documents = payload.Documents;
       }
 
       if (sectionName && targetStaffId) {
@@ -2217,6 +2291,60 @@ export default function FacultyProfile() {
                     placeholder="Enter 10-character PAN (e.g. ABCDE1234F)"
                   />
                 </div>
+
+                {/* Row 6: Emergency Contact */}
+                <div className="cms-field">
+                  <label>
+                    Emergency Contact Person <span className="req">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={profileData.contactName || profileData.emergencyName || ""}
+                    disabled={!isEditingProfile}
+                    onChange={(e) =>
+                      setProfileData((prev) => ({
+                        ...prev,
+                        contactName: e.target.value,
+                        emergencyName: e.target.value,
+                      }))
+                    }
+                    placeholder="Full name of emergency contact"
+                  />
+                </div>
+                <div className="cms-field">
+                  <label>Emergency Contact Relationship</label>
+                  <SelectInput
+                    value={profileData.emergencyRelationship || profileData.relationship || ""}
+                    disabled={!isEditingProfile}
+                    onChange={(e) =>
+                      setProfileData((prev) => ({
+                        ...prev,
+                        emergencyRelationship: e.target.value,
+                        relationship: e.target.value,
+                      }))
+                    }
+                    placeholder="Select Relationship"
+                    options={["Father", "Mother", "Spouse", "Sibling", "Guardian", "Friend", "Other"]}
+                  />
+                </div>
+                <div className="cms-field">
+                  <label>
+                    Emergency Contact Mobile <span className="req">*</span>
+                  </label>
+                  <input
+                    type="tel"
+                    maxLength={15}
+                    value={profileData.emergencyMobile || ""}
+                    disabled={!isEditingProfile}
+                    onChange={(e) =>
+                      setProfileData((prev) => ({
+                        ...prev,
+                        emergencyMobile: e.target.value.replace(/[^\d+\-\s]/g, ""),
+                      }))
+                    }
+                    placeholder="Enter 10-digit mobile number"
+                  />
+                </div>
               </div>
             </div>
           )}
@@ -2823,54 +2951,17 @@ export default function FacultyProfile() {
                       <button
                         type="button"
                         className="cms-btn cms-btn-primary"
-                        disabled={!isEditingProfile}
+                        disabled={!isEditingProfile || isUploadingDoc}
                         onClick={async () => {
                           if (!isEditingProfile) {
                             notify("Please click 'Edit' in the top right corner to upload documents.", "warning");
                             return;
                           }
-                          if (!newDoc.file) {
-                            notify("Please select a file to upload.", "error");
-                            return;
-                          }
-                          if (!profileData.id) {
-                            notify("Please save basic profile first.", "error");
-                            return;
-                          }
-
-                          try {
-                            const targetStaffId = profileData.id || profileData.staffId || profileData.facultyId || getAuthUser()?.staffId || getAuthUser()?.id;
-                            const docType = newDoc.type || "Other Document";
-                            const formData = new FormData();
-                            formData.append("file", newDoc.file);
-                            formData.append("documentType", docType);
-                            const upRes = await apiClient.post(apiEndpoints.faculty.uploadDocument(targetStaffId), formData, {
-                              headers: { "Content-Type": "multipart/form-data" },
-                            });
-                            const upData = upRes?.data?.data || upRes?.data;
-                            const serverDocs = Array.isArray(upData?.documentsList || upData?.documents)
-                              ? (upData.documentsList || upData.documents)
-                              : safeDocuments;
-                            const updatedProfile = {
-                              ...profileData,
-                              documents: serverDocs,
-                              documentsList: serverDocs,
-                              ...(upData?.profileCompletionPercentage !== undefined ? { profileCompletionPercentage: upData.profileCompletionPercentage, profileCompletion: upData.profileCompletionPercentage } : {}),
-                              ...(upData?.profileStatus ? { profileStatus: upData.profileStatus } : {}),
-                            };
-                            setProfileData(updatedProfile);
-                            persistStaffProfile(updatedProfile);
-                            setNewDoc({ type: "Aadhaar Card Copy", title: "", file: null });
-                            if (docFileRef.current) docFileRef.current.value = "";
-                            notify("Document uploaded and saved successfully!");
-                          } catch (e) {
-                            console.error("Document upload failed:", e);
-                            const msg = e?.response?.data?.message || e?.response?.data?.Message || e?.message || "Failed to upload document.";
-                            notify(msg, "error");
-                          }
+                          const targetStaffId = resolveStaffId(profileData, getAuthUser() || {});
+                          await uploadSelectedDocument(targetStaffId, newDoc);
                         }}
                       >
-                        <UploadCloud size={14} /> Upload Document
+                        <UploadCloud size={14} /> {isUploadingDoc ? "Uploading..." : "Upload Document"}
                       </button>
                     </div>
                     <small style={{ color: "var(--cms-muted)", marginTop: 6, display: "block" }}>
@@ -2930,8 +3021,13 @@ export default function FacultyProfile() {
                                 type="button"
                                 className="cms-action-btn"
                                 onClick={() => {
-                                  if (d.url) window.open(d.url, "_blank");
-                                  else notify(`Viewing ${d.name}...`);
+                                  if (d.url) {
+                                    const base = String(apiClient.defaults?.baseURL || "").replace(/\/+$/, "");
+                                    const targetUrl = /^https?:\/\//i.test(d.url) ? d.url : `${base}${d.url.startsWith("/") ? "" : "/"}${d.url}`;
+                                    window.open(targetUrl, "_blank", "noopener,noreferrer");
+                                  } else {
+                                    notify(`Viewing ${d.name}...`);
+                                  }
                                 }}
                                 title="View Document"
                               >
@@ -3797,6 +3893,159 @@ export default function FacultyProfile() {
                 </div>
               </section>
 
+              {/* 3B. Emergency Contact Section (Editable Inline) */}
+              <section className="sp-preview-section">
+                <div className="sp-preview-header">
+                  <h4 className="sp-preview-title">Emergency Contact Details</h4>
+                  <div>
+                    {editingSection !== "emergency" ? (
+                      <button
+                        type="button"
+                        className="sp-preview-edit-pill"
+                        onClick={() => {
+                          setEditingSection("emergency");
+                          setEditEmergency({
+                            contactName: profileData.contactName || profileData.emergencyName || "",
+                            relationship: profileData.emergencyRelationship || profileData.relationship || "",
+                            mobile: profileData.emergencyMobile || "",
+                            alternateMobile: profileData.emergencyAlternate || "",
+                          });
+                        }}
+                      >
+                        Edit
+                      </button>
+                    ) : (
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <button
+                          type="button"
+                          className="cms-btn cms-btn-ghost"
+                          style={{ padding: "4px 10px", fontSize: 12 }}
+                          onClick={() => setEditingSection(null)}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          className="cms-btn cms-btn-primary"
+                          style={{ padding: "4px 12px", fontSize: 12 }}
+                          onClick={async () => {
+                            const contactName = (editEmergency.contactName || "").trim();
+                            const mobile = (editEmergency.mobile || "").trim();
+                            const relationship = (editEmergency.relationship || "").trim();
+                            const alternateMobile = (editEmergency.alternateMobile || "").trim();
+                            if (!contactName || !mobile) {
+                              notify("Please enter Emergency Contact Person and Mobile Number.", "error");
+                              return;
+                            }
+                            const updated = {
+                              ...profileData,
+                              contactName,
+                              emergencyName: contactName,
+                              emergencyRelationship: relationship,
+                              relationship,
+                              emergencyMobile: mobile,
+                              emergencyAlternate: alternateMobile,
+                            };
+                            const targetStaffId = resolveStaffId(updated, getAuthUser() || {});
+                            try {
+                              if (targetStaffId) {
+                                await apiClient.post(apiEndpoints.faculty.saveProfileDraft(targetStaffId), {
+                                  sectionName: "Emergency",
+                                  Emergency: { contactName, relationship, mobile, alternateMobile },
+                                  emergency: { contactName, relationship, mobile, alternateMobile },
+                                });
+                              }
+                            } catch (err) {
+                              notify(extractBackendErrorMsg(err, "Failed to save emergency contact."), "error");
+                              return;
+                            }
+                            setProfileData(updated);
+                            persistStaffProfile(updated);
+                            setEditingSection(null);
+                            if (targetStaffId) await syncAllSectionsToBackend(targetStaffId, updated).catch(() => {});
+                            notify("Emergency contact updated successfully.");
+                          }}
+                        >
+                          Save
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="sp-preview-grid">
+                  <div className="sp-preview-box">
+                    <div className="sp-preview-label">EMERGENCY CONTACT PERSON</div>
+                    <div className="sp-preview-value">
+                      {editingSection === "emergency" ? (
+                        <input
+                          type="text"
+                          className="sp-inline-input"
+                          value={editEmergency.contactName || ""}
+                          onChange={(e) => setEditEmergency((prev) => ({ ...prev, contactName: e.target.value }))}
+                          placeholder="Full name"
+                        />
+                      ) : (
+                        profileData.contactName || profileData.emergencyName || "—"
+                      )}
+                    </div>
+                  </div>
+                  <div className="sp-preview-box">
+                    <div className="sp-preview-label">RELATIONSHIP</div>
+                    <div className="sp-preview-value">
+                      {editingSection === "emergency" ? (
+                        <select
+                          className="sp-inline-select"
+                          value={editEmergency.relationship || ""}
+                          onChange={(e) => setEditEmergency((prev) => ({ ...prev, relationship: e.target.value }))}
+                        >
+                          <option value="">Select Relationship</option>
+                          {["Father", "Mother", "Spouse", "Sibling", "Guardian", "Friend", "Other"].map((rel) => (
+                            <option key={rel} value={rel}>{rel}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        profileData.emergencyRelationship || profileData.relationship || "—"
+                      )}
+                    </div>
+                  </div>
+                  <div className="sp-preview-box">
+                    <div className="sp-preview-label">EMERGENCY MOBILE</div>
+                    <div className="sp-preview-value">
+                      {editingSection === "emergency" ? (
+                        <input
+                          type="tel"
+                          maxLength={15}
+                          className="sp-inline-input"
+                          value={editEmergency.mobile || ""}
+                          onChange={(e) => setEditEmergency((prev) => ({ ...prev, mobile: e.target.value.replace(/[^\d+\-\s]/g, "") }))}
+                          placeholder="10-digit mobile number"
+                        />
+                      ) : (
+                        profileData.emergencyMobile || "—"
+                      )}
+                    </div>
+                  </div>
+                  <div className="sp-preview-box">
+                    <div className="sp-preview-label">ALTERNATE MOBILE</div>
+                    <div className="sp-preview-value">
+                      {editingSection === "emergency" ? (
+                        <input
+                          type="tel"
+                          maxLength={15}
+                          className="sp-inline-input"
+                          value={editEmergency.alternateMobile || ""}
+                          onChange={(e) => setEditEmergency((prev) => ({ ...prev, alternateMobile: e.target.value.replace(/[^\d+\-\s]/g, "") }))}
+                          placeholder="Optional alternate mobile"
+                        />
+                      ) : (
+                        profileData.emergencyAlternate || "—"
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </section>
+
               {/* 4. Experience Section (Preserved layout with inline add & delete) */}
               <section className="sp-preview-section">
                 <div className="sp-preview-header">
@@ -4004,6 +4253,7 @@ export default function FacultyProfile() {
                         <input
                           type="file"
                           ref={docFileRef}
+                          accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
                           onChange={(e) => {
                             const file = e.target.files?.[0];
                             if (file) {
@@ -4017,47 +4267,13 @@ export default function FacultyProfile() {
                       type="button"
                       className="cms-btn cms-btn-primary"
                       style={{ fontSize: 13, padding: "7px 16px" }}
+                      disabled={isUploadingDoc}
                       onClick={async () => {
-                        if (!newDoc.file) {
-                          notify("Please select a file to upload.", "error");
-                          return;
-                        }
-                        const targetStaffId = profileData.id || profileData.staffId || profileData.facultyId || getAuthUser()?.staffId || getAuthUser()?.id;
-                        if (!targetStaffId) {
-                          notify("Staff record not resolved. Please reload.", "error");
-                          return;
-                        }
-                        try {
-                          const docType = newDoc.type || "Aadhaar Card Copy";
-                          const formData = new FormData();
-                          formData.append("file", newDoc.file);
-                          formData.append("documentType", docType);
-                          const upRes = await apiClient.post(apiEndpoints.faculty.uploadDocument(targetStaffId), formData, {
-                            headers: { "Content-Type": "multipart/form-data" },
-                          });
-                          const upData = upRes?.data?.data || upRes?.data;
-                          const serverDocs = Array.isArray(upData?.documentsList || upData?.documents)
-                            ? (upData.documentsList || upData.documents)
-                            : safeDocuments;
-                          const updatedProfile = {
-                            ...profileData,
-                            documents: serverDocs,
-                            documentsList: serverDocs,
-                            ...(upData?.profileCompletionPercentage !== undefined ? { profileCompletionPercentage: upData.profileCompletionPercentage, profileCompletion: upData.profileCompletionPercentage } : {}),
-                            ...(upData?.profileStatus ? { profileStatus: upData.profileStatus } : {}),
-                          };
-                          setProfileData(updatedProfile);
-                          persistStaffProfile(updatedProfile);
-                          setNewDoc({ type: "Aadhaar Card Copy", title: "", file: null });
-                          if (docFileRef.current) docFileRef.current.value = "";
-                          notify("Document uploaded successfully!");
-                        } catch (e) {
-                          const msg = e?.response?.data?.message || e?.response?.data?.Message || e?.message || "Failed to upload document.";
-                          notify(msg, "error");
-                        }
+                        const targetStaffId = resolveStaffId(profileData, getAuthUser() || {});
+                        await uploadSelectedDocument(targetStaffId, newDoc);
                       }}
                     >
-                      + Upload Document
+                      {isUploadingDoc ? "Uploading..." : "+ Upload Document"}
                     </button>
                   </div>
                 )}
@@ -4494,6 +4710,17 @@ export default function FacultyProfile() {
                           onClick={() => {
                             setShowIncompleteModal(false);
                             setProfileStep(item.step);
+                            if (item.step === 5) {
+                              setIsEditingProfile(true);
+                            } else if (item.step === 6 && String(item.key || "").startsWith("emergencyContact")) {
+                              setEditingSection("emergency");
+                              setEditEmergency({
+                                contactName: profileData.contactName || profileData.emergencyName || "",
+                                relationship: profileData.emergencyRelationship || profileData.relationship || "",
+                                mobile: profileData.emergencyMobile || "",
+                                alternateMobile: profileData.emergencyAlternate || "",
+                              });
+                            }
                           }}
                         >
                           Step {item.step} &rarr;
@@ -4525,8 +4752,20 @@ export default function FacultyProfile() {
                       borderRadius: "8px"
                     }}
                     onClick={() => {
+                      const target = missing[0];
                       setShowIncompleteModal(false);
-                      setProfileStep(missing[0].step);
+                      setProfileStep(target.step);
+                      if (target.step === 5) {
+                        setIsEditingProfile(true);
+                      } else if (target.step === 6 && String(target.key || "").startsWith("emergencyContact")) {
+                        setEditingSection("emergency");
+                        setEditEmergency({
+                          contactName: profileData.contactName || profileData.emergencyName || "",
+                          relationship: profileData.emergencyRelationship || profileData.relationship || "",
+                          mobile: profileData.emergencyMobile || "",
+                          alternateMobile: profileData.emergencyAlternate || "",
+                        });
+                      }
                     }}
                   >
                     Go to Step {missing[0].step} &rarr;

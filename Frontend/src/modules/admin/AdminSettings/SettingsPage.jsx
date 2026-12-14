@@ -21,7 +21,7 @@ export default function SettingsPage() {
   const paymentSettingsAccess = usePaymentSettingsAccess();
   const { canView, isSuperOrAdmin } = useEffectivePermissions();
   const navigate = useNavigate();
-  const { palette, customColor, themePolicy, updateThemePolicy } = useTheme();
+  const { theme, palette, customColor, themePolicy, updateThemePolicy } = useTheme();
   const [themeModalOpen, setThemeModalOpen] = useState(false);
   const [policyUpdating, setPolicyUpdating] = useState(false);
 
@@ -36,7 +36,8 @@ export default function SettingsPage() {
       await updateThemePolicy({
         themeMode: mode,
         adminPalette: palette,
-        adminCustomColor: customColor,
+        adminCustomColor: palette === "custom" ? customColor : "",
+        adminDarkMode: theme,
       });
     } catch (err) {
       console.error("Failed to update theme policy:", err);

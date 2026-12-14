@@ -59,7 +59,7 @@ const normalizeCanteen = (dto) => {
     campus: dto.campusName || dto.CampusName || (typeof dto.campus === 'object' ? dto.campus?.name : dto.campus) || 'Main Campus',
     openingTime: dto.openTime || dto.openingTime || '08:00',
     closingTime: dto.closeTime || dto.closingTime || '16:30',
-    contactPhone: dto.contactNumber || dto.contactPhone || admin?.phone || dto.phone || '',
+    contactPhone: dto.contactPhone || dto.contactNumber || admin?.phone || dto.phone || '',
     contactEmail: dto.contactEmail || admin?.email || dto.email || '',
     fssaiLicenseNumber: dto.fssaiLicenseNo || dto.fssaiLicenseNumber || '',
     fssaiValidTill: dto.fssaiValidTill ? String(dto.fssaiValidTill).split('T')[0] : '',

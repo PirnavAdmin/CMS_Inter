@@ -303,13 +303,210 @@ namespace CollegeManagement.API.Repositories.Implementations
         public async Task<bool> IsEmailUniqueAsync(string email, int? excludeId = null)
         {
             if (string.IsNullOrWhiteSpace(email)) return true;
-            var cleanEmail = email.Trim();
-            var query = _context.Staffs.AsNoTracking().Where(s => s.Email == cleanEmail && !s.IsDeleted);
+            var cleanEmail = email.Trim().ToLowerInvariant();
+            var query = _context.Staffs
+                .IgnoreQueryFilters()
+                .AsNoTracking()
+                .Where(s => !s.IsDeleted && s.Email != null && s.Email.Trim().ToLower() == cleanEmail);
             if (excludeId.HasValue)
             {
                 query = query.Where(s => s.Id != excludeId.Value);
             }
             return !await query.AnyAsync();
+        }
+
+        public async Task<(bool HasConflict, string? ConflictMessage)> FindEmailConflictAsync(
+            string email,
+            int? excludeStaffId = null,
+            int? excludeUserId = null)
+        {
+            if (string.IsNullOrWhiteSpace(email)) return (false, null);
+            var normEmail = email.Trim().ToLowerInvariant();
+            if (normEmail.EndsWith("@college.local", StringComparison.OrdinalIgnoreCase))
+            {
+                // Still check active Staff/Users for synthetic @college.local so auto-disambiguation stays safe
+                bool existsLocalStaff = !await IsEmailUniqueAsync(normEmail, excludeStaffId);
+                if (existsLocalStaff)
+                    return (true, $"Email address '{email.Trim()}' is already registered to a staff record.");
+                return (false, null);
+            }
+
+            try
+            {
+                var conn = Connection;
+                var staffHit = await conn.QueryFirstOrDefaultAsync<dynamic>(@"
+                    SELECT s.Id, s.EmployeeId, s.FirstName, s.LastName, s.Designation, s.StaffType, c.CampusName
+                    FROM Staff s
+                    LEFT JOIN Campuses c ON c.CampusId = s.CampusId
+                    WHERE s.IsDeleted = 0
+                      AND LOWER(TRIM(s.Email)) = @Email
+                      AND (@ExcludeStaffId IS NULL OR s.Id <> @ExcludeStaffId)
+                    LIMIT 1;",
+                    new { Email = normEmail, ExcludeStaffId = excludeStaffId },
+                    CurrentTransaction);
+
+                if (staffHit != null)
+                {
+                    string name = $"{(string?)staffHit.FirstName} {(string?)staffHit.LastName}".Trim();
+                    string role = (string?)staffHit.Designation ?? (string?)staffHit.StaffType ?? "Staff";
+                    string campus = !string.IsNullOrWhiteSpace((string?)staffHit.CampusName) ? $" in {(string)staffHit.CampusName}" : string.Empty;
+                    string emp = (string?)staffHit.EmployeeId ?? string.Empty;
+                    return (true, $"Email address '{email.Trim()}' is already registered to {name} ({emp}, {role}){campus}. Each email can only be used once.");
+                }
+
+                var userHit = await conn.QueryFirstOrDefaultAsync<dynamic>(@"
+                    SELECT u.UserId, u.FullName, u.StaffId, u.AdminId, u.StudentId, r.RoleName
+                    FROM Users u
+                    LEFT JOIN Roles r ON r.RoleId = u.RoleId
+                    WHERE LOWER(TRIM(u.Email)) = @Email
+                      AND (@ExcludeStaffId IS NULL OR u.StaffId IS NULL OR u.StaffId <> @ExcludeStaffId)
+                      AND (@ExcludeUserId IS NULL OR u.UserId <> @ExcludeUserId)
+                    LIMIT 1;",
+                    new { Email = normEmail, ExcludeStaffId = excludeStaffId, ExcludeUserId = excludeUserId },
+                    CurrentTransaction);
+
+                if (userHit != null)
+                {
+                    string role = (string?)userHit.RoleName ?? "User";
+                    string name = (string?)userHit.FullName ?? "existing user";
+                    return (true, $"Email address '{email.Trim()}' is already registered to {name} (Role: {role}). Each email can only be used once.");
+                }
+
+                var adminHit = await conn.QueryFirstOrDefaultAsync<dynamic>(@"
+                    SELECT id, Email
+                    FROM admins
+                    WHERE LOWER(TRIM(Email)) = @Email
+                    LIMIT 1;",
+                    new { Email = normEmail },
+                    CurrentTransaction);
+
+                if (adminHit != null)
+                {
+                    return (true, $"Email address '{email.Trim()}' is already registered to an Administrator account.");
+                }
+
+                var studentHit = await conn.QueryFirstOrDefaultAsync<dynamic>(@"
+                    SELECT StudentId, StudentName, AdmissionNo
+                    FROM Students
+                    WHERE IsDeleted = 0
+                      AND LOWER(TRIM(Email)) = @Email
+                    LIMIT 1;",
+                    new { Email = normEmail },
+                    CurrentTransaction);
+
+                if (studentHit != null)
+                {
+                    string sName = (string?)studentHit.StudentName ?? "a student";
+                    return (true, $"Email address '{email.Trim()}' is already registered to Student {sName}.");
+                }
+            }
+            catch
+            {
+                if (!await IsEmailUniqueAsync(normEmail, excludeStaffId))
+                {
+                    return (true, $"Email address '{email.Trim()}' is already registered to a staff record.");
+                }
+            }
+
+            return (false, null);
+        }
+
+        public async Task<Dictionary<string, string>> FindBatchEmailConflictsAsync(IEnumerable<string> emails, int? excludeStaffId = null)
+        {
+            var conflicts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var normList = (emails ?? Array.Empty<string>())
+                .Where(e => !string.IsNullOrWhiteSpace(e))
+                .Select(e => e.Trim().ToLowerInvariant())
+                .Where(e => !e.EndsWith("@college.local", StringComparison.OrdinalIgnoreCase))
+                .Distinct()
+                .ToList();
+
+            if (normList.Count == 0) return conflicts;
+
+            try
+            {
+                var conn = Connection;
+                var staffHits = await conn.QueryAsync<dynamic>(@"
+                    SELECT LOWER(TRIM(s.Email)) AS NormEmail, s.EmployeeId, s.FirstName, s.LastName, s.Designation, s.StaffType, c.CampusName
+                    FROM Staff s
+                    LEFT JOIN Campuses c ON c.CampusId = s.CampusId
+                    WHERE s.IsDeleted = 0
+                      AND LOWER(TRIM(s.Email)) IN @Emails
+                      AND (@ExcludeStaffId IS NULL OR s.Id <> @ExcludeStaffId);",
+                    new { Emails = normList, ExcludeStaffId = excludeStaffId },
+                    CurrentTransaction);
+
+                foreach (var h in staffHits)
+                {
+                    string key = ((string)h.NormEmail).Trim().ToLowerInvariant();
+                    if (!conflicts.ContainsKey(key))
+                    {
+                        string name = $"{(string?)h.FirstName} {(string?)h.LastName}".Trim();
+                        string role = (string?)h.Designation ?? (string?)h.StaffType ?? "Staff";
+                        string campus = !string.IsNullOrWhiteSpace((string?)h.CampusName) ? $" in {(string)h.CampusName}" : string.Empty;
+                        conflicts[key] = $"Already registered to {name} ({(string?)h.EmployeeId}, {role}){campus}.";
+                    }
+                }
+
+                var remaining = normList.Where(e => !conflicts.ContainsKey(e)).ToList();
+                if (remaining.Count > 0)
+                {
+                    var userHits = await conn.QueryAsync<dynamic>(@"
+                        SELECT LOWER(TRIM(u.Email)) AS NormEmail, u.FullName, r.RoleName
+                        FROM Users u
+                        LEFT JOIN Roles r ON r.RoleId = u.RoleId
+                        WHERE LOWER(TRIM(u.Email)) IN @Emails
+                          AND (@ExcludeStaffId IS NULL OR u.StaffId IS NULL OR u.StaffId <> @ExcludeStaffId);",
+                        new { Emails = remaining, ExcludeStaffId = excludeStaffId },
+                        CurrentTransaction);
+
+                    foreach (var u in userHits)
+                    {
+                        string key = ((string)u.NormEmail).Trim().ToLowerInvariant();
+                        if (!conflicts.ContainsKey(key))
+                        {
+                            conflicts[key] = $"Already registered to {(string?)u.FullName ?? "user"} (Role: {(string?)u.RoleName ?? "User"}).";
+                        }
+                    }
+                }
+
+                remaining = normList.Where(e => !conflicts.ContainsKey(e)).ToList();
+                if (remaining.Count > 0)
+                {
+                    var adminHits = await conn.QueryAsync<string>(@"
+                        SELECT LOWER(TRIM(Email)) FROM admins WHERE LOWER(TRIM(Email)) IN @Emails;",
+                        new { Emails = remaining },
+                        CurrentTransaction);
+                    foreach (var em in adminHits)
+                    {
+                        if (!conflicts.ContainsKey(em))
+                            conflicts[em] = "Already registered to an Administrator account.";
+                    }
+                }
+
+                remaining = normList.Where(e => !conflicts.ContainsKey(e)).ToList();
+                if (remaining.Count > 0)
+                {
+                    var studentHits = await conn.QueryAsync<dynamic>(@"
+                        SELECT LOWER(TRIM(Email)) AS NormEmail, StudentName
+                        FROM Students
+                        WHERE IsDeleted = 0 AND LOWER(TRIM(Email)) IN @Emails;",
+                        new { Emails = remaining },
+                        CurrentTransaction);
+                    foreach (var st in studentHits)
+                    {
+                        string key = ((string)st.NormEmail).Trim().ToLowerInvariant();
+                        if (!conflicts.ContainsKey(key))
+                            conflicts[key] = $"Already registered to Student {(string?)st.StudentName ?? "account"}.";
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore query fallback error
+            }
+
+            return conflicts;
         }
 
         public async Task<bool> IsMobileUniqueAsync(string mobile, int? excludeId = null)
