@@ -269,19 +269,26 @@ public class CertificateService : ICertificateService
             throw new InvalidOperationException($"Student with AdmissionNo '{request.AdmissionNo}' not found.");
 
         request.CampusId ??= student.CampusId;
+        int? targetCampusId = request.CampusId ?? student.CampusId;
+        int? generatedSequenceNumber = null;
 
         if (string.IsNullOrWhiteSpace(request.CertificateNo))
         {
-            var reqDto = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto 
-            { 
+            var reqDto = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
+            {
+                CampusId = targetCampusId,
+                BoardId = student.BoardId,
                 Board = student.BoardId?.ToString(),
-                AcademicYear = student.AcademicYearId?.ToString()
+                AcademicYearId = student.AcademicYearId,
+                AcademicYear = student.AcademicYearId?.ToString(),
+                Cert = request.CertificateType?.Trim()
             };
-            
-            var generatedDto = await _numberSeriesService.GenerateNextNumberAsync("CERTIFICATE_NUMBER", reqDto, student.CampusId ?? 1);
+
+            var generatedDto = await _numberSeriesService.GenerateNextNumberAsync("CERTIFICATE_NUMBER", reqDto, targetCampusId);
             if (generatedDto != null && !string.IsNullOrWhiteSpace(generatedDto.GeneratedNumber))
             {
                 request.CertificateNo = generatedDto.GeneratedNumber;
+                generatedSequenceNumber = generatedDto.SequenceNumber;
             }
             else
             {
@@ -290,7 +297,19 @@ public class CertificateService : ICertificateService
             }
         }
 
-        var generatedCert = await _repository.GenerateAsync(request, ct);
+        CertificateResponseDto? generatedCert;
+        try
+        {
+            generatedCert = await _repository.GenerateAsync(request, ct);
+        }
+        catch
+        {
+            if (generatedSequenceNumber.HasValue)
+            {
+                try { await _numberSeriesService.RollbackSequenceIfMatchesAsync("CERTIFICATE_NUMBER", generatedSequenceNumber.Value, targetCampusId); } catch { }
+            }
+            throw;
+        }
         if (generatedCert != null)
         {
             // --- Permanent Server-Side Document Generation & File Path Persistence ---

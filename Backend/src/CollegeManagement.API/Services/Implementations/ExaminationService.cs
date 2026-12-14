@@ -254,19 +254,33 @@ namespace CollegeManagement.API.Services.Implementations
 
             var resolvedAssessmentTypeId = ResolveAssessmentTypeId(request.AssessmentTypeId, request.ExamType, request.ExamCategory);
 
-            var reqDto = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto 
-            { 
+            var resolvedExamTypeToken = !string.IsNullOrWhiteSpace(request.ExamCategory)
+                ? request.ExamCategory.Trim()
+                : request.ExamType?.Trim();
+
+            var reqDto = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
+            {
+                CampusId = request.CampusId,
+                BoardId = request.BoardId,
                 Board = request.BoardId.ToString(),
-                AcademicYear = request.AcademicYearId.ToString()
+                AcademicYearId = request.AcademicYearId,
+                AcademicYear = request.AcademicYearId.ToString(),
+                AcademicLevelId = resolvedLevelId,
+                GroupId = resolvedGroupId,
+                ProgramId = resolvedProgramId,
+                Type = resolvedExamTypeToken,
+                Exam = request.ExamName?.Trim()
             };
 
             string finalExamCode = request.ExamCode?.Trim() ?? string.Empty;
+            int? generatedSequenceNumber = null;
             if (string.IsNullOrWhiteSpace(finalExamCode))
             {
                 var generatedDto = await _numberSeriesService.GenerateNextNumberAsync("EXAM_CODE", reqDto, request.CampusId);
                 if (generatedDto != null && !string.IsNullOrWhiteSpace(generatedDto.GeneratedNumber))
                 {
                     finalExamCode = generatedDto.GeneratedNumber;
+                    generatedSequenceNumber = generatedDto.SequenceNumber;
                 }
             }
 
@@ -284,7 +298,19 @@ namespace CollegeManagement.API.Services.Implementations
                 exam.ExamCode = finalExamCode;
             }
 
-            var createdExam = await _examinationRepository.CreateExaminationAsync(exam);
+            Examination createdExam;
+            try
+            {
+                createdExam = await _examinationRepository.CreateExaminationAsync(exam);
+            }
+            catch
+            {
+                if (generatedSequenceNumber.HasValue)
+                {
+                    try { await _numberSeriesService.RollbackSequenceIfMatchesAsync("EXAM_CODE", generatedSequenceNumber.Value, request.CampusId); } catch { }
+                }
+                throw;
+            }
 
             var reqSubList = request.SelectedSubjectIds ?? request.AllocatedSubjectIds;
             if (reqSubList != null && reqSubList.Any())
