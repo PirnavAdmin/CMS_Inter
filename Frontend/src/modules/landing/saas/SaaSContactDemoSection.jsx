@@ -35,6 +35,18 @@ const SaaSContactDemoSection = ({ brandName = "CMS Central", contactConfig }) =>
   const [errorMsg, setErrorMsg] = useState("");
 
   const c = contactConfig || {};
+  const demoTag = c.demoTag || "Schedule a Walkthrough";
+  const demoHeading = c.demoHeading?.trim() || `See how ${brandName} fits your college`;
+  const demoLead =
+    c.demoLead ||
+    "Book a guided session tailored to your branches, streams, fee counters, and staff workflows—or open a direct WhatsApp chat in a new tab.";
+  const walkthroughPoints =
+    Array.isArray(c.walkthroughPoints) && c.walkthroughPoints.some(Boolean)
+      ? c.walkthroughPoints.filter(Boolean)
+      : WALKTHROUGH_POINTS;
+  const demoFormTitle = c.demoFormTitle || "Book a Live Demo";
+  const demoFormSubtitle =
+    c.demoFormSubtitle?.trim() || `Schedule a walkthrough of ${brandName} for your campus team.`;
   const contactEmail = c.email || c.salesEmail || "";
   const contactHelpline = c.helpline || c.phone || "";
   const contactHours = c.hours || "";
@@ -130,11 +142,9 @@ const SaaSContactDemoSection = ({ brandName = "CMS Central", contactConfig }) =>
       <div className="saas-section-inner demo-section-grid">
         <div className="contact-info-card saas-reveal">
           <div className="contact-info-top">
-            <div className="saas-section-tag">Schedule a Walkthrough</div>
-            <h2>See how {brandName} fits your college</h2>
-            <p className="demo-info-lead">
-              Book a guided session tailored to your branches, streams, fee counters, and staff workflows—or open a direct WhatsApp chat in a new tab.
-            </p>
+            <div className="saas-section-tag">{demoTag}</div>
+            <h2>{demoHeading}</h2>
+            <p className="demo-info-lead">{demoLead}</p>
 
             <div className="demo-overview-panel">
               <div className="demo-overview-head">
@@ -147,8 +157,8 @@ const SaaSContactDemoSection = ({ brandName = "CMS Central", contactConfig }) =>
                 </div>
               </div>
               <ul className="demo-overview-list">
-                {WALKTHROUGH_POINTS.map((point) => (
-                  <li key={point}>
+                {walkthroughPoints.map((point, idx) => (
+                  <li key={`${idx}-${point}`}>
                     <Check size={15} aria-hidden="true" />
                     <span>{point}</span>
                   </li>
@@ -204,8 +214,8 @@ const SaaSContactDemoSection = ({ brandName = "CMS Central", contactConfig }) =>
             <img src={staffDemo3d} alt="" aria-hidden="true" className="card-top-3d-img" />
           </div>
           <div>
-            <h3>Book a Live Demo</h3>
-            <small>Schedule a walkthrough of {brandName} for your campus team.</small>
+            <h3>{demoFormTitle}</h3>
+            <small>{demoFormSubtitle}</small>
           </div>
         </div>
         <div className="security-tag">

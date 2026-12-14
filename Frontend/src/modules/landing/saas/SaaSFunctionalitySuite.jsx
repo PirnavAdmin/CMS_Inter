@@ -13,25 +13,34 @@ import audit3d from "@/assets/settings-3d/audit-logs.png";
 import boardCampus3d from "@/assets/sidebar-3d/board-academic-year.png";
 import teachingStaff3d from "@/assets/dashboard-3d/teaching-staff.png";
 
-export default function SaaSFunctionalitySuite({ modulesConfig = {} }) {
+export default function SaaSFunctionalitySuite({ modulesConfig = {}, brandName = "CMS Central" }) {
   const [activeTab, setActiveTab] = useState(0);
+
+  const sectionEyebrow = modulesConfig.eyebrow || "What Our Application Does";
+  const sectionHeading = modulesConfig.heading || "One system covering every academic and campus workflow";
+  const sectionSubtext =
+    modulesConfig.subtext ||
+    `Select any area below to inspect the real tools built into ${brandName} across our backend APIs and role portals.`;
 
   const capabilities = [
     {
       id: "multi-campus",
       label: modulesConfig.module6Title || "Multi-Campus",
       img: campusConfig3d,
-      headline: "Run multiple colleges and branch campuses with strict separation",
+      headline: modulesConfig.module6Headline || "Run multiple colleges and branch campuses with strict separation",
       summary:
         modulesConfig.module6Desc ||
         "Super Admin and college administrators manage branches, academic years, boards, courses, and custom landing configurations without cross-campus data leaks.",
-      bullets: [
-        "College and campus boundaries enforced across portals and API routes",
-        "Role-based permissions for Super Admin, Admin, Principal, and office staff",
-        "Configurable letterhead templates, offer letters, and theme palettes",
-      ],
-      stageTitle: "Multi-Branch Isolation & Audit",
-      stageNote: "Every branch keeps separate student rolls, fee slabs, and staff logs.",
+      bullets:
+        Array.isArray(modulesConfig.module6Bullets) && modulesConfig.module6Bullets.some(Boolean)
+          ? modulesConfig.module6Bullets.filter(Boolean)
+          : [
+              "College and campus boundaries enforced across portals and API routes",
+              "Role-based permissions for Super Admin, Admin, Principal, and office staff",
+              "Configurable letterhead templates, offer letters, and theme palettes",
+            ],
+      stageTitle: modulesConfig.module6StageTitle || "Multi-Branch Isolation & Audit",
+      stageNote: modulesConfig.module6StageNote || "Every branch keeps separate student rolls, fee slabs, and staff logs.",
       details: [
         {
           tag: "Governance",
@@ -51,17 +60,20 @@ export default function SaaSFunctionalitySuite({ modulesConfig = {} }) {
       id: "admissions",
       label: modulesConfig.module1Title || "Admissions",
       img: admissions3d,
-      headline: "Take enquiries from registration to roll number and certificates",
+      headline: modulesConfig.module1Headline || "Take enquiries from registration to roll number and certificates",
       summary:
         modulesConfig.module1Desc ||
         "Record walk-in or web enquiries, allocate Intermediate streams and sections, assign roll numbers using campus rules, and issue official student documents.",
-      bullets: [
-        "Enquiry tracking from initial interest through seat confirmation",
-        "Automated roll number series, batch promotions, and section transfers",
-        "Printable Bonafide, Study, and Transfer Certificates on college letterhead",
-      ],
-      stageTitle: "Enquiry-to-Student Intake",
-      stageNote: "Convert enquiries cleanly into MPC, BiPC, CEC, MEC, or HEC batches.",
+      bullets:
+        Array.isArray(modulesConfig.module1Bullets) && modulesConfig.module1Bullets.some(Boolean)
+          ? modulesConfig.module1Bullets.filter(Boolean)
+          : [
+              "Enquiry tracking from initial interest through seat confirmation",
+              "Automated roll number series, batch promotions, and section transfers",
+              "Printable Bonafide, Study, and Transfer Certificates on college letterhead",
+            ],
+      stageTitle: modulesConfig.module1StageTitle || "Enquiry-to-Student Intake",
+      stageNote: modulesConfig.module1StageNote || "Convert enquiries cleanly into MPC, BiPC, CEC, MEC, or HEC batches.",
       details: [
         {
           tag: "Records",
@@ -81,17 +93,20 @@ export default function SaaSFunctionalitySuite({ modulesConfig = {} }) {
       id: "attendance-staff",
       label: modulesConfig.module2Title || "Attendance & Staff",
       img: attendance3d,
-      headline: "Daily class attendance, staff self-service, leaves, and payroll together",
+      headline: modulesConfig.module2Headline || "Daily class attendance, staff self-service, leaves, and payroll together",
       summary:
         modulesConfig.module2Desc ||
         "Faculty mark daily or period attendance in class while staff submit onboarding details, leaves, and reimbursement claims reviewed through approval tiers.",
-      bullets: [
-        "Daily and period-wise student roll calls with parent absence alert support",
-        "Staff onboarding profile links with webcam photo capture and bank details",
-        "HOD, Principal, and Admin leave approvals connected to LOP monthly payroll",
-      ],
-      stageTitle: "Classroom & Staff HR Sync",
-      stageNote: "Faculty attendance, leave approvals, and monthly payroll stay aligned.",
+      bullets:
+        Array.isArray(modulesConfig.module2Bullets) && modulesConfig.module2Bullets.some(Boolean)
+          ? modulesConfig.module2Bullets.filter(Boolean)
+          : [
+              "Daily and period-wise student roll calls with parent absence alert support",
+              "Staff onboarding profile links with webcam photo capture and bank details",
+              "HOD, Principal, and Admin leave approvals connected to LOP monthly payroll",
+            ],
+      stageTitle: modulesConfig.module2StageTitle || "Classroom & Staff HR Sync",
+      stageNote: modulesConfig.module2StageNote || "Faculty attendance, leave approvals, and monthly payroll stay aligned.",
       details: [
         {
           tag: "Staff Portal",
@@ -111,17 +126,20 @@ export default function SaaSFunctionalitySuite({ modulesConfig = {} }) {
       id: "fees-accounts",
       label: modulesConfig.module4Title || "Fees & Accounts",
       img: feeWallet3d,
-      headline: "Fee structures, counter receipts, UPI/Razorpay, and Accountant review",
+      headline: modulesConfig.module4Headline || "Fee structures, counter receipts, UPI/Razorpay, and Accountant review",
       summary:
         modulesConfig.module4Desc ||
         "Configure tuition, exam, hostel, and transport dues per campus, record cash or online payments, and manage concessions, fines, and refunds cleanly.",
-      bullets: [
-        "Counter payment receipts plus Razorpay and dynamic UPI QR collections",
-        "Accountant portal with a dedicated UTR reference review queue",
-        "Concession approvals, late-fee rules, refunds, and student due ledgers",
-      ],
-      stageTitle: "Fee Desk & Accountant Control",
-      stageNote: "Collect cash, QR, or online payments with numbered PDF receipts.",
+      bullets:
+        Array.isArray(modulesConfig.module4Bullets) && modulesConfig.module4Bullets.some(Boolean)
+          ? modulesConfig.module4Bullets.filter(Boolean)
+          : [
+              "Counter payment receipts plus Razorpay and dynamic UPI QR collections",
+              "Accountant portal with a dedicated UTR reference review queue",
+              "Concession approvals, late-fee rules, refunds, and student due ledgers",
+            ],
+      stageTitle: modulesConfig.module4StageTitle || "Fee Desk & Accountant Control",
+      stageNote: modulesConfig.module4StageNote || "Collect cash, QR, or online payments with numbered PDF receipts.",
       details: [
         {
           tag: "Verification",
@@ -141,17 +159,20 @@ export default function SaaSFunctionalitySuite({ modulesConfig = {} }) {
       id: "exams-marks",
       label: modulesConfig.module3Title || "Exams & Marks",
       img: exam3d,
-      headline: "Scheduled exams, invigilation duties, and moderated result publishing",
+      headline: modulesConfig.module3Headline || "Scheduled exams, invigilation duties, and moderated result publishing",
       summary:
         modulesConfig.module3Desc ||
         "The Exam Cell prepares timetables and invigilation rosters, faculty enter marks by paper type, and HOD/Principal verification locks results before publishing.",
-      bullets: [
-        "Separate Exam Cell workspace for exam setup, timetables, and seating",
-        "Draft, submitted, HOD verified, and Principal approved marks states",
-        "Printable exam hall tickets and official marks memorandums",
-      ],
-      stageTitle: "Exam Cell & Marks Moderation",
-      stageNote: "HOD and Principal verification guards grades before final release.",
+      bullets:
+        Array.isArray(modulesConfig.module3Bullets) && modulesConfig.module3Bullets.some(Boolean)
+          ? modulesConfig.module3Bullets.filter(Boolean)
+          : [
+              "Separate Exam Cell workspace for exam setup, timetables, and seating",
+              "Draft, submitted, HOD verified, and Principal approved marks states",
+              "Printable exam hall tickets and official marks memorandums",
+            ],
+      stageTitle: modulesConfig.module3StageTitle || "Exam Cell & Marks Moderation",
+      stageNote: modulesConfig.module3StageNote || "HOD and Principal verification guards grades before final release.",
       details: [
         {
           tag: "Pre-Exam",
@@ -171,17 +192,20 @@ export default function SaaSFunctionalitySuite({ modulesConfig = {} }) {
       id: "campus-services",
       label: modulesConfig.module5Title || "Hostel & Bus",
       img: transport3d,
-      headline: "Hostel rooms, college buses, library books, canteen POS, and inventory",
+      headline: modulesConfig.module5Headline || "Hostel rooms, college buses, library books, canteen POS, and inventory",
       summary:
         modulesConfig.module5Desc ||
         "Dedicated portals keep hostel rooms, transport routes, library books, campus inventory, and canteen billing connected to the main institution.",
-      bullets: [
-        "Hostel blocks, room/bed allocation, and warden student out-pass approvals",
-        "Transport routes, stop-wise fees, vehicle management, and driver screens",
-        "Library issue/return registers, lab inventory stock, and canteen POS orders",
-      ],
-      stageTitle: "Residential & Daily Campus Logistics",
-      stageNote: "Wardens, drivers, canteen cashiers, and store staff get dedicated tools.",
+      bullets:
+        Array.isArray(modulesConfig.module5Bullets) && modulesConfig.module5Bullets.some(Boolean)
+          ? modulesConfig.module5Bullets.filter(Boolean)
+          : [
+              "Hostel blocks, room/bed allocation, and warden student out-pass approvals",
+              "Transport routes, stop-wise fees, vehicle management, and driver screens",
+              "Library issue/return registers, lab inventory stock, and canteen POS orders",
+            ],
+      stageTitle: modulesConfig.module5StageTitle || "Residential & Daily Campus Logistics",
+      stageNote: modulesConfig.module5StageNote || "Wardens, drivers, canteen cashiers, and store staff get dedicated tools.",
       details: [
         {
           tag: "Hostel & Travel",
@@ -205,11 +229,9 @@ export default function SaaSFunctionalitySuite({ modulesConfig = {} }) {
     <section id="functionality" tabIndex={-1} className="saas-functionality-section">
       <div className="saas-container">
         <div className="section-header-center saas-reveal">
-          <span className="section-eyebrow">What Our Application Does</span>
-          <h2>One system covering every academic and campus workflow</h2>
-          <p>
-            Select any area below to inspect the real tools built into CMS Central across our backend APIs and role portals.
-          </p>
+          <span className="section-eyebrow">{sectionEyebrow}</span>
+          <h2>{sectionHeading}</h2>
+          <p>{sectionSubtext}</p>
         </div>
 
         <div className="workspace-tabs-dock saas-reveal">

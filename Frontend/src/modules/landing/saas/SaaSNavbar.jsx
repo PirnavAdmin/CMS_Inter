@@ -12,6 +12,7 @@ export default function SaaSNavbar({
   brandLogoUrl = "",
   portalButtonText = "Login",
   demoButtonText = "Book a Demo",
+  navLabels = {},
 }) {
   const navigate = useNavigate();
   const headerRef = useRef(null);
@@ -28,10 +29,10 @@ export default function SaaSNavbar({
       : demoButtonText.trim();
 
   const navSections = [
-    { id: "overview", label: "Overview" },
-    { id: "functionality", label: "College Modules" },
-    { id: "specialties", label: "Specialties" },
-    { id: "faq", label: "FAQ" },
+    { id: "overview", label: navLabels?.overview?.trim() || "Overview" },
+    { id: "functionality", label: navLabels?.modules?.trim() || "College Modules" },
+    { id: "specialties", label: navLabels?.specialties?.trim() || "Specialties" },
+    { id: "faq", label: navLabels?.faq?.trim() || "FAQ" },
     { id: "contact-demo", label: demoButtonLabel },
   ];
 
