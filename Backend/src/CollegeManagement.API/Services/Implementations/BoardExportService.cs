@@ -4,6 +4,7 @@ using System.IO;
 using System.Text;
 using System.Threading.Tasks;
 using CollegeManagement.API.Models;
+using CollegeManagement.API.Services.Exports;
 using CollegeManagement.API.Services.Interfaces;
 using MiniExcelLibs;
 using QuestPDF.Fluent;
@@ -17,6 +18,12 @@ namespace CollegeManagement.API.Services.Implementations
     /// </summary>
     public class BoardExportService : IBoardExportService
     {
+        private readonly IPdfBrandingService _pdfBrandingService;
+
+        public BoardExportService(IPdfBrandingService pdfBrandingService)
+        {
+            _pdfBrandingService = pdfBrandingService;
+        }
         /// <inheritdoc />
         public async Task<byte[]> GenerateCsvAsync(IEnumerable<Board> boards)
         {
@@ -75,8 +82,10 @@ namespace CollegeManagement.API.Services.Implementations
         }
 
         /// <inheritdoc />
-        public Task<byte[]> GeneratePdfAsync(IEnumerable<Board> boards)
+        public async Task<byte[]> GeneratePdfAsync(IEnumerable<Board> boards)
         {
+            var branding = await _pdfBrandingService.ResolveAsync();
+
             var pdfBytes = Document.Create(container =>
             {
                 container.Page(page =>
@@ -87,28 +96,17 @@ namespace CollegeManagement.API.Services.Implementations
                     page.DefaultTextStyle(x => x.FontSize(8).FontFamily("Arial"));
 
                     // Header
-                    page.Header()
-                        .Row(row =>
+                    page.Header().Element(h =>
+                        PdfBrandingHeaderHelper.ComposeHeader(h, branding, new PdfBrandingHeaderOptions
                         {
-                            row.RelativeItem().Column(column =>
-                            {
-                                column.Item().Text(t =>
-                                {
-                                    t.Span("BOARD MANAGEMENT — BOARDS LIST REPORT")
-                                        .FontSize(14)
-                                        .Bold()
-                                        .FontColor(Colors.Blue.Darken2);
-                                });
-
-                                column.Item().Text(t =>
-                                {
-                                    t.Span($"Generated: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC")
-                                        .FontSize(8)
-                                        .Italic()
-                                        .FontColor(Colors.Grey.Medium);
-                                });
-                            });
-                        });
+                            LogoMaxSize = 34f,
+                            FontSize = 14f,
+                            PrimaryColorHex = "#1E40AF",
+                            BorderColorHex = "#1E40AF",
+                            AccentColorHex = "#1E40AF",
+                            RightBadgeTitle = "BOARDS LIST REPORT",
+                            RightBadgeSubtitle = $"Generated: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC"
+                        }));
 
                     // Content
                     page.Content()
@@ -173,7 +171,7 @@ namespace CollegeManagement.API.Services.Implementations
                 });
             }).GeneratePdf();
 
-            return Task.FromResult(pdfBytes);
+            return pdfBytes;
         }
 
         #region Private Helpers

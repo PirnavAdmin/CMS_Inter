@@ -279,9 +279,14 @@ export default function NumberSeriesPage({ mode = "dashboard" }) {
   };
 
   const handleSequenceGenerated = (code, nextNumber) => {
+    const normalizedTarget = String(code || "").toLowerCase().trim().replace(/[\s_]+/g, "-");
     setSeriesList((prev) =>
       prev.map((s) => {
-        if (s.id === code || s.seriesCode === code || s.slug === code) {
+        const sId = String(s.id || "").toLowerCase().trim().replace(/[\s_]+/g, "-");
+        const sCode = String(s.seriesCode || "").toLowerCase().trim().replace(/[\s_]+/g, "-");
+        const sRaw = String(s.rawSeriesCode || "").toLowerCase().trim().replace(/[\s_]+/g, "-");
+        const sSlug = String(s.slug || "").toLowerCase().trim().replace(/[\s_]+/g, "-");
+        if (sId === normalizedTarget || sCode === normalizedTarget || sRaw === normalizedTarget || sSlug === normalizedTarget) {
           const nextSeq = (s.currentSequence || s.currentNumber || 0) + 1;
           return {
             ...s,
@@ -509,8 +514,7 @@ function NumberSeriesDashboardView({ seriesList, loading, onRefresh, forceSyncLo
         description: data.description,
         isActive: data.isActive,
         seriesName: data.seriesName,
-        campusId: selectedCampusId
-      });
+      }, selectedCampusId);
       setShowAddModal(false);
       if (forceSyncLocal) forceSyncLocal();
       else onRefresh();
@@ -701,8 +705,8 @@ function NumberSeriesDetailView({ series, onPreviewModal, toast, setToast, avail
     let mounted = true;
     const fetchDetail = async () => {
       try {
-        const code = series.seriesCode || series.slug || series.id;
-        const res = await numberSeriesApi.getNumberSeriesByCode(code);
+        const code = series.rawSeriesCode || series.seriesCode || series.slug || series.id;
+        const res = await numberSeriesApi.getNumberSeriesByCode(code, activeCampusId);
         if (res && mounted) {
           setLiveSeries(normalizeNumberSeriesItem({ ...series, ...res }));
         }
@@ -714,7 +718,7 @@ function NumberSeriesDetailView({ series, onPreviewModal, toast, setToast, avail
     return () => {
       mounted = false;
     };
-  }, [series]);
+  }, [series, activeCampusId]);
 
   const currentSeries = liveSeries || series;
 
@@ -1223,7 +1227,7 @@ function NumberSeriesEditView({ series, saving, onSave, forceSyncLocal, toast, s
     return validateNumberSeries(
       formState.format,
       formState.numberLength,
-      series.currentSequence || series.currentNumber,
+      formState.currentSequence ?? series.currentSequence ?? series.currentNumber ?? 0,
       series.allowedTokens || series.availablePlaceholders || [],
       {
         prefix: formState.prefix,
@@ -1231,7 +1235,7 @@ function NumberSeriesEditView({ series, saving, onSave, forceSyncLocal, toast, s
         requirePrefix: !isRollNo && series.seriesCode !== "EXAM_CODE" && series.id !== "exam-code",
       }
     );
-  }, [formState.format, formState.numberLength, formState.prefix, formState.startNumber, series.currentSequence, series.currentNumber, series.allowedTokens, series.availablePlaceholders, series.id, series.seriesCode]);
+  }, [formState.format, formState.numberLength, formState.prefix, formState.startNumber, formState.currentSequence, series.currentSequence, series.currentNumber, series.allowedTokens, series.availablePlaceholders, series.id, series.seriesCode]);
 
   const localLivePreviewVal = useMemo(() => {
     if (!liveValidation.valid) return null;
@@ -1253,12 +1257,14 @@ function NumberSeriesEditView({ series, saving, onSave, forceSyncLocal, toast, s
     }
     const timer = setTimeout(async () => {
       try {
-        const code = series.seriesCode || series.slug || series.id;
+        const code = series.rawSeriesCode || series.seriesCode || series.slug || series.id;
         const res = await numberSeriesApi.previewNumberSeries(code, {
           pattern: formState.format,
           numberLength: formState.numberLength,
           prefix: formState.prefix,
-          campusId: selectedCampusId,
+          startNumber: formState.startNumber,
+          currentSequence: formState.currentSequence,
+          campusId: activeCampusId,
           campusCode: selectedCampus?.campusCode || selectedCampus?.code || "",
         });
         if (typeof res === "string" && res.trim()) {
@@ -1269,7 +1275,7 @@ function NumberSeriesEditView({ series, saving, onSave, forceSyncLocal, toast, s
       }
     }, 200);
     return () => clearTimeout(timer);
-  }, [formState.format, formState.numberLength, formState.prefix, series, selectedCampusId, selectedCampus?.campusCode, liveValidation.valid]);
+  }, [formState.format, formState.numberLength, formState.prefix, formState.startNumber, formState.currentSequence, series, activeCampusId, selectedCampus?.campusCode, liveValidation.valid]);
 
   const livePreviewVal = apiPreview || localLivePreviewVal;
   const formatInputRef = useRef(null);

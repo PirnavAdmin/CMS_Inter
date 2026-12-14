@@ -68,8 +68,8 @@ export const PaymentSettingsTab = ({ initialData = {}, onSave }) => {
       return;
     }
 
-    if (formData.campusWalletEnabled && Number(formData.walletMaxTopUpAmount) < Number(formData.walletMinTopUpAmount)) {
-      setValidationError('Maximum single top-up must be at least the minimum top-up amount.');
+    if (formData.campusWalletEnabled && Number(formData.walletMaxTopUpAmount) <= Number(formData.walletMinTopUpAmount)) {
+      setValidationError('Maximum single top-up must be greater than the minimum top-up amount.');
       return;
     }
 

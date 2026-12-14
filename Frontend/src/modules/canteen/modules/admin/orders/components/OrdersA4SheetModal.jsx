@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Printer, Download, X, Loader2 } from 'lucide-react';
 import { formatTimeIST } from '../../../../utils/formatters';
 import { Rupee } from './OrderReceiptModal';
+import PdfBrandingHeader from '@/components/common/PdfBrandingHeader.jsx';
 
 export const OrdersA4SheetModal = ({
   isOpen,
@@ -358,20 +359,13 @@ export const OrdersA4SheetModal = ({
             }}
           >
             {/* Institution Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '2px solid #1e3a8a', paddingBottom: '12px', marginBottom: '14px' }}>
-              <div>
-                <h1 style={{ margin: 0, fontSize: '19px', fontWeight: 800, color: '#1e3a8a', letterSpacing: '-0.02em' }}>
-                  Apex Institute of Technology & Sciences
-                </h1>
-                <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#4b5563', marginTop: '2px' }}>
-                  Canteen Management System • Orders & Live Queue Summary (A4 Sheet)
-                </div>
-              </div>
-              <div style={{ textAlign: 'right', fontSize: '11px', color: '#64748b' }}>
-                <div><strong>Generated:</strong> {formattedGeneratedAt}</div>
-                <div><strong>Outlet Filter:</strong> {activeFilters.outlet || 'All Outlets'}</div>
-                <div><strong>Date Filter:</strong> {activeFilters.date || 'Today (IST)'}</div>
-              </div>
+            <div style={{ marginBottom: '14px' }}>
+              <PdfBrandingHeader
+                documentTitle="Orders & Live Queue Summary"
+                documentSubtitle={`Generated: ${formattedGeneratedAt} · Outlet: ${activeFilters.outlet || 'All Outlets'} · Date: ${activeFilters.date || 'Today (IST)'}`}
+                borderColor="#1e3a8a"
+                accentColor="#1e3a8a"
+              />
             </div>
 
             {/* KPI Summary Strip */}

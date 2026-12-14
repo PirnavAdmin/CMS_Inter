@@ -3770,19 +3770,23 @@ export default function AdmissionPage() {
       setExportOpen(false);
       return;
     }
-    const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+    const [{ jsPDF }, { default: autoTable }, { resolvePdfCollegeBranding, renderJsPdfBrandingHeader }] = await Promise.all([
       import("jspdf"),
       import("jspdf-autotable"),
+      import("@/utils/pdfBranding.js"),
     ]);
+    const branding = await resolvePdfCollegeBranding();
     const document = new jsPDF({ orientation: "landscape", unit: "pt", format: "a4" });
     const exportedAt = new Date();
-    document.setFontSize(16);
-    document.text("Student Admissions", 36, 38);
-    document.setFontSize(9);
-    document.setTextColor(88, 97, 84);
-    document.text(`Exported ${exportedAt.toLocaleString()}`, 36, 54);
+    const { nextY } = renderJsPdfBrandingHeader(document, branding, {
+      unit: "pt",
+      marginX: 28,
+      topY: 22,
+      documentTitle: "Student Admissions",
+      documentSubtitle: `Exported ${exportedAt.toLocaleString()}`,
+    });
     autoTable(document, {
-      startY: 68,
+      startY: nextY + 4,
       head: [ADMISSION_EXPORT_COLUMNS],
       body: admissionExportRows.map((row) => ADMISSION_EXPORT_COLUMNS.map((column) => row[column])),
       styles: { fontSize: 8, cellPadding: 5, overflow: "linebreak", textColor: [28, 36, 22] },
@@ -3795,10 +3799,12 @@ export default function AdmissionPage() {
   };
 
   const downloadAdmissionPreview = async () => {
-    const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+    const [{ jsPDF }, { default: autoTable }, { resolvePdfCollegeBranding, renderJsPdfBrandingHeader }] = await Promise.all([
       import("jspdf"),
       import("jspdf-autotable"),
+      import("@/utils/pdfBranding.js"),
     ]);
+    const branding = await resolvePdfCollegeBranding();
     const admissionNo = values.admissionNo || "admission";
     const document = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
     const pdfPhotoSource = typeof File !== "undefined" && values.photo instanceof File ? values.photo : studentPhotoSource(values, photoPreviewUrl);
@@ -3807,12 +3813,14 @@ export default function AdmissionPage() {
     const pdfPhotoBoxWidth = 112;
     const pdfPhotoLabelHeight = 14;
     const pdfFee = readPersistedFeeSummary(values.persistedFeeDetails, fee);
-    document.setFontSize(16);
-    document.text("Student Admission Form", 36, 38);
-    document.setFontSize(10);
-    document.setTextColor(88, 97, 84);
-    document.text(`Admission No: ${admissionNo}`, 36, 56);
-    let startY = 76;
+    const { nextY } = renderJsPdfBrandingHeader(document, branding, {
+      unit: "pt",
+      marginX: 36,
+      topY: 22,
+      documentTitle: "Student Admission Form",
+      documentSubtitle: `Admission No: ${admissionNo}`,
+    });
+    let startY = nextY + 6;
 
     for (const section of previewSections) {
       if (section.custom === "fee") {

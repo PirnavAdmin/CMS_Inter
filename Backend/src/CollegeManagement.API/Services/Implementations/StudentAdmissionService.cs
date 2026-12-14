@@ -605,6 +605,17 @@ namespace CollegeManagement.API.Services.Implementations
                 campusCode = c?.CampusCode;
             }
 
+            var previewContext = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
+            {
+                CampusId = campusId,
+                BoardId = boardId,
+                Board = boardCode ?? boardId?.ToString(),
+                BoardCode = boardCode,
+                AcademicYearId = academicYearId,
+                AcademicYear = ayName ?? academicYearId?.ToString(),
+                CampusCode = campusCode
+            };
+
             var preview = await _numberSeriesService.GetLivePreviewAsync(
                 "ADMISSION_NO",
                 pattern: null,
@@ -613,7 +624,8 @@ namespace CollegeManagement.API.Services.Implementations
                 campusId: campusId,
                 board: boardCode ?? boardId?.ToString(),
                 academicYear: ayName ?? academicYearId?.ToString(),
-                campusCode: campusCode);
+                campusCode: campusCode,
+                context: previewContext);
 
             if (string.IsNullOrWhiteSpace(preview) || preview == "0")
             {
@@ -654,8 +666,11 @@ namespace CollegeManagement.API.Services.Implementations
 
             var reqDto = new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
             {
+                CampusId = campusId,
+                BoardId = boardId,
                 Board = boardCode ?? boardId?.ToString(),
                 BoardCode = boardCode,
+                AcademicYearId = academicYearId,
                 AcademicYear = ayName ?? academicYearId?.ToString(),
                 CampusCode = campusCode
             };

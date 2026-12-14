@@ -58,6 +58,8 @@ import { canteenService } from "@/modules/canteen/modules/admin/outlets/services
 import * as XLSX from "xlsx";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { resolvePdfCollegeBranding, renderJsPdfBrandingHeader } from "@/utils/pdfBranding.js";
+import PdfBrandingHeader from "@/components/common/PdfBrandingHeader.jsx";
 import "./StaffManagementPage.css";
 import totalStaffIcon from "@/assets/dashboard-3d/add-staff.png";
 import teachingStaffIcon from "@/assets/dashboard-3d/teaching-staff.png";
@@ -4497,10 +4499,7 @@ function StaffList({ records = [], setRecords, forced, canteenMode = false }) {
         const activeCampusName = selectedCampus?.name ?? selectedCampus?.campusName;
         const activeCampusCode = selectedCampus?.code ?? selectedCampus?.campusCode;
 
-        const empId = row.employeeId || generateNextNumber(row.staffType === "Non-Teaching" ? "NON_TEACHING_STAFF" : "TEACHING_STAFF");
-        if (!row.employeeId) {
-          incrementSeriesSequence(row.staffType === "Non-Teaching" ? "NON_TEACHING_STAFF" : "TEACHING_STAFF");
-        }
+        const empId = row.employeeId ? String(row.employeeId).trim() : "";
 
         const payload = {
           employeeId: empId,
@@ -4903,26 +4902,20 @@ function StaffList({ records = [], setRecords, forced, canteenMode = false }) {
       }
 
       // 4. Construct professional Landscape A4 PDF Document
+      const branding = await resolvePdfCollegeBranding({ campusId: activeCampusId ?? null });
       const doc = new jsPDF({
         orientation: "landscape",
         unit: "mm",
         format: "a4",
       });
 
-      // Pure Black & White Header Section
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(15);
-      doc.setTextColor(0, 0, 0);
-      doc.text("PIRNAV INTERMEDIATE COLLEGE", 8, 14);
-
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(10.5);
-      doc.setTextColor(40, 40, 40);
-      doc.text(`${staffTitle} — ${boardLabel}`, 8, 20);
-
-      doc.setFontSize(8.5);
-      doc.setTextColor(70, 70, 70);
-      doc.text(`Generated on: ${dateStr} | Total Staff Records Exported: ${exportData.length}`, 8, 26);
+      renderJsPdfBrandingHeader(doc, branding, {
+        unit: "mm",
+        marginX: 8,
+        topY: 8,
+        documentTitle: `${staffTitle} — ${boardLabel}`,
+        documentSubtitle: `Generated on: ${dateStr} | Total Staff Records Exported: ${exportData.length}`,
+      });
 
       // 5. Complete Table Headers matching full staff profile details
       const tableHeaders = isNonTeaching
@@ -5094,7 +5087,7 @@ function StaffList({ records = [], setRecords, forced, canteenMode = false }) {
           doc.setFont("helvetica", "normal");
           doc.setTextColor(80, 80, 80);
           doc.text(
-            "Pirnav College Management System — Official Staff Directory",
+            `${branding.collegeName} — Official Staff Directory`,
             7.5,
             doc.internal.pageSize.getHeight() - 6
           );
@@ -9961,7 +9954,7 @@ export const resolveDocumentMeta = (key, label, rawVal, record = {}) => {
   };
 };
 
-export const downloadDocumentFile = (docMeta, staffRecord) => {
+export const downloadDocumentFile = async (docMeta, staffRecord) => {
   if (!docMeta || !docMeta.isUploaded) return;
 
   const fileName = docMeta.fileName || `${String(docMeta.label || "Document").replace(/\s+/g, "_")}.${docMeta.isImage ? "jpg" : "pdf"}`;
@@ -10039,13 +10032,15 @@ export const downloadDocumentFile = (docMeta, staffRecord) => {
   const dept = staffRecord?.department || "—";
   const desig = staffRecord?.designation || "—";
   const currentDate = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  const resolvedBranding = await resolvePdfCollegeBranding({ campusId: staffRecord?.campusId ?? null }).catch(() => null);
+  const resolvedBrandName = resolvedBranding?.collegeName || "";
 
   const pdfContent = `%PDF-1.4
 1 0 obj
 << /Title (${docMeta.label} - ${staffName})
-   /Author (College Management System)
+   /Author (${resolvedBrandName || "Institution"})
    /Subject (Verified Staff Document)
-   /Creator (CMS Document Verification Service)
+   /Creator (Document Verification Service)
    /Producer (CMS PDF Generator)
 >>
 endobj
@@ -10075,10 +10070,10 @@ stream
 BT
 /F1 20 Tf
 50 780 Td
-(COLLEGE MANAGEMENT SYSTEM - VERIFIED RECORD) Tj
+(${(resolvedBrandName || "OFFICIAL INSTITUTIONAL RECORD").toUpperCase()}) Tj
 /F2 10 Tf
 0 -20 Td
-(Official Institutional Document Record Archive) Tj
+(Verified Staff Document Record Archive) Tj
 0 -30 Td
 /F1 14 Tf
 (${docMeta.label.toUpperCase()}) Tj
@@ -10106,7 +10101,7 @@ BT
 (INSTITUTIONAL VERIFICATION NOTICE:) Tj
 /F2 9 Tf
 0 -16 Td
-(This digital copy is an authenticated record maintained by Pirnav College Management System.) Tj
+(This digital copy is an authenticated record maintained by ${resolvedBrandName || "this institution"}.) Tj
 0 -14 Td
 (Any queries regarding this credential should be directed to the Registrar Office.) Tj
 0 -50 Td
@@ -11928,14 +11923,11 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
                 <div className="staff-doc-canvas-sheet">
                   <div className="staff-doc-canvas-watermark">VERIFIED CMS RECORD</div>
                   <div className="staff-doc-canvas-header">
-                    <div>
-                      <div className="staff-doc-canvas-inst-name">AKSHITA COLLEGES / PIRNAV INTERMEDIATE</div>
-                      <div className="staff-doc-canvas-sub">CENTRAL ACADEMIC & RECRUITMENT VERIFICATION ARCHIVE</div>
-                    </div>
-                    <div style={{ textAlign: "right" }}>
-                      <span className="staff-doc-badge is-uploaded" style={{ fontSize: "11px" }}>
-                        <CheckCircle2 size={13} /> Authenticated
-                      </span>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <PdfBrandingHeader
+                        documentTitle="VERIFICATION ARCHIVE"
+                        documentSubtitle="Authenticated Record"
+                      />
                     </div>
                   </div>
 

@@ -213,10 +213,13 @@ apiClient.interceptors.request.use(
       // a campus selection left by another login override that tenant context.
       const isCanteenRequest = /\/api\/v\d+\/canteen(?:-|\/)/i.test(String(config.url || ""));
       const roleName = String(u?.roleName ?? u?.role ?? u?.RoleName ?? "").trim().toLowerCase();
-      const isPlatformAdmin = ["admin", "principal", "super admin", "superadmin"].includes(roleName);
+      const roleCode = String(u?.roleCode ?? u?.RoleCode ?? "").trim().toUpperCase();
+      const isPlatformAdmin =
+        ["admin", "administrator", "college admin", "principal", "super admin", "superadmin", "super_admin"].includes(roleName) ||
+        ["ADMIN", "SUPER_ADMIN", "PRINCIPAL"].includes(roleCode);
       const authenticatedCampusId = u?.campusId ?? u?.CampusId;
       const selectedCampusId = isCanteenRequest && !isPlatformAdmin
-        ? (authenticatedCampusId && Number(authenticatedCampusId) > 0 ? String(authenticatedCampusId) : "")
+        ? (authenticatedCampusId && Number(authenticatedCampusId) > 0 ? String(authenticatedCampusId) : storedSelectedCampusId)
         : storedSelectedCampusId;
 
       const collegeId = u?.collegeId ?? u?.CollegeId;

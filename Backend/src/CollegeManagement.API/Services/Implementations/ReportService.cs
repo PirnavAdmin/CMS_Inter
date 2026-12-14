@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using CollegeManagement.API.DTOs.Reports;
 using CollegeManagement.API.Models.Reports;
 using CollegeManagement.API.Repositories.Interfaces;
+using CollegeManagement.API.Services.Exports;
 using CollegeManagement.API.Services.Interfaces;
 using ClosedXML.Excel;
 using Microsoft.Extensions.Logging;
@@ -22,13 +23,19 @@ public class ReportService : IReportService
 {
     private readonly IReportRepository _repo;
     private readonly ITenantSecurityService? _tenantSecurityService;
+    private readonly IPdfBrandingService? _pdfBrandingService;
     private readonly ILogger<ReportService> _logger;
 
-    public ReportService(IReportRepository repo, ITenantSecurityService? tenantSecurityService = null, ILogger<ReportService>? logger = null)
+    public ReportService(
+        IReportRepository repo,
+        ITenantSecurityService? tenantSecurityService = null,
+        ILogger<ReportService>? logger = null,
+        IPdfBrandingService? pdfBrandingService = null)
     {
         _repo = repo;
         _tenantSecurityService = tenantSecurityService;
         _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ReportService>.Instance;
+        _pdfBrandingService = pdfBrandingService;
     }
 
     private static ReportFilterModel M(ReportFilterDto f, int? overrideCampusId = null) => new()
@@ -389,6 +396,16 @@ public class ReportService : IReportService
         }
 
         // 2. PDF EXPORT (Tabular Document via QuestPDF)
+        if (_pdfBrandingService == null)
+        {
+            throw new InvalidOperationException("PDF branding service is not configured.");
+        }
+
+        var branding = await _pdfBrandingService.ResolveAsync(
+            collegeId: filter.CollegeId,
+            campusId: filter.CampusId,
+            cancellationToken: ct);
+
         QuestPDF.Settings.License = LicenseType.Community;
 
         var pdfBytes = Document.Create(document =>
@@ -398,19 +415,17 @@ public class ReportService : IReportService
                 page.Size(PageSizes.A4.Landscape());
                 page.Margin(25);
 
-                page.Header().Column(headerCol =>
-                {
-                    headerCol.Item().Row(row =>
+                page.Header().Element(h =>
+                    PdfBrandingHeaderHelper.ComposeHeader(h, branding, new PdfBrandingHeaderOptions
                     {
-                        row.RelativeItem().Column(titleCol =>
-                        {
-                            titleCol.Item().Text("COLLEGE MANAGEMENT SYSTEM").FontSize(9).Bold().FontColor("#64748B");
-                            titleCol.Item().Text(tableData.Title).FontSize(16).Bold().FontColor("#1E3A8A");
-                        });
-                        row.ConstantItem(180).AlignRight().Text($"Date: {DateTime.Now:dd MMM yyyy, HH:mm}").FontSize(9).FontColor("#64748B");
-                    });
-                    headerCol.Item().PaddingTop(6).LineHorizontal(1.2f).LineColor("#CBD5E1");
-                });
+                        LogoMaxSize = 34f,
+                        FontSize = 14.5f,
+                        PrimaryColorHex = "#1E3A8A",
+                        BorderColorHex = "#CBD5E1",
+                        AccentColorHex = "#1E3A8A",
+                        RightBadgeTitle = tableData.Title,
+                        RightBadgeSubtitle = $"Date: {DateTime.Now:dd MMM yyyy, HH:mm}"
+                    }));
 
                 page.Content().PaddingTop(12).Column(column =>
                 {
@@ -471,7 +486,7 @@ public class ReportService : IReportService
                     text.CurrentPageNumber();
                     text.Span(" of ");
                     text.TotalPages();
-                    text.Span(" | College Management System");
+                    text.Span($" | {branding.CollegeName}");
                 });
             });
         }).GeneratePdf();

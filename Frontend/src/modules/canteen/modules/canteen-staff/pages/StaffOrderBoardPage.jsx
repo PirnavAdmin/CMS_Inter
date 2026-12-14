@@ -188,6 +188,7 @@ export const StaffOrderBoardPage = () => {
   };
 
   const handleMarkReady = async (orderId) => {
+    if (!orderId || actionLoadingId === orderId) return;
     try {
       setActionLoadingId(orderId);
       const updated = await markReadyForPickup(orderId);
@@ -228,8 +229,12 @@ export const StaffOrderBoardPage = () => {
   const handleUpdateStatusConfirm = async (orderId, newStatus, note) => {
     try {
       setActionLoadingId(orderId);
-      const updated = await advanceOrderStatus(orderId, newStatus, note);
-      success('Status Updated', `Order #${updated.token || orderId} updated to ${newStatus}.`);
+      const updated = isStatusPreparing(newStatus)
+        ? await startPreparation(orderId)
+        : isStatusReady(newStatus)
+          ? await markReadyForPickup(orderId)
+          : await advanceOrderStatus(orderId, newStatus, note);
+      success('Status Updated', `Order #${updated.token || orderId} updated to ${updated.status || newStatus}.`);
       if (selectedOrderForView && String(selectedOrderForView.id) === String(orderId)) {
         setSelectedOrderForView(updated);
       }

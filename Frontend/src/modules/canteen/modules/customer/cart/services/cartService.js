@@ -49,11 +49,26 @@ export const cartService = {
   },
 
   getSelectedOutlet: () => {
-    return inMemorySelectedOutlet;
+    if (inMemorySelectedOutlet) return inMemorySelectedOutlet;
+    try {
+      const raw = localStorage.getItem('cms_customer_selected_outlet');
+      if (raw) {
+        inMemorySelectedOutlet = JSON.parse(raw);
+        return inMemorySelectedOutlet;
+      }
+    } catch { }
+    return null;
   },
 
   setSelectedOutlet: (outlet) => {
     inMemorySelectedOutlet = outlet || null;
+    try {
+      if (outlet) {
+        localStorage.setItem('cms_customer_selected_outlet', JSON.stringify(outlet));
+      } else {
+        localStorage.removeItem('cms_customer_selected_outlet');
+      }
+    } catch { }
     return inMemorySelectedOutlet;
   },
 

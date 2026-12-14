@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Plus, Trash2, Camera, Upload, Sparkles, Loader2, CheckCircle2, Globe, AlertCircle } from 'lucide-react';
+import { Plus, Trash2, Camera, Upload, Sparkles, Loader2, CheckCircle2, Globe, AlertCircle } from 'lucide-react';
 import { Button } from '../../../../components/common/Button';
 import { Modal } from '../../../../components/modals/Modal';
 import { ALLERGENS, FOOD_TYPES } from '../../../../constants/appConstants';
@@ -7,6 +7,7 @@ import { canteenService } from '../../outlets/services/canteenService';
 import { categoryService } from '../../categories/services/categoryService';
 import { mediaService } from '../../../../services/api/mediaService';
 import { SafeImage } from '../../../../components/common/SafeImage';
+import { useAuth } from '../../../../app/providers/AuthProvider';
 import { useToast } from '../../../../app/providers/ToastProvider';
 import { useCanteens } from '../../outlets/hooks/useCanteens';
 import { useCategories } from '../../categories/hooks/useCategories';
@@ -18,19 +19,26 @@ export const MenuModal = ({
   initialData = null,
   loading = false,
   title = 'Add Menu Item',
-  selectedOutlet: propSelectedOutlet
+  selectedOutlet: propSelectedOutlet,
+  staffMode = false,
+  authorizedOutlets,
+  isOutletLocked = false
 }) => {
-  const { selectedOutlet: globalOutlet, canteens: contextCanteens } = useCanteens();
+  const { selectedOutlet: globalOutlet, canteens: contextCanteens, myAssignedOutlet } = useCanteens();
   const { categories: contextCategories } = useCategories();
-  const activeSelectedOutlet = propSelectedOutlet !== undefined ? propSelectedOutlet : globalOutlet;
+  const assignedOutletId = myAssignedOutlet?.outletId ?? myAssignedOutlet?.id ?? null;
+  const activeSelectedOutlet = assignedOutletId ? String(assignedOutletId) : (propSelectedOutlet !== undefined ? propSelectedOutlet : globalOutlet);
 
   const [outlets, setOutlets] = useState([]);
   const [categories, setCategories] = useState([]);
 
   const campusOutlets = React.useMemo(() => {
-    const list = Array.isArray(outlets) && outlets.length > 0
-      ? outlets
-      : (Array.isArray(contextCanteens) ? contextCanteens : []);
+    const list =
+      staffMode && Array.isArray(authorizedOutlets)
+        ? authorizedOutlets
+        : (Array.isArray(outlets) && outlets.length > 0
+            ? outlets
+            : (Array.isArray(contextCanteens) ? contextCanteens : []));
 
     return list.filter(out => {
       const id = Number(out.outletId || out.id);
@@ -40,7 +48,7 @@ export const MenuModal = ({
       if (String(out.outletId || out.id).toUpperCase() === 'ALL' || name.includes('all campus') || name.includes('all outlets')) return false;
       return true;
     });
-  }, [outlets, contextCanteens]);
+  }, [staffMode, authorizedOutlets, outlets, contextCanteens]);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imagePreview, setImagePreview] = useState('');
   const [photoSourceMode, setPhotoSourceMode] = useState('upload'); // 'upload' | 'url'
@@ -79,14 +87,16 @@ export const MenuModal = ({
     if (!isOpen) return undefined;
     let isMounted = true;
     Promise.all([
-      canteenService.getAll().catch(() => []),
+      staffMode && Array.isArray(authorizedOutlets)
+        ? Promise.resolve(authorizedOutlets)
+        : canteenService.getAll().catch(() => []),
       categoryService.getAll().catch(() => [])
     ]).then(([outletsData, categoriesData]) => {
       if (isMounted) {
         const parsedOutlets = Array.isArray(outletsData)
           ? outletsData
           : (Array.isArray(outletsData?.data) ? outletsData.data : []);
-        if (parsedOutlets.length > 0) {
+        if (parsedOutlets.length > 0 || staffMode) {
           const filteredOutlets = parsedOutlets.filter(o => {
             const oid = Number(o.outletId || o.id);
             const code = String(o.code || '').toUpperCase();
@@ -107,13 +117,13 @@ export const MenuModal = ({
       }
     });
     return () => { isMounted = false; };
-  }, [isOpen, initialData]);
+  }, [isOpen, initialData, staffMode, authorizedOutlets]);
 
   const availableCategories = React.useMemo(() => {
     const source = categories.length > 0
       ? categories
       : (Array.isArray(contextCategories) ? contextCategories : []);
-    const selectedOutletIdStr = String(formData.outletId || '');
+    const selectedOutletIdStr = String(assignedOutletId || formData.outletId || '');
 
     const hasOutletMetadata = source.some(
       (c) =>
@@ -145,7 +155,7 @@ export const MenuModal = ({
         (Array.isArray(c.outlets) && c.outlets.length > 0);
       return !catHasAnyOutlet;
     });
-  }, [categories, contextCategories, formData.outletId, initialData]);
+  }, [categories, contextCategories, assignedOutletId, formData.outletId, initialData]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -211,14 +221,20 @@ export const MenuModal = ({
       setCustomFoodTypeValue('');
       const firstActiveCat = categories.find(c => String(c.status || '').toLowerCase() === 'active' || c.isActive === true) || categories[0];
 
-      let defaultOutletId = 1;
+      let defaultOutletId = staffMode ? '' : 1;
       const currentSelected = activeSelectedOutlet;
       if (currentSelected && String(currentSelected).toUpperCase() !== 'ALL') {
         const matched = campusOutlets.find(o => String(o.outletId || o.id) === String(currentSelected));
         if (matched) {
           defaultOutletId = Number(matched.outletId || matched.id);
-        } else {
+        } else if (!staffMode) {
           defaultOutletId = Number(currentSelected) || 1;
+        } else if (campusOutlets.length > 0) {
+          defaultOutletId = Number(campusOutlets[0].outletId || campusOutlets[0].id);
+        }
+      } else if (staffMode) {
+        if (campusOutlets.length > 0) {
+          defaultOutletId = Number(campusOutlets[0].outletId || campusOutlets[0].id);
         }
       } else {
         const mainCanteen = campusOutlets.find(o => Number(o.outletId || o.id) === 1 || String(o.name).toLowerCase().includes('main canteen'));
@@ -234,10 +250,11 @@ export const MenuModal = ({
         code: '',
         description: '',
         category: firstActiveCat?.name || '',
-        categoryId: firstActiveCat?.id || firstActiveCat?.categoryId || 1,
+        categoryId: firstActiveCat?.id || firstActiveCat?.categoryId || '',
         outletId: defaultOutletId,
         foodType: FOOD_TYPES.VEG,
         price: '',
+        discountPercent: 0,
         dailyCapacity: '',
         servingSize: '',
         calories: '',
@@ -256,7 +273,7 @@ export const MenuModal = ({
       setPhotoSourceMode('upload');
     }
     setErrors({});
-  }, [initialData, isOpen, categories, campusOutlets, activeSelectedOutlet]);
+  }, [initialData, isOpen, categories, campusOutlets, activeSelectedOutlet, staffMode]);
 
   if (!isOpen) return null;
 
@@ -322,7 +339,18 @@ export const MenuModal = ({
   const validate = () => {
     const errs = {};
     if (!formData.name.trim()) errs.name = 'Item name is required.';
-    if (!formData.category) errs.category = 'Please select an active category.';
+    if (!formData.category && !formData.categoryId) errs.category = 'Please select an active category.';
+    if (staffMode) {
+      const selectedOid = Number(formData.outletId);
+      if (!selectedOid || selectedOid <= 0) {
+        errs.outletId = 'An authorized campus outlet is required.';
+      } else if (
+        campusOutlets.length === 0 ||
+        !campusOutlets.some(o => Number(o.outletId || o.id) === selectedOid)
+      ) {
+        errs.outletId = 'You are not authorized to manage menu items for the selected outlet.';
+      }
+    }
     if (!formData.price || Number(formData.price) <= 0) errs.price = 'Price must be a positive amount.';
     if (!formData.dailyCapacity || Number(formData.dailyCapacity) <= 0) errs.dailyCapacity = 'Daily capacity must be greater than zero.';
     if (!formData.description.trim()) errs.description = 'Description is required before publishing.';
@@ -337,7 +365,9 @@ export const MenuModal = ({
     e.preventDefault();
     if (!validate()) return;
 
-    const numericOutletId = Number(formData.outletId) || (campusOutlets[0]?.outletId ?? campusOutlets[0]?.id ?? 1);
+    const numericOutletId = Number(formData.outletId) || (staffMode ? 0 : (campusOutlets[0]?.outletId ?? campusOutlets[0]?.id ?? 1));
+    const matchedOutlet = campusOutlets.find(o => Number(o.outletId ?? o.id) === numericOutletId);
+    const resolvedCampusId = Number(matchedOutlet?.campusId ?? matchedOutlet?.CampusId ?? user?.campusId ?? user?.CampusId ?? 0) || undefined;
     const matchedCategory = categories.find(c => c.name === formData.category || c.id === formData.categoryId);
     const numericCategoryId = Number(formData.categoryId) || (matchedCategory?.id || matchedCategory?.categoryId || 1);
 
@@ -362,6 +392,7 @@ export const MenuModal = ({
       foodType: finalFoodType,
       imageUrl: cleanedImageUrl,
       outletId: numericOutletId,
+      ...(resolvedCampusId ? { campusId: resolvedCampusId } : {}),
       categoryId: numericCategoryId,
       price: Number(formData.price),
       discountPercent: Number(formData.discountPercent) || 0,
@@ -426,7 +457,7 @@ export const MenuModal = ({
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={loading ? () => {} : onClose}
       title={title}
       subtitle="Configure dish specification, dietary allergens, dish photo, pricing and daily kitchen quotas."
       respectNavbar={true}
@@ -442,7 +473,7 @@ export const MenuModal = ({
         </>
       }
     >
-        <form id="menu-item-form" onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+      <form id="menu-item-form" onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {/* Row 1: Item Name, Code & Food Type */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
             <div>
@@ -560,14 +591,15 @@ export const MenuModal = ({
             </div>
           </div>
 
-          {/* Row 2: Outlet, Category & Base Price */}
+          {/* Row 2: Outlet, Category, Base Price & Discount */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '4px', color: 'var(--text-primary)' }}>
                 Campus Outlet *
               </label>
               <select
-                value={formData.outletId}
+                value={assignedOutletId || formData.outletId}
+                disabled={Boolean(assignedOutletId || isOutletLocked)}
                 onChange={(e) => {
                   const nextOutletId = Number(e.target.value) || 1;
                   setFormData((prev) => ({ ...prev, outletId: nextOutletId }));
@@ -580,15 +612,26 @@ export const MenuModal = ({
                   backgroundColor: 'var(--bg-surface)',
                   color: 'var(--text-primary)',
                   border: '1px solid var(--border-color)',
-                  borderRadius: 'var(--border-radius-md)'
+                  borderRadius: 'var(--border-radius-md)',
+                  opacity: (assignedOutletId || isOutletLocked) ? 0.8 : 1
                 }}
               >
-                {campusOutlets.length > 0 ? (
-                  campusOutlets.map(out => (
+                {(assignedOutletId
+                  ? campusOutlets.filter(out => String(out.outletId || out.id) === String(assignedOutletId))
+                  : campusOutlets
+                ).length > 0 ? (
+                  (assignedOutletId
+                    ? campusOutlets.filter(out => String(out.outletId || out.id) === String(assignedOutletId))
+                    : campusOutlets
+                  ).map(out => (
                     <option key={out.outletId || out.id} value={out.outletId || out.id}>
                       {out.name} ({out.code || 'MC'})
                     </option>
                   ))
+                ) : assignedOutletId ? (
+                  <option value={assignedOutletId}>
+                    {myAssignedOutlet?.name || 'Assigned Canteen'} ({myAssignedOutlet?.code || 'OUT'})
+                  </option>
                 ) : (
                   <option value={1}>Main Canteen (MC-01)</option>
                 )}

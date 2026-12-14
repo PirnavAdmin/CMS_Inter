@@ -8,16 +8,18 @@ import {
   Store,
   AlertTriangle,
   AlertCircle,
-  Sparkles,
+  PackageCheck,
   ArrowRight,
   PackagePlus,
   CalendarDays,
-  CalendarOff,
   CheckCheck,
+  ChevronRight,
   Flame
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from 'recharts';
 import { useAuth } from '../../../app/providers/AuthProvider';
+import { useAcademicContext } from '@/context/AcademicContext.jsx';
 import { useStaffOrders } from '../hooks/useStaffOrders';
 import { useStaffInventory } from '../hooks/useStaffInventory';
 import {
@@ -54,11 +56,47 @@ const toMillis = (val) => {
   return Number.isNaN(ms) ? 0 : ms;
 };
 
-const getLeaveTypeLabel = (leave) => {
-  if (leave?.leaveCategoryName) return leave.leaveCategoryName;
-  const raw = String(leave?.leaveType || '').trim();
-  if (!raw) return 'Leave';
-  return /leave$/i.test(raw) ? raw : `${raw} Leave`;
+const parseNum = (v) => {
+  if (v == null || v === '') return null;
+  const match = String(v).match(/-?\d+(\.\d+)?/);
+  return match ? Number(match[0]) : null;
+};
+
+const toIsoDateOnly = (val) => {
+  if (!val) return '';
+  const m = String(val).trim().match(/^(\d{4}-\d{2}-\d{2})/);
+  if (m) return m[1];
+  const d = new Date(val);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+const mapCategoryToEnum = (category) => {
+  const code = String(category?.categoryCode || '').trim().toUpperCase();
+  const name = String(category?.categoryName || '').trim().toLowerCase();
+  if (code === 'SL' || name.includes('sick') || name.includes('medical')) return 'Sick';
+  if (code === 'EL' || name.includes('earned') || name.includes('privilege')) return 'Earned';
+  if (code === 'ML' || name.includes('maternity') || name.includes('parental')) return 'Maternity';
+  if (code === 'CL' || name.includes('casual')) return 'Casual';
+  return 'Other';
+};
+
+const renderAttendanceTooltip = ({ active, payload }) => {
+  if (!active || !Array.isArray(payload) || payload.length === 0) return null;
+  const item = payload[0];
+  if (!item || item.name === 'No Data') return null;
+  return (
+    <div className={styles.attDonutTooltip}>
+      <span
+        className={styles.attDot}
+        style={{ backgroundColor: item.payload?.color || '#22a447' }}
+      />
+      <span>{item.name}:</span>
+      <strong>
+        {item.value} {item.value === 1 ? 'Day' : 'Days'}
+      </strong>
+    </div>
+  );
 };
 
 const formatOrderItemsSummary = (order) => {
@@ -71,6 +109,7 @@ const formatOrderItemsSummary = (order) => {
 
 export const StaffDashboardPage = () => {
   const { user } = useAuth();
+  const academicContext = useAcademicContext?.() || {};
   const {
     orders,
     loading: ordersLoading,
@@ -91,22 +130,33 @@ export const StaffDashboardPage = () => {
   } = useStaffInventory();
 
   const [todayAttendance, setTodayAttendance] = useState(null);
+  const [timingConfig, setTimingConfig] = useState(null);
   const [attendanceLogs, setAttendanceLogs] = useState([]);
-  const [leaveHistory, setLeaveHistory] = useState([]);
+  const [attendanceRawMetrics, setAttendanceRawMetrics] = useState({});
+  const [leaveSummary, setLeaveSummary] = useState({ history: [], balance: null, categories: [] });
+  const [holidays, setHolidays] = useState([]);
   const [hrLoading, setHrLoading] = useState(true);
-  const [hrErrors, setHrErrors] = useState({ attendance: null, leave: null });
+  const [hrErrors, setHrErrors] = useState({ attendance: null, holidays: null });
 
-  const userIdentityKey = `${user?.userId ?? ''}:${user?.id ?? ''}:${user?.staffId ?? ''}:${user?.email ?? ''}`;
+  const resolvedCampusId = user?.campusId || undefined;
+  const resolvedAcademicYearId = academicContext?.selectedAcademicYearId || user?.academicYearId || undefined;
+  const userIdentityKey = `${user?.userId ?? ''}:${user?.id ?? ''}:${user?.staffId ?? ''}:${user?.email ?? ''}:${resolvedCampusId ?? ''}:${resolvedAcademicYearId ?? ''}`;
 
   const loadHrSummary = useCallback(async () => {
     setHrLoading(true);
-    const [todayRes, historyRes, leaveRes] = await Promise.allSettled([
+    const [todayRes, historyRes, timingRes, leaveRes, categoriesRes, holidaysRes] = await Promise.allSettled([
       staffHrService.getMyTodayAttendance(),
       staffHrService.getMyAttendanceHistory('month'),
-      staffHrService.getMyLeaveHistory()
+      staffHrService.getTimingConfig(),
+      staffHrService.getMyLeaveHistory(),
+      staffHrService.getLeaveCategories(),
+      staffHrService.getApplicableHolidays({
+        campusId: resolvedCampusId,
+        academicYearId: resolvedAcademicYearId,
+      }),
     ]);
 
-    const nextErrors = { attendance: null, leave: null };
+    const nextErrors = { attendance: null, holidays: null };
 
     if (todayRes.status === 'fulfilled') {
       setTodayAttendance(todayRes.value || {});
@@ -126,45 +176,61 @@ export const StaffDashboardPage = () => {
         return msB - msA;
       });
       setAttendanceLogs(sortedLogs);
+      setAttendanceRawMetrics(historyRes.value?.metrics || {});
     } else {
       setAttendanceLogs([]);
+      setAttendanceRawMetrics({});
       if (!nextErrors.attendance) {
         nextErrors.attendance = staffHrService.getErrorMessage(
           historyRes.reason,
-          'Unable to load attendance logs.'
+          'Unable to load monthly attendance metrics.'
         );
       }
     }
 
-    if (leaveRes.status === 'fulfilled') {
-      const history = Array.isArray(leaveRes.value?.history) ? leaveRes.value.history : [];
-      const sortedLeaves = [...history].sort((a, b) => {
-        const msA = toMillis(a.updatedAt || a.createdAt || a.startDate);
-        const msB = toMillis(b.updatedAt || b.createdAt || b.startDate);
-        return msB - msA;
-      });
-      setLeaveHistory(sortedLeaves);
+    if (timingRes.status === 'fulfilled' && timingRes.value) {
+      setTimingConfig(timingRes.value);
     } else {
-      setLeaveHistory([]);
-      nextErrors.leave = staffHrService.getErrorMessage(
-        leaveRes.reason,
-        'Unable to load leave records.'
+      setTimingConfig(null);
+    }
+
+    setLeaveSummary({
+      history: leaveRes.status === 'fulfilled' && Array.isArray(leaveRes.value?.history)
+        ? leaveRes.value.history
+        : [],
+      balance: leaveRes.status === 'fulfilled' ? (leaveRes.value?.balance || null) : null,
+      categories: categoriesRes.status === 'fulfilled' && Array.isArray(categoriesRes.value)
+        ? categoriesRes.value
+        : [],
+    });
+
+    if (holidaysRes.status === 'fulfilled' && Array.isArray(holidaysRes.value)) {
+      setHolidays(holidaysRes.value);
+    } else {
+      setHolidays([]);
+      nextErrors.holidays = staffHrService.getErrorMessage(
+        holidaysRes.reason,
+        'Unable to load upcoming holidays.'
       );
     }
 
     setHrErrors(nextErrors);
     setHrLoading(false);
-  }, []);
+  }, [resolvedCampusId, resolvedAcademicYearId]);
 
   useEffect(() => {
     setTodayAttendance(null);
+    setTimingConfig(null);
     setAttendanceLogs([]);
-    setLeaveHistory([]);
+    setAttendanceRawMetrics({});
+    setLeaveSummary({ history: [], balance: null, categories: [] });
+    setHolidays([]);
     loadHrSummary();
   }, [loadHrSummary, userIdentityKey]);
 
   useLiveModuleSync({
-    moduleName: ['Leave', 'StaffAttendance', 'Attendance'],
+    moduleName: ['Leave', 'StaffAttendance', 'Attendance', 'Holiday', 'Holidays'],
+    campusId: resolvedCampusId,
     debounceMs: 300,
     onRefresh: loadHrSummary
   });
@@ -178,7 +244,7 @@ export const StaffDashboardPage = () => {
     const unsubNotif = notificationHubService.subscribe((notif) => {
       const cat = String(notif?.category || notif?.entityType || '').toLowerCase();
       const text = `${notif?.title || ''} ${notif?.message || ''}`.toLowerCase();
-      if (cat.includes('leave') || cat.includes('attendance') || text.includes('leave')) {
+      if (cat.includes('leave') || cat.includes('attendance') || cat.includes('holiday') || text.includes('leave') || text.includes('holiday')) {
         loadHrSummary();
       }
     });
@@ -272,27 +338,204 @@ export const StaffDashboardPage = () => {
 
   const latestExpiringItems = useMemo(() => expiringItems.slice(0, 3), [expiringItems]);
 
-  // 5. Attendance (consistent today status + latest history logs matching StaffAttendancePage)
-  const todayAttendanceStatus = useMemo(() => {
-    const raw = todayAttendance || {};
-    const inTime = raw.inTime || raw.InTime || null;
-    const isLate = Boolean(raw.isLate ?? raw.IsLate);
-    return (
-      raw.todayStatus ||
-      raw.TodayStatus ||
-      (inTime ? (isLate ? 'Late' : 'Present') : 'Not Punched In')
-    );
-  }, [todayAttendance]);
+  // 5. My Attendance (Current Month metrics, donut breakdown, shift timing & check-in status)
+  const myAttendanceSummary = useMemo(() => {
+    const now = new Date();
+    const targetYear = now.getFullYear();
+    const targetMonthIndex = now.getMonth();
+    const daysInMonth = new Date(targetYear, targetMonthIndex + 1, 0).getDate();
+    let sundaysInMonth = 0;
+    for (let d = 1; d <= daysInMonth; d++) {
+      if (new Date(targetYear, targetMonthIndex, d).getDay() === 0) {
+        sundaysInMonth += 1;
+      }
+    }
 
-  const latestAttendanceLogs = useMemo(() => attendanceLogs.slice(0, 3), [attendanceLogs]);
+    let monthNonSundayHolidays = 0;
+    holidays.forEach((h) => {
+      const startIso = toIsoDateOnly(h.startDate || h.StartDate || h.holidayDate || h.HolidayDate || h.date);
+      const endIso = toIsoDateOnly(h.endDate || h.EndDate || startIso);
+      if (!startIso) return;
+      const cur = new Date(`${startIso}T00:00:00`);
+      const last = new Date(`${endIso || startIso}T00:00:00`);
+      if (Number.isNaN(cur.getTime()) || Number.isNaN(last.getTime())) return;
+      while (cur <= last) {
+        if (
+          cur.getFullYear() === targetYear &&
+          cur.getMonth() === targetMonthIndex &&
+          cur.getDay() !== 0
+        ) {
+          monthNonSundayHolidays += 1;
+        }
+        cur.setDate(cur.getDate() + 1);
+      }
+    });
 
-  // 6. Leave Management (pending count + latest leave applications matching StaffLeavePage)
-  const pendingLeaveCount = useMemo(
-    () => leaveHistory.filter((leave) => String(leave.status || '').toLowerCase() === 'pending').length,
-    [leaveHistory]
-  );
+    const calendarMonthWorkingDays = Math.max(1, daysInMonth - sundaysInMonth - monthNonSundayHolidays);
+    const raw = attendanceRawMetrics || {};
 
-  const latestLeaveRecords = useMemo(() => leaveHistory.slice(0, MAX_CARD_ITEMS), [leaveHistory]);
+    let workingDays = parseNum(raw.workingDays ?? raw.WorkingDays) ?? 0;
+    let presentDays = parseNum(raw.presentDays ?? raw.PresentDays) ?? 0;
+    let absentDays = parseNum(raw.absentDays ?? raw.AbsentDays) ?? 0;
+    let leaves = parseNum(raw.leaves ?? raw.Leaves ?? raw.leaveDays ?? raw.LeaveDays) ?? 0;
+    let holidayDays = parseNum(raw.holidays ?? raw.Holidays) ?? 0;
+
+    if (attendanceLogs.length > 0) {
+      let pCount = 0;
+      let aCount = 0;
+      let lCount = 0;
+      let hCount = 0;
+      attendanceLogs.forEach((l) => {
+        const st = String(l.status || l.Status || '').toLowerCase();
+        if (st.includes('present') || st.includes('late') || st.includes('admin')) pCount += 1;
+        else if (st.includes('absent')) aCount += 1;
+        else if (st.includes('leave')) lCount += 1;
+        else if (
+          st.includes('holiday') ||
+          st.includes('off') ||
+          st.includes('sunday') ||
+          Boolean(l.holidayName || l.HolidayName)
+        ) {
+          hCount += 1;
+        }
+      });
+      if (pCount > 0) presentDays = pCount;
+      if (aCount > 0) absentDays = aCount;
+      if (lCount > 0) leaves = lCount;
+      if (hCount > 0) holidayDays = hCount;
+    }
+
+    if (holidayDays === 0 && monthNonSundayHolidays > 0) {
+      holidayDays = monthNonSundayHolidays;
+    }
+    if (workingDays <= 0) {
+      workingDays = calendarMonthWorkingDays;
+    }
+
+    const serverPct = parseNum(raw.attendancePercentage ?? raw.AttendancePercentage);
+    const rate = serverPct !== null
+      ? Math.round(serverPct)
+      : (workingDays > 0 && presentDays > 0 ? Math.min(100, Math.round((presentDays / workingDays) * 100)) : 0);
+
+    let leaveBalance = null;
+    const bal = leaveSummary.balance;
+    if (bal?.remaining != null) leaveBalance = Number(bal.remaining);
+    else if (bal?.totalAvailable != null) leaveBalance = Number(bal.totalAvailable);
+    else if (bal?.total != null) leaveBalance = Math.max(0, Number(bal.total) - (Number(bal.used) || 0));
+    else if (leaveSummary.categories.length > 0) {
+      leaveBalance = leaveSummary.categories.reduce((sum, cat) => {
+        const catId = cat.leaveCategoryId ?? cat.id;
+        const catName = cat.categoryName || '';
+        const quota = Number(cat.annualQuota) || 0;
+        const used = leaveSummary.history
+          .filter((l) => {
+            if (String(l.status || '').toLowerCase() !== 'approved') return false;
+            if (catId && String(l.leaveCategoryId) === String(catId)) return true;
+            return (
+              String(l.leaveCategoryName || '').toLowerCase() === catName.toLowerCase() ||
+              String(l.leaveType || '').toLowerCase() === mapCategoryToEnum(cat).toLowerCase()
+            );
+          })
+          .reduce((acc, l) => acc + (Number(l.totalDays) || 0), 0);
+        return sum + Math.max(0, quota - used);
+      }, 0);
+    }
+
+    const monthLabel = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric' }).format(now);
+
+    const donutData = [];
+    if (presentDays > 0) donutData.push({ name: 'Present', value: presentDays, color: '#22a447' });
+    if (leaves > 0) donutData.push({ name: 'Leave', value: leaves, color: '#f59e0b' });
+    if (holidayDays > 0) donutData.push({ name: 'Holidays', value: holidayDays, color: '#94a3b8' });
+    if (absentDays > 0) donutData.push({ name: 'Absent', value: absentDays, color: '#ef4444' });
+    if (donutData.length === 0) donutData.push({ name: 'No Data', value: 1, color: '#cbd5e1' });
+
+    const rawToday = todayAttendance || {};
+    const inTime = rawToday.inTime || rawToday.InTime || null;
+    const outTime = rawToday.outTime || rawToday.OutTime || null;
+    const shiftStart = rawToday.shiftStartTime || rawToday.ShiftStartTime || timingConfig?.workStartTime || user?.shiftStartTime || null;
+    const shiftEnd = rawToday.shiftEndTime || rawToday.ShiftEndTime || timingConfig?.workEndTime || user?.shiftEndTime || null;
+    const shiftLabel = shiftStart && shiftEnd
+      ? `${shiftStart} – ${shiftEnd}`
+      : (rawToday.shiftName || rawToday.ShiftName || user?.shift || '—');
+
+    const statusKey = outTime ? 'punched_out' : (inTime ? 'punched_in' : 'not_punched');
+
+    return {
+      workingDays,
+      presentDays,
+      leaves,
+      holidays: holidayDays,
+      absentDays,
+      leaveBalance,
+      rate,
+      monthLabel,
+      donutData,
+      inTime,
+      outTime,
+      shiftLabel,
+      statusKey,
+    };
+  }, [attendanceRawMetrics, attendanceLogs, holidays, leaveSummary, todayAttendance, timingConfig, user?.shift, user?.shiftStartTime, user?.shiftEndTime]);
+
+  // 6. Upcoming Holidays (filtered by current date, sorted chronologically)
+  const upcomingHolidaysList = useMemo(() => {
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const todayKey = toIsoDateOnly(todayStart);
+
+    return holidays
+      .map((item, idx) => {
+        const startIso = toIsoDateOnly(item.startDate || item.StartDate || item.holidayDate || item.HolidayDate || item.date);
+        const endIso = toIsoDateOnly(item.endDate || item.EndDate || startIso);
+        if (!startIso) return null;
+        if ((endIso || startIso) < todayKey) return null;
+
+        const dStart = new Date(`${startIso}T00:00:00`);
+        const dEnd = new Date(`${(endIso || startIso)}T00:00:00`);
+        if (Number.isNaN(dStart.getTime())) return null;
+
+        const name = item.holidayName || item.HolidayName || item.name || item.title || 'Holiday';
+        const type = item.holidayType || item.HolidayType || item.type || 'Festival Holiday';
+        const lowerType = String(type).toLowerCase();
+
+        let tone = 'violet';
+        if (lowerType.includes('national') || lowerType.includes('public')) tone = 'orange';
+        else if (lowerType.includes('special')) tone = 'cyan';
+        else if (lowerType.includes('vacation') || lowerType.includes('break')) tone = 'green';
+
+        const dayOfWeek = dStart.toLocaleDateString('en-US', { weekday: 'short' });
+        const sText = dStart.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+        const eText = !Number.isNaN(dEnd.getTime())
+          ? dEnd.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
+          : sText;
+        const dateRangeText = (!endIso || startIso === endIso) ? sText : `${sText} - ${eText}`;
+        const durationDays = !Number.isNaN(dEnd.getTime())
+          ? Math.max(1, Math.round((dEnd.getTime() - dStart.getTime()) / 86400000) + 1)
+          : 1;
+        const durationText = `${durationDays} ${durationDays === 1 ? 'Day' : 'Days'}`;
+
+        const daysLeft = Math.ceil((dStart.getTime() - todayStart.getTime()) / 86400000);
+        let badge;
+        if (daysLeft <= 0) badge = 'Today';
+        else if (daysLeft === 1) badge = 'Tomorrow';
+        else badge = `In ${daysLeft} Days`;
+
+        return {
+          id: item.id || item.holidayId || `${name}-${startIso}-${idx}`,
+          startIso,
+          name,
+          type,
+          tone,
+          dateRangeText,
+          dayOfWeek,
+          durationText,
+          badge,
+        };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.startIso.localeCompare(b.startIso));
+  }, [holidays]);
 
   const refresh = () => Promise.all([refreshOrders(), refreshInventory(), loadHrSummary()]);
   const name = user?.fullName || user?.name || user?.username || 'Staff';
@@ -437,7 +680,7 @@ export const StaffDashboardPage = () => {
               </div>
             ) : latestInventoryAlerts.length === 0 ? (
               <div className={styles.dashCardState}>
-                <Sparkles size={18} style={{ color: '#059669' }} />
+                <PackageCheck size={18} style={{ color: '#059669' }} />
                 <strong>All ingredients are well-stocked</strong>
                 <span>No low stock, out of stock, or expiring items detected.</span>
               </div>
@@ -734,7 +977,7 @@ export const StaffDashboardPage = () => {
           </div>
         </article>
 
-        {/* 5. Attendance -> Attendance */}
+        {/* 5. My Attendance (Current Month) -> Attendance Punch Logs */}
         <article className={styles.dashCard}>
           <div className={styles.dashCardHeader}>
             <div className={styles.dashCardTitleGroup}>
@@ -742,21 +985,16 @@ export const StaffDashboardPage = () => {
                 <CheckCheck size={15} />
               </span>
               <div className={styles.dashCardTitleCopy}>
-                <strong>Attendance</strong>
-                <small>Today&apos;s status &amp; recent logs</small>
+                <strong>My Attendance ({myAttendanceSummary.monthLabel})</strong>
+                <small>Monthly attendance breakdown &amp; shift status</small>
               </div>
-            </div>
-            <div className={styles.dashCardHeaderRight}>
-              <Link className={styles.dashViewAllLink} to="/canteen-staff-dashboard/attendance">
-                View All <ArrowRight size={12} />
-              </Link>
             </div>
           </div>
 
           <div className={styles.dashCardBody}>
             {hrLoading && !todayAttendance && attendanceLogs.length === 0 ? (
               <div className={styles.dashCardState}>
-                <span>Loading attendance records...</span>
+                <span>Loading monthly attendance...</span>
               </div>
             ) : hrErrors.attendance ? (
               <div className={`${styles.dashCardState} ${styles.dashCardStateError}`}>
@@ -766,128 +1004,206 @@ export const StaffDashboardPage = () => {
               </div>
             ) : (
               <>
-                <div className={styles.dashPreviewRow}>
-                  <div className={styles.dashPreviewMain}>
-                    <div className={styles.dashPreviewTitle}>Today&apos;s Status</div>
-                    <div className={styles.dashPreviewSub}>
-                      {todayInTime
-                        ? `In: ${todayInTime}${todayOutTime ? ` • Out: ${todayOutTime}` : ''}`
-                        : 'Not punched in yet today'}
+                <div className={styles.attDonutRow}>
+                  <div className={styles.attDonutWrap}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={myAttendanceSummary.donutData}
+                          dataKey="value"
+                          nameKey="name"
+                          innerRadius="65%"
+                          outerRadius="90%"
+                          paddingAngle={myAttendanceSummary.donutData.filter((d) => d.value > 0).length > 1 ? 3 : 0}
+                          stroke="var(--bg-surface, #ffffff)"
+                          strokeWidth={2}
+                        >
+                          {myAttendanceSummary.donutData.map((entry) => (
+                            <Cell key={entry.name} fill={entry.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip content={renderAttendanceTooltip} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className={styles.attDonutCenter}>
+                      <strong>{myAttendanceSummary.rate}%</strong>
+                      <span>PRESENT</span>
                     </div>
                   </div>
-                  <StatusBadge status={todayAttendanceStatus} size="sm" />
+
+                  <div className={styles.attLegendVertical}>
+                    <div className={styles.attLegendItem}>
+                      <span className={`${styles.attDot} ${styles.attDotPresent}`} />
+                      <span>
+                        Present ({myAttendanceSummary.presentDays} {myAttendanceSummary.presentDays === 1 ? 'Day' : 'Days'})
+                      </span>
+                    </div>
+                    <div className={styles.attLegendItem}>
+                      <span className={`${styles.attDot} ${styles.attDotLeave}`} />
+                      <span>
+                        Leave ({myAttendanceSummary.leaves} {myAttendanceSummary.leaves === 1 ? 'Day' : 'Days'})
+                      </span>
+                    </div>
+                    <div className={styles.attLegendItem}>
+                      <span className={`${styles.attDot} ${styles.attDotHoliday}`} />
+                      <span>
+                        Holidays ({myAttendanceSummary.holidays} {myAttendanceSummary.holidays === 1 ? 'Day' : 'Days'})
+                      </span>
+                    </div>
+                    <div className={styles.attLegendItem}>
+                      <span className={`${styles.attDot} ${styles.attDotAbsent}`} />
+                      <span>
+                        Absent ({myAttendanceSummary.absentDays} {myAttendanceSummary.absentDays === 1 ? 'Day' : 'Days'})
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
-                {latestAttendanceLogs.length === 0 ? (
-                  <div className={styles.dashCardState}>
-                    <CalendarDays size={18} />
-                    <strong>No recent attendance logs</strong>
-                    <span>Check in and review your shift details in Attendance.</span>
+                <div className={styles.attKpiWrap}>
+                  <div className={styles.attKpisRow}>
+                    <Link to="/canteen-staff-dashboard/attendance" className={styles.attChip} title="Working Days this month">
+                      <small>Working</small>
+                      <strong>{myAttendanceSummary.workingDays} Days</strong>
+                    </Link>
+                    <Link to="/canteen-staff-dashboard/attendance" className={`${styles.attChip} ${styles.attChipPresent}`} title="Present Days">
+                      <small>Present</small>
+                      <strong>{myAttendanceSummary.presentDays} {myAttendanceSummary.presentDays === 1 ? 'Day' : 'Days'}</strong>
+                    </Link>
+                    <Link to="/canteen-staff-dashboard/attendance" className={`${styles.attChip} ${styles.attChipLeave}`} title="Leave Days">
+                      <small>Leave</small>
+                      <strong>{myAttendanceSummary.leaves} {myAttendanceSummary.leaves === 1 ? 'Day' : 'Days'}</strong>
+                    </Link>
+                    <Link to="/canteen-staff-dashboard/holidays" className={styles.attChip} title="Holidays this month">
+                      <small>Holidays</small>
+                      <strong>{myAttendanceSummary.holidays} {myAttendanceSummary.holidays === 1 ? 'Day' : 'Days'}</strong>
+                    </Link>
+                    <Link to="/canteen-staff-dashboard/leave" className={`${styles.attChip} ${styles.attChipBalance}`} title="Leave Balance">
+                      <small>Balance</small>
+                      <strong>{myAttendanceSummary.leaveBalance !== null ? `${myAttendanceSummary.leaveBalance} Days` : '—'}</strong>
+                    </Link>
                   </div>
-                ) : (
-                  <div className={styles.dashPreviewList}>
-                    {latestAttendanceLogs.map((row, idx) => (
-                      <div
-                        className={styles.dashPreviewRow}
-                        key={row.id || row.Id || `${row.rawDate || row.date || idx}`}
+
+                  <div className={styles.attShiftSplitNote}>
+                    <span>
+                      Shift: <strong>{myAttendanceSummary.shiftLabel}</strong>
+                    </span>
+                    <span className={styles.attSplitDivider}>|</span>
+                    <span>
+                      Status:{' '}
+                      <strong
+                        style={{
+                          color:
+                            myAttendanceSummary.statusKey === 'punched_in'
+                              ? '#22a447'
+                              : myAttendanceSummary.statusKey === 'punched_out'
+                                ? '#f59e0b'
+                                : 'var(--text-secondary)',
+                        }}
                       >
-                        <div className={styles.dashPreviewMain}>
-                          <div className={styles.dashPreviewTitle}>{row.date || row.Date || '—'}</div>
-                          <div className={styles.dashPreviewSub}>
-                            In: {row.inTime || row.InTime || '--'} • Out: {row.outTime || row.OutTime || '--'}
-                          </div>
-                        </div>
-                        <StatusBadge status={row.status || row.Status || '--'} size="sm" />
-                      </div>
-                    ))}
+                        {myAttendanceSummary.statusKey === 'punched_in'
+                          ? `Checked In (${myAttendanceSummary.inTime || '--'})`
+                          : myAttendanceSummary.statusKey === 'punched_out'
+                            ? `Checked Out (${myAttendanceSummary.outTime || '--'})`
+                            : 'Not Checked In'}
+                      </strong>
+                    </span>
                   </div>
-                )}
+                </div>
               </>
             )}
           </div>
 
           <div className={styles.dashCardFooter}>
-            <span>
-              {attendanceLogs.length > 0
-                ? `Latest ${Math.min(3, attendanceLogs.length)} of ${attendanceLogs.length} logs`
-                : 'Current month logs'}
-            </span>
+            <span>{myAttendanceSummary.monthLabel}</span>
             <Link className={styles.dashCardFooterLink} to="/canteen-staff-dashboard/attendance">
-              Open Attendance <ArrowRight size={11} />
+              View Punch Logs <ChevronRight size={13} />
             </Link>
           </div>
         </article>
 
-        {/* 6. Leave Management -> Leave Management */}
+        {/* 6. Upcoming Holidays -> Holiday Calendar */}
         <article className={styles.dashCard}>
           <div className={styles.dashCardHeader}>
             <div className={styles.dashCardTitleGroup}>
               <span className={styles.dashCardIcon}>
-                <CalendarOff size={15} />
+                <CalendarDays size={15} />
               </span>
               <div className={styles.dashCardTitleCopy}>
-                <strong>Leave Management</strong>
-                <small>Recent leave applications &amp; status</small>
+                <strong>Upcoming Holidays ({upcomingHolidaysList.length})</strong>
+                <small>Applicable campus holidays &amp; schedule</small>
               </div>
-            </div>
-            <div className={styles.dashCardHeaderRight}>
-              {pendingLeaveCount > 0 && (
-                <span className={styles.dashCardCountPill}>{pendingLeaveCount} pending</span>
-              )}
-              <Link className={styles.dashViewAllLink} to="/canteen-staff-dashboard/leave">
-                View All <ArrowRight size={12} />
-              </Link>
             </div>
           </div>
 
           <div className={styles.dashCardBody}>
-            {hrLoading && leaveHistory.length === 0 ? (
+            {hrLoading && holidays.length === 0 ? (
               <div className={styles.dashCardState}>
-                <span>Loading leave records...</span>
+                <span>Loading upcoming holidays...</span>
               </div>
-            ) : hrErrors.leave ? (
+            ) : hrErrors.holidays ? (
               <div className={`${styles.dashCardState} ${styles.dashCardStateError}`}>
                 <AlertCircle size={18} />
-                <strong>Unable to load leave records</strong>
-                <span>{hrErrors.leave}</span>
+                <strong>Unable to load holidays</strong>
+                <span>{hrErrors.holidays}</span>
               </div>
-            ) : latestLeaveRecords.length === 0 ? (
+            ) : upcomingHolidaysList.length === 0 ? (
               <div className={styles.dashCardState}>
-                <CalendarOff size={18} />
-                <strong>No leave applications yet</strong>
-                <span>Apply for leave and track approvals in Leave Management.</span>
+                <CalendarDays size={18} />
+                <strong>No upcoming holidays scheduled</strong>
+                <span>Scheduled campus holidays will appear here automatically.</span>
               </div>
             ) : (
-              <div className={styles.dashPreviewList}>
-                {latestLeaveRecords.map((leave, idx) => (
-                  <div
-                    className={styles.dashPreviewRow}
-                    key={leave.id || leave.leaveRequestId || leave.Id || idx}
-                  >
-                    <div className={styles.dashPreviewMain}>
-                      <div className={styles.dashPreviewTitle}>{getLeaveTypeLabel(leave)}</div>
-                      <div className={styles.dashPreviewSub}>
-                        {formatDate(leave.startDate)}
-                        {leave.endDate && leave.endDate !== leave.startDate
-                          ? ` – ${formatDate(leave.endDate)}`
-                          : ''}
+              <div className={styles.holidayListScroll}>
+                {upcomingHolidaysList.map((item) => {
+                  const toneIconClass =
+                    item.tone === 'orange'
+                      ? styles.holidayToneOrange
+                      : item.tone === 'cyan'
+                        ? styles.holidayToneCyan
+                        : item.tone === 'green'
+                          ? styles.holidayToneGreen
+                          : styles.holidayToneViolet;
+                  const tonePillClass =
+                    item.tone === 'orange'
+                      ? styles.holidayPillOrange
+                      : item.tone === 'cyan'
+                        ? styles.holidayPillCyan
+                        : item.tone === 'green'
+                          ? styles.holidayPillGreen
+                          : styles.holidayPillViolet;
+
+                  return (
+                    <div key={item.id} className={styles.holidayItem}>
+                      <span className={`${styles.holidayListIcon} ${toneIconClass}`}>
+                        <CalendarDays size={14} />
+                      </span>
+                      <div className={styles.holidayInfoContent}>
+                        <div className={styles.holidayTitleRow}>
+                          <strong>{item.name}</strong>
+                          <span className={`${styles.holidayTypePill} ${tonePillClass}`}>{item.type}</span>
+                        </div>
+                        <small className={styles.holidayMeta}>
+                          <span>{item.dateRangeText}</span>
+                          {item.dayOfWeek ? <span>• {item.dayOfWeek}</span> : null}
+                          <span className={styles.holidayDurationBadge}>{item.durationText}</span>
+                        </small>
                       </div>
+                      <span className={`${styles.holidayCountdownBadge} ${tonePillClass}`}>{item.badge}</span>
                     </div>
-                    <StatusBadge status={leave.status || 'Pending'} size="sm" />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
 
           <div className={styles.dashCardFooter}>
             <span>
-              {leaveHistory.length > MAX_CARD_ITEMS
-                ? `Showing latest ${MAX_CARD_ITEMS} of ${leaveHistory.length}`
-                : `${pendingLeaveCount} pending • ${leaveHistory.length} total`}
+              {upcomingHolidaysList.length > 0
+                ? `${upcomingHolidaysList.length} upcoming holiday${upcomingHolidaysList.length === 1 ? '' : 's'}`
+                : 'Campus holiday calendar'}
             </span>
-            <Link className={styles.dashCardFooterLink} to="/canteen-staff-dashboard/leave">
-              Open Leave Management <ArrowRight size={11} />
+            <Link className={styles.dashCardFooterLink} to="/canteen-staff-dashboard/holidays">
+              View Holiday Calendar <ChevronRight size={13} />
             </Link>
           </div>
         </article>

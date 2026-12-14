@@ -270,6 +270,17 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 initialTxnId = $"TXN-{Guid.NewGuid().ToString("N")[..12].ToUpper()}";
             }
 
+            if (!isCashierOrAdmin &&
+                !string.IsNullOrWhiteSpace(dto.PaymentMethod) &&
+                dto.PaymentMethod.Contains("UPI", StringComparison.OrdinalIgnoreCase))
+            {
+                var utrDigits = new string((dto.PaymentReference ?? string.Empty).Where(char.IsDigit).ToArray());
+                if (utrDigits.Length != 12)
+                {
+                    throw new InvalidOperationException("A valid 12-digit UPI Reference Number (UTR) is required for UPI payments.");
+                }
+            }
+
             var orderNotes = dto.Notes?.Trim();
             if (!string.IsNullOrWhiteSpace(dto.PaymentReference) && (orderNotes == null || !orderNotes.Contains(dto.PaymentReference)))
             {
@@ -277,11 +288,31 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                     ? $"[UTR: {dto.PaymentReference}]"
                     : $"{orderNotes} [UTR: {dto.PaymentReference}]";
             }
-            if (!string.IsNullOrWhiteSpace(dto.PaymentScreenshot) && (orderNotes == null || !orderNotes.Contains(dto.PaymentScreenshot)))
+            if (!string.IsNullOrWhiteSpace(dto.PaymentScreenshot))
             {
-                orderNotes = string.IsNullOrWhiteSpace(orderNotes)
-                    ? $"[Proof: {dto.PaymentScreenshot}]"
-                    : $"{orderNotes} [Proof: {dto.PaymentScreenshot}]";
+                var proofValue = dto.PaymentScreenshot.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
+                    ? "attached-receipt"
+                    : dto.PaymentScreenshot.Trim();
+                if (orderNotes == null || !orderNotes.Contains(proofValue))
+                {
+                    orderNotes = string.IsNullOrWhiteSpace(orderNotes)
+                        ? $"[Proof: {proofValue}]"
+                        : $"{orderNotes} [Proof: {proofValue}]";
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(orderNotes) && orderNotes.Length > 490)
+            {
+                orderNotes = orderNotes[..490];
+            }
+
+            var timelineNote = isCashierOrAdmin
+                ? "CanteenOrder placed at counter POS"
+                : (string.IsNullOrWhiteSpace(orderNotes)
+                    ? (isCash ? "CanteenOrder placed with Pay at Counter (Cash Pending)" : (isUpiPendingVerification ? $"CanteenOrder placed (UPI payment pending verification - {initialTxnId})" : "CanteenOrder placed via portal"))
+                    : $"CanteenOrder placed via portal [Notes: {orderNotes}]");
+            if (timelineNote.Length > 490)
+            {
+                timelineNote = timelineNote[..490];
             }
 
             var initialTimeline = new List<CanteenOrderTimeline>
@@ -290,11 +321,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 {
                     OrderId = orderId,
                     Status = "Placed",
-                    Note = isCashierOrAdmin
-                        ? "CanteenOrder placed at counter POS"
-                        : (string.IsNullOrWhiteSpace(orderNotes)
-                            ? (isCash ? "CanteenOrder placed with Pay at Counter (Cash Pending)" : (isUpiPendingVerification ? $"CanteenOrder placed (UPI payment pending verification - {initialTxnId})" : "CanteenOrder placed via portal"))
-                            : $"CanteenOrder placed via portal [Notes: {orderNotes}]"),
+                    Note = timelineNote,
                     Timestamp = now
                 }
             };
@@ -508,12 +535,22 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 updated.Payments = order.Payments;
             }
 
-            // Restore menu remaining capacity if transitioned to Cancelled
-            if (dto.Status == "Cancelled" && order.Items != null)
+            // If transitioned to Cancelled via status update, settle pending payments / refund non-cash to wallet & restore menu capacity
+            if (targetStatus.Equals("Cancelled", StringComparison.OrdinalIgnoreCase))
             {
-                foreach (var item in order.Items)
+                updated = await SettleCancellationPaymentsAndRefundAsync(
+                    order,
+                    campusId,
+                    string.IsNullOrWhiteSpace(dto.Note) ? "Cancelled by canteen" : dto.Note,
+                    performedBy,
+                    now) ?? updated;
+
+                if (order.Items != null)
                 {
-                    await _menuRepository.RestoreCapacityAsync(item.MenuItemId, item.Quantity);
+                    foreach (var item in order.Items)
+                    {
+                        await _menuRepository.RestoreCapacityAsync(item.MenuItemId, item.Quantity);
+                    }
                 }
             }
 
@@ -634,7 +671,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             return MapToDto(updated);
         }
 
-        public async Task<OrderDto> CancelOrderAsync(string id, CancelOrderDto dto, int campusId, string performedBy)
+        public async Task<OrderDto> CancelOrderAsync(string id, CancelOrderDto dto, int campusId, string performedBy, bool isCustomerSelfCancel = false)
         {
             var order = await _repository.GetByIdAsync(id, campusId);
             if (order == null)
@@ -642,9 +679,19 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 throw new KeyNotFoundException($"CanteenOrder with ID {id} was not found.");
             }
 
-            if (order.Status == "Collected")
+            if (order.Status is "Collected" or "Completed")
             {
                 throw new InvalidOperationException("Completed/Collected orders cannot be cancelled.");
+            }
+
+            if (order.Status is "Cancelled" or "Refunded")
+            {
+                throw new InvalidOperationException($"Order #{order.OrderId} is already {order.Status}.");
+            }
+
+            if (isCustomerSelfCancel && order.Status is "Preparing" or "Ready for Pickup" or "Ready")
+            {
+                throw new InvalidOperationException("Kitchen preparation has already started. Orders in Preparing or Ready for Pickup status cannot be cancelled.");
             }
 
             order.Status = "Cancelled";
@@ -661,45 +708,8 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
 
             var updated = await _repository.UpdateAsync(order);
 
-            // Void pending payment or reverse paid Campus Wallet debit on cancellation
-            if (order.Payments != null)
-            {
-                var pendingPayment = order.Payments.FirstOrDefault(p => p.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase));
-                if (pendingPayment != null)
-                {
-                    pendingPayment.Status = "Cancelled";
-                    await _repository.UpdatePaymentTransactionAsync(pendingPayment);
-                }
-
-                var paidWalletPayment = order.Payments.FirstOrDefault(p =>
-                    p.Status.Equals("Paid", StringComparison.OrdinalIgnoreCase) &&
-                    !string.IsNullOrWhiteSpace(p.Method) &&
-                    p.Method.Contains("Wallet", StringComparison.OrdinalIgnoreCase));
-                if (paidWalletPayment != null && order.UserId.HasValue && order.UserId.Value > 0)
-                {
-                    await _walletService.RefundOrderToWalletAsync(
-                        order.UserId.Value,
-                        campusId,
-                        1,
-                        order.OrderId,
-                        order.TotalAmount,
-                        dto.Reason,
-                        performedBy);
-                    paidWalletPayment.Status = "Refunded";
-                    await _repository.UpdatePaymentTransactionAsync(paidWalletPayment);
-                    order.Status = "Refunded";
-                    order.Timeline.Add(new CanteenOrderTimeline
-                    {
-                        OrderId = order.OrderId,
-                        Status = "Refunded",
-                        Note = $"₹{order.TotalAmount:F2} credited back to Campus Wallet on order cancellation.",
-                        Timestamp = now
-                    });
-                    updated = await _repository.UpdateAsync(order);
-                }
-
-                updated.Payments = order.Payments;
-            }
+            // Void pending payments or credit paid non-cash payments (Wallet / UPI / Card) back to Campus Wallet
+            updated = await SettleCancellationPaymentsAndRefundAsync(order, campusId, dto.Reason, performedBy, now) ?? updated;
 
             // Restore menu remaining capacity for cancelled items atomically via Stored Procedure
             if (order.Items != null)
@@ -762,8 +772,8 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             var payment = order.Payments.FirstOrDefault();
             if (payment != null)
             {
-                if (!string.IsNullOrWhiteSpace(payment.Method) &&
-                    payment.Method.Contains("Wallet", StringComparison.OrdinalIgnoreCase) &&
+                if (!IsCashPaymentMethod(payment.Method) &&
+                    !payment.Status.Equals("Refunded", StringComparison.OrdinalIgnoreCase) &&
                     order.UserId.HasValue && order.UserId.Value > 0)
                 {
                     await _walletService.RefundOrderToWalletAsync(
@@ -772,7 +782,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                         1,
                         order.OrderId,
                         order.TotalAmount,
-                        order.CancellationReason ?? "Canteen order refund",
+                        $"{order.CancellationReason ?? "Canteen order refund"} (Refunded from {payment.Method})",
                         performedBy);
                 }
                 payment.Status = "Refunded";
@@ -783,7 +793,9 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             {
                 OrderId = order.OrderId,
                 Status = "Refunded",
-                Note = $"Refund of \u20B9{order.TotalAmount} processed successfully.",
+                Note = payment != null && !IsCashPaymentMethod(payment.Method)
+                    ? $"₹{order.TotalAmount:F2} ({payment.Method}) refunded to Campus Wallet."
+                    : $"Refund of \u20B9{order.TotalAmount} processed successfully.",
                 Timestamp = now
             });
 
@@ -801,6 +813,67 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             );
 
             return MapToDto(updated);
+        }
+
+        private static bool IsCashPaymentMethod(string? method)
+            => !string.IsNullOrWhiteSpace(method) && method.Contains("Cash", StringComparison.OrdinalIgnoreCase);
+
+        private async Task<CanteenOrder?> SettleCancellationPaymentsAndRefundAsync(
+            CanteenOrder order,
+            int campusId,
+            string reason,
+            string performedBy,
+            DateTime now)
+        {
+            if (order.Payments == null || order.Payments.Count == 0)
+            {
+                return null;
+            }
+
+            CanteenOrder? updated = null;
+
+            foreach (var pendingPayment in order.Payments.Where(p =>
+                p.Status.Equals("Pending", StringComparison.OrdinalIgnoreCase) ||
+                p.Status.Equals("Pending Verification", StringComparison.OrdinalIgnoreCase)))
+            {
+                pendingPayment.Status = "Cancelled";
+                await _repository.UpdatePaymentTransactionAsync(pendingPayment);
+            }
+
+            var paidNonCashPayment = order.Payments.FirstOrDefault(p =>
+                p.Status.Equals("Paid", StringComparison.OrdinalIgnoreCase) &&
+                !IsCashPaymentMethod(p.Method));
+
+            if (paidNonCashPayment != null && order.UserId.HasValue && order.UserId.Value > 0)
+            {
+                await _walletService.RefundOrderToWalletAsync(
+                    order.UserId.Value,
+                    campusId,
+                    1,
+                    order.OrderId,
+                    order.TotalAmount,
+                    $"{reason} (Refunded from {paidNonCashPayment.Method})",
+                    performedBy);
+
+                paidNonCashPayment.Status = "Refunded";
+                await _repository.UpdatePaymentTransactionAsync(paidNonCashPayment);
+                order.Status = "Refunded";
+                order.Timeline.Add(new CanteenOrderTimeline
+                {
+                    OrderId = order.OrderId,
+                    Status = "Refunded",
+                    Note = $"₹{order.TotalAmount:F2} ({paidNonCashPayment.Method}) credited to Campus Wallet on order cancellation.",
+                    Timestamp = now
+                });
+                updated = await _repository.UpdateAsync(order);
+            }
+
+            if (updated != null)
+            {
+                updated.Payments = order.Payments;
+            }
+
+            return updated;
         }
 
         public async Task<bool> DeleteAsync(string id, int campusId)

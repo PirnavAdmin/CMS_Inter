@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CollegeManagement.API.Models.Pdf;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -28,6 +29,7 @@ namespace CollegeManagement.API.Services.Exports
     public class StudentCredentialPdfDocument : IDocument
     {
         private readonly List<StudentCredentialPdfModel> _students;
+        private readonly PdfCollegeBranding _branding;
 
         private const string PrimaryNavy = "#1E3A8A";
         private const string AccentBlue = "#2563EB";
@@ -39,9 +41,10 @@ namespace CollegeManagement.API.Services.Exports
         private const string AlertBg = "#FEF3C7";
         private const string AlertText = "#92400E";
 
-        public StudentCredentialPdfDocument(List<StudentCredentialPdfModel> students)
+        public StudentCredentialPdfDocument(List<StudentCredentialPdfModel> students, PdfCollegeBranding? branding = null)
         {
             _students = students;
+            _branding = branding ?? new PdfCollegeBranding { CollegeName = string.Empty };
         }
 
         public DocumentMetadata GetMetadata() => DocumentMetadata.Default;
@@ -66,23 +69,27 @@ namespace CollegeManagement.API.Services.Exports
         {
             container.Column(col =>
             {
-                col.Spacing(3);
+                col.Spacing(4);
 
                 col.Item().Row(row =>
                 {
-                    row.RelativeItem().Column(titleCol =>
-                    {
-                        titleCol.Item().Text("COLLEGE MANAGEMENT SYSTEM")
-                            .FontSize(11)
-                            .SemiBold()
-                            .FontColor(PrimaryNavy);
+                    row.RelativeItem().Element(left =>
+                        PdfBrandingHeaderHelper.ComposeHeader(left, _branding, new PdfBrandingHeaderOptions
+                        {
+                            LogoMaxSize = 34f,
+                            FontSize = 14f,
+                            PrimaryColorHex = PrimaryNavy,
+                            ShowBottomBorder = false
+                        }));
 
-                        titleCol.Item().Text("OFFICIAL STUDENT ONBOARDING & LOGIN CREDENTIAL SLIPS")
-                            .FontSize(14)
+                    row.AutoItem().AlignMiddle().Column(rightCol =>
+                    {
+                        rightCol.Item().AlignRight().Text("OFFICIAL STUDENT ONBOARDING & LOGIN CREDENTIAL SLIPS")
+                            .FontSize(10.5f)
                             .Bold()
                             .FontColor(AccentBlue);
 
-                        titleCol.Item().Text($"Generated: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC | Total Slips: {_students.Count}")
+                        rightCol.Item().AlignRight().Text($"Generated: {DateTime.UtcNow:yyyy-MM-dd HH:mm:ss} UTC | Total Slips: {_students.Count}")
                             .FontSize(8)
                             .FontColor(TextMuted);
                     });

@@ -160,7 +160,9 @@ namespace CollegeManagement.API.Controllers.V1
             [FromQuery] string? program = null,
             [FromQuery] int? academicLevelId = null,
             [FromQuery] string? level = null,
-            [FromQuery] string? section = null)
+            [FromQuery] string? section = null,
+            [FromQuery] int? startNumber = null,
+            [FromQuery] int? currentSequence = null)
         {
             campusId = GetCampusIdFromRequest(campusId);
             var context = new GenerateNumberSeriesRequestDto
@@ -182,7 +184,7 @@ namespace CollegeManagement.API.Controllers.V1
             };
 
             var preview = await _numberSeriesService.GetLivePreviewAsync(
-                seriesCode, pattern, numberLength, prefix, campusId, board, academicYear, campusCode, context);
+                seriesCode, pattern, numberLength, prefix, campusId, board, academicYear, campusCode, context, startNumber, currentSequence);
             return Ok(preview);
         }
 

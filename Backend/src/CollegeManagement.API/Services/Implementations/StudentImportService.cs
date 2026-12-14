@@ -28,6 +28,7 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly IUserProvisioningService _userProvisioningService;
         private readonly IEmailService _emailService;
         private readonly IConfiguration _configuration;
+        private readonly IPdfBrandingService _pdfBrandingService;
         private readonly ILogger<StudentImportService> _logger;
 
         private static readonly Regex PhoneRegex = new(@"^[6-9][0-9]{9}$", RegexOptions.Compiled);
@@ -45,6 +46,7 @@ namespace CollegeManagement.API.Services.Implementations
             IUserProvisioningService userProvisioningService,
             IEmailService emailService,
             IConfiguration configuration,
+            IPdfBrandingService pdfBrandingService,
             ILogger<StudentImportService> logger)
         {
             _context = context;
@@ -52,6 +54,7 @@ namespace CollegeManagement.API.Services.Implementations
             _userProvisioningService = userProvisioningService;
             _emailService = emailService;
             _configuration = configuration;
+            _pdfBrandingService = pdfBrandingService;
             _logger = logger;
         }
 
@@ -59,6 +62,7 @@ namespace CollegeManagement.API.Services.Implementations
             StudentCredentialPdfFilterDto? filter = null,
             CancellationToken ct = default)
         {
+            var branding = await _pdfBrandingService.ResolveAsync(campusId: filter?.CampusId, cancellationToken: ct);
             var records = await _studentImportRepository.GetStudentCredentialsForExportAsync(filter, ct);
 
             var models = new List<CollegeManagement.API.Services.Exports.StudentCredentialPdfModel>();
@@ -87,7 +91,7 @@ namespace CollegeManagement.API.Services.Implementations
                 });
             }
 
-            var document = new CollegeManagement.API.Services.Exports.StudentCredentialPdfDocument(models);
+            var document = new CollegeManagement.API.Services.Exports.StudentCredentialPdfDocument(models, branding);
             using var stream = new MemoryStream();
             QuestPDF.Fluent.GenerateExtensions.GeneratePdf(document, stream);
             return stream.ToArray();

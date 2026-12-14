@@ -2,6 +2,7 @@ using Asp.Versioning;
 using ClosedXML.Excel;
 using CollegeManagement.API.DTOs.Result;
 using CollegeManagement.API.Exceptions;
+using CollegeManagement.API.Services.Exports;
 using CollegeManagement.API.Services.Interfaces;
 using CollegeManagement.API.DTOs.Realtime;
 using Microsoft.AspNetCore.Authorization;
@@ -36,22 +37,26 @@ namespace CollegeManagement.API.Controllers.V1
         private readonly ILogger<ResultController> _logger;
         private readonly INotificationService? _notificationService;
         private readonly IRealtimeEventService? _realtimeEventService;
+        private readonly IPdfBrandingService _pdfBrandingService;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ResultController"/> class.
         /// </summary>
         /// <param name="resultService">The result service instance handling calculation and business logic.</param>
         /// <param name="logger">The logger instance.</param>
+        /// <param name="pdfBrandingService">Centralized PDF college branding resolver.</param>
         /// <param name="notificationService">The notification service instance.</param>
         /// <param name="realtimeEventService">Optional real-time event publisher service.</param>
         public ResultController(
             IResultService resultService,
             ILogger<ResultController> logger,
+            IPdfBrandingService pdfBrandingService,
             INotificationService? notificationService = null,
             IRealtimeEventService? realtimeEventService = null)
         {
             _resultService = resultService;
             _logger = logger;
+            _pdfBrandingService = pdfBrandingService;
             _notificationService = notificationService;
             _realtimeEventService = realtimeEventService;
         }
@@ -706,6 +711,7 @@ namespace CollegeManagement.API.Controllers.V1
             [FromQuery] int? campusId = null)
         {
             _logger.LogInformation("Downloading results PDF for ExamId: {ExamId}, CampusId: {CampusId}", examId, campusId);
+            var branding = await _pdfBrandingService.ResolveAsync(campusId: campusId);
             var ranks = await _resultService.GetCompetitionRankListAsync(
                 boardId, academicYearId, academicLevelId, groupId, programId, sectionId, examId, null, campusId);
 
@@ -716,7 +722,15 @@ namespace CollegeManagement.API.Controllers.V1
                     page.Size(PageSizes.A4.Landscape());
                     page.Margin(20);
 
-                    page.Header().AlignCenter().Text("Examination Results").FontSize(20).Bold();
+                    page.Header().Element(h =>
+                        PdfBrandingHeaderHelper.ComposeHeader(h, branding, new PdfBrandingHeaderOptions
+                        {
+                            LogoMaxSize = 34f,
+                            FontSize = 14f,
+                            PrimaryColorHex = "#1E3A8A",
+                            RightBadgeTitle = "EXAMINATION RESULTS",
+                            RightBadgeSubtitle = $"Generated: {DateTime.Now:dd-MM-yyyy HH:mm}"
+                        }));
 
                     page.Content().Table(table =>
                     {
@@ -787,6 +801,7 @@ namespace CollegeManagement.API.Controllers.V1
             [FromQuery] int academicLevelId = 1,
             [FromQuery] int groupId = 1)
         {
+            var branding = await _pdfBrandingService.ResolveAsync();
             var memo = await _resultService.GetStudentMemoAsync(studentId, examId);
             if (memo != null)
             {
@@ -797,7 +812,15 @@ namespace CollegeManagement.API.Controllers.V1
                         page.Size(PageSizes.A4);
                         page.Margin(25);
 
-                        page.Header().AlignCenter().Text("STUDENT MARKS MEMO").FontSize(18).Bold();
+                        page.Header().Element(h =>
+                            PdfBrandingHeaderHelper.ComposeHeader(h, branding, new PdfBrandingHeaderOptions
+                            {
+                                LogoMaxSize = 36f,
+                                FontSize = 15f,
+                                PrimaryColorHex = "#1E3A8A",
+                                RightBadgeTitle = "STUDENT MARKS MEMO",
+                                RightBadgeSubtitle = $"Printed on {DateTime.Now:dd-MM-yyyy HH:mm}"
+                            }));
 
                         page.Content().Column(col =>
                         {

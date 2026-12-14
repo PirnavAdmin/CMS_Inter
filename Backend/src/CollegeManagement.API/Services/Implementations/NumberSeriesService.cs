@@ -102,7 +102,8 @@ namespace CollegeManagement.API.Services.Implementations
                 dto.Description?.Trim(),
                 campusId,
                 dto.IsActive,
-                dto.SeriesName?.Trim());
+                dto.SeriesName?.Trim(),
+                dto.CurrentSequence);
 
             if (updated == null) return null;
 
@@ -211,6 +212,12 @@ namespace CollegeManagement.API.Services.Implementations
             };
         }
 
+        public async Task<bool> RollbackSequenceIfMatchesAsync(string seriesCodeOrSlug, int expectedSequence, int? campusId = null)
+        {
+            var code = NormalizeSeriesCode(seriesCodeOrSlug);
+            return await _repository.RollbackSequenceIfMatchesAsync(code, expectedSequence, campusId);
+        }
+
         public async Task<string> GetLivePreviewAsync(
             string seriesCodeOrSlug,
             string? pattern = null,
@@ -220,7 +227,9 @@ namespace CollegeManagement.API.Services.Implementations
             string? board = null,
             string? academicYear = null,
             string? campusCode = null,
-            GenerateNumberSeriesRequestDto? context = null)
+            GenerateNumberSeriesRequestDto? context = null,
+            int? startNumber = null,
+            int? currentSequence = null)
         {
             var code = NormalizeSeriesCode(seriesCodeOrSlug);
             var actualCode = code;
@@ -267,20 +276,27 @@ namespace CollegeManagement.API.Services.Implementations
             var activeLength = numberLength ?? activeEntity?.NumberLength ?? 4;
             var activePrefix = prefix ?? activeEntity?.Prefix ?? "";
 
-            var curSeq = specificEntity?.CurrentSequence ?? 0;
+            var curSeq = currentSequence.HasValue
+                ? Math.Max(0, currentSequence.Value)
+                : (specificEntity?.CurrentSequence ?? 0);
 
-            if (specificEntity != null && campusId.HasValue && specificEntity.CampusId != campusId)
+            if (!currentSequence.HasValue)
             {
-                curSeq = specificEntity.StartNumber > 0 ? specificEntity.StartNumber - 1 : 0;
+                if (specificEntity != null && campusId.HasValue && specificEntity.CampusId != campusId)
+                {
+                    curSeq = specificEntity.StartNumber > 0 ? specificEntity.StartNumber - 1 : 0;
+                }
+
+                if (!hasRollScope && actualCode == code)
+                {
+                    var maxSeq = await _repository.GetMaxSequenceForBaseSeriesAsync(code, campusId, board ?? contextDto.Board, academicYear ?? contextDto.AcademicYear);
+                    curSeq = Math.Max(curSeq, maxSeq);
+                }
             }
 
-            if (!hasRollScope && actualCode == code)
-            {
-                var maxSeq = await _repository.GetMaxSequenceForBaseSeriesAsync(code, campusId, board ?? contextDto.Board, academicYear ?? contextDto.AcademicYear);
-                curSeq = Math.Max(curSeq, maxSeq);
-            }
-
-            var startNum = activeEntity?.StartNumber ?? baseEntity?.StartNumber ?? 1;
+            var startNum = startNumber.HasValue && startNumber.Value > 0
+                ? startNumber.Value
+                : (activeEntity?.StartNumber ?? baseEntity?.StartNumber ?? 1);
             var nextSeq = curSeq < startNum ? startNum : curSeq + 1;
 
             if (string.IsNullOrWhiteSpace(contextDto.CampusCode) && !string.IsNullOrWhiteSpace(activePrefix))

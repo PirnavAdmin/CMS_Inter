@@ -26,13 +26,12 @@ import { useToast } from '../../../app/providers/ToastProvider';
 import { ORDER_STATUS } from '../../../constants/appConstants';
 import {
   staffOrderService,
+  formatDurationHMS,
   isStatusPreparing,
   isStatusAccepted,
   isStatusReady,
   isStatusCompleted
 } from '../services/staffOrderService';
-
-const formatDurationHMS = staffOrderService.formatDurationHMS;
 import { PageHeader } from '../../../components/common/PageHeader';
 import { Button } from '../../../components/common/Button';
 import { Pagination } from '../../../components/common/Pagination';
@@ -40,7 +39,13 @@ import { EmptyState } from '../../../components/common/EmptyState';
 import { StatusBadge } from '../../../components/common/StatusBadge';
 import { DataTable } from '../../../components/tables/DataTable';
 import { StaffOrderDetailsModal } from '../components/StaffOrderDetailsModal';
-import { formatTimeIST, isSameIstDate, isWithinDaysIST, parseUtcDate } from '../../../utils/formatters';
+import {
+  formatTimeIST,
+  isSameIstDate,
+  isWithinDaysIST,
+  parseOrderTimestamp,
+  getServerNowMs
+} from '../../../utils/formatters';
 import styles from '../styles/staff.module.css';
 
 export const KitchenDisplayPage = () => {
@@ -66,7 +71,7 @@ export const KitchenDisplayPage = () => {
   const [selectedStation, setSelectedStation] = useState('all');
   const [checkedItems, setCheckedItems] = useState({});
   const [soundEnabled, setSoundEnabled] = useState(true);
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(() => getServerNowMs());
   const [actionLoadingId, setActionLoadingId] = useState(null);
 
   const [historySearch, setHistorySearch] = useState('');
@@ -106,15 +111,19 @@ export const KitchenDisplayPage = () => {
   }, [isStaffRestricted, selectedOutlet]);
 
   useEffect(() => {
+    loadStations();
+  }, [loadStations]);
+
+  useEffect(() => {
     const timer = setInterval(() => {
-      setNowMs(Date.now());
+      setNowMs(getServerNowMs());
     }, 1000);
     return () => clearInterval(timer);
   }, []);
 
   const formatElapsedPrepTime = useCallback((prepStartedAt) => {
     if (!prepStartedAt) return null;
-    const startDate = parseUtcDate(prepStartedAt);
+    const startDate = parseOrderTimestamp(prepStartedAt, nowMs);
     const startMs = startDate ? startDate.getTime() : NaN;
     if (isNaN(startMs)) return null;
 
@@ -218,7 +227,11 @@ export const KitchenDisplayPage = () => {
 
         return true;
       })
-      .sort((a, b) => new Date(b.prepCompletedAt || b.prepStartedAt || 0) - new Date(a.prepCompletedAt || a.prepStartedAt || 0));
+      .sort((a, b) => {
+        const bMs = parseOrderTimestamp(b.prepCompletedAt || b.prepStartedAt || b.orderDate)?.getTime() || 0;
+        const aMs = parseOrderTimestamp(a.prepCompletedAt || a.prepStartedAt || a.orderDate)?.getTime() || 0;
+        return bMs - aMs;
+      });
   }, [orders, historySearch, historyDateFilter]);
 
   useEffect(() => {
@@ -242,7 +255,7 @@ export const KitchenDisplayPage = () => {
       setActionLoadingId(order.id);
       const wasAlreadyPreparing = isStatusPreparing(order.status);
       await startPreparation(order.id);
-      setNowMs(Date.now());
+      setNowMs(getServerNowMs());
       if (!wasAlreadyPreparing) {
         success('Preparation Started', `Live timer active for Ticket #${order.token || order.id}.`);
       }

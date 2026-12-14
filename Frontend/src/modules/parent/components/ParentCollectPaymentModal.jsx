@@ -28,6 +28,7 @@ import { useParentPortal } from "../context/ParentPortalContext.jsx";
 import { getStoredFeeRecords, saveStoredFeeRecords } from "../parentData.js";
 import { formatCurrency, todayISO, COLLEGE_NAME } from "@/data/feeManagementData.js";
 import { printReceiptElement } from "../utils/printReceipt.js";
+import PdfBrandingHeader from "@/components/common/PdfBrandingHeader.jsx";
 import "../ParentDashboard.css";
 
 // Helper for date formatting
@@ -1352,11 +1353,7 @@ export default function ParentCollectPaymentModal({
           }
         >
           <div id="parent-official-receipt-printable" className="parent-receipt-sheet">
-            <div className="parent-receipt-header">
-              <h2>PIRNAV JUNIOR COLLEGE</h2>
-              <p>Campus Road, Jubilee Hills, Hyderabad - 500033</p>
-              <div className="receipt-title-badge">OFFICIAL FEE PAYMENT RECEIPT</div>
-            </div>
+            <PdfBrandingHeader documentTitle="OFFICIAL FEE PAYMENT RECEIPT" />
 
             <div className="parent-receipt-meta-grid">
               <div><span>Receipt Number:</span> <strong>{officialReceipt.receiptNo}</strong></div>
