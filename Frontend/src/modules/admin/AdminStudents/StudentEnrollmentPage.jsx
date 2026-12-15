@@ -105,6 +105,16 @@ const asDateInput = (value) => value ? String(value).slice(0, 10) : "";
 const stringValue = (value) => String(value ?? "");
 const normalizeStudentEmail = (value) => String(value ?? "").trim().toLowerCase();
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const isValidEmailAddress = (value) => {
+  const email = normalizeStudentEmail(value);
+  if (!email || email.length > 254 || !emailPattern.test(email)) return false;
+  const labels = email.split("@")[1].split(".");
+  if (labels.length < 2 || labels.some((label) => label.length > 63 || !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label))) return false;
+  const topLevelDomain = labels.at(-1);
+  const registeredDomain = labels.at(-2);
+  if (!/^[a-z]{2,63}$/.test(topLevelDomain)) return false;
+  return registeredDomain.length >= (topLevelDomain.length === 2 ? 2 : 3);
+};
 const personNamePattern = /^[\p{L}][\p{L} .'-]*$/u;
 const placePattern = /^[\p{L}][\p{L} .,'()-]*$/u;
 const formatPersonText = (value) => String(value ?? "").trim().replace(/\s+/g, " ").split(" ").map((word) => word ? `${word.charAt(0).toUpperCase()}${word.slice(1).toLowerCase()}` : "").join(" ");
@@ -303,7 +313,7 @@ const validate = (form) => {
   if (!form.dateOfBirth) errors.dateOfBirth = "Date of birth is required.";
   else if (new Date(`${form.dateOfBirth}T00:00:00`) > new Date()) errors.dateOfBirth = "Date of birth cannot be in the future.";
   const email = normalizeStudentEmail(form.email);
-  if (email && (email.length > 254 || !emailPattern.test(email))) errors.email = "Enter a valid email address.";
+  if (email && !isValidEmailAddress(email)) errors.email = "Enter a valid email address and domain.";
   mobile("mobileNumber", "Mobile number");
   if (form.aadhaarNumber.trim() && !/^\d{12}$/.test(form.aadhaarNumber.trim())) errors.aadhaarNumber = "Aadhaar number must be exactly 12 digits.";
   if (form.nationality.trim() && (form.nationality.trim().length > 100 || !/^[\p{L} ]+$/u.test(form.nationality.trim()))) errors.nationality = "Enter a valid nationality.";
@@ -325,9 +335,9 @@ const validate = (form) => {
   person("fatherName", "Father name"); person("motherName", "Mother name"); person("guardianName", "Guardian name");
   [["fatherOccupation", "Father occupation"], ["motherOccupation", "Mother occupation"]].forEach(([key, label]) => { if (form[key].trim().length > 100) errors[key] = `${label} cannot exceed 100 characters.`; });
   mobile("fatherMobile", "Father mobile number"); mobile("motherMobile", "Mother mobile number"); mobile("guardianMobile", "Guardian mobile number");
-  if (form.fatherEmail.trim() && !emailPattern.test(form.fatherEmail.trim())) errors.fatherEmail = "Enter a valid father email address.";
-  if (form.motherEmail.trim() && !emailPattern.test(form.motherEmail.trim())) errors.motherEmail = "Enter a valid mother email address.";
-  if (form.parentGuardianEmail.trim() && !emailPattern.test(form.parentGuardianEmail.trim())) errors.parentGuardianEmail = "Enter a valid guardian email address.";
+  if (form.fatherEmail.trim() && !isValidEmailAddress(form.fatherEmail)) errors.fatherEmail = "Enter a valid father email address and domain.";
+  if (form.motherEmail.trim() && !isValidEmailAddress(form.motherEmail)) errors.motherEmail = "Enter a valid mother email address and domain.";
+  if (form.parentGuardianEmail.trim() && !isValidEmailAddress(form.parentGuardianEmail)) errors.parentGuardianEmail = "Enter a valid guardian email address and domain.";
   if (form.previousSchool.trim().length > 100) errors.previousSchool = "Previous school cannot exceed 100 characters.";
   if (form.previousBoard.trim().length > 80) errors.previousBoard = "Previous board cannot exceed 80 characters.";
   if (String(form.previousYearOfPassing || "").trim()) {
