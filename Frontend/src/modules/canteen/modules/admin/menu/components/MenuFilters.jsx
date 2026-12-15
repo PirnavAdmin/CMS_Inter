@@ -15,7 +15,10 @@ export const MenuFilters = ({
   lockedOutletId = null,
   selectedStatus = 'ALL',
   onStatusChange,
-  onReset
+  onReset,
+  staffMode = false,
+  authorizedOutlets,
+  isOutletLocked = false
 }) => {
   const [outlets, setOutlets] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -23,7 +26,9 @@ export const MenuFilters = ({
   useEffect(() => {
     let isMounted = true;
     Promise.all([
-      canteenService.getAll().catch(() => []),
+      staffMode && Array.isArray(authorizedOutlets)
+        ? Promise.resolve(authorizedOutlets)
+        : canteenService.getAll().catch(() => []),
       categoryService.getAll().catch(() => [])
     ]).then(([outletsData, categoriesData]) => {
       if (isMounted) {
@@ -42,7 +47,7 @@ export const MenuFilters = ({
       }
     });
     return () => { isMounted = false; };
-  }, []);
+  }, [staffMode, authorizedOutlets]);
   return (
     <div
       className="no-scrollbar"

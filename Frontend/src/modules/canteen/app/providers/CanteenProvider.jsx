@@ -6,18 +6,40 @@ import { getAuthUser, getAuthItem } from '@/modules/auth/authStorage.js';
 
 const CanteenContext = createContext(null);
 
-const isCanteenStaffSession = () => {
+const getAuthRoleInfo = () => {
   try {
     const parsedUser = getAuthUser();
     const roleStr = `${parsedUser?.role || ''} ${parsedUser?.roleCode || ''} ${parsedUser?.roleType || ''} ${getAuthItem('role') || ''}`.toLowerCase();
     const pathStr = typeof window !== 'undefined' ? (window.location?.pathname || '').toLowerCase() : '';
-    return (
+    const isAdminOrManager =
+      /\b(super_?admin|admin|principal|dean|canteen.?manager|canteen.?admin)\b/.test(roleStr) &&
+      !pathStr.startsWith('/canteen-staff-dashboard');
+    const isStaffRole =
       pathStr.startsWith('/canteen-staff-dashboard') ||
-      /chef|canteen.?staff/.test(roleStr)
-    );
+      (!isAdminOrManager && /chef|canteen.?staff/.test(roleStr));
+    const isCashier = !isAdminOrManager && !isStaffRole && (roleStr.includes('cashier') || pathStr.startsWith('/cashier-dashboard'));
+    return { parsedUser, isStaffRole, isCashier, isAdminOrManager };
   } catch {
-    return false;
+    return { parsedUser: null, isStaffRole: false, isCashier: false, isAdminOrManager: false };
   }
+};
+
+const isCanteenStaffSession = () => getAuthRoleInfo().isStaffRole;
+
+const isWarehouseOutlet = (outlet) => {
+  if (!outlet || typeof outlet !== 'object') return false;
+  const oid = Number(outlet.outletId ?? outlet.id);
+  const code = String(outlet.code || '').toUpperCase();
+  const name = String(outlet.name || outlet.outletName || '').toLowerCase();
+  return oid === 4 || code === 'WH-01' || name.includes('warehouse');
+};
+
+const normalizeOutletIdStr = (raw) => {
+  const val = raw?.outletId ?? raw?.id ?? raw;
+  if (val === null || val === undefined || val === '') return '';
+  const str = String(val).trim();
+  if (!str || str === '0' || str.toUpperCase() === 'ALL') return '';
+  return str;
 };
 
 const getScopedOutletStorageKey = () => {
@@ -67,14 +89,91 @@ export const CanteenProvider = ({ children }) => {
     }
   }, []);
 
+  const diningCanteens = useMemo(
+    () => (Array.isArray(canteens) ? canteens.filter((c) => c && !isWarehouseOutlet(c)) : []),
+    [canteens]
+  );
+
+  const authorizedOutlets = useMemo(() => {
+    const { parsedUser, isStaffRole, isCashier } = getAuthRoleInfo();
+    if (!isStaffRole && !isCashier) {
+      return diningCanteens;
+    }
+
+    const matched = [];
+    const seenIds = new Set();
+    const pushOutlet = (outlet) => {
+      if (!outlet || isWarehouseOutlet(outlet)) return;
+      const oid = normalizeOutletIdStr(outlet);
+      if (!oid || seenIds.has(oid)) return;
+      seenIds.add(oid);
+      matched.push(outlet);
+    };
+
+    if (myAssignedOutlet) {
+      const assignedId = normalizeOutletIdStr(myAssignedOutlet);
+      const fromList = diningCanteens.find((c) => normalizeOutletIdStr(c) === assignedId);
+      pushOutlet(fromList || myAssignedOutlet);
+    }
+
+    if (Array.isArray(parsedUser?.assignedOutlets)) {
+      parsedUser.assignedOutlets.forEach((entry) => {
+        const eid = normalizeOutletIdStr(entry);
+        const fromList = diningCanteens.find((c) => normalizeOutletIdStr(c) === eid);
+        if (fromList) pushOutlet(fromList);
+        else if (entry && typeof entry === 'object') pushOutlet(entry);
+      });
+    }
+
+    const userOutletId = normalizeOutletIdStr(
+      parsedUser?.assignedOutletId ?? parsedUser?.outletId ?? parsedUser?.canteenId
+    );
+    if (userOutletId) {
+      const fromList = diningCanteens.find((c) => normalizeOutletIdStr(c) === userOutletId);
+      if (fromList) pushOutlet(fromList);
+    }
+
+    const staffIdentifiers = [
+      parsedUser?.staffId,
+      parsedUser?.id,
+      parsedUser?.userId,
+      parsedUser?.email,
+      parsedUser?.username,
+    ]
+      .filter((v) => v !== null && v !== undefined && String(v).trim() !== '')
+      .map((v) => String(v).trim().toLowerCase());
+
+    if (staffIdentifiers.length > 0) {
+      diningCanteens.forEach((outlet) => {
+        const staffArr = Array.isArray(outlet?.assignedStaff) ? outlet.assignedStaff : [];
+        const isAssignedHere = staffArr.some((s) => {
+          const candidates = [s?.staffId, s?.id, s?.userId, s?.email, s?.username]
+            .filter((v) => v !== null && v !== undefined && String(v).trim() !== '')
+            .map((v) => String(v).trim().toLowerCase());
+          return candidates.some((c) => staffIdentifiers.includes(c));
+        });
+        if (isAssignedHere) pushOutlet(outlet);
+      });
+    }
+
+    return matched;
+  }, [diningCanteens, myAssignedOutlet]);
+
+  const isRestrictedToAssignedOutlet = useMemo(() => {
+    const { isStaffRole, isCashier } = getAuthRoleInfo();
+    if (!isStaffRole && !isCashier) return false;
+    return authorizedOutlets.length <= 1;
+  }, [authorizedOutlets]);
+
   const selectedOutletObj = useMemo(() => {
     if (selectedOutlet === 'ALL') return null;
-    const found = canteens.find(c => String(c.outletId || c.id) === String(selectedOutlet));
-    if (found && (Number(found.outletId || found.id) === 4 || found.code === 'WH-01' || (found.name || '').toLowerCase().includes('warehouse'))) {
+    const pool = authorizedOutlets.length > 0 ? [...authorizedOutlets, ...diningCanteens] : diningCanteens;
+    const found = pool.find((c) => String(c.outletId || c.id) === String(selectedOutlet));
+    if (found && isWarehouseOutlet(found)) {
       return null;
     }
     return found || null;
-  }, [canteens, selectedOutlet]);
+  }, [authorizedOutlets, diningCanteens, selectedOutlet]);
 
   const availableCampuses = useMemo(() => {
     const list = !isCanteenStaffSession() && Array.isArray(CAMPUSES) ? [...CAMPUSES] : [];
@@ -115,9 +214,11 @@ export const CanteenProvider = ({ children }) => {
       setCanteens(list);
 
       let nextError = null;
+      let loadedAssigned = null;
       if (shouldFetchAssigned) {
         if (assignedRes.status === 'fulfilled') {
-          setMyAssignedOutlet(assignedRes.value || null);
+          loadedAssigned = assignedRes.value || null;
+          setMyAssignedOutlet(loadedAssigned);
         } else {
           setMyAssignedOutlet(null);
           nextError = assignedRes.reason?.message || 'Unable to load assigned canteen outlet from server.';
@@ -128,6 +229,48 @@ export const CanteenProvider = ({ children }) => {
       }
 
       setSelectedOutletState((prev) => {
+        if (staffSession) {
+          const dining = list.filter((c) => c && !isWarehouseOutlet(c));
+          const { parsedUser } = getAuthRoleInfo();
+          const allowedIds = new Set();
+          const assignedId = normalizeOutletIdStr(
+            loadedAssigned ||
+              parsedUser?.assignedOutletId ||
+              parsedUser?.outletId ||
+              parsedUser?.canteenId
+          );
+          if (assignedId) allowedIds.add(assignedId);
+          if (Array.isArray(parsedUser?.assignedOutlets)) {
+            parsedUser.assignedOutlets.forEach((o) => {
+              const oid = normalizeOutletIdStr(o);
+              if (oid) allowedIds.add(oid);
+            });
+          }
+          const staffIds = [parsedUser?.staffId, parsedUser?.id, parsedUser?.userId, parsedUser?.email]
+            .filter(Boolean)
+            .map((v) => String(v).trim().toLowerCase());
+          if (staffIds.length > 0) {
+            dining.forEach((o) => {
+              const sArr = Array.isArray(o?.assignedStaff) ? o.assignedStaff : [];
+              if (sArr.some((s) => [s?.staffId, s?.id, s?.userId, s?.email].some((v) => v && staffIds.includes(String(v).trim().toLowerCase())))) {
+                const oid = normalizeOutletIdStr(o);
+                if (oid) allowedIds.add(oid);
+              }
+            });
+          }
+
+          if (allowedIds.size > 1 && prev && prev !== 'ALL' && allowedIds.has(String(prev))) {
+            return String(prev);
+          }
+          if (assignedId) {
+            return assignedId;
+          }
+          if (allowedIds.size > 0) {
+            return Array.from(allowedIds)[0];
+          }
+          return 'ALL';
+        }
+
         if (!prev || prev === 'ALL') return 'ALL';
         const stillExists = list.some((c) => String(c.outletId || c.id) === String(prev));
         return stillExists ? prev : 'ALL';
@@ -251,6 +394,8 @@ export const CanteenProvider = ({ children }) => {
     <CanteenContext.Provider
       value={{
         canteens,
+        authorizedOutlets,
+        isRestrictedToAssignedOutlet,
         myAssignedOutlet,
         myAssignedOutletLoaded,
         selectedCampus,

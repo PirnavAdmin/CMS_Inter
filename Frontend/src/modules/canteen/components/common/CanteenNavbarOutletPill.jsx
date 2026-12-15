@@ -8,6 +8,7 @@ export function CanteenNavbarOutletPill({ allowSwitch = false, alignRight = fals
   const { user } = useAuth();
   const {
     canteens = [],
+    authorizedOutlets,
     selectedOutlet,
     setSelectedOutlet,
     selectedOutletObj,
@@ -58,6 +59,15 @@ export function CanteenNavbarOutletPill({ allowSwitch = false, alignRight = fals
     };
   }, [open, alignRight]);
 
+  const switchableOutlets =
+    Array.isArray(authorizedOutlets) && authorizedOutlets.length > 0
+      ? authorizedOutlets
+      : canteens;
+  const hasScopedOutlets =
+    Array.isArray(authorizedOutlets) &&
+    canteens.length > 0 &&
+    authorizedOutlets.length < canteens.length;
+
   const isFixedOutlet = !allowSwitch || isRestrictedToAssignedOutlet;
   const assignedName =
     myAssignedOutlet?.name ||
@@ -67,17 +77,17 @@ export function CanteenNavbarOutletPill({ allowSwitch = false, alignRight = fals
     '';
 
   const outletName = isFixedOutlet
-    ? (assignedName || (myAssignedOutletLoaded ? 'No Outlet' : 'Loading...'))
+    ? (selectedOutletObj?.name || assignedName || (myAssignedOutletLoaded ? 'No Outlet Assigned' : 'Loading...'))
     : (
-      myAssignedOutlet?.name ||
       selectedOutletObj?.name ||
       (selectedOutlet === 'ALL' ? 'All Outlets' : '') ||
+      myAssignedOutlet?.name ||
       user?.outletName ||
       user?.assignedOutlet?.name ||
       'Main Canteen'
     );
 
-  const canSwitch = Boolean(allowSwitch && !isRestrictedToAssignedOutlet && canteens.length > 0);
+  const canSwitch = Boolean(allowSwitch && !isRestrictedToAssignedOutlet && switchableOutlets.length > 0);
 
   if (!canSwitch) {
     return (
@@ -135,18 +145,20 @@ export function CanteenNavbarOutletPill({ allowSwitch = false, alignRight = fals
         >
           <div className="cms-academic-panel-header">Select Canteen Outlet</div>
           <div className="cms-academic-panel-list">
-            <button
-              type="button"
-              className={`cms-academic-panel-item ${selectedOutlet === 'ALL' ? 'is-selected' : ''}`}
-              onClick={() => {
-                setSelectedOutlet('ALL');
-                setOpen(false);
-              }}
-            >
-              <span className="cms-academic-item-name">All Campus Outlets</span>
-              {selectedOutlet === 'ALL' && <CheckCircle2 size={15} className="cms-academic-check" />}
-            </button>
-            {canteens.map((c) => {
+            {!hasScopedOutlets && (
+              <button
+                type="button"
+                className={`cms-academic-panel-item ${selectedOutlet === 'ALL' ? 'is-selected' : ''}`}
+                onClick={() => {
+                  setSelectedOutlet('ALL');
+                  setOpen(false);
+                }}
+              >
+                <span className="cms-academic-item-name">All Campus Outlets</span>
+                {selectedOutlet === 'ALL' && <CheckCircle2 size={15} className="cms-academic-check" />}
+              </button>
+            )}
+            {switchableOutlets.map((c) => {
               const cid = String(c.outletId ?? c.id);
               const isSelected = String(selectedOutlet) === cid;
               return (

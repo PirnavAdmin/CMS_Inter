@@ -111,6 +111,108 @@ export const parseUtcDate = (dateVal) => {
   return isNaN(d.getTime()) ? null : d;
 };
 
+let _serverClockOffsetMs = 0;
+
+/**
+ * Synchronize in-memory server clock offset using backend HTTP Date header or serverTime field.
+ * Avoids relying purely on a drifted browser clock without using localStorage.
+ */
+export const syncServerTime = (serverDateVal, highPrecision = false) => {
+  if (!serverDateVal) return;
+  let parsedMs = NaN;
+  if (serverDateVal instanceof Date) {
+    parsedMs = serverDateVal.getTime();
+  } else {
+    const raw = String(serverDateVal).trim();
+    if (!raw) return;
+    // HTTP Date header (RFC 7231) or ISO string
+    const direct = Date.parse(raw);
+    if (!Number.isNaN(direct)) {
+      parsedMs = direct;
+    } else {
+      const utcParsed = parseUtcDate(raw);
+      if (utcParsed) parsedMs = utcParsed.getTime();
+    }
+  }
+  if (!Number.isFinite(parsedMs)) return;
+  const year = new Date(parsedMs).getUTCFullYear();
+  if (year < 2000) return;
+
+  const offset = parsedMs - Date.now();
+  // Reject nonsensical clock offsets > 12h
+  if (Math.abs(offset) >= 12 * 3600 * 1000) return;
+
+  // HTTP Date headers have 1s resolution; only update offset if >= 2s drift or high-precision serverTime
+  if (highPrecision || Math.abs(offset) >= 2000) {
+    _serverClockOffsetMs = offset;
+  } else if (Math.abs(_serverClockOffsetMs) >= 2000) {
+    _serverClockOffsetMs = 0;
+  }
+};
+
+export const getServerNowMs = () => Date.now() + _serverClockOffsetMs;
+
+export const isValidOrderTimestamp = (dateVal) => {
+  if (!dateVal) return false;
+  if (dateVal instanceof Date) {
+    return !isNaN(dateVal.getTime()) && dateVal.getUTCFullYear() >= 2000;
+  }
+  const str = String(dateVal).trim();
+  if (!str) return false;
+  // Ignore .NET DateTime.MinValue ("0001-01-01...") or placeholder epoch defaults (< 2000)
+  const yearMatch = str.match(/^(\d{4})-/);
+  if (yearMatch && parseInt(yearMatch[1], 10) < 2000) return false;
+  return true;
+};
+
+/**
+ * Parse a backend order event timestamp (prepStartedAt, prepCompletedAt, updatedAt).
+ * Handles explicit offsets/UTC as well as naive ISO/SQL strings that may be UTC or IST (UTC+05:30).
+ */
+export const parseOrderTimestamp = (dateVal, referenceNowMs = getServerNowMs()) => {
+  if (!isValidOrderTimestamp(dateVal)) return null;
+  if (dateVal instanceof Date) return dateVal;
+
+  const raw = String(dateVal).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const [y, m, d] = raw.split('-').map(Number);
+    return new Date(y, m - 1, d, 12, 0, 0);
+  }
+
+  // Explicit timezone offset or Z / GMT / UTC -> exact instant
+  if (/([zZ]|[+-]\d{2}:?\d{2}|GMT|UTC)$/.test(raw)) {
+    const parsed = new Date(raw);
+    return !isNaN(parsed.getTime()) && parsed.getUTCFullYear() >= 2000 ? parsed : null;
+  }
+
+  // Naive datetime without timezone suffix
+  const naiveMatch = raw.match(/^(\d{4}-\d{2}-\d{2})[\sT](\d{2}:\d{2}:\d{2}(?:\.\d+)?)$/);
+  if (naiveMatch) {
+    const isoBase = `${naiveMatch[1]}T${naiveMatch[2]}`;
+    const utcDate = new Date(`${isoBase}Z`);
+    const istDate = new Date(`${isoBase}+05:30`);
+    if (!isNaN(utcDate.getTime()) && !isNaN(istDate.getTime())) {
+      // If UTC interpretation puts the event > 4h in the future while IST puts it in the past/near-present,
+      // the backend serialized an IST DateTime.Now timestamp without timezone offset.
+      if (
+        utcDate.getTime() > referenceNowMs + 4 * 3600 * 1000 &&
+        istDate.getTime() <= referenceNowMs + 5 * 60 * 1000
+      ) {
+        return istDate.getUTCFullYear() >= 2000 ? istDate : null;
+      }
+      return utcDate.getUTCFullYear() >= 2000 ? utcDate : null;
+    }
+  }
+
+  const fallback = parseUtcDate(raw);
+  return fallback && fallback.getUTCFullYear() >= 2000 ? fallback : null;
+};
+
+export const toCanonicalUtcIso = (dateVal, referenceNowMs = getServerNowMs()) => {
+  const parsed = parseOrderTimestamp(dateVal, referenceNowMs);
+  return parsed ? parsed.toISOString() : null;
+};
+
 export const formatDate = (dateString) => {
   if (!dateString) return '--';
   try {

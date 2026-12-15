@@ -13,7 +13,13 @@ import {
 import { DataTable } from '../../../components/tables/DataTable';
 import { StatusBadge } from '../../../components/common/StatusBadge';
 import { EmptyState } from '../../../components/common/EmptyState';
-import { formatDate, formatTimeIST, isSameIstDate, parseUtcDate } from '../../../utils/formatters';
+import {
+  formatDate,
+  formatTimeIST,
+  isSameIstDate,
+  parseOrderTimestamp,
+  getServerNowMs
+} from '../../../utils/formatters';
 import {
   staffOrderService,
   isStatusPlaced,
@@ -47,16 +53,20 @@ export const StaffOrderTable = ({
   onMarkReady,
   footer
 }) => {
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(() => getServerNowMs());
 
   useEffect(() => {
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    setNowMs(getServerNowMs());
+  }, [orders]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(getServerNowMs()), 1000);
     return () => clearInterval(timer);
   }, []);
 
   const getElapsedPrep = (prepStartedAt) => {
     if (!prepStartedAt) return null;
-    const startDate = parseUtcDate(prepStartedAt);
+    const startDate = parseOrderTimestamp(prepStartedAt, nowMs);
     const startMs = startDate ? startDate.getTime() : NaN;
     if (isNaN(startMs)) return null;
     const diffSecs = Math.max(0, Math.floor((nowMs - startMs) / 1000));
@@ -198,9 +208,24 @@ export const StaffOrderTable = ({
         return (
           <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: '3px' }}>
             <StatusBadge status={val} size="sm" />
-            {elapsed && (
-              <span style={{ fontSize: '10.5px', fontWeight: 600, color: 'var(--color-info-text)', fontFamily: 'var(--font-mono)' }}>
-                {elapsed}
+            {isStatusPreparing(val) && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '2px 7px',
+                  borderRadius: '4px',
+                  backgroundColor: 'var(--color-success-bg)',
+                  border: '1px solid var(--color-success-border)',
+                  fontSize: '10.5px',
+                  fontWeight: 700,
+                  color: 'var(--color-success-text)',
+                  fontFamily: 'var(--font-mono)'
+                }}
+              >
+                <Clock size={11} />
+                {elapsed || '00:00:00'}
               </span>
             )}
             {isStatusReady(val) && row.prepDurationFormatted && (

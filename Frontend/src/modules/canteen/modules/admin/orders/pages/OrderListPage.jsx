@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { RefreshCw, UtensilsCrossed, Clock, Printer, ShoppingBag, History } from 'lucide-react';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { Button } from '../../../../components/common/Button';
@@ -13,16 +13,32 @@ import { OrdersA4SheetModal } from '../components/OrdersA4SheetModal';
 import { PlaceOrderCatalog } from '../components/PlaceOrderCatalog';
 import { useCanteens } from '../../outlets/hooks/useCanteens';
 import { useAuth } from '../../../../app/providers/AuthProvider';
+import { useAcademicContext } from '@/context/AcademicContext.jsx';
 import { orderService } from '../services/orderService';
 import { paymentService } from '../../../../services/paymentService';
-import { isSameIstDate, isYesterdayIST, isWithinDaysIST } from '../../../../utils/formatters';
+import { isSameIstDate, isYesterdayIST, isWithinDaysIST, getIstDateString } from '../../../../utils/formatters';
 import { ORDER_STATUS, ORDER_LIFECYCLE_NEXT_STEPS } from '../../../../constants/appConstants';
 import { subscribeToOrderSync } from '../../../../utils/orderSync';
 
 export const OrderListPage = ({ cashierMode = false }) => {
   const { user } = useAuth();
-  const { selectedOutlet: globalOutlet, setSelectedOutlet: setGlobalOutlet } = useCanteens();
-  const activeOutletId = cashierMode && user?.outletId ? String(user.outletId) : (globalOutlet || 'ALL');
+  const { selectedAcademicYear } = useAcademicContext?.() || {};
+  const {
+    selectedOutlet: globalOutlet,
+    setSelectedOutlet: setGlobalOutlet,
+    myAssignedOutlet,
+    myAssignedOutletLoaded,
+  } = useCanteens();
+
+  const assignedOutletId = myAssignedOutletLoaded
+    ? (myAssignedOutlet?.outletId ?? myAssignedOutlet?.id ?? null)
+    : (user?.outletId ?? user?.assignedOutletId ?? user?.canteenOutletId ?? user?.assignedOutlet?.outletId ?? user?.assignedOutlet?.id ?? null);
+
+  const activeOutletId = cashierMode
+    ? (assignedOutletId ? String(assignedOutletId) : 'NONE')
+    : (globalOutlet || 'ALL');
+  const academicYearId = selectedAcademicYear?.id ?? selectedAcademicYear?.academicYearId ?? null;
+
   const {
     orders,
     loading,
@@ -30,15 +46,27 @@ export const OrderListPage = ({ cashierMode = false }) => {
     cancelOrder,
     processRefund,
     refreshOrders
-  } = useOrders({ localDemoMode: cashierMode, outletId: activeOutletId });
+  } = useOrders({
+    localDemoMode: cashierMode,
+    outletId: activeOutletId,
+    academicYearId,
+    enabled: !cashierMode || Boolean(assignedOutletId),
+  });
 
   const activeQueueStatuses = useMemo(
-    () => [ORDER_STATUS.PLACED, ORDER_STATUS.ACCEPTED, ORDER_STATUS.PREPARING, ORDER_STATUS.READY_FOR_PICKUP],
-    []
+    () => cashierMode
+      ? [ORDER_STATUS.ACCEPTED, ORDER_STATUS.PREPARING, ORDER_STATUS.READY_FOR_PICKUP]
+      : [ORDER_STATUS.PLACED, ORDER_STATUS.ACCEPTED, ORDER_STATUS.PREPARING, ORDER_STATUS.READY_FOR_PICKUP],
+    [cashierMode]
   );
   const activeQueueSet = useMemo(
-    () => new Set([ORDER_STATUS.PLACED, ORDER_STATUS.ACCEPTED, ORDER_STATUS.PREPARING, ORDER_STATUS.READY_FOR_PICKUP, 'Ready'].map(s => s.toLowerCase())),
-    []
+    () => new Set(
+      (cashierMode
+        ? [ORDER_STATUS.ACCEPTED, ORDER_STATUS.PREPARING, ORDER_STATUS.READY_FOR_PICKUP, 'Ready']
+        : [ORDER_STATUS.PLACED, ORDER_STATUS.ACCEPTED, ORDER_STATUS.PREPARING, ORDER_STATUS.READY_FOR_PICKUP, 'Ready']
+      ).map(s => s.toLowerCase())
+    ),
+    [cashierMode]
   );
   const historyStatusOptions = useMemo(
     () => [ORDER_STATUS.COMPLETED, 'Completed', ORDER_STATUS.CANCELLED, ORDER_STATUS.REFUNDED],
@@ -51,17 +79,17 @@ export const OrderListPage = ({ cashierMode = false }) => {
   // Filters state for Today's Orders (syncs with global navbar outlet)
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDate, setSelectedDate] = useState('TODAY');
+  const [istToday, setIstToday] = useState(() => getIstDateString(new Date()));
+  const [customStartDate, setCustomStartDate] = useState(() => getIstDateString(new Date()));
+  const [customEndDate, setCustomEndDate] = useState(() => getIstDateString(new Date()));
   const [selectedStatus, setSelectedStatus] = useState('ALL');
   const [selectedPayment, setSelectedPayment] = useState('ALL');
-  const [selectedOutlet, setSelectedOutlet] = useState(cashierMode && user?.outletId ? String(user.outletId) : (globalOutlet || 'ALL'));
+  const [selectedOutlet, setSelectedOutlet] = useState(activeOutletId);
+  const autoCancelledIdsRef = useRef(new Set());
 
   useEffect(() => {
-    if (cashierMode && user?.outletId) {
-      setSelectedOutlet(String(user.outletId));
-    } else {
-      setSelectedOutlet(globalOutlet || 'ALL');
-    }
-  }, [globalOutlet, cashierMode, user?.outletId]);
+    setSelectedOutlet(activeOutletId);
+  }, [activeOutletId]);
 
   // Cart state shared with PlaceOrderCatalog
   const [catalogCart, setCatalogCart] = useState({});
@@ -70,18 +98,20 @@ export const OrderListPage = ({ cashierMode = false }) => {
     return Object.values(catalogCart).reduce((acc, entry) => acc + (entry?.quantity || 0), 0);
   }, [catalogCart]);
 
-  // Live queue count (strictly active orders — excludes Collected / Completed / Cancelled / Refunded)
+  // Live queue count (strictly today's active orders — excludes Collected / Completed / Cancelled / Refunded)
   const liveQueueCount = useMemo(() => {
     return orders.filter(o => {
-      const outletOk = selectedOutlet === 'ALL' || String(o.outletId ?? o.canteenId ?? '') === String(selectedOutlet);
-      return outletOk && activeQueueSet.has(String(o.status || '').trim().toLowerCase());
+      const orderOut = o.outletId ?? o.canteenId;
+      const outletOk = selectedOutlet === 'ALL' || (selectedOutlet !== 'NONE' && (orderOut == null || String(orderOut) === String(selectedOutlet)));
+      return outletOk && activeQueueSet.has(String(o.status || '').trim().toLowerCase()) && isSameIstDate(o.orderDate || o.createdAt);
     }).length;
   }, [orders, selectedOutlet, activeQueueSet]);
 
   // Count of completed/cancelled orders placed today in IST
   const historyOrdersCount = useMemo(() => {
     return orders.filter(o => {
-      const outletOk = selectedOutlet === 'ALL' || String(o.outletId ?? o.canteenId ?? '') === String(selectedOutlet);
+      const orderOut = o.outletId ?? o.canteenId;
+      const outletOk = selectedOutlet === 'ALL' || (selectedOutlet !== 'NONE' && (orderOut == null || String(orderOut) === String(selectedOutlet)));
       return outletOk && !activeQueueSet.has(String(o.status || '').trim().toLowerCase()) && isSameIstDate(o.orderDate || o.createdAt);
     }).length;
   }, [orders, selectedOutlet, activeQueueSet]);
@@ -99,6 +129,35 @@ export const OrderListPage = ({ cashierMode = false }) => {
   const [modalLoading, setModalLoading] = useState(false);
 
   useEffect(() => {
+    const id = window.setInterval(() => {
+      const currentIst = getIstDateString(new Date());
+      if (currentIst !== istToday) {
+        setIstToday(currentIst);
+        refreshOrders();
+      }
+    }, 60000);
+    return () => window.clearInterval(id);
+  }, [istToday, refreshOrders]);
+
+  useEffect(() => {
+    const expiredOrders = orders.filter((order) => {
+      const statusLower = String(order.status || '').trim().toLowerCase();
+      if (!activeQueueSet.has(statusLower)) return false;
+      const orderIst = getIstDateString(order.orderDate || order.createdAt);
+      return Boolean(orderIst && orderIst < istToday && !autoCancelledIdsRef.current.has(String(order.id)));
+    });
+    if (expiredOrders.length === 0) return;
+
+    expiredOrders.forEach((order) => {
+      const idKey = String(order.id);
+      autoCancelledIdsRef.current.add(idKey);
+      cancelOrder(order.id, 'Auto-cancelled: order exceeded the day without completion').catch(() => {
+        autoCancelledIdsRef.current.delete(idKey);
+      });
+    });
+  }, [orders, activeQueueSet, istToday, cancelOrder]);
+
+  useEffect(() => {
     if (!cashierMode || (activeTab !== 'LIVE_QUEUE' && activeTab !== 'ORDER_HISTORY')) return undefined;
     const unsubscribe = subscribeToOrderSync(() => refreshOrders(), () => refreshOrders());
     const timer = window.setInterval(() => refreshOrders(), 30000);
@@ -114,6 +173,7 @@ export const OrderListPage = ({ cashierMode = false }) => {
       if (activeTab === 'LIVE_QUEUE') {
         // Completed/Collected/Cancelled orders must NEVER appear in Live Queue
         if (!isActiveOrder) return false;
+        if (!isSameIstDate(order.orderDate || order.createdAt)) return false;
       } else if (activeTab === 'ORDER_HISTORY') {
         if (isActiveOrder) return false;
         // Date filter (IST) applies in Order History
@@ -121,6 +181,12 @@ export const OrderListPage = ({ cashierMode = false }) => {
         if (selectedDate === 'TODAY' && !isSameIstDate(ordDate)) return false;
         if (selectedDate === 'YESTERDAY' && !isYesterdayIST(ordDate)) return false;
         if (selectedDate === 'LAST_7_DAYS' && !isWithinDaysIST(ordDate, 7)) return false;
+        if (selectedDate === 'CUSTOM') {
+          const ordIst = getIstDateString(ordDate);
+          if (!ordIst) return false;
+          if (customStartDate && ordIst < customStartDate) return false;
+          if (customEndDate && ordIst > customEndDate) return false;
+        }
       }
 
       if (searchTerm) {
@@ -133,10 +199,12 @@ export const OrderListPage = ({ cashierMode = false }) => {
       }
       if (selectedStatus !== 'ALL' && order.status !== selectedStatus) return false;
       if (selectedPayment !== 'ALL' && order.payment?.status !== selectedPayment) return false;
-      if (selectedOutlet !== 'ALL' && String(order.outletId ?? order.canteenId ?? '') !== String(selectedOutlet)) return false;
+      if (selectedOutlet === 'NONE') return false;
+      const orderOut = order.outletId ?? order.canteenId;
+      if (selectedOutlet !== 'ALL' && orderOut != null && String(orderOut) !== String(selectedOutlet)) return false;
       return true;
     });
-  }, [orders, activeTab, activeQueueSet, selectedDate, searchTerm, selectedStatus, selectedPayment, selectedOutlet]);
+  }, [orders, activeTab, activeQueueSet, selectedDate, customStartDate, customEndDate, searchTerm, selectedStatus, selectedPayment, selectedOutlet]);
 
   // Paginated records
   const paginatedOrders = useMemo(() => {
@@ -145,11 +213,14 @@ export const OrderListPage = ({ cashierMode = false }) => {
   }, [filteredOrders, currentPage, pageSize]);
 
   const handleResetFilters = () => {
+    const todayIst = getIstDateString(new Date());
     setSearchTerm('');
     setSelectedDate('TODAY');
+    setCustomStartDate(todayIst);
+    setCustomEndDate(todayIst);
     setSelectedStatus('ALL');
     setSelectedPayment('ALL');
-    setSelectedOutlet(cashierMode && user?.outletId ? String(user.outletId) : 'ALL');
+    setSelectedOutlet(activeOutletId);
     setCurrentPage(1);
   };
 
@@ -462,6 +533,10 @@ export const OrderListPage = ({ cashierMode = false }) => {
             onSearchChange={(v) => { setSearchTerm(v); setCurrentPage(1); }}
             selectedDate={selectedDate}
             onDateChange={(v) => { setSelectedDate(v); setCurrentPage(1); }}
+            customStartDate={customStartDate}
+            onCustomStartDateChange={(v) => { setCustomStartDate(v); setCurrentPage(1); }}
+            customEndDate={customEndDate}
+            onCustomEndDateChange={(v) => { setCustomEndDate(v); setCurrentPage(1); }}
             selectedStatus={selectedStatus}
             onStatusChange={(v) => { setSelectedStatus(v); setCurrentPage(1); }}
             selectedPayment={selectedPayment}

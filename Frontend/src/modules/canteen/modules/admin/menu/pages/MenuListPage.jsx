@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { PlusCircle, RotateCcw } from 'lucide-react';
+import { PlusCircle, RotateCcw, AlertCircle, RefreshCw } from 'lucide-react';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { Button } from '../../../../components/common/Button';
 import { Pagination } from '../../../../components/common/Pagination';
@@ -10,6 +10,8 @@ import { MenuTable } from '../components/MenuTable';
 import { MenuModal } from '../components/MenuModal';
 import { MenuItemDetailsModal } from '../components/MenuItemDetailsModal';
 import { useCanteens } from '../../outlets/hooks/useCanteens';
+import { useEffectivePermissions } from '@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js';
+import { ACTIONS } from '@/modules/admin/AdminRolesPermissions/rolesPermissions.constants.js';
 
 export const MenuListPage = () => {
   const { selectedOutlet: globalOutlet, setSelectedOutlet: setGlobalOutlet, myAssignedOutlet } = useCanteens();
@@ -19,6 +21,7 @@ export const MenuListPage = () => {
   const {
     menuItems,
     loading,
+    error: menuError,
     createMenuItem,
     updateMenuItem,
     toggleStatus,
@@ -72,11 +75,15 @@ export const MenuListPage = () => {
           return false;
         }
       }
+      if (staffMode && authorizedOutletIdSet.size > 0) {
+        const itemOid = String(item.outletId ?? item.canteenId ?? '');
+        if (!authorizedOutletIdSet.has(itemOid)) return false;
+      }
       if (selectedOutlet !== 'ALL' && String(item.outletId ?? item.canteenId ?? '') !== String(selectedOutlet)) return false;
       if (selectedStatus !== 'ALL' && item.status !== selectedStatus) return false;
       return true;
     });
-  }, [menuItems, searchTerm, selectedCategory, selectedFoodType, selectedOutlet, selectedStatus]);
+  }, [menuItems, searchTerm, selectedCategory, selectedFoodType, selectedOutlet, selectedStatus, staffMode, authorizedOutletIdSet]);
 
   // Paginated items
   const paginatedItems = useMemo(() => {
@@ -90,6 +97,16 @@ export const MenuListPage = () => {
     setSelectedFoodType('ALL');
     setSelectedOutlet(assignedOutletId ? String(assignedOutletId) : 'ALL');
     setSelectedStatus('ALL');
+    setCurrentPage(1);
+  };
+
+  const handleOutletFilterChange = (val) => {
+    if (staffMode && isRestrictedToAssignedOutlet) return;
+    if (staffMode && val !== 'ALL' && authorizedOutletIdSet.size > 0 && !authorizedOutletIdSet.has(String(val))) {
+      return;
+    }
+    setSelectedOutlet(val);
+    setGlobalOutlet(val);
     setCurrentPage(1);
   };
 
@@ -173,24 +190,54 @@ export const MenuListPage = () => {
         description="Configure institutional meal offerings, dietary classifications, preparation schedules, daily capacities, and publication states."
         actions={
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Button
-              variant="secondary"
-              icon={RotateCcw}
-              onClick={() => resetDailyCapacity(true)}
-              title="Reset all menu items to their full daily capacity"
-            >
-              Reset Daily Capacity
-            </Button>
-            <Button
-              variant="primary"
-              icon={PlusCircle}
-              onClick={handleOpenCreate}
-            >
-              Add Menu Item
-            </Button>
+            {permissionFlags.canEdit && (
+              <Button
+                variant="secondary"
+                icon={RotateCcw}
+                onClick={() => resetDailyCapacity(true)}
+                title="Reset all menu items to their full daily capacity"
+              >
+                Reset Daily Capacity
+              </Button>
+            )}
+            {permissionFlags.canCreate && (
+              <Button
+                variant="primary"
+                icon={PlusCircle}
+                onClick={handleOpenCreate}
+              >
+                Add Menu Item
+              </Button>
+            )}
           </div>
         }
       />
+
+      {(menuError || (staffMode && outletsError)) && (
+        <div
+          role="alert"
+          style={{
+            marginBottom: '16px',
+            padding: '12px 16px',
+            borderRadius: 'var(--border-radius-md)',
+            backgroundColor: 'var(--color-danger-bg)',
+            border: '1px solid var(--color-danger-border)',
+            color: 'var(--color-danger-text)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px'
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 500 }}>
+            <AlertCircle size={16} />
+            <span>{menuError || outletsError}</span>
+          </span>
+          <Button variant="secondary" size="sm" icon={RefreshCw} onClick={refreshMenu}>
+            Retry
+          </Button>
+        </div>
+      )}
 
       {/* Filter Toolbar */}
       <MenuFilters
@@ -211,6 +258,9 @@ export const MenuListPage = () => {
         selectedStatus={selectedStatus}
         onStatusChange={(v) => { setSelectedStatus(v); setCurrentPage(1); }}
         onReset={handleResetFilters}
+        staffMode={staffMode}
+        authorizedOutlets={staffMode ? authorizedOutlets : undefined}
+        isOutletLocked={staffMode && isRestrictedToAssignedOutlet}
       />
 
       {/* Menu Table */}
@@ -243,7 +293,10 @@ export const MenuListPage = () => {
         initialData={editingItem}
         loading={submitting}
         title={editingItem ? 'Edit Menu Item' : 'Create New Menu Item'}
-        selectedOutlet={selectedOutlet}
+        selectedOutlet={selectedOutlet !== 'ALL' ? selectedOutlet : effectiveStaffOutlet}
+        staffMode={staffMode}
+        authorizedOutlets={staffMode ? authorizedOutlets : undefined}
+        isOutletLocked={staffMode && isRestrictedToAssignedOutlet}
       />
 
       {/* Item Details View Modal */}

@@ -8,6 +8,10 @@ export const OrderFilters = ({
   onSearchChange,
   selectedDate = 'TODAY',
   onDateChange,
+  customStartDate = '',
+  onCustomStartDateChange,
+  customEndDate = '',
+  onCustomEndDateChange,
   selectedStatus = 'ALL',
   onStatusChange,
   selectedPayment = 'ALL',
@@ -80,27 +84,72 @@ export const OrderFilters = ({
 
       {/* Date Filter */}
       {!hideDateFilter && (
-        <select
-          value={selectedDate}
-          onChange={(e) => onDateChange && onDateChange(e.target.value)}
-          title="Filter by Order Date"
-          style={{
-            height: '34px',
-            padding: '0 8px',
-            fontSize: '12.5px',
-            fontWeight: 600,
-            border: '1px solid var(--border-color)',
-            borderRadius: 'var(--border-radius-md)',
-            backgroundColor: 'var(--bg-surface)',
-            color: selectedDate === 'TODAY' ? 'var(--color-primary)' : 'var(--text-secondary)',
-            flexShrink: 0
-          }}
-        >
-          <option value="TODAY">Today (IST)</option>
-          <option value="YESTERDAY">Yesterday</option>
-          <option value="LAST_7_DAYS">Last 7 Days</option>
-          <option value="ALL">All Orders</option>
-        </select>
+        <>
+          <select
+            value={selectedDate}
+            onChange={(e) => onDateChange && onDateChange(e.target.value)}
+            title="Filter by Order Date"
+            style={{
+              height: '34px',
+              padding: '0 8px',
+              fontSize: '12.5px',
+              fontWeight: 600,
+              border: '1px solid var(--border-color)',
+              borderRadius: 'var(--border-radius-md)',
+              backgroundColor: 'var(--bg-surface)',
+              color: selectedDate === 'TODAY' ? 'var(--color-primary)' : 'var(--text-secondary)',
+              flexShrink: 0
+            }}
+          >
+            <option value="TODAY">Today (IST)</option>
+            <option value="YESTERDAY">Yesterday</option>
+            <option value="LAST_7_DAYS">Last 7 Days</option>
+            <option value="ALL">All Orders</option>
+            <option value="CUSTOM">Custom Range</option>
+          </select>
+
+          {selectedDate === 'CUSTOM' && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+              <input
+                type="date"
+                value={customStartDate}
+                max={customEndDate || undefined}
+                onChange={(e) => onCustomStartDateChange && onCustomStartDateChange(e.target.value)}
+                aria-label="Start Date"
+                title="Start Date"
+                style={{
+                  height: '34px',
+                  padding: '0 8px',
+                  fontSize: '12.5px',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: 'var(--border-radius-md)',
+                  backgroundColor: 'var(--bg-surface)',
+                  color: 'var(--text-primary)',
+                  flexShrink: 0
+                }}
+              />
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>to</span>
+              <input
+                type="date"
+                value={customEndDate}
+                min={customStartDate || undefined}
+                onChange={(e) => onCustomEndDateChange && onCustomEndDateChange(e.target.value)}
+                aria-label="End Date"
+                title="End Date"
+                style={{
+                  height: '34px',
+                  padding: '0 8px',
+                  fontSize: '12.5px',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: 'var(--border-radius-md)',
+                  backgroundColor: 'var(--bg-surface)',
+                  color: 'var(--text-primary)',
+                  flexShrink: 0
+                }}
+              />
+            </div>
+          )}
+        </>
       )}
 
       {/* Order Status */}
