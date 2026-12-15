@@ -1,5 +1,5 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { Package, BookOpen, ShoppingCart, Users, PlusCircle, ArrowDownUp, Store, ChefHat, Search, X } from 'lucide-react';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { Button } from '../../../../components/common/Button';
@@ -25,6 +25,7 @@ import { useCanteens } from '../../outlets/hooks/useCanteens';
 
 export const InventoryPage = () => {
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { canteens: outlets = [], selectedOutlet, setSelectedOutlet } = useCanteens();
 
   // Pure dining canteen kitchen outlets (WH-01 is decoupled into dedicated CanteenWarehouses)
@@ -103,16 +104,46 @@ export const InventoryPage = () => {
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
 
   // Tab state: 'items' | 'ledger' | 'pos' | 'suppliers' | 'kitchen-requests'
-  const [activeTab, setActiveTab] = useState(() => {
-    return location.state?.tab || 'items';
+  const validTabs = useMemo(() => ['items', 'ledger', 'pos', 'suppliers', 'kitchen-requests'], []);
+  const [activeTab, setActiveTabState] = useState(() => {
+    const stateTab = location.state?.tab;
+    if (stateTab && ['items', 'ledger', 'pos', 'suppliers', 'kitchen-requests'].includes(stateTab)) {
+      return stateTab;
+    }
+    const queryTab = searchParams.get('tab');
+    if (queryTab && ['items', 'ledger', 'pos', 'suppliers', 'kitchen-requests'].includes(queryTab)) {
+      return queryTab;
+    }
+    return 'items';
   });
+
+  const setActiveTab = useCallback((nextTab) => {
+    const targetTab = validTabs.includes(nextTab) ? nextTab : 'items';
+    setActiveTabState(targetTab);
+    setSearchParams((prev) => {
+      const nextParams = new URLSearchParams(prev);
+      if (targetTab === 'items') {
+        nextParams.delete('tab');
+      } else {
+        nextParams.set('tab', targetTab);
+      }
+      return nextParams;
+    }, { replace: true });
+  }, [validTabs, setSearchParams]);
 
   // Listen to incoming tab state from dashboard navigation (e.g. from Kitchen Requisition KPI card)
   useEffect(() => {
     if (location.state?.tab) {
       setActiveTab(location.state.tab);
     }
-  }, [location.state]);
+  }, [location.state, setActiveTab]);
+
+  // Reset to first tab on login
+  useEffect(() => {
+    const handleLoginReset = () => setActiveTab('items');
+    window.addEventListener('cms-auth-login', handleLoginReset);
+    return () => window.removeEventListener('cms-auth-login', handleLoginReset);
+  }, [setActiveTab]);
 
   // When switching to kitchen-requests tab, trigger fresh API load
   useEffect(() => {
@@ -126,7 +157,7 @@ export const InventoryPage = () => {
     if (!isWarehouseView && (activeTab === 'pos' || activeTab === 'suppliers')) {
       setActiveTab('items');
     }
-  }, [isWarehouseView, activeTab]);
+  }, [isWarehouseView, activeTab, setActiveTab]);
 
   // Search term state
   const [searchTerm, setSearchTerm] = useState('');
@@ -893,6 +924,9 @@ export const InventoryPage = () => {
         defaultType={movementModal.type}
         loading={modalLoading}
         onRecordMovement={handleRecordMovement}
+        outlets={outlets}
+        selectedScope={inventoryScope}
+        purchaseOrders={purchaseOrders}
       />
 
       <PurchaseOrderModal

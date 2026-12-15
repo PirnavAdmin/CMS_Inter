@@ -81,6 +81,23 @@ export const IngredientMultiSelectDropdown = ({
     onChange?.(updated);
   };
 
+  const allFilteredSelected =
+    filteredOptions.length > 0 && filteredOptions.every(item => selected.includes(item));
+
+  const handleToggleSelectAll = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (disabled || filteredOptions.length === 0) return;
+
+    if (allFilteredSelected) {
+      const filteredSet = new Set(filteredOptions);
+      onChange?.(selected.filter(item => !filteredSet.has(item)));
+    } else {
+      const merged = Array.from(new Set([...selected, ...filteredOptions]));
+      onChange?.(merged);
+    }
+  };
+
   const handleRemove = (e, item) => {
     e.stopPropagation();
     if (disabled) return;
@@ -270,6 +287,42 @@ export const IngredientMultiSelectDropdown = ({
           }}
           onClick={(e) => e.stopPropagation()}
         >
+          {filteredOptions.length > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '6px 12px',
+                borderBottom: '1px solid var(--border-color, #e2e8f0)',
+                backgroundColor: 'var(--bg-app, #f8fafc)'
+              }}
+            >
+              <span style={{ fontSize: '11px', color: 'var(--text-muted, #64748b)', fontWeight: 600 }}>
+                {selected.length} of {allAvailableOptions.length} selected
+              </span>
+              <button
+                type="button"
+                onClick={handleToggleSelectAll}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: '2px 6px',
+                  borderRadius: '4px',
+                  fontSize: '11.5px',
+                  fontWeight: 600,
+                  color: 'var(--color-primary, #2563eb)',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px'
+                }}
+              >
+                {allFilteredSelected ? 'Deselect All' : 'Select All'}
+              </button>
+            </div>
+          )}
+
           {/* Scrollable list showing max 5 items with slim scrollbar */}
           <div
             className="custom-dropdown-scroll"
