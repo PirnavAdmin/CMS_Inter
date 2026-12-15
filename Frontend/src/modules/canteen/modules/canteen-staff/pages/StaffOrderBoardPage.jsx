@@ -660,6 +660,7 @@ export const StaffOrderBoardPage = () => {
         title={`Reject Order #${rejectModalOrder?.token || rejectModalOrder?.id || ''}`}
         subtitle={rejectModalOrder?.customer?.name ? `Customer: ${rejectModalOrder.customer.name}` : undefined}
         maxWidth="440px"
+        respectNavbar
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0 }}>

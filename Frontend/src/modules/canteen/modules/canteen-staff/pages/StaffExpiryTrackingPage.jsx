@@ -23,15 +23,33 @@ import styles from '../styles/staff.module.css';
 
 export const StaffExpiryTrackingPage = () => {
   const { success, error: toastError } = useToast();
-  const { expiringItems, loading, error, inventoryRestricted, recordWaste, refreshInventory } = useStaffInventory();
+  const {
+    trackedExpiryItems = [],
+    expiringItems = [],
+    loading,
+    error,
+    inventoryRestricted,
+    recordWaste,
+    refreshInventory
+  } = useStaffInventory();
   const [selectedBatchForWaste, setSelectedBatchForWaste] = useState(null);
   const [wasteQty, setWasteQty] = useState('');
   const [disposalLoading, setDisposalLoading] = useState(false);
+  const [expiryFilter, setExpiryFilter] = useState('ALL');
 
-  const expiredList = expiringItems.filter((i) => i.urgencyTag === 'expired');
-  const todayList = expiringItems.filter((i) => i.urgencyTag === 'today');
-  const criticalList = expiringItems.filter((i) => i.urgencyTag === 'critical');
-  const soonList = expiringItems.filter((i) => i.urgencyTag === 'soon');
+  const expiredList = trackedExpiryItems.filter((i) => i.urgencyTag === 'expired');
+  const todayList = trackedExpiryItems.filter((i) => i.urgencyTag === 'today');
+  const criticalList = trackedExpiryItems.filter((i) => i.urgencyTag === 'critical');
+  const soonList = trackedExpiryItems.filter((i) => i.urgencyTag === 'soon');
+
+  const displayedItems = (() => {
+    if (expiryFilter === 'URGENT') return expiringItems;
+    if (expiryFilter === 'EXPIRED') return expiredList;
+    if (expiryFilter === 'TODAY') return todayList;
+    if (expiryFilter === 'CRITICAL') return criticalList;
+    if (expiryFilter === 'SOON') return soonList;
+    return trackedExpiryItems;
+  })();
 
   const handleConfirmDisposal = async (e) => {
     e.preventDefault();
@@ -42,12 +60,16 @@ export const StaffExpiryTrackingPage = () => {
     try {
       setDisposalLoading(true);
       const targetId = selectedBatchForWaste.ingredientId || selectedBatchForWaste.id || selectedBatchForWaste.itemCode;
+      const cleanBatchNo =
+        selectedBatchForWaste.batchNumber && selectedBatchForWaste.batchNumber !== '—'
+          ? selectedBatchForWaste.batchNumber
+          : null;
       await recordWaste(
         targetId,
         Number(wasteQty),
         'Expired batch discarded',
         null,
-        selectedBatchForWaste.batchNumber
+        cleanBatchNo
       );
       success('Disposal Recorded', `Discarded ${wasteQty} ${selectedBatchForWaste.unit} of ${selectedBatchForWaste.ingredientName}.`);
       setSelectedBatchForWaste(null);
@@ -75,6 +97,8 @@ export const StaffExpiryTrackingPage = () => {
       header: 'Batch Number',
       render: (val) => (
         <code style={{
+          display: 'inline-block',
+          whiteSpace: 'nowrap',
           backgroundColor: 'var(--bg-muted)',
           padding: '2px 6px',
           borderRadius: '4px',
@@ -90,7 +114,7 @@ export const StaffExpiryTrackingPage = () => {
       key: 'expiryDate',
       header: 'Expiry Date',
       render: (val, item) => (
-        <span style={{ fontWeight: 600, color: item.urgencyTag === 'expired' ? 'var(--color-danger)' : 'var(--text-primary)' }}>
+        <span style={{ fontWeight: 600, whiteSpace: 'nowrap', color: item.urgencyTag === 'expired' ? 'var(--color-danger)' : 'var(--text-primary)' }}>
           {val ? formatDate(val) : '—'}
         </span>
       )
@@ -101,21 +125,41 @@ export const StaffExpiryTrackingPage = () => {
       render: (tag, item) => {
         const isExp = tag === 'expired';
         const isTod = tag === 'today';
+        const isCrit = tag === 'critical' || tag === 'soon';
         return (
           <span style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            whiteSpace: 'nowrap',
             fontSize: '11px',
             fontWeight: 700,
             padding: '2px 8px',
             borderRadius: 'var(--border-radius-full)',
-            backgroundColor: isExp ? 'var(--color-danger-bg)' : isTod ? 'var(--color-warning-bg)' : 'var(--bg-muted)',
-            color: isExp ? 'var(--color-danger-text)' : isTod ? 'var(--color-warning-text)' : 'var(--text-secondary)',
-            border: `1px solid ${isExp ? 'var(--color-danger-border)' : isTod ? 'var(--color-warning-border)' : 'var(--border-color)'}`
+            backgroundColor: isExp
+              ? 'var(--color-danger-bg)'
+              : isTod || isCrit
+                ? 'var(--color-warning-bg)'
+                : 'var(--color-success-bg)',
+            color: isExp
+              ? 'var(--color-danger-text)'
+              : isTod || isCrit
+                ? 'var(--color-warning-text)'
+                : 'var(--color-success-text)',
+            border: `1px solid ${
+              isExp
+                ? 'var(--color-danger-border)'
+                : isTod || isCrit
+                  ? 'var(--color-warning-border)'
+                  : 'var(--color-success-border)'
+            }`
           }}>
             {isExp
               ? `Expired (${Math.abs(item.daysToExpiry)}d ago)`
               : isTod
                 ? 'Expires Today'
-                : `Expires in ${item.daysToExpiry}d`}
+                : isCrit
+                  ? `Expires in ${item.daysToExpiry}d`
+                  : `Valid (${item.daysToExpiry}d left)`}
           </span>
         );
       }
@@ -125,7 +169,7 @@ export const StaffExpiryTrackingPage = () => {
       header: 'Remaining Qty',
       align: 'right',
       render: (val, item) => (
-        <strong>{val} {item.unit}</strong>
+        <strong style={{ whiteSpace: 'nowrap' }}>{val} {item.unit}</strong>
       )
     },
     {
@@ -248,16 +292,51 @@ export const StaffExpiryTrackingPage = () => {
         />
       </div>
 
+      {/* Filter Tabs */}
+      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+        {[
+          { id: 'ALL', label: `All Tracked (${trackedExpiryItems.length})` },
+          { id: 'URGENT', label: `Expiring <= 7 Days (${expiringItems.length})` },
+          { id: 'EXPIRED', label: `Expired (${expiredList.length})` }
+        ].map((tab) => {
+          const isActive = expiryFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setExpiryFilter(tab.id)}
+              style={{
+                padding: '6px 14px',
+                borderRadius: 'var(--border-radius-md)',
+                border: '1px solid',
+                borderColor: isActive ? 'var(--color-primary)' : 'var(--border-color)',
+                backgroundColor: isActive ? 'var(--color-primary)' : 'var(--bg-surface)',
+                color: isActive ? '#ffffff' : 'var(--text-secondary)',
+                fontSize: '12.5px',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Expiring Batches Table */}
       <DataTable
         columns={columns}
-        data={expiringItems}
+        data={displayedItems}
         loading={loading}
         emptyState={
           <EmptyState
             icon={CheckCircle2}
-            title="No Expiring Batches"
-            message="No expiring raw material batches within the next 7 days."
+            title="No Tracked Expiry Batches"
+            message={
+              expiryFilter === 'ALL'
+                ? 'No kitchen ingredients currently have an expiry date configured.'
+                : 'No batches match the selected expiry timeframe.'
+            }
           />
         }
       />
@@ -269,6 +348,7 @@ export const StaffExpiryTrackingPage = () => {
         title={`Discard Batch: ${selectedBatchForWaste?.ingredientName || ''}`}
         subtitle={selectedBatchForWaste?.batchNumber ? `Batch #${selectedBatchForWaste.batchNumber}` : undefined}
         maxWidth="420px"
+        respectNavbar
       >
         <form onSubmit={handleConfirmDisposal} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', margin: 0 }}>

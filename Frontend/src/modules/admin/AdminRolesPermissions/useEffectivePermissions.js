@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import apiClient from "@/api/axios.js";
 import { getCurrentUserPermissions } from "./rolesPermissions.service.js";
 import { can, hasRole, toPermissionMap } from "./permissionUtils.jsx";
 import { ACTIONS } from "./rolesPermissions.constants.js";
@@ -69,11 +70,11 @@ const setStoreState = (patch) => {
   notifyListeners();
 };
 
-const persistPermissionsToAuthStorage = (permissions) => {
-  if (typeof window === "undefined") return null;
+const persistUserPatchToAuthStorage = (patch) => {
+  if (typeof window === "undefined" || !patch || typeof patch !== "object") return null;
   const freshUser = getAuthUser();
   if (!freshUser || typeof freshUser !== "object") return null;
-  const updated = { ...freshUser, permissions };
+  const updated = { ...freshUser, ...patch };
   try {
     for (const storage of [window.localStorage, window.sessionStorage]) {
       if (storage?.getItem("user")) {
@@ -85,6 +86,9 @@ const persistPermissionsToAuthStorage = (permissions) => {
   }
   return updated;
 };
+
+const persistPermissionsToAuthStorage = (permissions) =>
+  persistUserPatchToAuthStorage({ permissions });
 
 const resetStore = () => {
   fetchSeq += 1;
@@ -146,11 +150,51 @@ async function fetchEffectivePermissions({ force = false } = {}) {
 
   const promise = (async () => {
     try {
-      const result = await getCurrentUserPermissions();
+      const shouldHydrateStaffProfile = Boolean(
+        userAtStart &&
+          !userAtStart.isAdmin &&
+          (!userAtStart.designation || !userAtStart.department) &&
+          (userAtStart.staffId || /staff|non.?teach/i.test(String(userAtStart.role || "")))
+      );
+
+      const [result, staffProfileRes] = await Promise.all([
+        getCurrentUserPermissions(),
+        shouldHydrateStaffProfile
+          ? apiClient.get("/api/v1/staff/me", { skipErrorLog: true }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
 
       // Ignore stale response if a newer fetch started or the auth token changed/logged out.
       if (seq !== fetchSeq || getAuthToken() !== tokenAtStart) {
         return storeState.permissions;
+      }
+
+      const profileData = staffProfileRes?.data?.data || staffProfileRes?.data || null;
+      let staffPatch = null;
+      if (profileData && typeof profileData === "object") {
+        const desig = profileData.designationName || profileData.designation || userAtStart?.designation || "";
+        const dept = profileData.departmentName || profileData.department || userAtStart?.department || "";
+        const combinedMeta = `${desig} ${dept}`.toLowerCase();
+        const isCanteenChefOrStaff =
+          (combinedMeta.includes("canteen") || combinedMeta.includes("kitchen") || combinedMeta.includes("chef") || combinedMeta.includes("cook")) &&
+          !combinedMeta.includes("manager") &&
+          !combinedMeta.includes("admin") &&
+          !combinedMeta.includes("cashier");
+
+        staffPatch = {
+          staffId: userAtStart?.staffId || profileData.staffId || profileData.id || null,
+          employeeId: userAtStart?.employeeId || profileData.employeeId || null,
+          designation: desig,
+          designationName: desig,
+          department: dept,
+          departmentName: dept,
+          staffType: userAtStart?.staffType || profileData.staffType || null,
+          campusId: userAtStart?.campusId || profileData.campusId || undefined,
+          campusName: userAtStart?.campusName || profileData.campusName || undefined,
+          outletId: userAtStart?.outletId || profileData.outletId || undefined,
+          outletName: userAtStart?.outletName || profileData.outletName || undefined,
+          ...(isCanteenChefOrStaff && !userAtStart?.roleType ? { roleType: "canteen_staff" } : {}),
+        };
       }
 
       const source = result?.meta?.source;
@@ -158,7 +202,14 @@ async function fetchEffectivePermissions({ force = false } = {}) {
 
       if (nextPerms && source !== "error") {
         // Persist even when nextPerms is an empty array [] so full revocations take effect cleanly.
-        const updatedUser = source === "api" ? persistPermissionsToAuthStorage(nextPerms) : getAuthUser();
+        const combinedPatch = {
+          ...(staffPatch || {}),
+          permissions: nextPerms,
+        };
+        const updatedUser =
+          source === "api" || staffPatch
+            ? persistUserPatchToAuthStorage(source === "api" ? combinedPatch : staffPatch)
+            : getAuthUser();
         lastFetchedAt = Date.now();
         setStoreState({
           token: tokenAtStart,
@@ -172,10 +223,11 @@ async function fetchEffectivePermissions({ force = false } = {}) {
       }
 
       // Network/error fallback: keep any seeded/cached permissions without wiping storage.
+      const updatedUserOnError = staffPatch ? persistUserPatchToAuthStorage(staffPatch) : getAuthUser();
       lastFetchedAt = Date.now();
       setStoreState({
         token: tokenAtStart,
-        user: getAuthUser(),
+        user: updatedUserOnError || getAuthUser(),
         loading: false,
         hasFetched: true,
         error: source === "error" ? "Failed to load permissions" : "",
