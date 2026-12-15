@@ -5,6 +5,7 @@ namespace CollegeManagement.API.Services.Interfaces.Canteen
     public interface ICanteenInventoryService
     {
         Task<IEnumerable<InventoryItemDto>> GetItemsAsync(int campusId, int? outletId = null, string? storeType = null);
+        Task<InventoryItemDto?> GetItemByIdAsync(int id, int campusId);
         Task<InventoryItemDto> CreateItemAsync(CreateInventoryItemDto dto, int campusId, string performedBy);
         Task<InventoryItemDto?> UpdateItemAsync(int id, UpdateInventoryItemDto dto, int campusId, string performedBy);
         Task<bool> DeleteItemAsync(int id, int campusId, string performedBy);
@@ -19,6 +20,7 @@ namespace CollegeManagement.API.Services.Interfaces.Canteen
         Task<SupplierDeleteResultDto> DeleteSupplierAsync(int id, int campusId, string performedBy);
         Task<SupplierDto?> UpdateSupplierStatusAsync(int id, string status, int campusId, string performedBy);
         Task<IEnumerable<StockRequestDto>> GetStockRequestsAsync(int campusId, int? outletId = null, string? status = null);
+        Task<StockRequestDto?> GetStockRequestByIdAsync(string id, int campusId);
         Task<StockRequestDto> CreateStockRequestAsync(CreateStockRequestDto dto, int campusId, string requestedBy);
         Task<StockRequestDto> UpdateStockRequestAsync(string id, UpdateStockRequestDto dto, int campusId, string performedBy);
         Task<StockRequestDto> DispatchStockRequestAsync(string id, DispatchStockRequestDto dto, int campusId, string performedBy);

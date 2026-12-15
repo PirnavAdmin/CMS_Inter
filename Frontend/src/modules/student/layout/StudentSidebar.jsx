@@ -74,8 +74,6 @@ export default function StudentSidebar({ open, collapsed, mobile, onClose, onRes
               return canView(moduleKey);
             }
 
-            // Syllabus is a read-only student page and is available to all signed-in students.
-            if (path === "syllabus") return true;
             if (!moduleKey || moduleKey === "dashboard") return true;
             if (loading && (!Array.isArray(permissions) || permissions.length === 0)) return false;
             return canView(moduleKey);
