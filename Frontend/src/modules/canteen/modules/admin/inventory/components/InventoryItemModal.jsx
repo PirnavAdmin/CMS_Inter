@@ -25,7 +25,7 @@ export const InventoryItemModal = ({
   loading = false,
   initialData = null,
   outlets = [],
-  defaultOutletId = 4
+  defaultOutletId = 'CENTRAL'
 }) => {
   const isEdit = Boolean(initialData);
 
@@ -36,7 +36,7 @@ export const InventoryItemModal = ({
     unit: 'kg',
     reorderLevel: '10',
     costPerUnit: '0',
-    outletId: String(defaultOutletId || 4),
+    outletId: String(defaultOutletId || 'CENTRAL'),
     batchNumber: '',
     expiryDate: '',
     status: 'In Stock'
@@ -54,7 +54,9 @@ export const InventoryItemModal = ({
           unit: initialData.unit || 'kg',
           reorderLevel: initialData.reorderLevel !== undefined ? String(initialData.reorderLevel) : '10',
           costPerUnit: initialData.costPerUnit !== undefined ? String(initialData.costPerUnit) : '0',
-          outletId: String(initialData.outletId || defaultOutletId || '4'),
+          outletId: (initialData.storeType === 'CentralWarehouse' || initialData.warehouseId || !initialData.outletId)
+            ? 'CENTRAL'
+            : String(initialData.outletId),
           batchNumber: initialData.batchNumber || '',
           expiryDate: initialData.expiryDate ? initialData.expiryDate.split('T')[0] : '',
           status: initialData.status || 'In Stock'
@@ -67,7 +69,7 @@ export const InventoryItemModal = ({
           unit: 'kg',
           reorderLevel: '10',
           costPerUnit: '0',
-          outletId: String(defaultOutletId || (outlets.length > 0 ? (outlets[0].outletId || outlets[0].id || '4') : '4')),
+          outletId: String(defaultOutletId || 'CENTRAL'),
           batchNumber: '',
           expiryDate: '',
           status: 'In Stock'
@@ -104,6 +106,7 @@ export const InventoryItemModal = ({
       return;
     }
 
+    const isCentral = formData.outletId === 'CENTRAL' || !formData.outletId;
     const payload = {
       ingredientName: formData.ingredientName.trim(),
       category: formData.category,
@@ -111,7 +114,9 @@ export const InventoryItemModal = ({
       unit: formData.unit,
       reorderLevel: reorder,
       costPerUnit: cost,
-      outletId: Number(formData.outletId) || 1,
+      outletId: isCentral ? null : Number(formData.outletId),
+      warehouseId: isCentral ? 1 : null,
+      storeType: isCentral ? 'CentralWarehouse' : 'KitchenOutlet',
       batchNumber: formData.batchNumber.trim() || null,
       expiryDate: formData.expiryDate ? new Date(formData.expiryDate).toISOString() : null,
       status: qty <= 0 ? 'Out of Stock' : (qty <= reorder ? 'Low Stock' : 'In Stock')
@@ -407,6 +412,7 @@ export const InventoryItemModal = ({
                   boxSizing: 'border-box'
                 }}
               >
+                <option value="CENTRAL">Central Warehouse (Admin Master Store)</option>
                 {outlets.map(out => (
                   <option key={out.outletId || out.id} value={out.outletId || out.id}>
                     {out.name}

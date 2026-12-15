@@ -1,4 +1,4 @@
-﻿using CollegeManagement.API.DTOs.Canteen.Inventory;
+using CollegeManagement.API.DTOs.Canteen.Inventory;
 
 namespace CollegeManagement.API.Services.Interfaces.Canteen
 {
@@ -10,8 +10,8 @@ namespace CollegeManagement.API.Services.Interfaces.Canteen
         Task<InventoryItemDto?> UpdateItemAsync(int id, UpdateInventoryItemDto dto, int campusId, string performedBy);
         Task<bool> DeleteItemAsync(int id, int campusId, string performedBy);
         Task<StockMovementLedgerDto> RecordMovementAsync(RecordStockMovementDto dto, int campusId, string performedBy);
-        Task<IEnumerable<StockMovementLedgerDto>> GetLedgerAsync(int campusId, int? outletId = null);
-        Task<IEnumerable<PurchaseOrderDto>> GetPurchaseOrdersAsync(int campusId, int? outletId = null);
+        Task<IEnumerable<StockMovementLedgerDto>> GetLedgerAsync(int campusId, int? outletId = null, string? storeType = null);
+        Task<IEnumerable<PurchaseOrderDto>> GetPurchaseOrdersAsync(int campusId, int? outletId = null, string? storeType = null);
         Task<PurchaseOrderDto> CreatePurchaseOrderAsync(CreatePurchaseOrderDto dto, int campusId, string performedBy);
         Task<PurchaseOrderDto> UpdatePurchaseOrderStatusAsync(int id, string status, int campusId, string performedBy);
         Task<IEnumerable<SupplierDto>> GetSuppliersAsync(int campusId);

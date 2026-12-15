@@ -1895,7 +1895,7 @@ export default function BoardAcademicYearManagementPage() {
                     />
                     {codeValidationMessage ? <small className="bay-field-error">{codeValidationMessage}</small> : null}
                   </label>
-                  <label>
+                  <label className={`bay-country-field${choosingOtherCountry ? " has-other-country" : ""}`}>
                     <span>
                       Country <b>*</b>
                     </span>
