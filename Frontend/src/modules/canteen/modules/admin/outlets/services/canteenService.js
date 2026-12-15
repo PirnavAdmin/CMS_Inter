@@ -350,58 +350,6 @@ export const canteenService = {
     const response = await apiClient.get(API_ENDPOINTS.OUTLETS.STAFF_OPTIONS);
     const data = response?.data ?? response;
     return Array.isArray(data) ? data : [];
-  },
-
-  assignStaffMember: async (id, staffData) => {
-    const existing = await canteenService.getById(id);
-    if (!existing) throw new Error('Canteen outlet not found.');
-
-    const roleStr = String(staffData?.role || '').trim();
-    const nameStr = String(staffData?.name || '').trim();
-    const currentStaff = Array.isArray(existing.assignedStaff) ? [...existing.assignedStaff] : [];
-
-    const isChefRole = /chef|cook|kitchen/i.test(roleStr);
-    const isCashierRole = /cashier|billing/i.test(roleStr);
-
-    const nextStaff = currentStaff.filter((s) => {
-      if (isChefRole && (s.id === 'STF-CHEF' || /chef|cook|kitchen/i.test(s.role || ''))) return false;
-      if (isCashierRole && (s.id === 'STF-CASH' || /cashier|billing/i.test(s.role || ''))) return false;
-      return true;
-    });
-
-    nextStaff.push({
-      id: isChefRole ? 'STF-CHEF' : isCashierRole ? 'STF-CASH' : `STF-${Date.now()}`,
-      name: nameStr,
-      role: roleStr,
-      phone: staffData?.phone || '',
-      status: 'Active',
-    });
-
-    return canteenService.update(id, {
-      ...existing,
-      assignedChef: isChefRole ? nameStr : existing.assignedChef,
-      assignedCashier: isCashierRole ? nameStr : existing.assignedCashier,
-      assignedStaff: nextStaff,
-    });
-  },
-
-  removeStaffMember: async (id, staffId) => {
-    const existing = await canteenService.getById(id);
-    if (!existing) throw new Error('Canteen outlet not found.');
-
-    const currentStaff = Array.isArray(existing.assignedStaff) ? existing.assignedStaff : [];
-    const target = currentStaff.find((s) => String(s.id) === String(staffId));
-    const nextStaff = currentStaff.filter((s) => String(s.id) !== String(staffId));
-
-    const clearChef = target && (target.id === 'STF-CHEF' || /chef|cook|kitchen/i.test(target.role || ''));
-    const clearCashier = target && (target.id === 'STF-CASH' || /cashier|billing/i.test(target.role || ''));
-
-    return canteenService.update(id, {
-      ...existing,
-      assignedChef: clearChef ? '' : existing.assignedChef,
-      assignedCashier: clearCashier ? '' : existing.assignedCashier,
-      assignedStaff: nextStaff,
-    });
   }
 };
 

@@ -83,6 +83,14 @@ namespace CollegeManagement.API.Models
         [MaxLength(200)]
         public string? Location { get; set; }
 
+        // Audience Targeting ('Student', 'Staff', 'Both') & Staff Type ('All Staff', 'Teaching Staff', 'Non-Teaching Staff')
+        [Required]
+        [MaxLength(20)]
+        public string Audience { get; set; } = "Both";
+
+        [MaxLength(30)]
+        public string? StaffType { get; set; } = "All Staff";
+
         // Publishing Metadata
         public bool IsPublished { get; set; } = false;
 

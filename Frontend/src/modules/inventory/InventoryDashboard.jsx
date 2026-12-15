@@ -17,6 +17,7 @@ import InventoryProfilePage from "./pages/InventoryProfilePage.jsx";
 import InventorySettingsPage from "./pages/InventorySettingsPage.jsx";
 import InventoryLeavePage from "./pages/InventoryLeavePage.jsx";
 import InventoryPayslipsPage from "./pages/InventoryPayslipsPage.jsx";
+import StaffPortalAcademicCalendar from "@/shared/components/ReadOnlyAcademicCalendar/StaffPortalAcademicCalendar.jsx";
 import "@/modules/admin/AdminInventory/InventoryManagement.css";
 import "./InventoryDashboard.css";
 export default function InventoryDashboard() {
@@ -27,6 +28,7 @@ export default function InventoryDashboard() {
         <Routes>
           <Route path="leave" element={<ProtectedRoute requiredModule="staff-leave-management"><InventoryLeavePage /></ProtectedRoute>} />
           <Route path="payslips" element={<ProtectedRoute requiredModule="payroll"><InventoryPayslipsPage /></ProtectedRoute>} />
+          <Route path="academic-calendar" element={<StaffPortalAcademicCalendar />} />
           <Route index element={<InventoryHomePage />} />
           <Route path="items" element={<ProtectedRoute requiredModule="inventory-management"><InventoryItemsPage /></ProtectedRoute>} />
           <Route path="stock-in" element={<ProtectedRoute requiredModule="inventory-management"><InventoryStockInPage /></ProtectedRoute>} />

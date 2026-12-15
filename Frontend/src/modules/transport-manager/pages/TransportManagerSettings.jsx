@@ -83,22 +83,26 @@ function TransportManagerSettingsInner() {
   const [loadingSettings, setLoadingSettings] = useState(false);
   const [savingPreferences, setSavingPreferences] = useState(false);
 
-  // Load Settings from Backend API
+  // Load Settings from local preferences store
   const loadSettings = async () => {
     setLoadingSettings(true);
     try {
-      const res = await apiClient.get(apiEndpoints.faculty.settings);
-      const data = res?.data?.data || res?.data;
-      if (data?.preferences) {
-        setPreferences((prev) => ({
-          ...prev,
-          emailAlerts: data.preferences.emailAlerts ?? prev.emailAlerts ?? true,
-          smsAlerts: data.preferences.smsAlerts ?? prev.smsAlerts ?? false,
-          autoLogoutTimeout: String(data.preferences.autoLogoutTimeout || prev.autoLogoutTimeout || "30"),
-        }));
+      const storageKey = `tm_preferences_${effectiveStaffId}`;
+      const raw = typeof window !== "undefined" ? window.localStorage.getItem(storageKey) : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          setPreferences((prev) => ({
+            ...prev,
+            fitnessAlerts: parsed.fitnessAlerts ?? prev.fitnessAlerts ?? true,
+            unassignedReminders: parsed.unassignedReminders ?? prev.unassignedReminders ?? true,
+            routeDispatchAlerts: parsed.routeDispatchAlerts ?? prev.routeDispatchAlerts ?? true,
+            autoLogoutTimeout: String(parsed.autoLogoutTimeout || prev.autoLogoutTimeout || "30"),
+          }));
+        }
       }
     } catch (err) {
-      console.warn("Could not load staff settings from server:", err?.message || err);
+      console.warn("Could not load transport preferences:", err?.message || err);
     } finally {
       setLoadingSettings(false);
     }
@@ -215,13 +219,17 @@ function TransportManagerSettingsInner() {
     e.preventDefault();
     setSavingPreferences(true);
     try {
-      await apiClient.put(apiEndpoints.faculty.updatePreferences, {
-        emailAlerts: !!preferences.emailAlerts,
-        smsAlerts: !!preferences.smsAlerts,
-        autoLogoutTimeout: String(preferences.autoLogoutTimeout || "30"),
-      });
+      const storageKey = `tm_preferences_${effectiveStaffId}`;
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(storageKey, JSON.stringify({
+          fitnessAlerts: !!preferences.fitnessAlerts,
+          unassignedReminders: !!preferences.unassignedReminders,
+          routeDispatchAlerts: !!preferences.routeDispatchAlerts,
+          autoLogoutTimeout: String(preferences.autoLogoutTimeout || "30"),
+        }));
+      }
     } catch (err) {
-      console.warn("Could not save preferences to server:", err);
+      console.warn("Could not save transport preferences:", err);
     }
 
     setSavingPreferences(false);

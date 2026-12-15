@@ -9,6 +9,7 @@ const NonTeachingAttendance = lazy(() => import("./pages/NonTeachingAttendance.j
 const NonTeachingLeave = lazy(() => import("./pages/NonTeachingLeave.jsx"));
 const NonTeachingTasks = lazy(() => import("./pages/NonTeachingTasks.jsx"));
 const NonTeachingAnnouncements = lazy(() => import("./pages/NonTeachingAnnouncements.jsx"));
+const NonTeachingAcademicCalendar = lazy(() => import("./pages/NonTeachingAcademicCalendar.jsx"));
 const NonTeachingPayslip = lazy(() => import("./pages/NonTeachingPayslip.jsx"));
 const NonTeachingDepartment = lazy(() => import("./pages/NonTeachingDepartment.jsx"));
 const NonTeachingSupport = lazy(() => import("./pages/NonTeachingSupport.jsx"));
@@ -105,6 +106,14 @@ export default function NonTeachingPortalRoutes() {
                 <NonTeachingAnnouncements />
               </Suspense>
             </ProtectedRoute>
+          }
+        />
+        <Route
+          path="academic-calendar"
+          element={
+            <Suspense fallback={<PortalLoadingFallback />}>
+              <NonTeachingAcademicCalendar />
+            </Suspense>
           }
         />
         <Route

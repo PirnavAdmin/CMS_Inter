@@ -7,6 +7,8 @@ using System.Threading.Tasks;
 using CollegeManagement.API.DTOs.AcademicCalendar;
 using CollegeManagement.API.Filters;
 using CollegeManagement.API.Helpers;
+using CollegeManagement.API.Repositories.Interfaces;
+using CollegeManagement.API.Services.Implementations;
 using CollegeManagement.API.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors;
@@ -27,17 +29,69 @@ namespace CollegeManagement.API.Controllers.V1
         private readonly ILogger<AcademicCalendarController> _logger;
         private readonly IJwtTokenHelper _jwtTokenHelper;
         private readonly IRealtimeEventService? _realtimeEventService;
+        private readonly IPermissionRepository? _permissionRepository;
 
         public AcademicCalendarController(
             IAcademicCalendarService calendarService,
             ILogger<AcademicCalendarController> logger,
             IJwtTokenHelper jwtTokenHelper,
-            IRealtimeEventService? realtimeEventService = null)
+            IRealtimeEventService? realtimeEventService = null,
+            IPermissionRepository? permissionRepository = null)
         {
             _calendarService = calendarService;
             _logger = logger;
             _jwtTokenHelper = jwtTokenHelper;
             _realtimeEventService = realtimeEventService;
+            _permissionRepository = permissionRepository;
+        }
+
+        private async Task<(string? AudienceScope, bool PublishedOnly)> ResolveCallerContextAsync()
+        {
+            if (User.IsInRole("Super Admin")
+                || User.IsInRole("Admin")
+                || User.IsInRole("Principal")
+                || User.HasClaim(c => (c.Type == ClaimTypes.Role || c.Type == "role")
+                    && (c.Value == "Super Admin" || c.Value == "Admin" || c.Value == "Principal")))
+            {
+                return (null, false);
+            }
+
+            int? userId = GetCurrentUserId();
+            if (userId.HasValue && userId.Value > 0)
+            {
+                var scope = await _calendarService.GetUserCalendarAudienceScopeAsync(userId.Value);
+                if (string.Equals(scope, "Admin", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (null, false);
+                }
+
+                if (_permissionRepository != null)
+                {
+                    bool canManage = await _permissionRepository.HasModulePermissionAsync(userId.Value, "academic-calendar", "add")
+                        || await _permissionRepository.HasModulePermissionAsync(userId.Value, "academic-calendar", "edit");
+                    if (canManage)
+                    {
+                        return (null, false);
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(scope))
+                {
+                    return (scope, true);
+                }
+            }
+
+            if (User.IsInRole("Student") || User.IsInRole("Parent"))
+            {
+                return ("Student", true);
+            }
+
+            if (User.IsInRole("Faculty") || User.IsInRole("Teacher") || User.IsInRole("Teaching Staff") || User.IsInRole("HOD") || User.IsInRole("Dean"))
+            {
+                return ("Teaching", true);
+            }
+
+            return ("Non-Teaching", true);
         }
 
         private void PublishCalendarChange(string action, int? campusId = null, string? entityId = null)
@@ -89,6 +143,14 @@ namespace CollegeManagement.API.Controllers.V1
                         page = filter.Page,
                         pageSize = filter.PageSize
                     });
+                }
+
+                var (audienceScope, publishedOnly) = await ResolveCallerContextAsync();
+                filter.AudienceScope = audienceScope;
+                filter.PublishedOnly = publishedOnly;
+                if (publishedOnly)
+                {
+                    filter.Status = "Published";
                 }
 
                 var (items, totalCount, totalPages) = await _calendarService.GetPagedEventsAsync(filter);
@@ -154,7 +216,8 @@ namespace CollegeManagement.API.Controllers.V1
                     });
                 }
 
-                var items = await _calendarService.GetEventsByRangeAsync(start, end, boardId, academicYearId, campusId, academicLevelId, groupId);
+                var (audienceScope, publishedOnly) = await ResolveCallerContextAsync();
+                var items = await _calendarService.GetEventsByRangeAsync(start, end, boardId, academicYearId, campusId, academicLevelId, groupId, audienceScope, publishedOnly);
                 if (IsTenantCollege())
                 {
                     items = items.Where(e => e.CampusId.HasValue && e.CampusId.Value > 0 && (!campusId.HasValue || e.CampusId == campusId)).ToList();
@@ -199,7 +262,8 @@ namespace CollegeManagement.API.Controllers.V1
                     });
                 }
 
-                var metrics = await _calendarService.GetMetricsAsync(academicYearId, boardId, campusId);
+                var (audienceScope, publishedOnly) = await ResolveCallerContextAsync();
+                var metrics = await _calendarService.GetMetricsAsync(academicYearId, boardId, campusId, audienceScope, publishedOnly);
                 return Ok(new
                 {
                     success = true,
@@ -241,7 +305,8 @@ namespace CollegeManagement.API.Controllers.V1
                     });
                 }
 
-                var items = await _calendarService.GetUpcomingEventsAsync(academicYearId, boardId, campusId, count);
+                var (audienceScope, publishedOnly) = await ResolveCallerContextAsync();
+                var items = await _calendarService.GetUpcomingEventsAsync(academicYearId, boardId, campusId, count, audienceScope, publishedOnly);
                 if (IsTenantCollege())
                 {
                     items = items.Where(e => e.CampusId.HasValue && e.CampusId.Value > 0 && (!campusId.HasValue || e.CampusId == campusId)).ToList();
@@ -281,6 +346,22 @@ namespace CollegeManagement.API.Controllers.V1
                         success = false,
                         message = $"Event #{id} not found."
                     });
+                }
+
+                var (audienceScope, publishedOnly) = await ResolveCallerContextAsync();
+                if (publishedOnly && (!item.IsPublished || !item.Status.Equals("Published", StringComparison.OrdinalIgnoreCase)))
+                {
+                    return NotFound(new
+                    {
+                        success = false,
+                        message = $"Event #{id} not found."
+                    });
+                }
+
+                if (!string.IsNullOrWhiteSpace(audienceScope)
+                    && !AcademicCalendarService.IsVisibleForAudienceScope(item.Audience, item.StaffType, audienceScope))
+                {
+                    return Forbid();
                 }
 
                 return Ok(new
@@ -333,6 +414,14 @@ namespace CollegeManagement.API.Controllers.V1
                     data = result
                 });
             }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = ex.Message
+                });
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to create academic calendar event with title: {Title}", dto.Title);
@@ -380,6 +469,14 @@ namespace CollegeManagement.API.Controllers.V1
                     success = true,
                     message = "Event updated successfully.",
                     data = result
+                });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new
+                {
+                    success = false,
+                    message = ex.Message
                 });
             }
             catch (Exception ex)
@@ -478,6 +575,14 @@ namespace CollegeManagement.API.Controllers.V1
         {
             try
             {
+                var (audienceScope, publishedOnly) = await ResolveCallerContextAsync();
+                filter.AudienceScope = audienceScope;
+                filter.PublishedOnly = publishedOnly;
+                if (publishedOnly)
+                {
+                    filter.Status = "Published";
+                }
+
                 var bytes = await _calendarService.ExportCsvAsync(filter);
                 string filename = $"AcademicCalendar_{DateTime.UtcNow:yyyyMMdd_HHmmss}.csv";
                 return File(bytes, "text/csv", filename);

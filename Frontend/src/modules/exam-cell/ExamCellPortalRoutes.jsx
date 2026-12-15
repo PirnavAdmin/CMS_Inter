@@ -16,6 +16,7 @@ import AttendanceTiming from "./pages/AttendanceTimingConfigPage.jsx";
 import Certificates from "./pages/CertificatesPage.jsx";
 import Promotions from "./pages/PromotionPage.jsx";
 import Holidays from "./pages/HolidayManagementPage.jsx";
+import ExamCellAcademicCalendarPage from "./pages/ExamCellAcademicCalendarPage.jsx";
 import Profile from "./pages/Profile.jsx";
 import CheckInOut from "./pages/CheckInOut.jsx";
 import Reports from "./pages/ExamReports.jsx";
@@ -60,6 +61,7 @@ export default function ExamCellPortalRoutes() {
         <Route path="promotions/transfer" element={<ProtectedRoute requiredModule="promotion"><Promotions screen="transfer" /></ProtectedRoute>} />
         <Route path="promotions/history" element={<ProtectedRoute requiredModule="promotion"><Promotions screen="history" /></ProtectedRoute>} />
         <Route path="holidays" element={<ProtectedRoute requiredModule="holiday-management"><Holidays /></ProtectedRoute>} />
+        <Route path="academic-calendar" element={<ExamCellAcademicCalendarPage />} />
         <Route path="profile" element={<ProtectedRoute requiredModule="profile"><Profile /></ProtectedRoute>} />
         <Route path="reports" element={<ProtectedRoute requiredModule="reports-analytics"><Reports /></ProtectedRoute>} />
         <Route path="exam-reports" element={<ProtectedRoute requiredModule="reports-analytics"><Reports /></ProtectedRoute>} />

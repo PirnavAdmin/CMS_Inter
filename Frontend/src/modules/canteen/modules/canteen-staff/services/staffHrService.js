@@ -198,24 +198,140 @@ export const staffHrService = {
     }
   },
 
+  fetchStaffPhotoBlobUrl: async (staffId, rawPhotoPath = '', expectedFile = null) => {
+    const urlsToTry = [];
+    if (staffId) {
+      urlsToTry.push(apiEndpoints.faculty.getPhoto(staffId));
+    }
+    if (rawPhotoPath && typeof rawPhotoPath === 'string') {
+      const cleaned = rawPhotoPath.trim();
+      if (cleaned && !urlsToTry.includes(cleaned)) {
+        if (/^https?:\/\//i.test(cleaned) || cleaned.startsWith('/')) {
+          urlsToTry.push(cleaned);
+        } else {
+          urlsToTry.push(`/${cleaned.replace(/^~\//, '').replace(/\\/g, '/')}`);
+        }
+      }
+    }
+
+    for (let i = 0; i < urlsToTry.length; i += 1) {
+      try {
+        const res = await apiClient.get(urlsToTry[i], {
+          responseType: 'blob',
+          params: { _photoVersion: `${Date.now()}-${i}` },
+          skipGlobalLoader: true,
+          skipErrorLog: true,
+        });
+        const blob = res?.data;
+        const mime = String(blob?.type || '').toLowerCase();
+        if (!(blob instanceof Blob) || blob.size === 0 || (mime && !mime.startsWith('image/'))) {
+          continue;
+        }
+        if (expectedFile && expectedFile instanceof Blob) {
+          const [stored, uploaded] = await Promise.all([blob.arrayBuffer(), expectedFile.arrayBuffer()]);
+          const a = new Uint8Array(stored);
+          const b = new Uint8Array(uploaded);
+          if (a.length !== b.length || a.some((byte, idx) => byte !== b[idx])) {
+            continue;
+          }
+        }
+        return URL.createObjectURL(blob);
+      } catch {
+        // try next candidate
+      }
+    }
+    return '';
+  },
+
   uploadMyPhoto: async (file, staffId) => {
+    if (!staffId) {
+      throw new Error('Staff profile ID is required before uploading a photo.');
+    }
     const formData = new FormData();
-    formData.append('file', file);
-    if (staffId) formData.append('staffId', String(staffId));
-    const res = await apiClient.post(apiEndpoints.faculty.uploadPhoto, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
-    return unwrap(res);
+    formData.append('StaffId', String(staffId));
+    formData.append('Photo', file);
+    const res = await apiClient.post(apiEndpoints.faculty.uploadPhoto, formData);
+    const body = res?.data;
+    const saved = unwrap(res);
+    if (
+      [body, saved].some(
+        (r) =>
+          (r?.status ?? r?.Status) === false ||
+          (r?.success ?? r?.Success) === false
+      )
+    ) {
+      throw new Error(body?.message || body?.Message || 'Photo upload failed.');
+    }
+
+    const savedPath =
+      saved?.photoPath ??
+      saved?.PhotoPath ??
+      saved?.photoUrl ??
+      saved?.PhotoUrl ??
+      saved?.profilePhoto ??
+      saved?.ProfilePhoto ??
+      '';
+
+    if (!savedPath) {
+      // Double-check whether the server actually persisted the photo bytes before reporting success.
+      const verifiedUrl = await staffHrService.fetchStaffPhotoBlobUrl(staffId, '', file);
+      if (!verifiedUrl) {
+        throw new Error('The server did not confirm saving the profile photo. Please try again.');
+      }
+      return { ...(typeof saved === 'object' ? saved : {}), verifiedBlobUrl: verifiedUrl };
+    }
+
+    return saved;
+  },
+
+  removeMyPhoto: async (staffId) => {
+    if (!staffId) {
+      throw new Error('Staff profile ID is required to remove the profile photo.');
+    }
+    try {
+      const delRes = await apiClient.delete(apiEndpoints.faculty.getPhoto(staffId), { skipErrorLog: true });
+      const body = delRes?.data;
+      if ((body?.success ?? body?.Success ?? body?.status ?? body?.Status) !== false) {
+        return { deletedOnServer: true };
+      }
+    } catch (err) {
+      const st = err?.response?.status;
+      if (st === 401 || st === 403) {
+        throw err;
+      }
+    }
+
+    try {
+      const draftRes = await apiClient.post(
+        apiEndpoints.faculty.saveProfileDraft(staffId),
+        {
+          sectionName: 'Personal',
+          personal: {
+            photoPath: '',
+            photoUrl: '',
+            profilePhoto: '',
+            removePhoto: true,
+          },
+        },
+        { skipErrorLog: true }
+      );
+      const body = draftRes?.data;
+      if ((body?.status ?? body?.Status ?? body?.success ?? body?.Success) !== false) {
+        return { deletedOnServer: true };
+      }
+    } catch (err) {
+      const st = err?.response?.status;
+      if (st === 401 || st === 403) {
+        throw err;
+      }
+    }
+
+    return { deletedOnServer: false };
   },
 
   fetchStaffSettings: async () => {
     const res = await apiClient.get(apiEndpoints.faculty.settings, { skipErrorLog: true });
     return unwrap(res) || {};
-  },
-
-  updateStaffPreferences: async (payload) => {
-    const res = await apiClient.put(apiEndpoints.faculty.updatePreferences, payload);
-    return unwrap(res);
   },
 
   changeMyPassword: async (payload) => {

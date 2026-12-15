@@ -153,10 +153,10 @@ export const KitchenRequestsTable = ({
         }
 
         if (isReceived) {
-          const label = isWarehouseScope ? 'Received' : 'Completed';
+          const label = isWarehouseScope ? 'Received by Outlet' : 'Completed';
           return <StatusBadge status="Completed" label={label} size="sm" />;
         } else if (isIssued) {
-          const label = isWarehouseScope ? 'Dispatched' : 'Approved';
+          const label = isWarehouseScope ? 'Dispatched (In Transit)' : 'Approved';
           return <StatusBadge status="Ready for Pickup" label={label} size="sm" />;
         }
 

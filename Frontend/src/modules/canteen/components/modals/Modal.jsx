@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
@@ -12,7 +12,7 @@ export const Modal = ({
   respectNavbar = false,
   maxWidth = '540px'
 }) => {
-  const [bounds, setBounds] = useState({ top: 64, left: 0 });
+  const [bounds, setBounds] = useState({ top: 0, left: 0 });
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -49,13 +49,13 @@ export const Modal = ({
     };
   }, [isOpen, onClose]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen || !respectNavbar || typeof window === 'undefined') return undefined;
 
     const measureBounds = () => {
       const topbar = document.querySelector('.cms-topbar');
       const mainEl = document.querySelector('.cms-main') || document.querySelector('.cms-content');
-      const top = topbar ? Math.max(0, Math.ceil(topbar.getBoundingClientRect().bottom)) : 64;
+      const top = topbar ? Math.max(0, Math.ceil(topbar.getBoundingClientRect().bottom)) : 0;
       const left = mainEl ? Math.max(0, Math.floor(mainEl.getBoundingClientRect().left)) : 0;
       setBounds((prev) => (prev.top === top && prev.left === left ? prev : { top, left }));
     };
@@ -134,7 +134,8 @@ export const Modal = ({
           boxShadow: 'var(--shadow-modal)',
           width: '100%',
           maxWidth,
-          maxHeight: respectNavbar ? `calc(100dvh - ${bounds.top + 24}px)` : '90vh',
+          maxHeight: respectNavbar ? '100%' : '90vh',
+          marginBlock: 'auto',
           display: 'flex',
           flexDirection: 'column',
           zIndex: respectNavbar ? 1 : 1001,

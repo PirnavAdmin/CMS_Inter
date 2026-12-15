@@ -61,6 +61,10 @@ public class ChatTurnDto
 public class ChatMessageResponseDto
 {
     public string SessionId { get; set; } = string.Empty;
+    public long? UserMessageId { get; set; }
+    public long? AssistantMessageId { get; set; }
+    public DateTime? UserCreatedAt { get; set; }
+    public DateTime? AssistantCreatedAt { get; set; }
     public string Reply { get; set; } = string.Empty;
     public string ResolvedRole { get; set; } = string.Empty;
     public bool UsedAiModel { get; set; }
@@ -115,6 +119,13 @@ public class ChatSessionSummaryDto
 public class ChatSessionPinRequestDto
 {
     public bool IsPinned { get; set; }
+}
+
+public class ChatSessionRenameRequestDto
+{
+    [Required]
+    [MaxLength(160)]
+    public string Title { get; set; } = string.Empty;
 }
 
 public class EnhanceImagePromptRequestDto

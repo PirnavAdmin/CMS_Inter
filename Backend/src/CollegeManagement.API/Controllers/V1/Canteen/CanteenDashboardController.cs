@@ -3,12 +3,14 @@ using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Canteen.Dashboard;
 using CollegeManagement.API.Helpers.Canteen;
 using CollegeManagement.API.Services.Interfaces.Canteen;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CollegeManagement.API.Controllers.V1.Canteen
 {
     [ApiController]
     [ApiVersion("1.0")]
+    [Authorize(Policy = "RequireCanteenStaffOrAdmin")]
     [Route("api/v{version:apiVersion}/canteen-dashboard")]
     public class CanteenDashboardController : ControllerBase
     {

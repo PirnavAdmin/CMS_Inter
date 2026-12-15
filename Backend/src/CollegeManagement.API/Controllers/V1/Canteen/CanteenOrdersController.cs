@@ -5,11 +5,13 @@ using CollegeManagement.API.Helpers.Canteen;
 using CollegeManagement.API.Services.Interfaces.Canteen;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace CollegeManagement.API.Controllers.V1.Canteen
 {
     [ApiController]
     [ApiVersion("1.0")]
+    [Authorize]
     [Route("api/v{version:apiVersion}/canteen-orders")]
     public class CanteenOrdersController : ControllerBase
     {
@@ -120,6 +122,25 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             if (order == null)
             {
                 return NotFound(CanteenApiResponse<string>.ErrorResponse($"Order with ID {id} was not found."));
+            }
+            var role = User.ResolveUserRole();
+            bool isPrivileged = role.Contains("Admin", StringComparison.OrdinalIgnoreCase) ||
+                                role.Contains("Manager", StringComparison.OrdinalIgnoreCase) ||
+                                role.Contains("Cashier", StringComparison.OrdinalIgnoreCase) ||
+                                role.Contains("Chef", StringComparison.OrdinalIgnoreCase) ||
+                                role.Contains("Canteen", StringComparison.OrdinalIgnoreCase);
+            if (!isPrivileged)
+            {
+                var currentUserId = User.ResolveUserId();
+                var ownerUserId = await _dbContext.CanteenOrders
+                    .AsNoTracking()
+                    .Where(o => o.OrderId == id)
+                    .Select(o => o.UserId)
+                    .FirstOrDefaultAsync();
+                if (ownerUserId.HasValue && currentUserId > 0 && ownerUserId.Value != currentUserId)
+                {
+                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You are not authorized to view this order."));
+                }
             }
             return Ok(CanteenApiResponse<OrderDto>.SuccessResponse(order));
         }
@@ -232,6 +253,19 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                     !role.Contains("Cashier", StringComparison.OrdinalIgnoreCase) &&
                     !role.Contains("Chef", StringComparison.OrdinalIgnoreCase) &&
                     !role.Contains("Canteen", StringComparison.OrdinalIgnoreCase);
+                if (isCustomerSelfCancel)
+                {
+                    var currentUserId = User.ResolveUserId();
+                    var ownerUserId = await _dbContext.CanteenOrders
+                        .AsNoTracking()
+                        .Where(o => o.OrderId == id)
+                        .Select(o => o.UserId)
+                        .FirstOrDefaultAsync();
+                    if (ownerUserId.HasValue && currentUserId > 0 && ownerUserId.Value != currentUserId)
+                    {
+                        return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You can only cancel your own orders."));
+                    }
+                }
                 var updated = await _orderService.CancelOrderAsync(id, dto, campusId, userName, isCustomerSelfCancel);
                 return Ok(CanteenApiResponse<OrderDto>.SuccessResponse(updated, "Order cancelled successfully."));
             }
@@ -275,6 +309,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         }
 
         [HttpDelete("{id}")]
+        [Authorize(Policy = "RequireCanteenAdmin")]
         public async Task<IActionResult> Delete(string id)
         {
             var campusId = User.ResolveCampusId(Request);
@@ -287,6 +322,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         }
 
         [HttpDelete("cleanup/test-orders")]
+        [Authorize(Policy = "RequireCanteenAdmin")]
         public async Task<IActionResult> DeleteTestOrders()
         {
             var campusId = User.ResolveCampusId(Request);

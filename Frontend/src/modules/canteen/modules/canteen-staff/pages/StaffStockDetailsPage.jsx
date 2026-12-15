@@ -224,6 +224,7 @@ export const StaffStockDetailsPage = () => {
         onClose={() => !wasteLoading && setShowWasteModal(false)}
         title={`Record Disposal: ${item.ingredientName}`}
         maxWidth="420px"
+        respectNavbar
       >
         <form onSubmit={handleRecordWaste} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div>

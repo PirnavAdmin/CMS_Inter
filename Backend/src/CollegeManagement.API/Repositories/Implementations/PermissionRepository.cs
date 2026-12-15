@@ -352,6 +352,8 @@ namespace CollegeManagement.API.Repositories.Implementations
                 { "section-room", "Section & Room" },
                 { "timetable", "Timetable" },
                 { "holiday-management", "Holiday Management" },
+                { "academic-calendar", "Holiday Management" },
+                { "academic_calendar", "Holiday Management" },
                 { "student-admission", "Student Admission" },
                 { "student-management", "Student Management" },
                 { "section-allocation", "Section Allocation" },

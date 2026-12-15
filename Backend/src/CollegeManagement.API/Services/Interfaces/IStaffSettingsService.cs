@@ -7,6 +7,5 @@ namespace CollegeManagement.API.Services.Interfaces
     {
         Task<StaffSettingsResponseDto?> GetSettingsAsync(int staffId);
         Task<bool> UpdateProfileSettingsAsync(int staffId, StaffProfileSettingsUpdateRequestDto request);
-        Task<bool> UpdatePreferencesAsync(int staffId, StaffPreferencesUpdateRequestDto request);
     }
 }

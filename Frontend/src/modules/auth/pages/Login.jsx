@@ -143,18 +143,22 @@ export default function Login() {
         return;
       }
 
-      // Non-blocking bounded permissions + staff profile hydration (max 2.5s)
-      // so role/designation-specific portals (e.g. Canteen Chef -> /canteen-staff-dashboard) resolve immediately on login.
+      // Non-blocking bounded permissions + staff profile hydration (max 7s, with 1 retry on /staff/me)
+      // so role/designation-specific portals (e.g. Canteen Chef -> /canteen-staff-dashboard) resolve reliably even on slow networks.
       const needsStaffProfile = Boolean(
         !result.user?.isAdmin &&
           (!result.user?.designation || !result.user?.department) &&
           (result.user?.staffId || /staff|non.?teach/i.test(String(result.user?.role || "")))
       );
       try {
-        const timeoutPromise = new Promise((resolve) => setTimeout(() => resolve(null), 2500));
+        const timeoutPromise = new Promise((resolve) => setTimeout(() => resolve(null), 7000));
         const permsPromise = getCurrentUserPermissions().catch(() => null);
+        const fetchStaffProfileWithRetry = () =>
+          apiClient
+            .get("/api/v1/staff/me", { skipErrorLog: true })
+            .catch(() => apiClient.get("/api/v1/staff/me", { skipErrorLog: true }).catch(() => null));
         const staffProfilePromise = needsStaffProfile
-          ? apiClient.get("/api/v1/staff/me", { skipErrorLog: true }).catch(() => null)
+          ? fetchStaffProfileWithRetry()
           : Promise.resolve(null);
 
         const settled = await Promise.race([
@@ -173,6 +177,7 @@ export default function Login() {
           if (profileData && typeof profileData === "object") {
             result.user = {
               ...result.user,
+              staffId: result.user.staffId || profileData.staffId || profileData.id || null,
               employeeId: result.user.employeeId || profileData.employeeId || null,
               designation:
                 result.user.designation ||
@@ -195,6 +200,8 @@ export default function Login() {
                 profileData.department ||
                 "",
               staffType: result.user.staffType || profileData.staffType || null,
+              campusId: result.user.campusId || profileData.campusId || undefined,
+              campusName: result.user.campusName || profileData.campusName || undefined,
               outletId: result.user.outletId || profileData.outletId || undefined,
               outletName: result.user.outletName || profileData.outletName || undefined,
             };

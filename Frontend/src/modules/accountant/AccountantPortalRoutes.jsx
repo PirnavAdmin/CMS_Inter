@@ -13,6 +13,7 @@ import ReimbursementPage from "@/modules/admin/AdminReimbursements/Reimbursement
 import AccountantMyAttendance from "./pages/AccountantMyAttendance.jsx";
 import AccountantLeave from "./pages/AccountantLeave.jsx";
 import AccountantHolidays from "./pages/AccountantHolidays.jsx";
+import AccountantAcademicCalendar from "./pages/AccountantAcademicCalendar.jsx";
 import AccountantSettingsPage from "./pages/AccountantSettingsPage.jsx";
 import PaymentGatewayConfigPage from "@/modules/admin/AdminSettings/PaymentGatewayConfigPage.jsx";
 import { useEffectivePermissions } from "@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js";
@@ -67,6 +68,7 @@ export default function AccountantPortalRoutes() {
         <Route path="my-attendance" element={<AccountantPermissionRoute moduleKey="staff-attendance" screenKey="my-attendance" moduleName="My Attendance"><AccountantMyAttendance /></AccountantPermissionRoute>} />
         <Route path="leave" element={<AccountantPermissionRoute moduleKey="staff-leave-management" screenKey="staff-leave" moduleName="Staff Leave"><AccountantLeave /></AccountantPermissionRoute>} />
         <Route path="holidays" element={<AccountantPermissionRoute moduleKey="holiday-management" moduleName="Holidays"><AccountantHolidays /></AccountantPermissionRoute>} />
+        <Route path="academic-calendar" element={<AccountantAcademicCalendar />} />
         <Route path="settings" element={<AccountantPermissionRoute moduleKey="settings" moduleName="Settings"><AccountantSettingsPage /></AccountantPermissionRoute>} />
         <Route path="settings/payment-gateway" element={<AccountantPermissionRoute moduleKey="settings" screenKey="payment-gateway" moduleName="Payment Gateway Settings"><PaymentGatewayConfigPage embedded /></AccountantPermissionRoute>} />
         <Route path="*" element={<Navigate to="/accountant-dashboard" replace />} />

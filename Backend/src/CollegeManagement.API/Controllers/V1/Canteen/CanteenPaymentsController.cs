@@ -125,7 +125,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         /// <summary>
         /// Verifies and settles payment for online card/net banking or UPI transactions.
         /// </summary>
-        [AllowAnonymous]
+        [Authorize(Policy = "RequireCanteenStaffOrAdmin")]
         [HttpPost("verify")]
         public async Task<IActionResult> Verify([FromBody] VerifyPaymentRequestDto dto)
         {
@@ -134,13 +134,8 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 return BadRequest(CanteenApiResponse<string>.ErrorResponse("Order ID is required."));
             }
 
-            var campusId = User.Identity?.IsAuthenticated == true ? User.ResolveCampusId(Request) : 1;
+            var campusId = User.ResolveCampusId(Request);
             var order = await _orderRepository.GetByIdAsync(dto.OrderId, campusId);
-
-            if (order == null)
-            {
-                order = await _orderRepository.GetByIdAsync(dto.OrderId, 0);
-            }
 
             if (order == null)
             {

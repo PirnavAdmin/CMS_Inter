@@ -204,93 +204,115 @@ namespace CollegeManagement.API.Services.Implementations
 
                 _logger.LogInformation("PublishEventNotificationsAsync: Resolving audience for Event #{EventId} ('{Title}')", eventId, calendarEvent.Title);
 
-                // 1. Resolve Matching Students
-                var studentsQuery = _context.Students.AsNoTracking()
-                    .Where(s => (s.CampusId != null || s.BoardId != null));
-
-                if (calendarEvent.BoardId > 0)
-                    studentsQuery = studentsQuery.Where(s => s.BoardId == calendarEvent.BoardId);
-
-                if (calendarEvent.AcademicYearId > 0)
-                    studentsQuery = studentsQuery.Where(s => s.AcademicYearId == calendarEvent.AcademicYearId);
-
-                if (calendarEvent.CampusId.HasValue && calendarEvent.CampusId > 0)
-                    studentsQuery = studentsQuery.Where(s => s.CampusId == calendarEvent.CampusId.Value);
-
-                if (calendarEvent.AcademicLevelId.HasValue && calendarEvent.AcademicLevelId > 0)
-                    studentsQuery = studentsQuery.Where(s => s.AcademicLevelId == calendarEvent.AcademicLevelId.Value);
-
-                if (calendarEvent.GroupId.HasValue && calendarEvent.GroupId > 0)
-                    studentsQuery = studentsQuery.Where(s => s.GroupId == calendarEvent.GroupId.Value);
-
-                if (calendarEvent.ProgramId.HasValue && calendarEvent.ProgramId > 0)
-                    studentsQuery = studentsQuery.Where(s => s.ProgramId == calendarEvent.ProgramId.Value);
-
-                if (calendarEvent.SectionId.HasValue && calendarEvent.SectionId > 0)
-                    studentsQuery = studentsQuery.Where(s => s.SectionId == calendarEvent.SectionId.Value);
-
-                var matchedStudentIds = await studentsQuery
-                    .Select(s => s.StudentId)
-                    .ToListAsync();
-
                 var targetUserIds = new HashSet<int>();
+                var eventAudience = (calendarEvent.Audience ?? "Both").Trim().ToLowerInvariant();
+                bool notifyStudentsAndParents = eventAudience is "" or "both" or "all" or "student";
+                bool notifyStaff = eventAudience is "" or "both" or "all" or "staff";
 
-                // 2. Add Student User Accounts
-                if (matchedStudentIds.Any())
+                if (notifyStudentsAndParents)
                 {
-                    var studentUserIds = await _context.Users.AsNoTracking()
-                        .Where(u => u.IsActive && u.StudentId.HasValue && matchedStudentIds.Contains(u.StudentId.Value))
-                        .Select(u => u.UserId)
+                    // 1. Resolve Matching Students
+                    var studentsQuery = _context.Students.AsNoTracking()
+                        .Where(s => (s.CampusId != null || s.BoardId != null));
+
+                    if (calendarEvent.BoardId > 0)
+                        studentsQuery = studentsQuery.Where(s => s.BoardId == calendarEvent.BoardId);
+
+                    if (calendarEvent.AcademicYearId > 0)
+                        studentsQuery = studentsQuery.Where(s => s.AcademicYearId == calendarEvent.AcademicYearId);
+
+                    if (calendarEvent.CampusId.HasValue && calendarEvent.CampusId > 0)
+                        studentsQuery = studentsQuery.Where(s => s.CampusId == calendarEvent.CampusId.Value);
+
+                    if (calendarEvent.AcademicLevelId.HasValue && calendarEvent.AcademicLevelId > 0)
+                        studentsQuery = studentsQuery.Where(s => s.AcademicLevelId == calendarEvent.AcademicLevelId.Value);
+
+                    if (calendarEvent.GroupId.HasValue && calendarEvent.GroupId > 0)
+                        studentsQuery = studentsQuery.Where(s => s.GroupId == calendarEvent.GroupId.Value);
+
+                    if (calendarEvent.ProgramId.HasValue && calendarEvent.ProgramId > 0)
+                        studentsQuery = studentsQuery.Where(s => s.ProgramId == calendarEvent.ProgramId.Value);
+
+                    if (calendarEvent.SectionId.HasValue && calendarEvent.SectionId > 0)
+                        studentsQuery = studentsQuery.Where(s => s.SectionId == calendarEvent.SectionId.Value);
+
+                    var matchedStudentIds = await studentsQuery
+                        .Select(s => s.StudentId)
                         .ToListAsync();
 
-                    foreach (var uid in studentUserIds) targetUserIds.Add(uid);
-
-                    // 3. Add Mapped Parent User Accounts via Stored Procedure
-                    var conn = _context.Database.GetDbConnection();
-                    if (conn.State != System.Data.ConnectionState.Open)
+                    // 2. Add Student User Accounts
+                    if (matchedStudentIds.Any())
                     {
-                        await conn.OpenAsync();
+                        var studentUserIds = await _context.Users.AsNoTracking()
+                            .Where(u => u.IsActive && u.StudentId.HasValue && matchedStudentIds.Contains(u.StudentId.Value))
+                            .Select(u => u.UserId)
+                            .ToListAsync();
+
+                        foreach (var uid in studentUserIds) targetUserIds.Add(uid);
+
+                        // 3. Add Mapped Parent User Accounts via Stored Procedure
+                        var conn = _context.Database.GetDbConnection();
+                        if (conn.State != System.Data.ConnectionState.Open)
+                        {
+                            await conn.OpenAsync();
+                        }
+                        var activeParentUserIds = (await Dapper.SqlMapper.QueryAsync<int>(
+                            conn,
+                            "sp_GetParentUserIdsForStudents",
+                            new { p_StudentIds = string.Join(",", matchedStudentIds) },
+                            commandType: System.Data.CommandType.StoredProcedure)).ToList();
+
+                        foreach (var uid in activeParentUserIds) targetUserIds.Add(uid);
                     }
-                    var activeParentUserIds = (await Dapper.SqlMapper.QueryAsync<int>(
-                        conn,
-                        "sp_GetParentUserIdsForStudents",
-                        new { p_StudentIds = string.Join(",", matchedStudentIds) },
-                        commandType: System.Data.CommandType.StoredProcedure)).ToList();
-
-                    foreach (var uid in activeParentUserIds) targetUserIds.Add(uid);
                 }
 
-                // 4. Resolve Matching Staff
-                var staffIdQuery = _context.Staffs.AsNoTracking().Where(s => s.Status == "Active");
-
-                if (calendarEvent.CampusId.HasValue && calendarEvent.CampusId > 0)
+                if (notifyStaff)
                 {
-                    var staffInCampus = _context.StaffCampusAssignments.AsNoTracking()
-                        .Where(a => a.CampusId == calendarEvent.CampusId.Value)
-                        .Select(a => a.StaffId);
+                    // 4. Resolve Matching Staff filtered by StaffType ('All Staff', 'Teaching Staff', 'Non-Teaching Staff')
+                    var staffIdQuery = _context.Staffs.AsNoTracking().Where(s => s.Status == "Active");
+                    var staffTypeNorm = (calendarEvent.StaffType ?? "All Staff").Trim().ToLowerInvariant();
+                    if (staffTypeNorm is "teaching" or "teaching staff")
+                    {
+                        staffIdQuery = staffIdQuery.Where(s => s.StaffType == "Teaching");
+                    }
+                    else if (staffTypeNorm is "non-teaching" or "nonteaching" or "non-teaching staff" or "nonteaching staff")
+                    {
+                        staffIdQuery = staffIdQuery.Where(s => s.StaffType == "Non-Teaching");
+                    }
 
-                    staffIdQuery = staffIdQuery.Where(s => s.CampusId == calendarEvent.CampusId.Value || staffInCampus.Contains(s.StaffId));
-                }
+                    if (calendarEvent.CampusId.HasValue && calendarEvent.CampusId > 0)
+                    {
+                        var staffInCampus = _context.StaffCampusAssignments.AsNoTracking()
+                            .Where(a => a.CampusId == calendarEvent.CampusId.Value)
+                            .Select(a => a.StaffId);
 
-                if (calendarEvent.BoardId > 0)
-                {
-                    var staffInBoard = _context.StaffBoardAssignments.AsNoTracking()
-                        .Where(b => b.BoardId == calendarEvent.BoardId)
-                        .Select(b => b.StaffId);
+                        staffIdQuery = staffIdQuery.Where(s => s.CampusId == calendarEvent.CampusId.Value || staffInCampus.Contains(s.StaffId));
+                    }
 
-                    staffIdQuery = staffIdQuery.Where(s => staffInBoard.Contains(s.StaffId));
-                }
+                    if (calendarEvent.BoardId > 0)
+                    {
+                        var staffInBoard = _context.StaffBoardAssignments.AsNoTracking()
+                            .Where(b => b.BoardId == calendarEvent.BoardId)
+                            .Select(b => b.StaffId);
 
-                var matchedStaffIds = await staffIdQuery.Select(s => s.StaffId).ToListAsync();
+                        // Non-Teaching staff generally do not hold board assignments; keep them included when campus matches
+                        staffIdQuery = staffIdQuery.Where(s =>
+                            s.StaffType == "Non-Teaching"
+                            || s.BoardId == calendarEvent.BoardId
+                            || staffInBoard.Contains(s.StaffId));
+                    }
 
-                if (matchedStaffIds.Any())
-                {
-                    var staffUserIds = await _context.Users.AsNoTracking()
-                        .Where(u => u.IsActive && u.StaffId.HasValue && matchedStaffIds.Contains(u.StaffId.Value))
-                        .Select(u => u.UserId)
-                        .ToListAsync();
+                    var matchedStaffIds = await staffIdQuery.Select(s => s.StaffId).ToListAsync();
 
-                    foreach (var uid in staffUserIds) targetUserIds.Add(uid);
+                    if (matchedStaffIds.Any())
+                    {
+                        var staffUserIds = await _context.Users.AsNoTracking()
+                            .Where(u => u.IsActive && u.StaffId.HasValue && matchedStaffIds.Contains(u.StaffId.Value))
+                            .Select(u => u.UserId)
+                            .ToListAsync();
+
+                        foreach (var uid in staffUserIds) targetUserIds.Add(uid);
+                    }
                 }
 
                 // Also notify active Admins scoped to the same college

@@ -39,7 +39,9 @@ export const API_ENDPOINTS = {
   // Slots
   SLOTS: {
     BASE: '/canteen-slots',
-    BY_ID: (id) => `/canteen-slots/${id}`
+    BY_ID: (id) => `/canteen-slots/${id}`,
+    UPDATE_CAPACITY: (id) => `/canteen-slots/${id}/capacity`,
+    TOGGLE_STATUS: (id) => `/canteen-slots/${id}/status`
   },
 
   // Orders
@@ -79,6 +81,7 @@ export const API_ENDPOINTS = {
     STOCK_REQUEST_REJECT: (id) => `/canteen-inventory/stock-requests/${id}/reject`,
     PURCHASE_ORDERS: '/canteen-inventory/purchase-orders',
     PO_UPDATE_STATUS: (id) => `/canteen-inventory/purchase-orders/${id}/status`,
+    PO_RECEIVE: (id) => `/canteen-inventory/purchase-orders/${id}/receive`,
     SUPPLIERS: '/canteen-inventory/suppliers',
     SUPPLIER_BY_ID: (id) => `/canteen-inventory/suppliers/${id}`,
     SUPPLIER_STATUS: (id) => `/canteen-inventory/suppliers/${id}/status`

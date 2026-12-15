@@ -584,6 +584,7 @@ export const StaffAttendancePage = () => {
         onClose={() => !regSubmitting && setRegModal(null)}
         title="Request Attendance Regularization"
         subtitle={regModal ? `${regModal.date} (${regModal.status})` : ''}
+        respectNavbar
       >
         <form onSubmit={handleRegularizeSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div>
