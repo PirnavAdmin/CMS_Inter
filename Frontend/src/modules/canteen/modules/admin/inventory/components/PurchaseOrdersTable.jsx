@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { CheckCircle2, PackageCheck, XCircle, Loader2 } from 'lucide-react';
 import { DataTable } from '../../../../components/tables/DataTable';
 import { StatusBadge } from '../../../../components/common/StatusBadge';
@@ -11,6 +11,15 @@ export const PurchaseOrdersTable = ({
   onUpdateStatus,
   footer
 }) => {
+  const [expandedRows, setExpandedRows] = useState({});
+
+  const toggleRowItems = (rowKey) => {
+    setExpandedRows((prev) => ({
+      ...prev,
+      [rowKey]: !prev[rowKey]
+    }));
+  };
+
   const columns = [
     {
       key: 'poNumber',
@@ -67,26 +76,67 @@ export const PurchaseOrdersTable = ({
     },
     {
       key: 'items',
-      header: 'Line Items',
-      render: (items) => (
-        <div style={{ fontSize: '11px', color: 'var(--text-secondary)', maxWidth: '220px' }}>
-          {items?.map((it, i) => {
-            const name = it.ingredientName || it.name || 'Item';
-            const qty = it.qty || it.quantity || 1;
-            const unit = it.unit || 'units';
-            const price = it.unitPrice || it.price || 0;
-            return (
+      header: 'Items List',
+      render: (items, row) => {
+        const list = Array.isArray(items) ? items : [];
+        if (list.length === 0) {
+          return <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>--</span>;
+        }
+
+        const formattedItems = list.map((it) => {
+          const name = it.ingredientName || it.name || 'Item';
+          const qty = it.qty || it.quantity || 1;
+          const unit = it.unit || 'units';
+          const price = it.unitPrice || it.price || 0;
+          return `${name}: ${qty} ${unit} @ ₹${price}`;
+        });
+
+        const rowKey = row.id || row.poNumber;
+        const isExpanded = Boolean(expandedRows[rowKey]);
+        const hasOverflow = formattedItems.length > 3;
+        const displayedItems = isExpanded ? formattedItems : formattedItems.slice(0, 3);
+
+        return (
+          <div
+            style={{
+              fontSize: '11px',
+              color: 'var(--text-secondary)',
+              maxWidth: '240px',
+              lineHeight: 1.45
+            }}
+          >
+            {displayedItems.map((line, i) => (
               <div
                 key={i}
-                title={`${name}: ${qty} ${unit} @ ₹${price}`}
                 style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
               >
-                {name}: {qty} {unit} @ ₹{price}
+                {line}
               </div>
-            );
-          })}
-        </div>
-      )
+            ))}
+            {hasOverflow && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleRowItems(rowKey);
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  marginTop: '2px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  color: 'var(--color-primary)',
+                  cursor: 'pointer'
+                }}
+              >
+                {isExpanded ? 'Show less' : `... (+${formattedItems.length - 3} more)`}
+              </button>
+            )}
+          </div>
+        );
+      }
     },
     {
       key: 'totalAmount',

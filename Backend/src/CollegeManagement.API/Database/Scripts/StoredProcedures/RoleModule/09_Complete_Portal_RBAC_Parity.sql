@@ -21,6 +21,12 @@ INSERT INTO `ModuleKeyAliases` (`AliasKey`, `CanonicalSubModule`, `CategoryLabel
 ('transport-manager-setup', 'Transport', 'Student', 50),
 ('transport-manager-operations', 'Transport', 'Student', 50),
 ('parent-profile', 'My Profile', 'Overview', 5),
+('parent-syllabus', 'Subject Management', 'Academic', 10),
+('syllabus', 'Subject Management', 'Academic', 10),
+('question-papers', 'Examination', 'Examinations', 150),
+('questionpapers', 'Examination', 'Examinations', 150),
+('student-question-papers', 'Examination', 'Examinations', 150),
+('canteen', 'Canteen Ordering', 'Canteen', 180),
 ('enquiry-management', 'Enquiry Management', 'Student', 15),
 ('enquiries', 'Enquiry Management', 'Student', 15)
 ON DUPLICATE KEY UPDATE
@@ -233,6 +239,7 @@ FROM (
     UNION ALL SELECT 'student-management', 'Student Management'
     UNION ALL SELECT 'attendance', 'Attendance'
     UNION ALL SELECT 'results', 'Results'
+    UNION ALL SELECT 'subject-management', 'Subject Management'
     UNION ALL SELECT 'examination', 'Examination'
     UNION ALL SELECT 'fee-management', 'Fee Management'
     UNION ALL SELECT 'timetable', 'Timetable'
