@@ -84,7 +84,7 @@ const ALPHA_FIELDS = new Set([
   "district",
   "prevSchool",
 ]);
-const TITLE_CASE_FIELDS = new Set(["fatherName", "fatherOccupation", "motherName", "motherOccupation", "guardianName"]);
+const TITLE_CASE_FIELDS = new Set(["firstName", "lastName", "religion", "fatherName", "fatherOccupation", "motherName", "motherOccupation", "guardianName"]);
 const formatPersonText = (value) => String(value ?? "")
   .trim()
   .replace(/\s+/g, " ")
@@ -896,8 +896,8 @@ const steps = [
   {
     title: "Student Details",
     fields: [
-      { name: "firstName", label: "First Name", required: true, gridColumn: "1 / span 1", gridRow: "1" },
-      { name: "lastName", label: "Last Name", required: true, gridColumn: "2 / span 1", gridRow: "1" },
+      { name: "firstName", label: "First Name", required: true, maxLength: 100, gridColumn: "1 / span 1", gridRow: "1" },
+      { name: "lastName", label: "Last Name", required: true, maxLength: 100, gridColumn: "2 / span 1", gridRow: "1" },
       { name: "gender", label: "Gender", type: "select", options: ADMISSION_GENDER_OPTIONS, required: true, gridColumn: "3 / span 1", gridRow: "1" },
       { name: "photo", label: "Student Photo", type: "file", gridColumn: "4 / span 1", gridRow: "1 / span 3" },
       { name: "dob", label: "Date of Birth", type: "date", max: yesterdayISO(), required: true, gridColumn: "1 / span 1", gridRow: "2" },
@@ -906,7 +906,7 @@ const steps = [
       { name: "studentMobileNumber", label: "Student Mobile", type: "tel", gridColumn: "1 / span 1", gridRow: "3" },
       { name: "email", label: "Email", type: "email", gridColumn: "2 / span 1", gridRow: "3" },
       { name: "admittedBy", label: "Admitted By", type: "staffSearch", gridColumn: "3 / span 1", gridRow: "3" },
-      { name: "religion", label: "Religion", gridColumn: "1 / span 1", gridRow: "4" },
+      { name: "religion", label: "Religion", maxLength: 100, gridColumn: "1 / span 1", gridRow: "4" },
       { name: "caste", label: "Caste Category", type: "select", options: ["General", "OBC", "SC", "ST", "EWS"], gridColumn: "2 / span 1", gridRow: "4" },
     ],
   },
@@ -1052,8 +1052,8 @@ const buildAdmissionFormData = (values, { includeFee = true } = {}) => {
   appendIfPresent(formData, "AdmissionDate", toDateTime(values.admissionDate));
   appendIfPresent(formData, "CampusId", values.campus);
   appendReferralFields(formData, values);
-  appendIfPresent(formData, "FirstName", values.firstName);
-  appendIfPresent(formData, "LastName", values.lastName);
+  appendIfPresent(formData, "FirstName", formatPersonText(values.firstName));
+  appendIfPresent(formData, "LastName", formatPersonText(values.lastName));
   appendIfPresent(formData, "Gender", values.gender);
   appendIfPresent(formData, "DateOfBirth", toDateTime(values.dob));
   appendIfPresent(formData, "BloodGroup", values.bloodGroup);
@@ -1065,7 +1065,7 @@ const buildAdmissionFormData = (values, { includeFee = true } = {}) => {
   appendIfPresent(formData, "HallTicketNumber", values.hallTicket);
   appendIfPresent(formData, "AadhaarNumber", values.aadhaar);
   appendIfPresent(formData, "Nationality", values.nationality);
-  appendIfPresent(formData, "Religion", values.religion);
+  appendIfPresent(formData, "Religion", formatPersonText(values.religion));
   appendIfPresent(formData, "Category", values.caste);
   appendIfPresent(formData, "FatherName", formatPersonText(values.fatherName));
   appendIfPresent(formData, "FatherOccupation", formatPersonText(values.fatherOccupation));
