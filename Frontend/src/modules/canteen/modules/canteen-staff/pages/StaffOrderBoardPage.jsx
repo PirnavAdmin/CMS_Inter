@@ -82,12 +82,12 @@ export const StaffOrderBoardPage = () => {
   }, [orders, dateFilter]);
 
   const activeOrders = useMemo(
-    () => dateFilteredOrders.filter((o) => !isStatusCompleted(o.status)),
+    () => dateFilteredOrders.filter((o) => !isStatusCompleted(o.status) && !isStatusCancelled(o.status)),
     [dateFilteredOrders]
   );
 
   const completedOrders = useMemo(
-    () => dateFilteredOrders.filter((o) => isStatusCompleted(o.status)),
+    () => dateFilteredOrders.filter((o) => isStatusCompleted(o.status) || isStatusCancelled(o.status)),
     [dateFilteredOrders]
   );
 
@@ -384,9 +384,9 @@ export const StaffOrderBoardPage = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <History size={18} style={{ color: 'var(--color-primary)' }} />
             <div>
-              <strong style={{ fontSize: '13px', color: 'var(--text-primary)' }}>Order History (Completed Orders)</strong>
+              <strong style={{ fontSize: '13px', color: 'var(--text-primary)' }}>Order History (Completed &amp; Cancelled Orders)</strong>
               <span style={{ fontSize: '12px', color: 'var(--text-muted)', marginLeft: '8px' }}>
-                — Historical completed orders saved in database
+                — Historical completed, cancelled &amp; refunded orders saved in database
               </span>
             </div>
           </div>

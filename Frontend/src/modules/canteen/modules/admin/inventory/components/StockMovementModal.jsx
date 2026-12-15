@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '../../../../components/common/Button';
+import { useAuth } from '../../../../app/providers/AuthProvider';
 
 export const StockMovementModal = ({ isOpen, onClose, item, defaultType = 'Stock Out', loading = false, onRecordMovement }) => {
   const [movementType, setMovementType] = useState(defaultType);
@@ -9,7 +10,8 @@ export const StockMovementModal = ({ isOpen, onClose, item, defaultType = 'Stock
   const [reference, setReference] = useState('');
   const [batchNumber, setBatchNumber] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
-  const performedBy = 'Dr. Rajesh Sharma (Administrator)';
+  const { user } = useAuth();
+  const performedBy = `${user?.fullName || user?.name || user?.email || 'Canteen Administrator'}${user?.role ? ` (${user.role})` : ''}`;
   const [error, setError] = useState('');
 
   useEffect(() => {
