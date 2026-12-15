@@ -31,8 +31,8 @@ export const useInventory = (selectedOutlet = 'ALL') => {
 
       const [itms, ledg, pos, sups, reqs, cItems] = await Promise.all([
         inventoryService.getItems(outletParams),
-        inventoryService.getLedger((isAll || isWarehouse) ? {} : outletParams),
-        inventoryService.getPurchaseOrders((isAll || isWarehouse) ? {} : outletParams),
+        inventoryService.getLedger(isAll ? {} : outletParams),
+        inventoryService.getPurchaseOrders(isAll ? {} : outletParams),
         inventoryService.getSuppliers(),
         inventoryService.getStockRequests(requestParams),
         inventoryService.getItems({ storeType: 'CentralWarehouse' }).catch(() => [])
@@ -94,15 +94,22 @@ export const useInventory = (selectedOutlet = 'ALL') => {
 
   const recordMovement = useCallback(async (movementData) => {
     try {
-      const res = await inventoryService.recordMovement(movementData);
+      const isWarehouse = String(selectedOutlet) === 'CENTRAL' || String(selectedOutlet) === '4' || String(selectedOutlet) === 'WH-01';
+      const scopeParams = isWarehouse
+        ? { storeType: 'CentralWarehouse' }
+        : (selectedOutlet && selectedOutlet !== 'ALL' && Number(selectedOutlet) > 0 ? { outletId: Number(selectedOutlet) } : {});
+      const res = await inventoryService.recordMovement({ ...movementData, scopeParams });
       const ingredient = items.find(i => Number(i.id) === Number(movementData.ingredientId)) || {};
+      const isCentralItem = ingredient.storeType === 'CentralWarehouse' || Boolean(ingredient.warehouseId) || isWarehouse;
 
       const movementEntry = {
         id: res.movement?.id || `mov-${Date.now()}`,
         dateTime: res.movement?.dateTime || res.movement?.createdAt || new Date().toISOString(),
         ingredientName: res.movement?.ingredientName || ingredient.ingredientName || 'Raw Material',
-        outletId: res.movement?.outletId || ingredient.outletId || (selectedOutlet !== 'ALL' ? Number(selectedOutlet) : 1),
-        outletName: res.movement?.outletName || ingredient.outletName || 'Main Canteen',
+        outletId: res.movement?.outletId ?? (isCentralItem ? null : (ingredient.outletId || (selectedOutlet !== 'ALL' ? Number(selectedOutlet) : 1))),
+        warehouseId: res.movement?.warehouseId ?? (isCentralItem ? (ingredient.warehouseId || 1) : null),
+        storeType: res.movement?.storeType || ingredient.storeType || (isCentralItem ? 'CentralWarehouse' : 'KitchenOutlet'),
+        outletName: res.movement?.outletName || ingredient.outletName || (isCentralItem ? 'Central Warehouse (Admin Master Store)' : 'Main Canteen'),
         movementType: movementData.movementType,
         quantity: Number(movementData.quantity),
         unit: res.movement?.unit || ingredient.unit || 'kg',

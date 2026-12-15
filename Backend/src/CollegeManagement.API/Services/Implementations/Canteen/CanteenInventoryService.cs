@@ -270,41 +270,47 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 $"{dto.MovementType} of {dto.Quantity} {item.Unit} on '{item.IngredientName}'. Reason: {dto.Reason}."
             );
 
-            return new StockMovementLedgerDto
-            {
-                Id = createdMovement.MovementId,
-                IngredientId = item.ItemId,
-                IngredientName = item.IngredientName,
-                MovementType = createdMovement.MovementType,
-                Quantity = createdMovement.Quantity,
-                Unit = item.Unit,
-                BatchNumber = createdMovement.BatchNumber,
-                ExpiryDate = createdMovement.ExpiryDate?.ToString("yyyy-MM-dd"),
-                Reference = createdMovement.Reference,
-                Reason = createdMovement.Reason,
-                PerformedBy = createdMovement.PerformedBy,
-                DateTime = createdMovement.DateTime
-            };
+            return MapToLedgerDto(createdMovement, item);
         }
 
-        public async Task<IEnumerable<StockMovementLedgerDto>> GetLedgerAsync(int campusId, int? outletId = null)
+        public async Task<IEnumerable<StockMovementLedgerDto>> GetLedgerAsync(int campusId, int? outletId = null, string? storeType = null)
         {
-            var movements = await _repository.GetLedgerAsync(campusId, outletId);
-            return movements.Select(m => new StockMovementLedgerDto
+            var movements = await _repository.GetLedgerAsync(campusId, outletId, storeType);
+            return movements.Select(m => MapToLedgerDto(m, m.Item)).ToList();
+        }
+
+        private static StockMovementLedgerDto MapToLedgerDto(CanteenStockMovement m, CanteenInventoryItem? item)
+        {
+            var isCentral = item != null && (
+                string.Equals(item.StoreType, "CentralWarehouse", StringComparison.OrdinalIgnoreCase) ||
+                item.WarehouseId.HasValue ||
+                !item.OutletId.HasValue);
+
+            var outletName = item == null
+                ? string.Empty
+                : isCentral
+                    ? (item.Warehouse?.Name ?? "Central Warehouse (Admin Master Store)")
+                    : (item.Outlet?.Name ?? $"Kitchen Outlet #{item.OutletId}");
+
+            return new StockMovementLedgerDto
             {
                 Id = m.MovementId,
                 IngredientId = m.ItemId,
-                IngredientName = m.Item?.IngredientName ?? string.Empty,
+                IngredientName = item?.IngredientName ?? string.Empty,
+                OutletId = isCentral ? null : item?.OutletId,
+                WarehouseId = isCentral ? (item?.WarehouseId ?? 1) : null,
+                StoreType = item?.StoreType ?? (isCentral ? "CentralWarehouse" : "KitchenOutlet"),
+                OutletName = outletName,
                 MovementType = m.MovementType,
                 Quantity = m.Quantity,
-                Unit = m.Item?.Unit ?? "kg",
+                Unit = item?.Unit ?? "kg",
                 BatchNumber = m.BatchNumber,
                 ExpiryDate = m.ExpiryDate?.ToString("yyyy-MM-dd"),
                 Reference = m.Reference,
                 Reason = m.Reason,
                 PerformedBy = m.PerformedBy,
                 DateTime = m.DateTime
-            }).ToList();
+            };
         }
 
         private static List<PurchaseOrderItemDto> ParseItemsJson(string? json)
@@ -321,9 +327,9 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             }
         }
 
-        public async Task<IEnumerable<PurchaseOrderDto>> GetPurchaseOrdersAsync(int campusId, int? outletId = null)
+        public async Task<IEnumerable<PurchaseOrderDto>> GetPurchaseOrdersAsync(int campusId, int? outletId = null, string? storeType = null)
         {
-            var pos = await _repository.GetPurchaseOrdersAsync(campusId, outletId);
+            var pos = await _repository.GetPurchaseOrdersAsync(campusId, outletId, storeType);
             return pos.Select(p => new PurchaseOrderDto
             {
                 Id = p.PurchaseOrderId,
@@ -427,7 +433,11 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 var items = ParseItemsJson(po.ItemsJson);
                 if (items != null && items.Count > 0)
                 {
-                    var existingStockItems = (await _repository.GetItemsAsync(campusId, po.OutletId > 0 ? po.OutletId : null)).ToList();
+                    var isCentralPo = po.WarehouseId.HasValue || po.OutletId == null || po.OutletId <= 0;
+                    var existingStockItems = (await _repository.GetItemsAsync(
+                        campusId,
+                        isCentralPo ? null : po.OutletId,
+                        isCentralPo ? "CentralWarehouse" : "KitchenOutlet")).ToList();
 
                     foreach (var item in items)
                     {
@@ -457,7 +467,9 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                             var newItem = new CanteenInventoryItem
                             {
                                 CampusId = campusId,
-                                OutletId = po.OutletId > 0 ? po.OutletId : 1,
+                                OutletId = isCentralPo ? null : po.OutletId,
+                                WarehouseId = isCentralPo ? (po.WarehouseId ?? 1) : null,
+                                StoreType = isCentralPo ? "CentralWarehouse" : "KitchenOutlet",
                                 IngredientName = targetName,
                                 Category = "Groceries",
                                 AvailableQuantity = (decimal)item.Qty,
@@ -916,7 +928,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             var receivedQty = req.IssuedQuantity ?? req.RequestedQuantity;
 
             // Check if this outlet kitchen already has an inventory item for this ingredient
-            var outletItems = await _repository.GetItemsAsync(campusId, req.OutletId);
+            var outletItems = await _repository.GetItemsAsync(campusId, req.OutletId, "KitchenOutlet");
             var kitchenItem = outletItems.FirstOrDefault(i =>
                 string.Equals(i.IngredientName, req.ItemName, StringComparison.OrdinalIgnoreCase));
 
@@ -952,6 +964,8 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 {
                     CampusId = campusId,
                     OutletId = req.OutletId,
+                    WarehouseId = null,
+                    StoreType = "KitchenOutlet",
                     IngredientName = req.ItemName,
                     Category = req.Category,
                     AvailableQuantity = receivedQty,

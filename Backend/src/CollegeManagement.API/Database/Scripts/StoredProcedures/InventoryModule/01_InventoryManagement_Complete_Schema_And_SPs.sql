@@ -26,10 +26,12 @@ CREATE TABLE IF NOT EXISTS `InventoryCategories` (
     `Description` TEXT NULL,
     `Department` VARCHAR(100) NOT NULL DEFAULT 'Administration',
     `Status` VARCHAR(20) NOT NULL DEFAULT 'Active',
+    `CollegeId` INT NOT NULL DEFAULT 1,
+    `CampusId` INT NULL,
     `CreatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `UpdatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY `UQ_InvCategories_Code` (`Code`),
-    UNIQUE KEY `UQ_InvCategories_Name` (`Name`)
+    UNIQUE KEY `UQ_InvCategories_College_Campus_Code` (`CollegeId`, `CampusId`, `Code`),
+    UNIQUE KEY `UQ_InvCategories_College_Campus_Name` (`CollegeId`, `CampusId`, `Name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 -- 2. Inventory Suppliers
@@ -56,9 +58,11 @@ CREATE TABLE IF NOT EXISTS `InventorySuppliers` (
     `Ifsc` VARCHAR(50) NULL,
     `Notes` TEXT NULL,
     `Status` VARCHAR(20) NOT NULL DEFAULT 'Active',
+    `CollegeId` INT NOT NULL DEFAULT 1,
+    `CampusId` INT NULL,
     `CreatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `UpdatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY `UQ_InvSuppliers_Code` (`Code`)
+    UNIQUE KEY `UQ_InvSuppliers_College_Campus_Code` (`CollegeId`, `CampusId`, `Code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
 -- 3. Supplier Category Mapping (Many-to-Many)
@@ -100,9 +104,11 @@ CREATE TABLE IF NOT EXISTS `InventoryItems` (
     `WarrantyDate` DATE NULL,
     `Status` VARCHAR(20) NOT NULL DEFAULT 'Active',
     `Remarks` TEXT NULL,
+    `CollegeId` INT NOT NULL DEFAULT 1,
+    `CampusId` INT NULL,
     `CreatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `UpdatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-    UNIQUE KEY `UQ_InvItems_Code` (`Code`),
+    UNIQUE KEY `UQ_InvItems_College_Campus_Code` (`CollegeId`, `CampusId`, `Code`),
     KEY `IX_InvItems_Category` (`CategoryId`),
     KEY `IX_InvItems_Supplier` (`SupplierId`),
     CONSTRAINT `FK_InvItems_Category` FOREIGN KEY (`CategoryId`) REFERENCES `InventoryCategories` (`CategoryId`),
@@ -145,8 +151,10 @@ CREATE TABLE IF NOT EXISTS `InventoryTransactions` (
     `PerformedBy` VARCHAR(150) NOT NULL,
     `Remarks` TEXT NULL,
     `CreatedByUserId` INT NULL,
+    `CollegeId` INT NOT NULL DEFAULT 1,
+    `CampusId` INT NULL,
     `CreatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE KEY `UQ_InvTxn_Number` (`TransactionNumber`),
+    UNIQUE KEY `UQ_InvTxn_College_Campus_Number` (`CollegeId`, `CampusId`, `TransactionNumber`),
     KEY `IX_InvTxn_Item_Date` (`ItemId`, `TransactionDate`, `Sequence`),
     KEY `IX_InvTxn_Status` (`Status`),
     CONSTRAINT `FK_InvTxn_Item` FOREIGN KEY (`ItemId`) REFERENCES `InventoryItems` (`ItemId`),
@@ -162,6 +170,8 @@ CREATE TABLE IF NOT EXISTS `InventoryActivities` (
     `ActivityText` VARCHAR(255) NOT NULL,
     `UserId` INT NULL,
     `UserName` VARCHAR(150) NULL,
+    `CollegeId` INT NOT NULL DEFAULT 1,
+    `CampusId` INT NULL,
     `CreatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci;
 
