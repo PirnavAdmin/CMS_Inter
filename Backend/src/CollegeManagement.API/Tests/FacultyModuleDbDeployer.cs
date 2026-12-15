@@ -74,23 +74,7 @@ BEGIN
     SELECT ROW_COUNT() AS AffectedRows;
 END;";
 
-            // 3. sp_UpdateStaffPreferences
-            string spUpdateStaffPreferences = @"
-DROP PROCEDURE IF EXISTS `sp_UpdateStaffPreferences`;
-CREATE PROCEDURE `sp_UpdateStaffPreferences`(
-    IN p_StaffId INT,
-    IN p_PreferencesJson LONGTEXT
-)
-BEGIN
-    UPDATE Staff
-    SET DepartmentSpecificJson = p_PreferencesJson,
-        UpdatedAt = UTC_TIMESTAMP()
-    WHERE Id = p_StaffId;
-
-    SELECT ROW_COUNT() AS AffectedRows;
-END;";
-
-            // 4. sp_GetFacultyEvaluations
+            // 3. sp_GetFacultyEvaluations
             string spGetFacultyEvaluations = @"
 DROP PROCEDURE IF EXISTS `sp_GetFacultyEvaluations`;
 CREATE PROCEDURE `sp_GetFacultyEvaluations`(
@@ -848,7 +832,6 @@ END;";
             {
                 (spGetStaffSettings, "sp_GetStaffSettings"),
                 (spUpdateStaffProfile, "sp_UpdateStaffProfileSettings"),
-                (spUpdateStaffPreferences, "sp_UpdateStaffPreferences"),
                 (spGetFacultyEvaluations, "sp_GetFacultyEvaluations"),
                 (spGetFacultyEvaluationStudents, "sp_GetFacultyEvaluationStudents"),
                 (spSaveFacultyDraftMarks, "sp_SaveFacultyDraftMarks"),

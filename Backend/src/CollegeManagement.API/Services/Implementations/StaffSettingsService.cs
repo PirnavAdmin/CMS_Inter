@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Text.Json;
 using System.Threading.Tasks;
 using CollegeManagement.API.DTOs.Staff;
 using CollegeManagement.API.Repositories.Interfaces;
@@ -30,16 +28,6 @@ namespace CollegeManagement.API.Services.Implementations
         public async Task<bool> UpdateProfileSettingsAsync(int staffId, StaffProfileSettingsUpdateRequestDto request)
         {
             return await _settingsRepository.UpdateProfileSettingsAsync(staffId, request);
-        }
-
-        public async Task<bool> UpdatePreferencesAsync(int staffId, StaffPreferencesUpdateRequestDto request)
-        {
-            var existingSettings = await _settingsRepository.GetSettingsAsync(staffId);
-            Dictionary<string, object> customData = new();
-            customData["preferences"] = request;
-
-            var json = JsonSerializer.Serialize(customData);
-            return await _settingsRepository.UpdatePreferencesAsync(staffId, json);
         }
     }
 }

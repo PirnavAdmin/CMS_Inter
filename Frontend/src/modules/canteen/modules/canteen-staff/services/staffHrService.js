@@ -213,11 +213,6 @@ export const staffHrService = {
     return unwrap(res) || {};
   },
 
-  updateStaffPreferences: async (payload) => {
-    const res = await apiClient.put(apiEndpoints.faculty.updatePreferences, payload);
-    return unwrap(res);
-  },
-
   changeMyPassword: async (payload) => {
     try {
       const res = await authChangePassword(payload);

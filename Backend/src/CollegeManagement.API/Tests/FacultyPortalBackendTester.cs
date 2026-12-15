@@ -68,8 +68,6 @@ namespace CollegeManagement.API.Tests
             {
                 AssertTrue(!string.IsNullOrEmpty(settings.Profile.FullName) || settings.Profile.Id > 0, 
                     "StaffSettings Profile details populated via sp_GetStaffSettings");
-                AssertTrue(settings.Preferences != null, 
-                    "StaffSettings Preferences parsed from CustomFieldsJson");
             }
 
             // Test 2.2: Update Profile
@@ -83,17 +81,6 @@ namespace CollegeManagement.API.Tests
             };
             bool profileUpdated = await settingsService.UpdateProfileSettingsAsync(testStaffId, updateProfileReq);
             AssertTrue(profileUpdated, "StaffSettingsService.UpdateProfileSettingsAsync via sp_UpdateStaffProfileSettings");
-
-            // Test 2.3: Update Preferences
-            var updatePrefReq = new StaffPreferencesUpdateRequestDto
-            {
-                EmailAlerts = true,
-                SmsAlerts = true,
-                TimetableReminder = true,
-                AutoLogoutTimeout = "45"
-            };
-            bool prefUpdated = await settingsService.UpdatePreferencesAsync(testStaffId, updatePrefReq);
-            AssertTrue(prefUpdated, "StaffSettingsService.UpdatePreferencesAsync via sp_UpdateStaffPreferences");
 
             Console.WriteLine("\n--- PHASE 3: EVALUATION REPOSITORY & SERVICE TESTS ---");
             // Test 3.1: Get Faculty Evaluations

@@ -1,6 +1,5 @@
 using System;
 using System.Data;
-using System.Text.Json;
 using System.Threading.Tasks;
 using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Staff;
@@ -38,30 +37,6 @@ namespace CollegeManagement.API.Repositories.Implementations
 
                 if (row == null) return null;
 
-                StaffPreferencesDto preferences = new();
-                string? customFields = row.CustomFieldsJson;
-                if (!string.IsNullOrWhiteSpace(customFields))
-                {
-                    try
-                    {
-                        using var doc = JsonDocument.Parse(customFields);
-                        if (doc.RootElement.TryGetProperty("preferences", out var prefEl))
-                        {
-                            var parsed = JsonSerializer.Deserialize<StaffPreferencesDto>(prefEl.GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                            if (parsed != null) preferences = parsed;
-                        }
-                        else
-                        {
-                            var parsed = JsonSerializer.Deserialize<StaffPreferencesDto>(customFields, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                            if (parsed != null) preferences = parsed;
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogWarning(ex, "Failed to parse staff preferences for StaffId {StaffId}", staffId);
-                    }
-                }
-
                 return new StaffSettingsResponseDto
                 {
                     Profile = new StaffProfileSettingsDto
@@ -75,8 +50,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                         PersonalEmail = (string)row.PersonalEmail ?? string.Empty,
                         Address = (string)row.Address ?? string.Empty,
                         EmergencyContact = (string)row.EmergencyContact ?? string.Empty
-                    },
-                    Preferences = preferences
+                    }
                 };
             }
             catch (Exception ex)
@@ -114,28 +88,6 @@ namespace CollegeManagement.API.Repositories.Implementations
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error executing sp_UpdateStaffProfileSettings for StaffId {StaffId}", staffId);
-                throw;
-            }
-        }
-
-        public async Task<bool> UpdatePreferencesAsync(int staffId, string preferencesJson)
-        {
-            try
-            {
-                var parameters = new DynamicParameters();
-                parameters.Add("p_StaffId", staffId, DbType.Int32);
-                parameters.Add("p_PreferencesJson", preferencesJson, DbType.String);
-
-                var affected = await Connection.ExecuteScalarAsync<int>(
-                    "sp_UpdateStaffPreferences",
-                    parameters,
-                    commandType: CommandType.StoredProcedure);
-
-                return affected > 0;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error executing sp_UpdateStaffPreferences for StaffId {StaffId}", staffId);
                 throw;
             }
         }

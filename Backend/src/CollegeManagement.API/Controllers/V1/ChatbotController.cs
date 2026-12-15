@@ -112,6 +112,31 @@ public class ChatbotController : ControllerBase
         return Ok(new { Status = true, Message = (request?.IsPinned ?? false) ? "Conversation pinned." : "Conversation unpinned." });
     }
 
+    [HttpPatch("sessions/{sessionId}/rename")]
+    public async Task<IActionResult> RenameSession(
+        [FromRoute] string sessionId,
+        [FromBody] ChatSessionRenameRequestDto request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId) || sessionId.Trim().Length > 64)
+        {
+            return BadRequest(new { Status = false, Message = "A valid sessionId is required." });
+        }
+
+        if (string.IsNullOrWhiteSpace(request?.Title))
+        {
+            return BadRequest(new { Status = false, Message = "Conversation title cannot be empty." });
+        }
+
+        var updatedTitle = await _chatbotService.RenameSessionAsync(sessionId, request.Title, User, cancellationToken);
+        if (updatedTitle == null)
+        {
+            return NotFound(new { Status = false, Message = "Chat session not found or title is invalid." });
+        }
+
+        return Ok(new { Status = true, Data = new { SessionId = sessionId.Trim(), Title = updatedTitle }, Message = "Conversation renamed." });
+    }
+
     [HttpDelete("sessions/{sessionId}")]
     public async Task<IActionResult> DeleteSession(
         [FromRoute] string sessionId,
@@ -129,6 +154,31 @@ public class ChatbotController : ControllerBase
         }
 
         return Ok(new { Status = true, Message = "Conversation deleted." });
+    }
+
+    [HttpDelete("sessions/{sessionId}/messages/{messageId:long}")]
+    public async Task<IActionResult> DeleteMessage(
+        [FromRoute] string sessionId,
+        [FromRoute] long messageId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId) || sessionId.Trim().Length > 64)
+        {
+            return BadRequest(new { Status = false, Message = "A valid sessionId is required." });
+        }
+
+        if (messageId <= 0)
+        {
+            return BadRequest(new { Status = false, Message = "A valid messageId is required." });
+        }
+
+        var deleted = await _chatbotService.DeleteMessageAsync(sessionId, messageId, User, cancellationToken);
+        if (!deleted)
+        {
+            return NotFound(new { Status = false, Message = "Chat message not found." });
+        }
+
+        return Ok(new { Status = true, Message = "Message deleted." });
     }
 
     [HttpGet("images/quota")]
