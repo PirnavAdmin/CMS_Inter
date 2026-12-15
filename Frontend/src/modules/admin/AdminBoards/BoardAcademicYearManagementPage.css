@@ -412,6 +412,9 @@
   gap: 9px 16px;
   padding: 12px 18px 14px;
 }
+.bay-form form > * {
+  min-width: 0;
+}
 .bay-form label,
 .bay-form-field {
   display: grid;
@@ -471,7 +474,11 @@
   min-width: 0;
 }
 .bay-country-controls.has-other-country {
-  grid-template-columns: minmax(105px, 0.7fr) minmax(145px, 1.3fr);
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+}
+.bay-country-controls > * {
+  width: 100%;
+  min-width: 0;
 }
 .bay-custom-board-control {
   display: grid;
@@ -579,7 +586,18 @@
   cursor: not-allowed;
   opacity: 0.62;
 }
-.bay-other-country-select { margin-top: 7px; }
+.bay-other-country-select { margin-top: 0; }
+.bay-form .bay-country-field {
+  grid-column: 1;
+  grid-row: 2;
+}
+.bay-form .bay-board-type-field {
+  grid-column: 4;
+  grid-row: 1;
+}
+.bay-form .bay-country-field.has-other-country {
+  grid-column: 1 / span 2;
+}
 .bay-api-options button span small {
   display: block;
   margin-top: 2px;
@@ -885,6 +903,9 @@
 }
 .bay-form .bay-board-status-field {
   grid-column: 1;
+}
+.bay-form .bay-board-status-field.has-other-country {
+  grid-column: 2;
 }
 .bay-form header svg {
   width: 28px;
@@ -1222,6 +1243,14 @@
   .bay-country-controls.has-other-country {
     grid-template-columns: 1fr;
   }
+  .bay-form .bay-country-field.has-other-country {
+    grid-column: 1;
+  }
+  .bay-form .bay-country-field,
+  .bay-form .bay-board-type-field {
+    grid-column: 1;
+    grid-row: auto;
+  }
   .bay-choose-board-button {
     justify-self: start;
   }
@@ -1245,6 +1274,9 @@
     grid-column: 1;
   }
   .bay-form .bay-board-status-field {
+    grid-column: 1;
+  }
+  .bay-form .bay-board-status-field.has-other-country {
     grid-column: 1;
   }
   .bay-toolbar-actions {

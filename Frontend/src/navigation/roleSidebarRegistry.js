@@ -5,6 +5,7 @@ import { NAV_ITEMS as facultyNavItems } from "@/modules/faculty/layout/FacultySi
 
 const STUDENT_PERMISSION_KEY_ALIASES = Object.freeze({
   examinations: "examination",
+  syllabus: "subject-management",
 });
 
 // The Student portal shows either Transport or Hostel according to a student's
@@ -12,16 +13,30 @@ const STUDENT_PERMISSION_KEY_ALIASES = Object.freeze({
 // in the Student role matrix so administrators can govern access to either.
 export const STUDENT_SIDEBAR_NAVIGATION = Object.freeze(
   studentMenuGroups.flatMap(([section, links]) =>
-    links.map(([label, path, , moduleKey]) => ({
-      id: STUDENT_PERMISSION_KEY_ALIASES[moduleKey] || moduleKey,
-      sidebarModuleKey: moduleKey,
-      label,
-      route: `/student-dashboard${path ? `/${path}` : ""}`,
-      section,
-      availableActions: moduleKey === "syllabus"
-        ? [ACTIONS.VIEW]
-        : [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE],
-    })),
+    links.map(([label, path, , moduleKey]) => {
+      const id = path === "question-papers"
+        ? "student-question-papers"
+        : path === "syllabus"
+          ? "syllabus"
+          : (STUDENT_PERMISSION_KEY_ALIASES[moduleKey] || moduleKey);
+      const permissionKey = STUDENT_PERMISSION_KEY_ALIASES[moduleKey] || moduleKey;
+      return {
+        id,
+        permissionKey,
+        sidebarModuleKey: moduleKey,
+        legacyPermissionKeys: path === "syllabus"
+          ? ["subject-management", "syllabus"]
+          : path === "question-papers"
+            ? ["examination", "question-papers"]
+            : [],
+        label,
+        route: `/student-dashboard${path ? `/${path}` : ""}`,
+        section,
+        availableActions: moduleKey === "syllabus" || path === "question-papers"
+          ? [ACTIONS.VIEW]
+          : [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE],
+      };
+    }),
   ),
 );
 
@@ -32,7 +47,7 @@ export const PARENT_SIDEBAR_NAVIGATION = Object.freeze([
   { id: "parent-children", permissionKey: "student-management", label: "My Children", route: "/parent-dashboard/children", section: "Student & Academics", legacyPermissionKeys: ["student-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "parent-attendance", permissionKey: "attendance", label: "Attendance", route: "/parent-dashboard/attendance", section: "Student & Academics", legacyPermissionKeys: ["attendance"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "parent-academics-results", permissionKey: "results", label: "Academics & Results", route: "/parent-dashboard/academics", section: "Student & Academics", legacyPermissionKeys: ["results"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
-  { id: "parent-syllabus", permissionKey: "results", label: "Child Syllabus", route: "/parent-dashboard/syllabus", section: "Student & Academics", availableActions: [ACTIONS.VIEW] },
+  { id: "parent-syllabus", permissionKey: "subject-management", label: "Child Syllabus", route: "/parent-dashboard/syllabus", section: "Student & Academics", legacyPermissionKeys: ["subject-management"], availableActions: [ACTIONS.VIEW] },
   { id: "parent-examinations", permissionKey: "examination", label: "Examinations", route: "/parent-dashboard/examinations", section: "Student & Academics", legacyPermissionKeys: ["examination"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "parent-fees-payments", permissionKey: "fee-management", label: "Fees & Payments", route: "/parent-dashboard/fees", section: "Student & Academics", legacyPermissionKeys: ["fee-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "parent-timetable", permissionKey: "timetable", label: "Timetable", route: "/parent-dashboard/timetable", section: "Student & Academics", legacyPermissionKeys: ["timetable"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
@@ -70,6 +85,8 @@ export const TRANSPORT_MANAGER_SIDEBAR_NAVIGATION = Object.freeze(
 );
 
 const FACULTY_LEGACY_KEYS = Object.freeze({
+  classes: ["subject-management"],
+  syllabus: ["subject-management"],
   marks: ["marks-evaluation"],
   examduties: ["examination"],
   questionpapers: ["examination"],
@@ -77,6 +94,7 @@ const FACULTY_LEGACY_KEYS = Object.freeze({
   leave: ["staff-leave-management"],
   salary: ["payroll"],
   reimbursements: ["reimbursement"],
+  canteen: ["canteen-ordering", "canteen"],
   holidays: ["holiday-management"],
   profile: ["my-profile"],
 });
@@ -94,6 +112,7 @@ const FACULTY_PERMISSION_KEYS = Object.freeze({
   profile: "profile",
   timetable: "timetable",
   classes: "subject-management",
+  syllabus: "subject-management",
   attendance: "attendance",
   marks: "marks-evaluation",
   examduties: "examination",
@@ -115,7 +134,7 @@ export const FACULTY_SIDEBAR_NAVIGATION = Object.freeze(
     route: `/faculty-dashboard${item.id === "dashboard" ? "" : `/${FACULTY_ROUTE_SEGMENTS[item.id] || item.id}`}`,
     section: item.group,
     legacyPermissionKeys: FACULTY_LEGACY_KEYS[item.id] || [],
-    availableActions: ["attendance", "marks"].includes(item.id)
+    availableActions: ["attendance", "marks", "syllabus"].includes(item.id)
       ? [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT]
       : [ACTIONS.VIEW],
   })),

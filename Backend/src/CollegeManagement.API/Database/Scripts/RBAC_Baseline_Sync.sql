@@ -9,9 +9,27 @@
 -- 1. Ensure RoleModules entries exist for all operational roles (Idempotent)
 -- -------------------------------------------------------------------------------------
 
+-- Faculty (RoleId 4)
+INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`) VALUES
+(4, 'dashboard', 'Dashboard'),
+(4, 'my-profile', 'My Profile'),
+(4, 'timetable', 'Timetable'),
+(4, 'subject-management', 'Subject Management'),
+(4, 'attendance', 'Attendance'),
+(4, 'marks-evaluation', 'Marks Evaluation'),
+(4, 'examination', 'Examination'),
+(4, 'staff-attendance', 'Staff Attendance'),
+(4, 'staff-leave-management', 'Staff Leave Management'),
+(4, 'payroll', 'Payroll'),
+(4, 'staff-reimbursements', 'Staff Reimbursements'),
+(4, 'holiday-management', 'Holiday Management'),
+(4, 'canteen-ordering', 'Canteen Ordering'),
+(4, 'settings', 'Settings');
+
 -- Student (RoleId 5)
 INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`) VALUES
 (5, 'dashboard', 'Dashboard'),
+(5, 'my-profile', 'My Profile'),
 (5, 'attendance', 'Attendance'),
 (5, 'fee-management', 'Fee Management'),
 (5, 'results', 'Results'),
@@ -19,7 +37,12 @@ INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`) VALUES
 (5, 'holiday-management', 'Holiday Management'),
 (5, 'examination', 'Examination'),
 (5, 'student-management', 'Student Management'),
-(5, 'subject-management', 'Subject Management');
+(5, 'subject-management', 'Subject Management'),
+(5, 'transport', 'Transport'),
+(5, 'hostel-management', 'Hostel Management'),
+(5, 'canteen-ordering', 'Canteen Ordering'),
+(5, 'certificates', 'Certificates'),
+(5, 'settings', 'Settings');
 
 -- Parent (RoleId 6)
 INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`) VALUES
@@ -27,11 +50,16 @@ INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`) VALUES
 (6, 'attendance', 'Attendance'),
 (6, 'fee-management', 'Fee Management'),
 (6, 'results', 'Results'),
+(6, 'subject-management', 'Subject Management'),
 (6, 'timetable', 'Timetable'),
 (6, 'examination', 'Examination'),
 (6, 'marks-evaluation', 'Marks Evaluation'),
 (6, 'holiday-management', 'Holiday Management'),
-(6, 'student-management', 'Student Management');
+(6, 'student-management', 'Student Management'),
+(6, 'certificates', 'Certificates'),
+(6, 'reports-analytics', 'Reports & Analytics'),
+(6, 'my-profile', 'My Profile'),
+(6, 'settings', 'Settings');
 
 -- Examination Cell (RoleId 8)
 INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`) VALUES
@@ -108,15 +136,49 @@ INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)
 SELECT 13, `PermissionId` FROM `Permissions` 
 WHERE `SubModule` IN ('Dashboard', 'Attendance') AND `Action` = 'View';
 
+-- Faculty (RoleId 4)
+INSERT IGNORE INTO `RoleModules` (`RoleId`, `ModuleKey`, `SubModule`) VALUES
+(4, 'dashboard', 'Dashboard'),
+(4, 'my-profile', 'My Profile'),
+(4, 'timetable', 'Timetable'),
+(4, 'subject-management', 'Subject Management'),
+(4, 'attendance', 'Attendance'),
+(4, 'marks-evaluation', 'Marks Evaluation'),
+(4, 'examination', 'Examination'),
+(4, 'staff-attendance', 'Staff Attendance'),
+(4, 'staff-leave-management', 'Staff Leave Management'),
+(4, 'payroll', 'Payroll'),
+(4, 'staff-reimbursements', 'Staff Reimbursements'),
+(4, 'holiday-management', 'Holiday Management'),
+(4, 'canteen-ordering', 'Canteen Ordering'),
+(4, 'settings', 'Settings');
+
+-- Faculty (RoleId 4) - View permissions on Faculty portal modules
+INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)
+SELECT 4, `PermissionId` FROM `Permissions`
+WHERE `SubModule` IN (
+    'Dashboard', 'My Profile', 'Timetable', 'Subject Management', 'Attendance',
+    'Marks Evaluation', 'Examination', 'Staff Attendance', 'Staff Leave Management',
+    'Payroll', 'Staff Reimbursements', 'Holiday Management', 'Canteen Ordering', 'Settings'
+) AND `Action` = 'View' AND COALESCE(`ScreenCode`, '') = '';
+
 -- Student (RoleId 5) - View permissions on Student modules
 INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)
 SELECT 5, `PermissionId` FROM `Permissions` 
-WHERE `SubModule` IN ('Holiday Management', 'Examination', 'Student Management', 'Subject Management') AND `Action` = 'View';
+WHERE `SubModule` IN (
+    'Dashboard', 'My Profile', 'Timetable', 'Subject Management', 'Attendance',
+    'Examination', 'Results', 'Fee Management', 'Transport', 'Hostel Management',
+    'Canteen Ordering', 'Certificates', 'Holiday Management', 'Student Management', 'Settings'
+) AND `Action` = 'View' AND COALESCE(`ScreenCode`, '') = '';
 
 -- Parent (RoleId 6) - View permissions on Parent modules
 INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)
 SELECT 6, `PermissionId` FROM `Permissions` 
-WHERE `SubModule` IN ('Timetable', 'Examination', 'Marks Evaluation', 'Holiday Management', 'Student Management') AND `Action` = 'View';
+WHERE `SubModule` IN (
+    'Dashboard', 'Student Management', 'Attendance', 'Results', 'Subject Management',
+    'Examination', 'Fee Management', 'Timetable', 'Marks Evaluation',
+    'Holiday Management', 'Reports & Analytics', 'Certificates', 'My Profile', 'Settings'
+) AND `Action` = 'View' AND COALESCE(`ScreenCode`, '') = '';
 
 -- Examination Cell (RoleId 8) - View permissions on Exam Cell operational modules
 INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)

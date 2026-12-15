@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { CheckCircle2, PackageCheck, XCircle, Loader2 } from 'lucide-react';
 import { DataTable } from '../../../../components/tables/DataTable';
 import { StatusBadge } from '../../../../components/common/StatusBadge';
@@ -12,6 +12,15 @@ export const PurchaseOrdersTable = ({
   onOpenReceive,
   footer
 }) => {
+  const [expandedRows, setExpandedRows] = useState({});
+
+  const toggleRowItems = (rowKey) => {
+    setExpandedRows((prev) => ({
+      ...prev,
+      [rowKey]: !prev[rowKey]
+    }));
+  };
+
   const columns = [
     {
       key: 'poNumber',
@@ -68,34 +77,74 @@ export const PurchaseOrdersTable = ({
     },
     {
       key: 'items',
-      header: 'Line Items',
-      render: (items) => (
-        <div style={{ fontSize: '11px', color: 'var(--text-secondary)', maxWidth: '220px' }}>
-          {items?.map((it, i) => {
-            const name = it.ingredientName || it.name || 'Item';
-            const qty = it.qty || it.quantity || 1;
-            const recQty = it.receivedQty;
-            const unit = it.unit || 'units';
-            const price = it.unitPrice || it.price || 0;
-            return (
-              <div
-                key={i}
-                title={`${name}: ${qty} ${unit} @ ₹${price}${recQty != null ? ` (Received: ${recQty} ${unit})` : ''}`}
-                style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+      header: 'Items List',
+      render: (items, row) => {
+        const list = Array.isArray(items) ? items : [];
+        if (list.length === 0) {
+          return <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>--</span>;
+        }
+
+        const rowKey = row.id || row.poNumber;
+        const isExpanded = Boolean(expandedRows[rowKey]);
+        const hasOverflow = list.length > 3;
+        const displayedItems = isExpanded ? list : list.slice(0, 3);
+
+        return (
+          <div
+            style={{
+              fontSize: '11px',
+              color: 'var(--text-secondary)',
+              maxWidth: '240px',
+              lineHeight: 1.45
+            }}
+          >
+            {displayedItems.map((it, i) => {
+              const name = it.ingredientName || it.name || 'Item';
+              const qty = it.qty || it.quantity || 1;
+              const recQty = it.receivedQty;
+              const unit = it.unit || 'units';
+              const price = it.unitPrice || it.price || 0;
+              return (
+                <div
+                  key={i}
+                  title={`${name}: ${qty} ${unit} @ ₹${price}${recQty != null ? ` (Received: ${recQty} ${unit})` : ''}`}
+                  style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                >
+                  {name}: {recQty !== null && recQty !== undefined && Number(recQty) !== Number(qty)
+                    ? `${recQty}/${qty}`
+                    : qty} {unit} @ ₹{price}
+                  {recQty !== null && recQty !== undefined && (
+                    <span style={{ marginLeft: '4px', color: recQty >= qty ? 'var(--color-success)' : 'var(--color-warning-text, #b45309)', fontWeight: 600 }}>
+                      (Rec: {recQty})
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+            {hasOverflow && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleRowItems(rowKey);
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  marginTop: '2px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  color: 'var(--color-primary)',
+                  cursor: 'pointer'
+                }}
               >
-                {name}: {recQty !== null && recQty !== undefined && Number(recQty) !== Number(qty)
-                  ? `${recQty}/${qty}`
-                  : qty} {unit} @ ₹{price}
-                {recQty !== null && recQty !== undefined && (
-                  <span style={{ marginLeft: '4px', color: recQty >= qty ? 'var(--color-success)' : 'var(--color-warning-text, #b45309)', fontWeight: 600 }}>
-                    (Rec: {recQty})
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )
+                {isExpanded ? 'Show less' : `... (+${formattedItems.length - 3} more)`}
+              </button>
+            )}
+          </div>
+        );
+      }
     },
     {
       key: 'totalAmount',

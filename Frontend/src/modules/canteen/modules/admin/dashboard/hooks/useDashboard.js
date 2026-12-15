@@ -755,11 +755,23 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
           }
           // When isAllOutlets is true, show items across ALL outlets and warehouse
 
+          const getDaysUntilExpiry = (expDateStr) => {
+            if (!expDateStr) return null;
+            const exp = new Date(expDateStr);
+            if (Number.isNaN(exp.getTime())) return null;
+            const today = new Date();
+            const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+            const startOfExp = new Date(exp.getFullYear(), exp.getMonth(), exp.getDate());
+            return Math.round((startOfExp - startOfToday) / (1000 * 60 * 60 * 24));
+          };
+
           const qty = Number(item.availableQuantity ?? item.quantity ?? 0);
           const reorder = Number(item.reorderLevel ?? 0);
           const status = (item.status || '').toLowerCase();
-          const isExp = item.expiryDate && new Date(item.expiryDate) < new Date();
-          return qty <= reorder || status === 'low stock' || status === 'out of stock' || status === 'expired' || isExp;
+          const daysUntilExpiry = getDaysUntilExpiry(item.expiryDate);
+          const isExp = daysUntilExpiry !== null && daysUntilExpiry <= 0;
+          const isExpiringSoon = daysUntilExpiry !== null && daysUntilExpiry >= 1 && daysUntilExpiry <= 7;
+          return qty <= reorder || status === 'low stock' || status === 'out of stock' || status === 'expired' || isExp || isExpiringSoon;
         })
         .map(item => {
           const itemOid = item.outletId ?? item.OutletId ?? (isWarehouseItem(item) ? warehouseOutletId : null);
@@ -768,9 +780,22 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
 
           const qty = Number(item.availableQuantity ?? item.quantity ?? 0);
           const reorder = Number(item.reorderLevel ?? 0);
+          let daysUntilExpiry = null;
+          if (item.expiryDate) {
+            const exp = new Date(item.expiryDate);
+            if (!Number.isNaN(exp.getTime())) {
+              const today = new Date();
+              const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+              const startOfExp = new Date(exp.getFullYear(), exp.getMonth(), exp.getDate());
+              daysUntilExpiry = Math.round((startOfExp - startOfToday) / (1000 * 60 * 60 * 24));
+            }
+          }
+
           let status = item.status || 'Low Stock';
-          if (item.expiryDate && new Date(item.expiryDate) < new Date()) {
+          if ((daysUntilExpiry !== null && daysUntilExpiry <= 0) || (item.status || '').toLowerCase() === 'expired') {
             status = 'Expired';
+          } else if (daysUntilExpiry !== null && daysUntilExpiry >= 1 && daysUntilExpiry <= 7) {
+            status = 'Expiring Soon';
           } else if (qty <= 0 || (item.status || '').toLowerCase() === 'out of stock') {
             status = 'Out of Stock';
           } else if (qty <= reorder || (item.status || '').toLowerCase() === 'low stock') {
@@ -788,6 +813,8 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
             available: `${qty} ${item.unit || 'kg'}`,
             unit: item.unit || 'kg',
             reorderLevel: reorder,
+            expiryDate: item.expiryDate || null,
+            daysUntilExpiry,
             status
           };
         })
@@ -795,9 +822,10 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
           const getPriority = (st) => {
             const s = (st || '').toLowerCase();
             if (s === 'expired') return 1;
-            if (s === 'out of stock') return 2;
-            if (s === 'low stock') return 3;
-            return 4;
+            if (s === 'expiring soon') return 2;
+            if (s === 'out of stock') return 3;
+            if (s === 'low stock') return 4;
+            return 5;
           };
           const pDiff = getPriority(a.status) - getPriority(b.status);
           if (pDiff !== 0) return pDiff;

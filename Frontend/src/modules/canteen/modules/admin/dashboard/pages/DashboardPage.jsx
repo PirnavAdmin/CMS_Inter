@@ -56,31 +56,86 @@ export const DashboardPage = () => {
 
   if (connectionStatus === 'checking' && !hasValidatedConnection) {
     return (
-      <div
-        role="status"
-        aria-live="polite"
-        style={{
-          minHeight: '380px',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: '14px',
-          padding: '40px 24px',
-          backgroundColor: 'var(--bg-surface)',
-          borderRadius: '14px',
-          border: '1px solid var(--border-color)',
-          textAlign: 'center'
-        }}
-      >
-        <RefreshCw size={28} className="animate-spin" style={{ color: 'var(--color-primary)' }} />
-        <div>
-          <h2 style={{ margin: '0 0 6px 0', fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>
-            Verifying Backend Connection
-          </h2>
-          <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--text-secondary)' }}>
-            Checking internet connectivity and live canteen server health before loading dashboard data...
-          </p>
+      <div role="status" aria-live="polite" aria-label="Loading dashboard">
+        {isCanteenAdmin && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '12px',
+              marginBottom: '16px'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div className="skeleton-box" style={{ width: '240px', height: '28px', borderRadius: '8px' }} />
+              <div className="skeleton-box" style={{ width: '110px', height: '24px', borderRadius: '9999px' }} />
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div className="skeleton-box" style={{ width: '170px', height: '30px', borderRadius: '9999px' }} />
+              <div className="skeleton-box" style={{ width: '148px', height: '36px', borderRadius: '8px' }} />
+            </div>
+          </div>
+        )}
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(195px, 1fr))',
+            gap: '12px',
+            marginBottom: '18px'
+          }}
+        >
+          {Array.from({ length: 9 }).map((_, idx) => (
+            <div
+              key={idx}
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderRadius: '12px',
+                border: '1px solid var(--border-color)',
+                padding: '14px 16px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px'
+              }}
+            >
+              <div className="skeleton-box" style={{ width: '40px', height: '40px', borderRadius: '10px', flexShrink: 0 }} />
+              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div className="skeleton-box" style={{ width: '70%', height: '12px', borderRadius: '4px' }} />
+                <div className="skeleton-box" style={{ width: '48%', height: '20px', borderRadius: '6px' }} />
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="canteen-cards-grid-3">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <div
+              key={idx}
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderRadius: '14px',
+                border: '1px solid var(--border-color)',
+                padding: '18px',
+                minHeight: '280px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '14px'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div className="skeleton-box" style={{ width: '46%', height: '18px', borderRadius: '6px' }} />
+                <div className="skeleton-box" style={{ width: '72px', height: '24px', borderRadius: '9999px' }} />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', flex: 1 }}>
+                <div className="skeleton-box" style={{ width: '100%', height: '46px', borderRadius: '10px' }} />
+                <div className="skeleton-box" style={{ width: '100%', height: '46px', borderRadius: '10px' }} />
+                <div className="skeleton-box" style={{ width: '100%', height: '46px', borderRadius: '10px' }} />
+                <div className="skeleton-box" style={{ width: '82%', height: '46px', borderRadius: '10px' }} />
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     );

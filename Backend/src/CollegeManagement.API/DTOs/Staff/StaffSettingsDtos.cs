@@ -5,7 +5,6 @@ namespace CollegeManagement.API.DTOs.Staff
     public class StaffSettingsResponseDto
     {
         public StaffProfileSettingsDto Profile { get; set; } = new();
-        public StaffPreferencesDto Preferences { get; set; } = new();
     }
 
     public class StaffProfileSettingsDto
@@ -19,14 +18,6 @@ namespace CollegeManagement.API.DTOs.Staff
         public string PersonalEmail { get; set; } = string.Empty;
         public string Address { get; set; } = string.Empty;
         public string EmergencyContact { get; set; } = string.Empty;
-    }
-
-    public class StaffPreferencesDto
-    {
-        public bool EmailAlerts { get; set; } = true;
-        public bool SmsAlerts { get; set; } = false;
-        public bool TimetableReminder { get; set; } = true;
-        public string AutoLogoutTimeout { get; set; } = "30";
     }
 
     public class StaffProfileSettingsUpdateRequestDto
@@ -44,14 +35,6 @@ namespace CollegeManagement.API.DTOs.Staff
         public string? Address { get; set; }
 
         public string? EmergencyContact { get; set; }
-    }
-
-    public class StaffPreferencesUpdateRequestDto
-    {
-        public bool EmailAlerts { get; set; } = true;
-        public bool SmsAlerts { get; set; } = false;
-        public bool TimetableReminder { get; set; } = true;
-        public string AutoLogoutTimeout { get; set; } = "30";
     }
 
     public class StaffChangePasswordRequestDto

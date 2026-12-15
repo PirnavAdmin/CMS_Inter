@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowUp,
   AudioLines,
   Check,
@@ -13,14 +14,14 @@ import {
   FileText,
   Filter,
   Globe,
-  GripVertical,
   Image as ImageIcon,
   ImagePlus,
   Loader2,
-  MessageSquare,
+  Menu,
   Mic,
   MoreVertical,
-  Paperclip,
+  PanelLeftClose,
+  PanelRightClose,
   Pencil,
   Pin,
   PinOff,
@@ -35,13 +36,198 @@ import {
   X,
 } from "lucide-react";
 import { getAuthItem, getAuthToken, getAuthUser } from "@/modules/auth/authStorage.js";
+
+const LOGIN_INTRO_PENDING_KEY = "campusai-pending-login-intro";
+const LAUNCHER_STATE_STORAGE_KEY = "campusai-launcher-state";
+const DOCK_SNAP_THRESHOLD = 34;
+
+function MiniCuteRobotIcon() {
+  return (
+    <svg
+      className="cms-chatbot-robot-svg"
+      viewBox="0 0 64 68"
+      width="56"
+      height="60"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="emoHeadShell" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="100%" stopColor="#e8eef6" />
+        </linearGradient>
+        <linearGradient id="emoBezel" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#d8e1ec" />
+          <stop offset="100%" stopColor="#94a3b8" />
+        </linearGradient>
+        <linearGradient id="emoScreen" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#0f172a" />
+          <stop offset="100%" stopColor="#050811" />
+        </linearGradient>
+        <linearGradient id="emoCyanEye" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#7ffbff" />
+          <stop offset="100%" stopColor="#22d3ee" />
+        </linearGradient>
+        <filter id="emoEyeGlow" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="1.4" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+
+      {/* Soft ground shadow */}
+      <ellipse className="robot-ground-shadow" cx="32" cy="64" rx="17" ry="3" />
+
+      {/* Left Chunky White Leg + Boot */}
+      <g className="robot-leg robot-leg-left">
+        <rect
+          x="19.5"
+          y="45"
+          width="8.5"
+          height="12"
+          rx="3"
+          fill="url(#emoHeadShell)"
+          stroke="#cbd5e1"
+          strokeWidth="1.2"
+        />
+        <rect
+          x="15.5"
+          y="53.5"
+          width="14.5"
+          height="8"
+          rx="3.8"
+          fill="url(#emoHeadShell)"
+          stroke="#cbd5e1"
+          strokeWidth="1.2"
+        />
+        <rect x="16.2" y="59.8" width="13" height="2" rx="1" fill="#7dd3fc" />
+        <rect x="23" y="56" width="1.6" height="2.6" rx="0.8" fill="#67e8f9" />
+      </g>
+
+      {/* Right Chunky White Leg + Boot */}
+      <g className="robot-leg robot-leg-right">
+        <rect
+          x="36"
+          y="45"
+          width="8.5"
+          height="12"
+          rx="3"
+          fill="url(#emoHeadShell)"
+          stroke="#cbd5e1"
+          strokeWidth="1.2"
+        />
+        <rect
+          x="34"
+          y="53.5"
+          width="14.5"
+          height="8"
+          rx="3.8"
+          fill="url(#emoHeadShell)"
+          stroke="#cbd5e1"
+          strokeWidth="1.2"
+        />
+        <rect x="34.8" y="59.8" width="13" height="2" rx="1" fill="#7dd3fc" />
+        <rect x="39.4" y="56" width="1.6" height="2.6" rx="0.8" fill="#67e8f9" />
+      </g>
+
+      {/* Upper Robot Body + Head + Headphones + Waving Hand */}
+      <g className="robot-upper-body">
+        {/* Cute Left White Arm */}
+        <g className="robot-arm robot-arm-left">
+          <rect
+            x="9.5"
+            y="36.5"
+            width="5"
+            height="10.5"
+            rx="2.5"
+            fill="url(#emoHeadShell)"
+            stroke="#cbd5e1"
+            strokeWidth="1.1"
+          />
+          <circle cx="12" cy="47.2" r="2.6" fill="#e0f2fe" stroke="#94a3b8" strokeWidth="1" />
+        </g>
+
+        {/* Cute Right Waving Arm */}
+        <g className="robot-arm robot-arm-right">
+          <rect
+            x="49.5"
+            y="36.5"
+            width="5"
+            height="10.5"
+            rx="2.5"
+            fill="url(#emoHeadShell)"
+            stroke="#cbd5e1"
+            strokeWidth="1.1"
+          />
+          <circle cx="52" cy="47.2" r="2.6" fill="#e0f2fe" stroke="#94a3b8" strokeWidth="1" />
+        </g>
+
+        {/* Sleek Over-Ear White Headphone Arch */}
+        <path
+          d="M11 29 C11 10, 53 10, 53 29"
+          fill="none"
+          stroke="#f8fafc"
+          strokeWidth="4.2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M11 29 C11 10, 53 10, 53 29"
+          fill="none"
+          stroke="#cbd5e1"
+          strokeWidth="1"
+          strokeLinecap="round"
+        />
+        <path d="M18 14.5 Q22 12 26 11.4" fill="none" stroke="#7dd3fc" strokeWidth="1.8" strokeLinecap="round" />
+        <path d="M38 11.4 Q42 12 46 14.5" fill="none" stroke="#7dd3fc" strokeWidth="1.8" strokeLinecap="round" />
+
+        {/* Left & Right Headphone Ear Cups */}
+        <rect x="7.5" y="21" width="6.5" height="14.5" rx="3.2" fill="url(#emoHeadShell)" stroke="#cbd5e1" strokeWidth="1.2" />
+        <line x1="9.8" y1="23.5" x2="9.8" y2="33" stroke="#67e8f9" strokeWidth="1.4" strokeLinecap="round" />
+        <rect x="50" y="21" width="6.5" height="14.5" rx="3.2" fill="url(#emoHeadShell)" stroke="#cbd5e1" strokeWidth="1.2" />
+        <line x1="54.2" y1="23.5" x2="54.2" y2="33" stroke="#67e8f9" strokeWidth="1.4" strokeLinecap="round" />
+
+        {/* Rounded-Square White Robot Head */}
+        <rect
+          x="12.5"
+          y="13.5"
+          width="39"
+          height="33"
+          rx="11.5"
+          fill="url(#emoHeadShell)"
+          stroke="#cbd5e1"
+          strokeWidth="1.3"
+        />
+
+        {/* Metallic Silver Screen Bezel */}
+        <rect x="15.5" y="16.5" width="33" height="25.5" rx="8.5" fill="url(#emoBezel)" />
+
+        {/* Deep Black Curved Visor Screen */}
+        <rect x="17" y="18" width="30" height="22.5" rx="7.2" fill="url(#emoScreen)" />
+        {/* Subtle Glass Top Sheen */}
+        <path d="M21 20.5 Q32 18.8 43 20.5" fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="1.4" strokeLinecap="round" />
+
+        {/* Iconic Glowing Rounded-Square Cyan Eyes */}
+        <g className="robot-face" filter="url(#emoEyeGlow)">
+          <rect x="21.5" y="24" width="8.5" height="9.2" rx="3.4" fill="url(#emoCyanEye)" />
+          <rect x="34" y="24" width="8.5" height="9.2" rx="3.4" fill="url(#emoCyanEye)" />
+        </g>
+
+        {/* Chin Speaker Slot */}
+        <rect x="29.5" y="43.5" width="5" height="1.8" rx="0.9" fill="#334155" />
+      </g>
+    </svg>
+  );
+}
 import {
+  deleteChatMessage,
   deleteChatSession,
   executeConfirmedChatAction,
   fetchChatbotCapabilities,
   fetchChatHistory,
   fetchChatSessions,
   pinChatSession,
+  renameChatSession,
   sendChatbotMessageStreaming,
 } from "@/api/chatbotApi.js";
 import { useCampusContext } from "@/context/CampusContext.jsx";
@@ -125,41 +311,65 @@ function clearLegacySavedBounds() {
   }
 }
 
-function clampFabPosition(pos, size = { width: 140, height: 46 }) {
+function clampFabPosition(pos, size = { width: 68, height: 74 }) {
   if (!pos || typeof pos.left !== "number" || typeof pos.top !== "number") return null;
   const { vw, vh } = getViewportSize();
   const margin = vw <= 640 ? 8 : 12;
-  const maxLeft = Math.max(margin, vw - (size.width || 140) - margin);
-  const maxTop = Math.max(margin, vh - (size.height || 46) - margin);
+  const maxLeft = Math.max(margin, vw - (size.width || 68) - margin);
+  const maxTop = Math.max(margin, vh - (size.height || 74) - margin);
   return {
     left: Math.max(margin, Math.min(Math.round(pos.left), maxLeft)),
     top: Math.max(margin, Math.min(Math.round(pos.top), maxTop)),
   };
 }
 
-function loadSavedFabPosition() {
-  if (typeof window === "undefined") return null;
+function getDefaultLauncherState() {
+  return {
+    mode: "docked", // "docked" (Quick Bar side panel) | "floating" (movable transparent container)
+    dockSide: "right", // "right" | "left"
+    dockTopRatio: 0.74,
+    floatingPos: null,
+  };
+}
+
+function loadSavedLauncherState() {
+  if (typeof window === "undefined") return getDefaultLauncherState();
   try {
-    const raw = window.sessionStorage.getItem(FAB_POS_STORAGE_KEY);
-    if (!raw) return null;
+    const raw = window.sessionStorage.getItem(LAUNCHER_STATE_STORAGE_KEY);
+    if (!raw) return getDefaultLauncherState();
     const parsed = JSON.parse(raw);
-    return clampFabPosition(parsed);
+    const mode = parsed?.mode === "floating" ? "floating" : "docked";
+    const dockSide = parsed?.dockSide === "left" ? "left" : "right";
+    const dockTopRatio =
+      typeof parsed?.dockTopRatio === "number"
+        ? Math.max(0.14, Math.min(0.86, parsed.dockTopRatio))
+        : 0.74;
+    const floatingPos = parsed?.floatingPos ? clampFabPosition(parsed.floatingPos) : null;
+    return {
+      mode: mode === "floating" && floatingPos ? "floating" : "docked",
+      dockSide,
+      dockTopRatio,
+      floatingPos,
+    };
   } catch {
-    return null;
+    return getDefaultLauncherState();
   }
 }
 
-function saveFabPosition(pos) {
+function saveLauncherState(state) {
   if (typeof window === "undefined") return;
   try {
-    if (!pos) {
-      window.sessionStorage.removeItem(FAB_POS_STORAGE_KEY);
-    } else {
-      window.sessionStorage.setItem(FAB_POS_STORAGE_KEY, JSON.stringify(pos));
-    }
+    window.sessionStorage.setItem(LAUNCHER_STATE_STORAGE_KEY, JSON.stringify(state));
   } catch {
     // Ignore storage write errors
   }
+}
+
+function getDockTopPx(dockTopRatio) {
+  const { vh } = getViewportSize();
+  const minTop = 84;
+  const maxTop = Math.max(minTop, vh - 110);
+  return Math.max(minTop, Math.min(Math.round(vh * (dockTopRatio ?? 0.74)), maxTop));
 }
 
 function sanitizeMarkdownUrl(uri) {
@@ -199,6 +409,104 @@ const MARKDOWN_COMPONENTS = {
     </div>
   ),
 };
+
+function generateSessionKey() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID().replace(/-/g, "");
+  }
+  return `chat_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
+function parseUtcDate(value) {
+  if (!value) return null;
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+  const raw = String(value).trim();
+  if (!raw) return null;
+  const hasTz = /[zZ]|[+-]\d{2}:?\d{2}$/.test(raw);
+  const isoLike = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(raw);
+  const normalized = isoLike && !hasTz ? `${raw.replace(" ", "T")}Z` : raw;
+  const dt = new Date(normalized);
+  return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
+function formatMessageTimestamp(isoValue) {
+  const dt = parseUtcDate(isoValue);
+  if (!dt) return "";
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const targetStart = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+  const diffDays = Math.round((todayStart.getTime() - targetStart.getTime()) / 86400000);
+
+  const timePart = new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(dt);
+
+  if (diffDays === 0) return `Today, ${timePart}`;
+  if (diffDays === 1) return `Yesterday, ${timePart}`;
+
+  const datePart = new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  }).format(dt);
+  return `${datePart}, ${timePart}`;
+}
+
+const SESSION_GROUP_ORDER = ["Pinned", "Today", "Yesterday", "Previous 7 Days", "Previous 30 Days", "Older"];
+
+function getSessionDateGroup(isoValue) {
+  const dt = parseUtcDate(isoValue);
+  if (!dt) return "Older";
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const targetStart = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+  const diffDays = Math.round((todayStart.getTime() - targetStart.getTime()) / 86400000);
+
+  if (diffDays <= 0) return "Today";
+  if (diffDays === 1) return "Yesterday";
+  if (diffDays <= 6) return "Previous 7 Days";
+  if (diffDays <= 29) return "Previous 30 Days";
+  return "Older";
+}
+
+function groupSessionsForSidebar(sessionList = []) {
+  const buckets = new Map(SESSION_GROUP_ORDER.map((label) => [label, []]));
+  const seen = new Set();
+
+  for (const s of sessionList) {
+    if (!s?.sessionId || seen.has(s.sessionId)) continue;
+    seen.add(s.sessionId);
+    if (s.isPinned) {
+      buckets.get("Pinned").push(s);
+    } else {
+      const group = getSessionDateGroup(s.lastMessageAt || s.createdAt);
+      buckets.get(group).push(s);
+    }
+  }
+
+  return SESSION_GROUP_ORDER
+    .map((label) => ({ label, items: buckets.get(label) || [] }))
+    .filter((g) => g.items.length > 0);
+}
+
+function getAssociatedPromptForMessage(messages, msgIndex) {
+  const msg = messages[msgIndex];
+  if (!msg) return "";
+  if (msg.role === "user") {
+    return String(msg.content || "").trim();
+  }
+  for (let i = msgIndex - 1; i >= 0; i--) {
+    const candidate = messages[i];
+    if (candidate?.role === "user" && candidate.id !== "welcome" && String(candidate.content || "").trim()) {
+      return String(candidate.content).trim();
+    }
+  }
+  return String(msg.content || "").trim();
+}
 
 function renderActionBadge(act, idx) {
   if (act.type === "NAVIGATE") {
@@ -325,7 +633,6 @@ export default function ChatbotWidget() {
   const { selectedAcademicYear, selectedAcademicYearId, selectedBoard } = useAcademicContext();
   const [isOpen, setIsOpen] = useState(false);
   const [showSidebar, setShowSidebar] = useState(false);
-  const [isMinimized, setIsMinimized] = useState(false);
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [sessionId, setSessionId] = useState("");
@@ -339,33 +646,44 @@ export default function ChatbotWidget() {
   const [showPlusMenu, setShowPlusMenu] = useState(false);
   const [isWebSearchActive, setIsWebSearchActive] = useState(false);
   const [openSessionMenuId, setOpenSessionMenuId] = useState("");
-  const [confirmDeleteSessionId, setConfirmDeleteSessionId] = useState("");
+  const [renamingSessionId, setRenamingSessionId] = useState("");
+  const [renameInput, setRenameInput] = useState("");
+  const [renameError, setRenameError] = useState("");
+  const [isRenamingSession, setIsRenamingSession] = useState(false);
+  const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null); // null | { kind: "session", session } | { kind: "message", message }
+  const [isDeletingConfirm, setIsDeletingConfirm] = useState(false);
   const [editingMsgId, setEditingMsgId] = useState("");
   const [editingText, setEditingText] = useState("");
+  const [activeTouchMsgId, setActiveTouchMsgId] = useState("");
   const [isListening, setIsListening] = useState(false);
   const [voiceMode, setVoiceMode] = useState(null); // null | "prompt" | "assistant"
   const [isVoiceSpeaking, setIsVoiceSpeaking] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState("");
   const [copiedId, setCopiedId] = useState("");
   const [sharedId, setSharedId] = useState("");
+  const [sharedSessionTitle, setSharedSessionTitle] = useState("");
   const [speakingMsgId, setSpeakingMsgId] = useState("");
 
   const [panelBounds, setPanelBounds] = useState(getDefaultPanelBounds);
-  const [fabPosition, setFabPosition] = useState(loadSavedFabPosition);
+  const [launcherState, setLauncherState] = useState(loadSavedLauncherState);
   const [isDraggingFab, setIsDraggingFab] = useState(false);
+  const [dockDropTarget, setDockDropTarget] = useState(null); // null | "right" | "left"
+  const [fabTooltipAlign, setFabTooltipAlign] = useState({ vertical: "top", horizontal: "right" });
+  const [introPhase, setIntroPhase] = useState("idle"); // "idle" | "walking" | "waving" | "docking"
   const [interactionMode, setInteractionMode] = useState(null);
-  const [isExpanded, setIsExpanded] = useState(false);
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
 
-  const preExpandBoundsRef = useRef(null);
   const activeGestureRef = useRef(null);
   const fabGestureRef = useRef(null);
+  const activeSessionIdRef = useRef("");
+  const isSendingRef = useRef(false);
   const suppressFabClickRef = useRef(false);
-  const suppressGripClickRef = useRef(false);
   const speakNextReplyRef = useRef(false);
   const voiceAbortRef = useRef(false);
   const voiceAssistantKeepAliveRef = useRef(false);
   const plusMenuRef = useRef(null);
+  const renameInputRef = useRef(null);
+  const sessionsReqIdRef = useRef(0);
   const latestBoundsRef = useRef(panelBounds);
   latestBoundsRef.current = panelBounds;
 
@@ -386,14 +704,58 @@ export default function ChatbotWidget() {
     return true;
   }, [token, pathname]);
 
+  // Play walk-from-corner & wave-hand intro ONLY on login / re-login (never on page refresh)
+  const triggerLoginIntro = useCallback(() => {
+    try {
+      const pending = window.sessionStorage.getItem(LOGIN_INTRO_PENDING_KEY);
+      if (pending !== "1") return;
+      window.sessionStorage.removeItem(LOGIN_INTRO_PENDING_KEY);
+    } catch {
+      return;
+    }
+
+    const defaultDock = getDefaultLauncherState();
+    setLauncherState(defaultDock);
+    saveLauncherState(defaultDock);
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (prefersReduced) {
+      setIntroPhase("idle");
+      return;
+    }
+
+    setIntroPhase("walking");
+    window.clearTimeout(fabGestureRef.current?.introWaveTimer);
+    window.clearTimeout(fabGestureRef.current?.introDockTimer);
+    window.clearTimeout(fabGestureRef.current?.introEndTimer);
+
+    const waveTimer = window.setTimeout(() => setIntroPhase("waving"), 1450);
+    const dockTimer = window.setTimeout(() => setIntroPhase("docking"), 3050);
+    const endTimer = window.setTimeout(() => setIntroPhase("idle"), 3650);
+
+    fabGestureRef.current = {
+      ...(fabGestureRef.current || {}),
+      introWaveTimer: waveTimer,
+      introDockTimer: dockTimer,
+      introEndTimer: endTimer,
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!token || !isVisible) return undefined;
+    triggerLoginIntro();
+    window.addEventListener("cms-auth-login", triggerLoginIntro);
+    return () => window.removeEventListener("cms-auth-login", triggerLoginIntro);
+  }, [token, isVisible, triggerLoginIntro]);
+
   const announce = useCallback((text) => {
     setLiveAnnouncement(text);
     setTimeout(() => setLiveAnnouncement(""), 1200);
   }, []);
 
   const resetPanelBounds = useCallback(() => {
-    preExpandBoundsRef.current = null;
-    setIsExpanded(false);
     setPanelBounds(getDefaultPanelBounds());
     clearLegacySavedBounds();
   }, []);
@@ -402,12 +764,11 @@ export default function ChatbotWidget() {
     clearLegacySavedBounds();
     const handleViewportResize = () => {
       setPanelBounds((prev) => clampPanelBounds(prev));
-      setFabPosition((prev) => {
-        if (!prev) return null;
-        const rect = fabRef.current?.getBoundingClientRect();
-        const clamped = clampFabPosition(prev, rect ? { width: rect.width, height: rect.height } : undefined);
-        saveFabPosition(clamped);
-        return clamped;
+      setLauncherState((prev) => {
+        if (prev.mode !== "floating" || !prev.floatingPos) return prev;
+        const next = { ...prev, floatingPos: clampFabPosition(prev.floatingPos) };
+        saveLauncherState(next);
+        return next;
       });
     };
     window.addEventListener("resize", handleViewportResize);
@@ -419,8 +780,12 @@ export default function ChatbotWidget() {
       setPanelBounds((prev) => clampPanelBounds(prev));
     } else {
       resetPanelBounds();
-      setIsMinimized(false);
+      sessionsReqIdRef.current += 1;
+      setLoadingSessions(false);
       setShowSidebar(false);
+      setDeleteConfirmTarget(null);
+      setRenamingSessionId("");
+      setRenameError("");
       speakNextReplyRef.current = false;
       recognitionRef.current?.stop?.();
       setIsListening(false);
@@ -435,12 +800,15 @@ export default function ChatbotWidget() {
   useEffect(() => {
     setCapabilities(null);
     setMessages([]);
+    activeSessionIdRef.current = "";
     setSessionId("");
     setSessions([]);
     setConfirmStates({});
     setAttachments([]);
     setShowSidebar(false);
-    setIsMinimized(false);
+    setDeleteConfirmTarget(null);
+    setRenamingSessionId("");
+    setRenameError("");
   }, [token, storedRole]);
 
   useEffect(() => {
@@ -489,7 +857,6 @@ export default function ChatbotWidget() {
 
   const handleOpen = useCallback(() => {
     resetPanelBounds();
-    setIsMinimized(false);
     setShowSidebar(false);
     setInteractionMode(null);
     activeGestureRef.current = null;
@@ -498,8 +865,10 @@ export default function ChatbotWidget() {
 
   const handleClose = useCallback(() => {
     setIsOpen(false);
-    setIsMinimized(false);
     setShowSidebar(false);
+    setDeleteConfirmTarget(null);
+    setRenamingSessionId("");
+    setRenameError("");
     setInteractionMode(null);
     activeGestureRef.current = null;
     resetPanelBounds();
@@ -509,22 +878,49 @@ export default function ChatbotWidget() {
   const handlePanelKeyDown = (e) => {
     if (e.key === "Escape") {
       e.stopPropagation();
+      if (deleteConfirmTarget) {
+        if (!isDeletingConfirm) setDeleteConfirmTarget(null);
+        return;
+      }
+      if (renamingSessionId) {
+        setRenamingSessionId("");
+        setRenameInput("");
+        setRenameError("");
+        return;
+      }
       handleClose();
     }
   };
 
-  // ---------- Draggable Floating CampusAI Pill ----------
+  const syncFabTooltipAlign = useCallback(() => {
+    const rect = fabRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const { vw } = getViewportSize();
+    const vertical = rect.top < 56 ? "bottom" : "top";
+    let horizontal = "center";
+    if (vw - rect.right < 54) horizontal = "right";
+    else if (rect.left < 54) horizontal = "left";
+    setFabTooltipAlign((prev) =>
+      prev.vertical === vertical && prev.horizontal === horizontal ? prev : { vertical, horizontal }
+    );
+  }, []);
+
+  // ---------- Draggable Robot Container <-> Side Quick Bar Panel ----------
   const beginFabDrag = (event) => {
     if (event.button !== 0) return;
-    const rect = event.currentTarget.getBoundingClientRect();
+    if (event.target.closest(".cms-chatbot-dock-toggle-btn")) return;
+    setIntroPhase("idle");
+    const targetEl = fabRef.current || event.currentTarget;
+    const rect = targetEl.getBoundingClientRect();
     fabGestureRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
       startLeft: rect.left,
       startTop: rect.top,
-      width: rect.width,
-      height: rect.height,
+      width: Math.max(rect.width, 68),
+      height: Math.max(rect.height, 74),
+      startedMode: launcherState.mode,
       moved: false,
     };
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -535,24 +931,42 @@ export default function ChatbotWidget() {
     if (!g || g.pointerId !== event.pointerId) return;
     const dx = event.clientX - g.startX;
     const dy = event.clientY - g.startY;
-    if (!g.moved && Math.hypot(dx, dy) < 5) return;
+    if (!g.moved && Math.hypot(dx, dy) < 6) return;
 
     if (!g.moved) {
       g.moved = true;
       setIsDraggingFab(true);
     }
 
-    const clamped = clampFabPosition(
+    const { vw, vh } = getViewportSize();
+    const nextPos = clampFabPosition(
       { left: g.startLeft + dx, top: g.startTop + dy },
       { width: g.width, height: g.height }
     );
-    setFabPosition(clamped);
+
+    const distRight = vw - (nextPos.left + g.width);
+    const distLeft = nextPos.left;
+    const nearEdgeSide =
+      distRight <= DOCK_SNAP_THRESHOLD
+        ? "right"
+        : distLeft <= DOCK_SNAP_THRESHOLD
+        ? "left"
+        : null;
+
+    setDockDropTarget(nearEdgeSide);
+
+    // Stay in floating mode while actively dragging so user sees the transparent robot move smoothly
+    setLauncherState((prev) => ({
+      ...prev,
+      mode: "floating",
+      floatingPos: nextPos,
+      dockTopRatio: Math.max(0.14, Math.min(0.86, nextPos.top / Math.max(vh, 1))),
+    }));
   };
 
   const endFabDrag = (event) => {
     const g = fabGestureRef.current;
-    if (!g) return;
-    if (event?.pointerId !== undefined && g.pointerId !== event.pointerId) return;
+    if (!g || (event?.pointerId !== undefined && g.pointerId !== event.pointerId)) return;
     const wasMoved = g.moved;
     fabGestureRef.current = null;
     setIsDraggingFab(false);
@@ -561,16 +975,86 @@ export default function ChatbotWidget() {
       suppressFabClickRef.current = true;
       setTimeout(() => {
         suppressFabClickRef.current = false;
-      }, 120);
-      setFabPosition((prev) => {
-        saveFabPosition(prev);
-        return prev;
+      }, 140);
+
+      const { vw, vh } = getViewportSize();
+      setLauncherState((prev) => {
+        const pos = prev.floatingPos || { left: g.startLeft, top: g.startTop };
+        const distRight = vw - (pos.left + g.width);
+        const distLeft = pos.left;
+        const snapSide =
+          distRight <= DOCK_SNAP_THRESHOLD
+            ? "right"
+            : distLeft <= DOCK_SNAP_THRESHOLD
+            ? "left"
+            : null;
+        const dockTopRatio = Math.max(0.14, Math.min(0.86, pos.top / Math.max(vh, 1)));
+
+        const nextState = snapSide
+          ? {
+              mode: "docked",
+              dockSide: snapSide,
+              dockTopRatio,
+              floatingPos: null,
+            }
+          : {
+              ...prev,
+              mode: "floating",
+              floatingPos: pos,
+              dockTopRatio,
+            };
+        saveLauncherState(nextState);
+        announce(
+          snapSide
+            ? `CampusAI docked to ${snapSide} quick bar`
+            : "CampusAI moved to custom floating spot"
+        );
+        return nextState;
       });
-      announce("CampusAI button moved");
+      setDockDropTarget(null);
+      syncFabTooltipAlign();
     }
   };
 
+  const handleUndockFromQuickBar = () => {
+    const { vw } = getViewportSize();
+    const dockTop = getDockTopPx(launcherState.dockTopRatio);
+    const pos = clampFabPosition({
+      left: launcherState.dockSide === "left" ? 18 : vw - 86,
+      top: dockTop,
+    });
+    const nextState = {
+      ...launcherState,
+      mode: "floating",
+      floatingPos: pos,
+    };
+    setLauncherState(nextState);
+    saveLauncherState(nextState);
+    announce("CampusAI icon popped out");
+  };
+
+  const handleDockToSideBar = (e) => {
+    e?.stopPropagation?.();
+    const rect = fabRef.current?.getBoundingClientRect();
+    const { vw, vh } = getViewportSize();
+    const targetSide =
+      rect && rect.left + rect.width / 2 < vw / 2 ? "left" : "right";
+    const dockTopRatio = rect
+      ? Math.max(0.14, Math.min(0.86, rect.top / Math.max(vh, 1)))
+      : launcherState.dockTopRatio;
+    const nextState = {
+      mode: "docked",
+      dockSide: targetSide,
+      dockTopRatio,
+      floatingPos: null,
+    };
+    setLauncherState(nextState);
+    saveLauncherState(nextState);
+    announce(`CampusAI moved to ${targetSide} quick bar`);
+  };
+
   const handleFabKeyDown = (e) => {
+    if (launcherState.mode !== "floating") return;
     const step = e.shiftKey ? 30 : 15;
     let dx = 0;
     let dy = 0;
@@ -587,19 +1071,16 @@ export default function ChatbotWidget() {
       { left: rect.left + dx, top: rect.top + dy },
       { width: rect.width, height: rect.height }
     );
-    setFabPosition(next);
-    saveFabPosition(next);
+    setLauncherState((prev) => {
+      const nextState = { ...prev, mode: "floating", floatingPos: next };
+      saveLauncherState(nextState);
+      return nextState;
+    });
   };
 
-  // ---------- Pointer Dragging ----------
-  const beginDrag = (event, allowAnyHeaderChild = false) => {
+  // ---------- Pointer Dragging (Middle Header Area Only) ----------
+  const beginDrag = (event) => {
     if (event.button !== 0) return;
-    if (!allowAnyHeaderChild) {
-      const interactiveChild = event.target.closest("button, input, select, textarea, a");
-      if (interactiveChild && !interactiveChild.classList.contains("cms-chatbot-drag-handle")) {
-        return;
-      }
-    }
 
     const startBounds = clampPanelBounds(latestBoundsRef.current);
     activeGestureRef.current = {
@@ -624,7 +1105,6 @@ export default function ChatbotWidget() {
     if (!g.moved) {
       g.moved = true;
       setInteractionMode("drag");
-      setIsExpanded(false);
     }
 
     const next = clampPanelBounds({
@@ -645,40 +1125,9 @@ export default function ChatbotWidget() {
     activeGestureRef.current = null;
     setInteractionMode(null);
 
-    if (wasDrag) {
-      suppressGripClickRef.current = true;
-      setTimeout(() => {
-        suppressGripClickRef.current = false;
-      }, 100);
-    }
-
     if (wasDrag || wasResize) {
       announce(wasDrag ? "CampusAI moved" : "CampusAI resized");
     }
-  };
-
-  const handleGripKeyDown = (e) => {
-    const step = e.shiftKey ? 30 : 15;
-    let dx = 0;
-    let dy = 0;
-    if (e.key === "ArrowLeft") dx = -step;
-    else if (e.key === "ArrowRight") dx = step;
-    else if (e.key === "ArrowUp") dy = -step;
-    else if (e.key === "ArrowDown") dy = step;
-    else return;
-
-    e.preventDefault();
-    e.stopPropagation();
-    setIsExpanded(false);
-    setPanelBounds((prev) =>
-      clampPanelBounds({
-        ...prev,
-        left: prev.left + dx,
-        top: prev.top + dy,
-      })
-    );
-    const dirLabel = dx < 0 ? "left" : dx > 0 ? "right" : dy < 0 ? "up" : "down";
-    announce(`CampusAI moved ${dirLabel}`);
   };
 
   // ---------- 4-Side + 4-Corner Resizing ----------
@@ -697,7 +1146,6 @@ export default function ChatbotWidget() {
       moved: false,
     };
     setInteractionMode("resize");
-    setIsExpanded(false);
     event.currentTarget.setPointerCapture?.(event.pointerId);
   };
 
@@ -750,39 +1198,6 @@ export default function ChatbotWidget() {
     setPanelBounds(clampPanelBounds({ left, top, width, height }));
   };
 
-  const handleToggleMinimize = () => {
-    setIsMinimized((prev) => {
-      const next = !prev;
-      if (next) setShowSidebar(false);
-      announce(next ? "CampusAI minimized" : "CampusAI restored");
-      return next;
-    });
-  };
-
-  const handleToggleExpand = () => {
-    if (isMinimized) {
-      setIsMinimized(false);
-    }
-    if (!isExpanded) {
-      preExpandBoundsRef.current = latestBoundsRef.current;
-      const { vw, vh } = getViewportSize();
-      const expanded = clampPanelBounds({
-        left: Math.max(12, Math.round((vw - Math.min(760, vw - 24)) / 2)),
-        top: 12,
-        width: Math.min(760, vw - 24),
-        height: vh - 24,
-      });
-      setPanelBounds(expanded);
-      setIsExpanded(true);
-      announce("CampusAI expanded");
-    } else {
-      const restored = clampPanelBounds(preExpandBoundsRef.current || getDefaultPanelBounds());
-      setPanelBounds(restored);
-      setIsExpanded(false);
-      announce("CampusAI restored");
-    }
-  };
-
   const handleResetBounds = () => {
     resetPanelBounds();
     announce("CampusAI restored to default corner");
@@ -797,12 +1212,22 @@ export default function ChatbotWidget() {
       }
       if (openSessionMenuId && !e.target.closest?.(".cms-chatbot-session-menu-wrap")) {
         setOpenSessionMenuId("");
-        setConfirmDeleteSessionId("");
       }
     };
     window.addEventListener("pointerdown", handleOutside);
     return () => window.removeEventListener("pointerdown", handleOutside);
   }, [showPlusMenu, openSessionMenuId]);
+
+  useEffect(() => {
+    if (renamingSessionId) {
+      const t = setTimeout(() => {
+        renameInputRef.current?.focus();
+        renameInputRef.current?.select();
+      }, 20);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [renamingSessionId]);
 
   const handleFileChange = async (e) => {
     const files = Array.from(e.target.files || []);
@@ -819,38 +1244,110 @@ export default function ChatbotWidget() {
     setOpenSessionMenuId("");
     try {
       await pinChatSession(s.sessionId, !s.isPinned);
-      const list = await fetchChatSessions(20);
+      const list = await fetchChatSessions(30);
       setSessions(list);
     } catch {
       // Ignore pin errors
     }
   };
 
+  const handleStartRenameSession = (s) => {
+    setOpenSessionMenuId("");
+    setRenamingSessionId(s.sessionId);
+    setRenameInput(s.title || "");
+    setRenameError("");
+  };
+
+  const handleCancelRenameSession = () => {
+    setRenamingSessionId("");
+    setRenameInput("");
+    setRenameError("");
+  };
+
+  const handleSaveRenameSession = async (targetSession) => {
+    if (isRenamingSession || !targetSession) return;
+    const cleanTitle = String(renameInput || "").replace(/\s+/g, " ").trim();
+    if (!cleanTitle) {
+      setRenameError("Conversation title cannot be empty.");
+      renameInputRef.current?.focus();
+      return;
+    }
+    if (cleanTitle === targetSession.title) {
+      handleCancelRenameSession();
+      return;
+    }
+
+    setIsRenamingSession(true);
+    setRenameError("");
+    try {
+      const res = await renameChatSession(targetSession.sessionId, cleanTitle);
+      const updatedTitle = res?.title ?? res?.Title ?? cleanTitle;
+      setSessions((prev) =>
+        prev.map((item) =>
+          item.sessionId === targetSession.sessionId ? { ...item, title: updatedTitle } : item
+        )
+      );
+      setRenamingSessionId("");
+      setRenameInput("");
+      fetchChatSessions(30).then(setSessions).catch(() => {});
+      announce(`Renamed conversation to ${updatedTitle}`);
+    } catch {
+      setRenameError("Could not rename conversation.");
+    } finally {
+      setIsRenamingSession(false);
+    }
+  };
+
   const handleShareSession = async (s) => {
     setOpenSessionMenuId("");
-    const text = `CampusAI Conversation: ${s.title || "Conversation"}`;
+    const title = s.title || "Conversation";
+    const text = `CampusAI Conversation: ${title}`;
     try {
       if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
-        await navigator.share({ title: s.title || "Conversation", text });
+        await navigator.share({ title, text });
       } else {
         await navigator.clipboard?.writeText(text);
       }
+      setSharedSessionTitle(`Shared "${title}"`);
+      announce(`Shared conversation ${title}`);
+      setTimeout(() => setSharedSessionTitle(""), 2200);
     } catch {
       // Ignore share cancellation
     }
   };
 
-  const handleDeleteSession = async (targetSessionId) => {
-    setConfirmDeleteSessionId("");
-    setOpenSessionMenuId("");
+  const handleConfirmDelete = async () => {
+    if (!deleteConfirmTarget || isDeletingConfirm) return;
+    setIsDeletingConfirm(true);
     try {
-      await deleteChatSession(targetSessionId);
-      setSessions((prev) => prev.filter((item) => item.sessionId !== targetSessionId));
-      if (sessionId === targetSessionId) {
-        handleNewChat();
+      if (deleteConfirmTarget.kind === "session") {
+        const targetSessionId = deleteConfirmTarget.session.sessionId;
+        await deleteChatSession(targetSessionId);
+        setSessions((prev) => prev.filter((item) => item.sessionId !== targetSessionId));
+        if (activeSessionIdRef.current === targetSessionId || sessionId === targetSessionId) {
+          handleNewChat();
+        }
+        announce("Conversation deleted");
+      } else if (deleteConfirmTarget.kind === "message") {
+        const targetMsg = deleteConfirmTarget.message;
+        const activeSid = activeSessionIdRef.current || sessionId;
+        if (targetMsg.messageId && activeSid) {
+          await deleteChatMessage(activeSid, targetMsg.messageId);
+        }
+        setMessages((prev) => prev.filter((item) => item.id !== targetMsg.id));
+        if (activeTouchMsgId === targetMsg.id) {
+          setActiveTouchMsgId("");
+        }
+        if (activeSid) {
+          fetchChatSessions(30).then(setSessions).catch(() => {});
+        }
+        announce("Message deleted");
       }
+      setDeleteConfirmTarget(null);
     } catch {
-      // Ignore delete errors
+      // Keep dialog open only on unexpected error; user can retry or cancel
+    } finally {
+      setIsDeletingConfirm(false);
     }
   };
 
@@ -1069,19 +1566,28 @@ export default function ChatbotWidget() {
     speakAssistantReply(text, msgId);
   };
 
+  const groupedSessions = useMemo(() => groupSessionsForSidebar(sessions), [sessions]);
+
   if (!isVisible) return null;
 
   const handleToggleSidebar = async () => {
-    if (suppressGripClickRef.current) return;
     const next = !showSidebar;
-    if (next && isMinimized) setIsMinimized(false);
     setShowSidebar(next);
-    if (next) {
-      setLoadingSessions(true);
-      try {
-        const list = await fetchChatSessions(15);
+    if (!next) {
+      sessionsReqIdRef.current += 1;
+      setLoadingSessions(false);
+      return;
+    }
+
+    const reqId = ++sessionsReqIdRef.current;
+    setLoadingSessions(true);
+    try {
+      const list = await fetchChatSessions(30);
+      if (sessionsReqIdRef.current === reqId) {
         setSessions(list);
-      } finally {
+      }
+    } finally {
+      if (sessionsReqIdRef.current === reqId) {
         setLoadingSessions(false);
       }
     }
@@ -1091,6 +1597,9 @@ export default function ChatbotWidget() {
     const loaded = await fetchChatHistory(targetSessionId);
     if (!loaded) return;
     handleCancelEditMessage();
+    handleCancelRenameSession();
+    setActiveTouchMsgId("");
+    activeSessionIdRef.current = loaded.sessionId;
     setSessionId(loaded.sessionId);
     setMessages(
       loaded.messages.length > 0
@@ -1104,18 +1613,21 @@ export default function ChatbotWidget() {
             },
           ]
     );
-    if (latestBoundsRef.current.width < 500) {
+    if (latestBoundsRef.current.width < 540) {
       setShowSidebar(false);
     }
   };
 
   const handleNewChat = () => {
     handleCancelEditMessage();
+    handleCancelRenameSession();
+    setActiveTouchMsgId("");
+    activeSessionIdRef.current = "";
     setSessionId("");
     setConfirmStates({});
     setAttachments([]);
     stopSpeakingVoice();
-    if (latestBoundsRef.current.width < 500) {
+    if (latestBoundsRef.current.width < 540) {
       setShowSidebar(false);
     }
     setMessages([
@@ -1208,17 +1720,28 @@ export default function ChatbotWidget() {
     const hasCustomBase = Array.isArray(options.baseMessages);
     const baseMessages = hasCustomBase ? options.baseMessages : messages;
     const currentAttachments = hasCustomBase ? [] : attachments;
-    if ((!trimmed && currentAttachments.length === 0) || isSending) return;
+    if ((!trimmed && currentAttachments.length === 0) || isSendingRef.current || isSending) return;
+
+    isSendingRef.current = true;
+    const wasNewConversation = !activeSessionIdRef.current && !sessionId;
+    const targetSessionId = activeSessionIdRef.current || sessionId || generateSessionKey();
+    activeSessionIdRef.current = targetSessionId;
+    if (!sessionId) {
+      setSessionId(targetSessionId);
+    }
 
     const attachmentLabel =
       currentAttachments.length > 0
         ? `\n\n_Attached: ${currentAttachments.map((a) => a.name).join(", ")}_`
         : "";
 
+    const tempUserId = `user-${Date.now()}`;
     const userMsg = {
-      id: `user-${Date.now()}`,
+      id: tempUserId,
+      messageId: null,
       role: "user",
       content: `${trimmed || "Analyze attached file"}${attachmentLabel}`,
+      createdAt: null,
       actions: [],
     };
     const streamMsgId = `bot-${Date.now() + 1}`;
@@ -1244,7 +1767,7 @@ export default function ChatbotWidget() {
       const result = await sendChatbotMessageStreaming(
         {
           message: trimmed,
-          sessionId: sessionId || undefined,
+          sessionId: targetSessionId,
           webSearch: isWebSearchActive,
           editUserTurnIndex:
             typeof options.editUserTurnIndex === "number" ? options.editUserTurnIndex : undefined,
@@ -1274,8 +1797,10 @@ export default function ChatbotWidget() {
               ...prev,
               {
                 id: streamMsgId,
+                messageId: null,
                 role: "assistant",
                 content: partialText,
+                createdAt: null,
                 dataSourcesUsed: [],
                 actions: [],
               },
@@ -1285,16 +1810,19 @@ export default function ChatbotWidget() {
       );
 
       if (result.sessionId && !result.rateLimited) {
+        activeSessionIdRef.current = result.sessionId;
         setSessionId(result.sessionId);
-        if (showSidebar) {
-          fetchChatSessions(20).then(setSessions).catch(() => {});
+        if (showSidebar || wasNewConversation) {
+          fetchChatSessions(30).then(setSessions).catch(() => {});
         }
       }
 
       const finalBotMsg = {
         id: streamMsgId,
+        messageId: result.assistantMessageId ?? null,
         role: "assistant",
         content: result.reply,
+        createdAt: result.assistantCreatedAt ?? null,
         usedWebSearch: Boolean(result.usedWebSearch),
         citations: result.citations || [],
         dataSourcesUsed: result.dataSourcesUsed || [],
@@ -1302,11 +1830,20 @@ export default function ChatbotWidget() {
       };
 
       setMessages((prev) => {
-        const exists = prev.some((m) => m.id === streamMsgId);
+        const withUserMeta = prev.map((m) =>
+          m.id === tempUserId
+            ? {
+                ...m,
+                messageId: result.userMessageId ?? m.messageId,
+                createdAt: result.userCreatedAt ?? m.createdAt,
+              }
+            : m
+        );
+        const exists = withUserMeta.some((m) => m.id === streamMsgId);
         if (exists) {
-          return prev.map((m) => (m.id === streamMsgId ? finalBotMsg : m));
+          return withUserMeta.map((m) => (m.id === streamMsgId ? finalBotMsg : m));
         }
-        return [...prev, finalBotMsg];
+        return [...withUserMeta, finalBotMsg];
       });
 
       if (result.actions?.length) {
@@ -1319,6 +1856,7 @@ export default function ChatbotWidget() {
         setVoiceStatus("");
       }
     } finally {
+      isSendingRef.current = false;
       setIsSending(false);
     }
   };
@@ -1341,7 +1879,6 @@ export default function ChatbotWidget() {
   };
 
   const headerTitle = capabilities?.personaTitle || "CampusAI Copilot";
-  const portalBadge = capabilities?.role || storedRole || "Campus Portal";
   const hasComposerContent = Boolean(input.trim()) || attachments.length > 0;
   const canSend = !isSending && hasComposerContent;
   const voicePromptActive = isListening && voiceMode === "prompt";
@@ -1353,16 +1890,66 @@ export default function ChatbotWidget() {
         {liveAnnouncement}
       </div>
 
-      {!isOpen && (
+      {!isOpen && dockDropTarget && (
+        <div
+          className={`cms-chatbot-dock-dropzone is-${dockDropTarget}`}
+          aria-hidden="true"
+        >
+          <span>Release to dock in Quick Bar</span>
+        </div>
+      )}
+
+      {!isOpen && introPhase !== "idle" && (
         <button
           ref={fabRef}
           type="button"
-          className={`cms-chatbot-fab ${isDraggingFab ? "is-dragging" : ""}`}
+          className={`cms-chatbot-fab is-transparent-stage ${
+            introPhase === "walking"
+              ? "is-intro-walking"
+              : introPhase === "waving"
+              ? "is-intro-waving"
+              : "is-intro-docking"
+          } tooltip-v-top tooltip-h-right`}
+          onClick={handleOpen}
+          aria-label="Open CampusAI Assistant"
+        >
+          <MiniCuteRobotIcon />
+          <span className="cms-chatbot-fab-tooltip" role="tooltip" aria-hidden="true">
+            <span className="cms-chatbot-fab-tooltip-dot" />
+            <span>CampusAI</span>
+          </span>
+        </button>
+      )}
+
+      {!isOpen && introPhase === "idle" && launcherState.mode === "docked" && (
+        <button
+          ref={fabRef}
+          type="button"
+          className={`cms-chatbot-quickbar-rail is-${launcherState.dockSide}`}
+          style={{ top: `${getDockTopPx(launcherState.dockTopRatio)}px` }}
+          onClick={handleUndockFromQuickBar}
+          aria-label="Reveal CampusAI robot icon from Quick Bar"
+        >
+          <span className="cms-chatbot-quickbar-eyes" aria-hidden="true">
+            <span />
+            <span />
+          </span>
+        </button>
+      )}
+
+      {!isOpen && introPhase === "idle" && launcherState.mode === "floating" && (
+        <div
+          ref={fabRef}
+          role="button"
+          tabIndex={0}
+          className={`cms-chatbot-fab is-transparent-stage ${
+            isDraggingFab ? "is-dragging" : ""
+          } tooltip-v-${fabTooltipAlign.vertical} tooltip-h-${fabTooltipAlign.horizontal}`}
           style={
-            fabPosition
+            launcherState.floatingPos
               ? {
-                  left: `${fabPosition.left}px`,
-                  top: `${fabPosition.top}px`,
+                  left: `${launcherState.floatingPos.left}px`,
+                  top: `${launcherState.floatingPos.top}px`,
                   right: "auto",
                   bottom: "auto",
                   insetBlockEnd: "auto",
@@ -1374,156 +1961,101 @@ export default function ChatbotWidget() {
             if (suppressFabClickRef.current) return;
             handleOpen();
           }}
+          onMouseEnter={syncFabTooltipAlign}
+          onFocus={syncFabTooltipAlign}
           onPointerDown={beginFabDrag}
           onPointerMove={handleFabPointerMove}
           onPointerUp={endFabDrag}
           onPointerCancel={endFabDrag}
           onLostPointerCapture={endFabDrag}
-          onKeyDown={handleFabKeyDown}
-          title="Click to open CampusAI • Drag to move"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              handleOpen();
+              return;
+            }
+            handleFabKeyDown(e);
+          }}
           aria-label="Open CampusAI Assistant"
         >
-          <span className="cms-chatbot-fab-badge" aria-hidden="true">
-            <Sparkles size={14} />
+          <MiniCuteRobotIcon />
+          <button
+            type="button"
+            className="cms-chatbot-dock-toggle-btn"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={handleDockToSideBar}
+            aria-label="Move CampusAI back to Quick Bar side panel"
+            title="Move to Quick Bar"
+          >
+            {launcherState.dockSide === "left" ? (
+              <PanelLeftClose size={13} aria-hidden="true" />
+            ) : (
+              <PanelRightClose size={13} aria-hidden="true" />
+            )}
+          </button>
+          <span className="cms-chatbot-fab-tooltip" role="tooltip" aria-hidden="true">
+            <span className="cms-chatbot-fab-tooltip-dot" />
+            <span>CampusAI</span>
           </span>
-          <span>CampusAI</span>
-        </button>
+        </div>
       )}
 
       {isOpen && (
         <section
-          className={`cms-chatbot-panel ${interactionMode ? "is-interacting" : ""} ${
-            isMinimized ? "is-minimized" : ""
-          }`}
+          className={`cms-chatbot-panel ${interactionMode ? "is-interacting" : ""}`}
           style={{
             left: `${panelBounds.left}px`,
             top: `${panelBounds.top}px`,
             width: `${panelBounds.width}px`,
-            height: isMinimized ? "auto" : `${panelBounds.height}px`,
+            height: `${panelBounds.height}px`,
           }}
           aria-labelledby="campus-ai-title"
           onKeyDown={handlePanelKeyDown}
         >
-          {!isMinimized &&
-            RESIZE_HANDLES.map(({ dir, label }) => (
-              <div
-                key={dir}
-                role="presentation"
-                aria-label={label}
-                className={`cms-chatbot-resize cms-chatbot-resize-${dir}`}
-                onPointerDown={(e) => beginResize(dir, e)}
-                onPointerMove={handleResizePointerMove}
-                onPointerUp={endGesture}
-                onPointerCancel={endGesture}
-                onLostPointerCapture={endGesture}
-              />
-            ))}
+          {RESIZE_HANDLES.map(({ dir, label }) => (
+            <div
+              key={dir}
+              role="presentation"
+              aria-label={label}
+              className={`cms-chatbot-resize cms-chatbot-resize-${dir}`}
+              onPointerDown={(e) => beginResize(dir, e)}
+              onPointerMove={handleResizePointerMove}
+              onPointerUp={endGesture}
+              onPointerCancel={endGesture}
+              onLostPointerCapture={endGesture}
+            />
+          ))}
 
-          <header
-            className={`cms-chatbot-header ${interactionMode === "drag" ? "is-dragging" : ""}`}
-            onPointerDown={(e) => beginDrag(e, false)}
-            onPointerMove={handleDragPointerMove}
-            onPointerUp={endGesture}
-            onPointerCancel={endGesture}
-            onLostPointerCapture={endGesture}
-            onDoubleClick={handleResetBounds}
-            title="Drag header to move • Double-click to reset position and size"
-          >
-            <div className="cms-chatbot-header-info">
+          <header className="cms-chatbot-header">
+            <div className="cms-chatbot-header-left">
               <button
                 type="button"
-                className={`cms-chatbot-drag-handle ${interactionMode === "drag" ? "is-dragging" : ""} ${
-                  showSidebar ? "is-open" : ""
-                }`}
-                aria-label="Toggle conversations sidebar or drag to move"
+                className={`cms-chatbot-sidebar-toggle-btn ${showSidebar ? "is-open" : ""}`}
+                aria-label={showSidebar ? "Hide previous conversations" : "Show previous conversations"}
                 aria-expanded={showSidebar}
-                title="Click for conversations • Drag to move"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleToggleSidebar();
-                }}
-                onKeyDown={handleGripKeyDown}
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  beginDrag(e, true);
-                }}
-                onPointerMove={handleDragPointerMove}
-                onPointerUp={endGesture}
-                onPointerCancel={endGesture}
-                onLostPointerCapture={endGesture}
+                title={showSidebar ? "Hide previous conversations" : "Previous conversations"}
+                onClick={handleToggleSidebar}
               >
-                <GripVertical size={15} />
+                <Menu size={16} aria-hidden="true" />
               </button>
-              <div className="cms-chatbot-header-text">
-                <h3 id="campus-ai-title" className="cms-chatbot-title">
-                  {headerTitle}
-                </h3>
-              </div>
+              <h3 id="campus-ai-title" className="cms-chatbot-title">
+                {headerTitle}
+              </h3>
             </div>
 
             <div
-              className="cms-chatbot-header-actions"
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                className={`cms-chatbot-win-btn ${isMinimized ? "is-active" : ""}`}
-                onClick={handleToggleMinimize}
-                title={isMinimized ? "Restore panel" : "Minimize"}
-                aria-label={isMinimized ? "Restore panel" : "Minimize"}
-                aria-pressed={isMinimized}
-              >
-                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                  <path
-                    d="M2.5 7H11.5"
-                    stroke="currentColor"
-                    strokeWidth="1.45"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </button>
-              <button
-                type="button"
-                className="cms-chatbot-win-btn"
-                onClick={handleToggleExpand}
-                title={isExpanded ? "Restore down" : "Maximize"}
-                aria-label={isExpanded ? "Restore down" : "Maximize"}
-              >
-                {isExpanded ? (
-                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                    <path
-                      d="M4.5 4.25V2.75C4.5 2.34 4.84 2 5.25 2H11.25C11.66 2 12 2.34 12 2.75V8.75C12 9.16 11.66 9.5 11.25 9.5H9.75"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.3"
-                      strokeLinecap="round"
-                    />
-                    <rect
-                      x="2"
-                      y="4.5"
-                      width="7.75"
-                      height="7.75"
-                      rx="1.1"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.3"
-                    />
-                  </svg>
-                ) : (
-                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                    <rect
-                      x="2.75"
-                      y="2.75"
-                      width="8.5"
-                      height="8.5"
-                      rx="1.2"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.35"
-                    />
-                  </svg>
-                )}
-              </button>
+              className={`cms-chatbot-header-drag-zone ${interactionMode === "drag" ? "is-dragging" : ""}`}
+              onPointerDown={beginDrag}
+              onPointerMove={handleDragPointerMove}
+              onPointerUp={endGesture}
+              onPointerCancel={endGesture}
+              onLostPointerCapture={endGesture}
+              onDoubleClick={handleResetBounds}
+              title="Drag here to move • Double-click to reset position"
+              aria-label="Drag empty header space to move window"
+            />
+
+            <div className="cms-chatbot-header-actions">
               <button
                 type="button"
                 className="cms-chatbot-win-btn is-close"
@@ -1531,155 +2063,229 @@ export default function ChatbotWidget() {
                 title="Close"
                 aria-label="Close CampusAI"
               >
-                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
-                  <path
-                    d="M3 3L11 11M11 3L3 11"
-                    stroke="currentColor"
-                    strokeWidth="1.45"
-                    strokeLinecap="round"
-                  />
-                </svg>
+                <X size={15} aria-hidden="true" />
               </button>
             </div>
           </header>
 
-          {!isMinimized && (
-            <div className={`cms-chatbot-body ${panelBounds.width < 500 ? "is-compact" : ""}`}>
-              {showSidebar && panelBounds.width < 500 && (
-                <div
-                  className="cms-chatbot-sidebar-backdrop"
-                  aria-hidden="true"
-                  onClick={() => setShowSidebar(false)}
-                />
-              )}
+          <div className={`cms-chatbot-body ${panelBounds.width < 540 ? "is-compact" : ""}`}>
+            {showSidebar && panelBounds.width < 540 && (
+              <div
+                className="cms-chatbot-sidebar-backdrop"
+                aria-hidden="true"
+                onClick={() => setShowSidebar(false)}
+              />
+            )}
 
-              <aside
-                className={`cms-chatbot-sidebar ${showSidebar ? "is-open" : ""}`}
-                aria-hidden={!showSidebar}
-                aria-label="Conversation navigation"
-              >
-                <div className="cms-chatbot-sidebar-inner">
-                  <button
-                    type="button"
-                    className="cms-chatbot-new-chat-btn"
-                    onClick={handleNewChat}
-                    tabIndex={showSidebar ? 0 : -1}
-                  >
-                    <Plus size={15} />
-                    <span>New Conversations</span>
-                  </button>
+            <aside
+              className={`cms-chatbot-sidebar ${showSidebar ? "is-open" : ""}`}
+              aria-hidden={!showSidebar}
+              aria-label="Conversation navigation"
+            >
+              <div className="cms-chatbot-sidebar-inner">
+                <button
+                  type="button"
+                  className="cms-chatbot-new-chat-btn"
+                  onClick={handleNewChat}
+                  tabIndex={showSidebar ? 0 : -1}
+                >
+                  <Plus size={15} aria-hidden="true" />
+                  <span>New Conversation</span>
+                </button>
 
-                  <div className="cms-chatbot-sidebar-section-head">
-                    <span>Fast Conversations</span>
-                  </div>
-
-                  {loadingSessions ? (
-                    <div className="cms-chatbot-history-empty">
-                      <Loader2 size={14} className="animate-spin" style={{ display: "inline" }} /> Loading...
-                    </div>
-                  ) : sessions.length === 0 ? (
-                    <div className="cms-chatbot-history-empty">
-                      No saved conversations yet.
-                    </div>
-                  ) : (
-                    <div className="cms-chatbot-history-list">
-                      {sessions.map((s) => (
-                        <div
-                          key={s.sessionId}
-                          className={`cms-chatbot-history-row ${s.sessionId === sessionId ? "is-active" : ""}`}
-                        >
-                          <button
-                            type="button"
-                            className="cms-chatbot-history-name-btn"
-                            onClick={() => handleSelectSession(s.sessionId)}
-                            tabIndex={showSidebar ? 0 : -1}
-                            title={s.title}
-                          >
-                            {s.isPinned && <Pin size={11} className="cms-chatbot-pin-dot" aria-label="Pinned" />}
-                            <span className="cms-chatbot-history-title">{s.title}</span>
-                          </button>
-
-                          <div className="cms-chatbot-session-menu-wrap">
-                            <button
-                              type="button"
-                              className="cms-chatbot-session-dots-btn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setConfirmDeleteSessionId("");
-                                setOpenSessionMenuId((prev) => (prev === s.sessionId ? "" : s.sessionId));
-                              }}
-                              aria-label={`Options for ${s.title}`}
-                              tabIndex={showSidebar ? 0 : -1}
-                            >
-                              <MoreVertical size={14} />
-                            </button>
-
-                            {openSessionMenuId === s.sessionId && (
-                              <div className="cms-chatbot-session-menu" role="menu">
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className="cms-chatbot-session-menu-item"
-                                  onClick={() => handlePinSession(s)}
-                                >
-                                  {s.isPinned ? <PinOff size={13} /> : <Pin size={13} />}
-                                  <span>{s.isPinned ? "Unpin" : "Pin"}</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  role="menuitem"
-                                  className="cms-chatbot-session-menu-item"
-                                  onClick={() => handleShareSession(s)}
-                                >
-                                  <Share2 size={13} />
-                                  <span>Share</span>
-                                </button>
-                                {confirmDeleteSessionId === s.sessionId ? (
-                                  <div className="cms-chatbot-delete-confirm">
-                                    <span>Delete?</span>
-                                    <button
-                                      type="button"
-                                      className="is-danger"
-                                      onClick={() => handleDeleteSession(s.sessionId)}
-                                    >
-                                      Yes
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setConfirmDeleteSessionId("")}
-                                    >
-                                      No
-                                    </button>
-                                  </div>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    className="cms-chatbot-session-menu-item is-danger"
-                                    onClick={() => setConfirmDeleteSessionId(s.sessionId)}
-                                  >
-                                    <Trash2 size={13} />
-                                    <span>Delete</span>
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                <div className="cms-chatbot-sidebar-section-head">
+                  <span>Previous Conversations</span>
+                  {loadingSessions && groupedSessions.length > 0 && (
+                    <Loader2 size={12} className="cms-chatbot-spinner" aria-label="Refreshing conversations" />
                   )}
                 </div>
-              </aside>
 
-              <div className="cms-chatbot-main">
-                <div className="cms-chatbot-messages">
-                  {messages.map((msg) => (
+                {sharedSessionTitle && (
+                  <div className="cms-chatbot-sidebar-toast" role="status">
+                    <Check size={12} aria-hidden="true" />
+                    <span>{sharedSessionTitle}</span>
+                  </div>
+                )}
+
+                {loadingSessions && groupedSessions.length === 0 ? (
+                  <div className="cms-chatbot-history-loading" role="status" aria-live="polite">
+                    <Loader2 size={14} className="cms-chatbot-spinner" aria-hidden="true" />
+                    <span>Loading...</span>
+                  </div>
+                ) : groupedSessions.length === 0 ? (
+                  <div className="cms-chatbot-history-empty">
+                    No saved conversations yet.
+                  </div>
+                ) : (
+                  <div className="cms-chatbot-history-list">
+                    {groupedSessions.map((group) => (
+                      <div key={group.label} className="cms-chatbot-history-group">
+                        <div className="cms-chatbot-history-group-label">{group.label}</div>
+                        {group.items.map((s) => (
+                          <div
+                            key={s.sessionId}
+                            className={`cms-chatbot-history-row ${s.sessionId === sessionId ? "is-active" : ""}`}
+                          >
+                            {renamingSessionId === s.sessionId ? (
+                              <form
+                                className="cms-chatbot-rename-form"
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  handleSaveRenameSession(s);
+                                }}
+                              >
+                                <input
+                                  ref={renameInputRef}
+                                  type="text"
+                                  maxLength={160}
+                                  className="cms-chatbot-rename-input"
+                                  value={renameInput}
+                                  onChange={(e) => {
+                                    setRenameInput(e.target.value);
+                                    if (renameError) setRenameError("");
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Escape") {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      handleCancelRenameSession();
+                                    }
+                                  }}
+                                  aria-label="Rename conversation"
+                                  disabled={isRenamingSession}
+                                />
+                                <button
+                                  type="submit"
+                                  className="cms-chatbot-rename-action is-save"
+                                  title="Save title"
+                                  aria-label="Save conversation title"
+                                  disabled={isRenamingSession}
+                                >
+                                  <Check size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="cms-chatbot-rename-action"
+                                  onClick={handleCancelRenameSession}
+                                  title="Cancel rename"
+                                  aria-label="Cancel rename"
+                                  disabled={isRenamingSession}
+                                >
+                                  <X size={13} />
+                                </button>
+                                {renameError && (
+                                  <span className="cms-chatbot-rename-error" role="alert">
+                                    {renameError}
+                                  </span>
+                                )}
+                              </form>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className="cms-chatbot-history-name-btn"
+                                  onClick={() => handleSelectSession(s.sessionId)}
+                                  tabIndex={showSidebar ? 0 : -1}
+                                  title={
+                                    s.lastMessageAt
+                                      ? `${s.title} (${formatMessageTimestamp(s.lastMessageAt)})`
+                                      : s.title
+                                  }
+                                >
+                                  {s.isPinned && <Pin size={11} className="cms-chatbot-pin-dot" aria-label="Pinned" />}
+                                  <span className="cms-chatbot-history-title">{s.title}</span>
+                                </button>
+
+                                <div className="cms-chatbot-session-menu-wrap">
+                                  <button
+                                    type="button"
+                                    className="cms-chatbot-session-dots-btn"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setOpenSessionMenuId((prev) => (prev === s.sessionId ? "" : s.sessionId));
+                                    }}
+                                    aria-label={`Options for ${s.title}`}
+                                    aria-expanded={openSessionMenuId === s.sessionId}
+                                    tabIndex={showSidebar ? 0 : -1}
+                                  >
+                                    <MoreVertical size={14} />
+                                  </button>
+
+                                  {openSessionMenuId === s.sessionId && (
+                                    <div className="cms-chatbot-session-menu" role="menu">
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="cms-chatbot-session-menu-item"
+                                        onClick={() => handleStartRenameSession(s)}
+                                      >
+                                        <Pencil size={13} />
+                                        <span>Rename</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="cms-chatbot-session-menu-item"
+                                        onClick={() => handlePinSession(s)}
+                                      >
+                                        {s.isPinned ? <PinOff size={13} /> : <Pin size={13} />}
+                                        <span>{s.isPinned ? "Unpin" : "Pin"}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="cms-chatbot-session-menu-item"
+                                        onClick={() => handleShareSession(s)}
+                                      >
+                                        <Share2 size={13} />
+                                        <span>Share</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="cms-chatbot-session-menu-item is-danger"
+                                        onClick={() => {
+                                          setOpenSessionMenuId("");
+                                          setDeleteConfirmTarget({ kind: "session", session: s });
+                                        }}
+                                      >
+                                        <Trash2 size={13} />
+                                        <span>Delete</span>
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </aside>
+
+            <div className="cms-chatbot-main">
+              <div className="cms-chatbot-messages">
+                {messages.map((msg, msgIndex) => {
+                  const isWelcomeMsg = msg.id === "welcome";
+                  const formattedTime = formatMessageTimestamp(msg.createdAt);
+                  const associatedPrompt = getAssociatedPromptForMessage(messages, msgIndex);
+                  const shareTargetKey = `${msg.id}-share`;
+                  const isTouchActionsOpen = activeTouchMsgId === msg.id;
+
+                  return (
                     <div
                       key={msg.id}
                       className={`cms-chatbot-msg ${
                         msg.role === "user" ? "cms-chatbot-msg-user" : "cms-chatbot-msg-assistant"
-                      }`}
+                      } ${isTouchActionsOpen ? "is-actions-open" : ""}`}
+                      onClick={(e) => {
+                        if (isWelcomeMsg || editingMsgId === msg.id) return;
+                        if (e.target.closest("button, a, input, textarea")) return;
+                        setActiveTouchMsgId((prev) => (prev === msg.id ? "" : msg.id));
+                      }}
                     >
                       {msg.role === "user" && editingMsgId === msg.id ? (
                         <div className="cms-chatbot-edit-box">
@@ -1826,63 +2432,102 @@ export default function ChatbotWidget() {
                           return renderActionBadge(act, idx);
                         })}
 
-                      {msg.role === "user" && editingMsgId !== msg.id && (
-                        <div className="cms-chatbot-msg-user-footer">
-                          <button
-                            type="button"
-                            className="cms-chatbot-edit-btn"
-                            disabled={isSending}
-                            onClick={() => handleStartEditMessage(msg)}
-                            title="Edit message"
-                            aria-label="Edit message"
-                          >
-                            <Pencil size={11} />
-                            <span>Edit</span>
-                          </button>
-                        </div>
-                      )}
+                      {!isWelcomeMsg && editingMsgId !== msg.id && (
+                        <div className="cms-chatbot-msg-meta-row">
+                          {formattedTime ? (
+                            <time
+                              className="cms-chatbot-msg-time"
+                              dateTime={String(msg.createdAt)}
+                              title={formattedTime}
+                            >
+                              {formattedTime}
+                            </time>
+                          ) : (
+                            <span />
+                          )}
 
-                      {msg.role === "assistant" && msg.id !== "welcome" && (
-                        <div className="cms-chatbot-msg-footer">
-                          <button
-                            type="button"
-                            className="cms-chatbot-msg-action-btn"
-                            onClick={() => handleCopyMessage(msg.id, msg.content)}
-                            title="Copy response"
-                            aria-label="Copy response"
+                          <div
+                            className="cms-chatbot-msg-actions"
+                            role="toolbar"
+                            aria-label="Message actions"
                           >
-                            {copiedId === msg.id ? <Check size={12} /> : <Copy size={12} />}
-                            <span>{copiedId === msg.id ? "Copied" : "Copy"}</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="cms-chatbot-msg-action-btn"
-                            onClick={() => handleShareMessage(msg.id, msg.content)}
-                            title="Share response"
-                            aria-label="Share response"
-                          >
-                            {sharedId === msg.id ? <Check size={12} /> : <Share2 size={12} />}
-                            <span>{sharedId === msg.id ? "Shared" : "Share"}</span>
-                          </button>
-                          <button
-                            type="button"
-                            className="cms-chatbot-msg-action-btn"
-                            onClick={() => handleSpeakMessage(msg.id, msg.content)}
-                            title={isVoiceSpeaking && speakingMsgId === msg.id ? "Stop voice" : "Read response aloud"}
-                            aria-label={isVoiceSpeaking && speakingMsgId === msg.id ? "Stop voice" : "Read response aloud"}
-                          >
-                            {isVoiceSpeaking && speakingMsgId === msg.id ? <VolumeX size={12} /> : <Volume2 size={12} />}
-                            <span>{isVoiceSpeaking && speakingMsgId === msg.id ? "Stop" : "Voice"}</span>
-                          </button>
+                            <button
+                              type="button"
+                              className="cms-chatbot-msg-action-btn"
+                              onClick={() => handleCopyMessage(msg.id, msg.content)}
+                              title="Copy message"
+                              aria-label="Copy message"
+                            >
+                              {copiedId === msg.id ? <Check size={12} /> : <Copy size={12} />}
+                              <span>{copiedId === msg.id ? "Copied" : "Copy"}</span>
+                            </button>
+
+                            {associatedPrompt && (
+                              <button
+                                type="button"
+                                className="cms-chatbot-msg-action-btn"
+                                onClick={() => handleShareMessage(shareTargetKey, associatedPrompt)}
+                                title="Share prompt"
+                                aria-label="Share prompt"
+                              >
+                                {sharedId === shareTargetKey ? <Check size={12} /> : <Share2 size={12} />}
+                                <span>{sharedId === shareTargetKey ? "Shared" : "Share"}</span>
+                              </button>
+                            )}
+
+                            {msg.role === "user" && (
+                              <button
+                                type="button"
+                                className="cms-chatbot-msg-action-btn"
+                                disabled={isSending}
+                                onClick={() => handleStartEditMessage(msg)}
+                                title="Edit message"
+                                aria-label="Edit message"
+                              >
+                                <Pencil size={12} />
+                                <span>Edit</span>
+                              </button>
+                            )}
+
+                            {msg.role === "assistant" && (
+                              <button
+                                type="button"
+                                className="cms-chatbot-msg-action-btn"
+                                onClick={() => handleSpeakMessage(msg.id, msg.content)}
+                                title={isVoiceSpeaking && speakingMsgId === msg.id ? "Stop voice" : "Read response aloud"}
+                                aria-label={isVoiceSpeaking && speakingMsgId === msg.id ? "Stop voice" : "Read response aloud"}
+                              >
+                                {isVoiceSpeaking && speakingMsgId === msg.id ? (
+                                  <VolumeX size={12} />
+                                ) : (
+                                  <Volume2 size={12} />
+                                )}
+                                <span>{isVoiceSpeaking && speakingMsgId === msg.id ? "Stop" : "Voice"}</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              className="cms-chatbot-msg-action-btn is-danger"
+                              disabled={isSending}
+                              onClick={() => setDeleteConfirmTarget({ kind: "message", message: msg })}
+                              title="Delete message"
+                              aria-label="Delete message"
+                            >
+                              <Trash2 size={12} />
+                              <span>Delete</span>
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
-                  ))}
+                  );
+                })}
 
                   {isSending && !messages.some((m) => m.id?.startsWith("bot-") && m === messages[messages.length - 1]) && (
-                    <div className="cms-chatbot-msg cms-chatbot-msg-assistant">
-                      <Loader2 size={16} className="animate-spin" style={{ display: "inline" }} />{" "}
-                      Thinking...
+                    <div className="cms-chatbot-msg cms-chatbot-msg-assistant cms-chatbot-thinking-bubble" role="status" aria-live="polite">
+                      <Loader2 size={16} className="cms-chatbot-spinner" aria-hidden="true" />
+                      <span>Thinking...</span>
                     </div>
                   )}
                   <div ref={bottomRef} />
@@ -2104,8 +2749,79 @@ export default function ChatbotWidget() {
                   </div>
                 </form>
               </div>
-            </div>
-          )}
+
+            {deleteConfirmTarget && (
+              <div
+                className="cms-chatbot-dialog-backdrop"
+                onClick={() => {
+                  if (!isDeletingConfirm) setDeleteConfirmTarget(null);
+                }}
+              >
+                <div
+                  className="cms-chatbot-dialog"
+                  role="alertdialog"
+                  aria-modal="true"
+                  aria-labelledby="cms-chatbot-delete-dialog-title"
+                  aria-describedby="cms-chatbot-delete-dialog-desc"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="cms-chatbot-dialog-head">
+                    <span className="cms-chatbot-dialog-warn-icon" aria-hidden="true">
+                      <AlertTriangle size={18} />
+                    </span>
+                    <div className="cms-chatbot-dialog-heading">
+                      <h4 id="cms-chatbot-delete-dialog-title">
+                        {deleteConfirmTarget.kind === "session"
+                          ? "Delete conversation?"
+                          : "Delete message?"}
+                      </h4>
+                      <p id="cms-chatbot-delete-dialog-desc">
+                        {deleteConfirmTarget.kind === "session"
+                          ? `This will permanently delete "${deleteConfirmTarget.session?.title || "this conversation"}" and all of its messages.`
+                          : "This will permanently remove this message from the conversation history."}
+                      </p>
+                    </div>
+                  </div>
+
+                  {deleteConfirmTarget.kind === "message" && deleteConfirmTarget.message?.content && (
+                    <div className="cms-chatbot-dialog-preview">
+                      {String(deleteConfirmTarget.message.content).slice(0, 140)}
+                      {String(deleteConfirmTarget.message.content).length > 140 ? "..." : ""}
+                    </div>
+                  )}
+
+                  <div className="cms-chatbot-dialog-actions">
+                    <button
+                      type="button"
+                      className="cms-chatbot-dialog-cancel"
+                      onClick={() => setDeleteConfirmTarget(null)}
+                      disabled={isDeletingConfirm}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="cms-chatbot-dialog-delete"
+                      onClick={handleConfirmDelete}
+                      disabled={isDeletingConfirm}
+                    >
+                      {isDeletingConfirm ? (
+                        <>
+                          <Loader2 size={14} className="animate-spin" />
+                          <span>Deleting...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Trash2 size={14} />
+                          <span>Delete</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
         </section>
       )}
     </>

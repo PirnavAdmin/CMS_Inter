@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { ArrowRight, Lock, Bell, CheckCircle2, AlertCircle, X, ShieldCheck, Eye, EyeOff, Palette, Sun, Moon, Check } from "lucide-react";
+import { ArrowRight, Lock, CheckCircle2, AlertCircle, X, ShieldCheck, Eye, EyeOff, Palette, Sun, Moon, Check } from "lucide-react";
 import { useTheme, VALID_PALETTES } from "@/hooks/useTheme.js";
 import ThemePalettePicker, { THEME_OPTIONS } from "@/shared/components/ThemePalettePicker.jsx";
 import generalSettingsIcon from "@/assets/sidebar-3d/general-settings.svg";
@@ -22,7 +22,7 @@ export default function FacultySettings() {
   } = useTheme();
   const [modalOpen, setModalOpen] = useState(false);
   const [themePickerOpen, setThemePickerOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState("password"); // "password" | "preferences"
+  const [activeTab, setActiveTab] = useState("password"); // "password"
 
   // Password Form State
   const [passwordForm, setPasswordForm] = useState({
@@ -64,18 +64,9 @@ export default function FacultySettings() {
   const isConfirmEntered = confirmPwd.length > 0;
   const isPasswordsMatch = isConfirmEntered && newPwd === confirmPwd;
 
-  // General Preferences State
-  const [preferences, setPreferences] = useState({
-    emailAlerts: true,
-    smsAlerts: false,
-    timetableReminder: true,
-    autoLogoutTimeout: "30",
-  });
-
   // Action / Loading States
   const [loadingSettings, setLoadingSettings] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
-  const [savingPreferences, setSavingPreferences] = useState(false);
 
   // Load Settings from Backend API
   const loadSettings = useCallback(async () => {
@@ -99,15 +90,6 @@ export default function FacultySettings() {
             altMobile: data.profile.emergencyContact || current.altMobile,
           }));
         }
-
-        if (data.preferences) {
-          setPreferences({
-            emailAlerts: data.preferences.emailAlerts ?? true,
-            smsAlerts: data.preferences.smsAlerts ?? false,
-            timetableReminder: data.preferences.timetableReminder ?? true,
-            autoLogoutTimeout: String(data.preferences.autoLogoutTimeout || "30"),
-          });
-        }
       }
     } catch (err) {
       console.warn("Could not load faculty settings from server:", err?.message || err);
@@ -125,13 +107,13 @@ export default function FacultySettings() {
   useEffect(() => {
     if (!modalOpen) return;
     const handleKeyDown = (e) => {
-      if (e.key === "Escape" && !savingPassword && !savingPreferences) {
+      if (e.key === "Escape" && !savingPassword) {
         setModalOpen(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [modalOpen, savingPassword, savingPreferences]);
+  }, [modalOpen, savingPassword]);
 
   const handleOpenModal = (tab = "password") => {
     if (tab === "themes") {
@@ -214,34 +196,13 @@ export default function FacultySettings() {
     }
   };
 
-  const handleSavePreferences = async (e) => {
-    e.preventDefault();
-    setSavingPreferences(true);
-    try {
-      const payload = {
-        emailAlerts: !!preferences.emailAlerts,
-        smsAlerts: !!preferences.smsAlerts,
-        timetableReminder: !!preferences.timetableReminder,
-        autoLogoutTimeout: String(preferences.autoLogoutTimeout || "30"),
-      };
-
-      const res = await apiClient.put(apiEndpoints.faculty.updatePreferences, payload);
-      notify(res?.data?.message || "General preferences saved successfully!", "success");
-      setModalOpen(false);
-    } catch (err) {
-      notify(getApiErrorMessage(err) || "Failed to save preferences.", "error");
-    } finally {
-      setSavingPreferences(false);
-    }
-  };
-
   return (
     <div className="faculty-settings-container">
       {/* Page Header */}
       <div className="cms-page-head">
         <div>
           <h1>Settings</h1>
-          <p>Manage your faculty account, profile settings, password, and general preferences.</p>
+          <p>Manage your faculty account, profile settings, and password.</p>
         </div>
       </div>
 
@@ -261,7 +222,7 @@ export default function FacultySettings() {
               <h3>General Settings</h3>
             </div>
             <p>
-              Manage personal profile details, contact information, update account password, and security preferences.
+              Manage personal profile details, contact information, and update your account password.
             </p>
           </div>
           <div className="faculty-settings-card-footer">
@@ -344,20 +305,6 @@ export default function FacultySettings() {
                 }}
               >
                 <Lock size={15} /> Reset / Change Password
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === "preferences"}
-                className={`faculty-settings-tab-btn ${activeTab === "preferences" ? "is-active" : ""}`}
-                onClick={() => {
-                  setActiveTab("preferences");
-                  setShowCurrentPassword(false);
-                  setShowNewPassword(false);
-                  setShowConfirmPassword(false);
-                }}
-              >
-                <Bell size={15} /> General Preferences
               </button>
             </div>
 
@@ -501,82 +448,6 @@ export default function FacultySettings() {
                   </button>
                   <button type="submit" className="cms-btn cms-btn-primary" disabled={savingPassword}>
                     {savingPassword ? "Updating Password..." : "Update Password"}
-                  </button>
-                </div>
-              </form>
-            )}
-
-            {/* Tab 3: General Preferences */}
-            {activeTab === "preferences" && (
-              <form onSubmit={handleSavePreferences}>
-                <div className="faculty-settings-modal-body">
-                  <div className="faculty-settings-switch-row">
-                    <div className="faculty-settings-switch-info">
-                      <h4>Email Attendance Alerts</h4>
-                      <p>Receive daily student absent roll-call confirmation emails.</p>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={preferences.emailAlerts}
-                      onChange={(e) => setPreferences({ ...preferences, emailAlerts: e.target.checked })}
-                      style={{ width: 18, height: 18, cursor: "pointer", accentColor: "var(--cms-primary, #6f8400)" }}
-                      disabled={savingPreferences}
-                    />
-                  </div>
-
-                  <div className="faculty-settings-switch-row">
-                    <div className="faculty-settings-switch-info">
-                      <h4>SMS Urgent Alerts</h4>
-                      <p>Receive SMS for urgent administrative and exam duty notices.</p>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={preferences.smsAlerts}
-                      onChange={(e) => setPreferences({ ...preferences, smsAlerts: e.target.checked })}
-                      style={{ width: 18, height: 18, cursor: "pointer", accentColor: "var(--cms-primary, #6f8400)" }}
-                      disabled={savingPreferences}
-                    />
-                  </div>
-
-                  <div className="faculty-settings-switch-row">
-                    <div className="faculty-settings-switch-info">
-                      <h4>Timetable Slot Reminders</h4>
-                      <p>Send advance 15-minute reminders before lecture commencement.</p>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={preferences.timetableReminder}
-                      onChange={(e) => setPreferences({ ...preferences, timetableReminder: e.target.checked })}
-                      style={{ width: 18, height: 18, cursor: "pointer", accentColor: "var(--cms-primary, #6f8400)" }}
-                      disabled={savingPreferences}
-                    />
-                  </div>
-
-                  <div className="faculty-settings-field" style={{ marginTop: 12 }}>
-                    <label>Auto-Logout Inactivity Duration</label>
-                    <select
-                      value={preferences.autoLogoutTimeout}
-                      onChange={(e) => setPreferences({ ...preferences, autoLogoutTimeout: e.target.value })}
-                      disabled={savingPreferences}
-                    >
-                      <option value="15">15 Minutes</option>
-                      <option value="30">30 Minutes (Recommended)</option>
-                      <option value="60">1 Hour</option>
-                      <option value="120">2 Hours</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="faculty-settings-modal-foot">
-                  <button
-                    type="button"
-                    className="cms-btn cms-btn-ghost"
-                    onClick={() => setModalOpen(false)}
-                    disabled={savingPreferences}
-                  >
-                    Cancel
-                  </button>
-                  <button type="submit" className="cms-btn cms-btn-primary" disabled={savingPreferences}>
-                    {savingPreferences ? "Saving Preferences..." : "Save Preferences"}
                   </button>
                 </div>
               </form>

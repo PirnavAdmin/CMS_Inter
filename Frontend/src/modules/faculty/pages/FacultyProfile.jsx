@@ -4806,8 +4806,7 @@ export default function FacultyProfile() {
             <div className="sp-photo-action-menu">
               <button
                 type="button"
-                className={`sp-photo-action-item ${!activePhotoUrl || photoLoadError ? "disabled" : ""}`}
-                disabled={!activePhotoUrl || photoLoadError}
+                className="sp-photo-action-item"
                 onClick={() => {
                   setIsPhotoActionModalOpen(false);
                   setIsViewPhotoOpen(true);
@@ -4847,24 +4846,20 @@ export default function FacultyProfile() {
                 <span>Upload Image File</span>
               </button>
 
-              {activePhotoUrl && !photoLoadError && (
-                <>
-                  <div className="sp-photo-action-divider" />
-                  <button
-                    type="button"
-                    className="sp-photo-action-item danger"
-                    onClick={() => {
-                      setIsPhotoActionModalOpen(false);
-                      handleRemovePhoto();
-                    }}
-                  >
-                    <span className="sp-photo-action-icon-wrap">
-                      <Trash2 size={16} />
-                    </span>
-                    <span>Remove Photo</span>
-                  </button>
-                </>
-              )}
+              <div className="sp-photo-action-divider" />
+              <button
+                type="button"
+                className="sp-photo-action-item danger"
+                onClick={() => {
+                  setIsPhotoActionModalOpen(false);
+                  handleRemovePhoto();
+                }}
+              >
+                <span className="sp-photo-action-icon-wrap">
+                  <Trash2 size={16} />
+                </span>
+                <span>Remove Photo</span>
+              </button>
             </div>
           </div>
         </div>

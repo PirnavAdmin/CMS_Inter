@@ -137,37 +137,6 @@ namespace CollegeManagement.API.Controllers.V1
             }
         }
 
-        [HttpPut("preferences")]
-        public async Task<IActionResult> UpdatePreferences([FromBody] StaffPreferencesUpdateRequestDto request)
-        {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ModelState);
-            }
-
-            try
-            {
-                var staffId = await ResolveStaffIdAsync();
-                if (staffId == null)
-                {
-                    return Unauthorized(new { success = false, message = "Staff identity could not be verified." });
-                }
-
-                var success = await _staffSettingsService.UpdatePreferencesAsync(staffId.Value, request);
-                if (!success)
-                {
-                    return NotFound(new { success = false, message = "Staff record not found or could not be updated." });
-                }
-
-                return Ok(new { success = true, message = "General preferences updated successfully." });
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error updating staff preferences.");
-                return StatusCode(500, new { success = false, message = "An error occurred while saving preferences." });
-            }
-        }
-
         [HttpPost("change-password")]
         public async Task<IActionResult> ChangePassword([FromBody] StaffChangePasswordRequestDto request)
         {

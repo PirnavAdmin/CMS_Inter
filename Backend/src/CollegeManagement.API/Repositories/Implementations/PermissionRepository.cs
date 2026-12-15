@@ -347,6 +347,8 @@ namespace CollegeManagement.API.Repositories.Implementations
                 { "board-academic-year", "Board & Academic Year" },
                 { "group-management", "Group Management" },
                 { "subject-management", "Subject Management" },
+                { "syllabus", "Subject Management" },
+                { "parent-syllabus", "Subject Management" },
                 { "section-room", "Section & Room" },
                 { "timetable", "Timetable" },
                 { "holiday-management", "Holiday Management" },
@@ -364,6 +366,9 @@ namespace CollegeManagement.API.Repositories.Implementations
                 { "staff-reimbursements", "Staff Reimbursements" },
                 { "examination", "Examination" },
                 { "examinations", "Examination" },
+                { "question-papers", "Examination" },
+                { "questionpapers", "Examination" },
+                { "student-question-papers", "Examination" },
                 { "marks-evaluation", "Marks Evaluation" },
                 { "results", "Results" },
                 { "fee-management", "Fee Management" },
@@ -383,6 +388,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 { "canteen-pos", "Canteen POS" },
                 { "canteen-kitchen", "Canteen Kitchen" },
                 { "canteen-ordering", "Canteen Ordering" },
+                { "canteen", "Canteen Ordering" },
                 { "canteen-wallets", "Canteen Wallets" }
             };
 

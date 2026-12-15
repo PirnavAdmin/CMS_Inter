@@ -1895,7 +1895,7 @@ export default function BoardAcademicYearManagementPage() {
                     />
                     {codeValidationMessage ? <small className="bay-field-error">{codeValidationMessage}</small> : null}
                   </label>
-                  <label>
+                  <label className={`bay-country-field${choosingOtherCountry ? " has-other-country" : ""}`}>
                     <span>
                       Country <b>*</b>
                     </span>
@@ -1936,7 +1936,7 @@ export default function BoardAcademicYearManagementPage() {
                       </datalist>
                     ) : null}
                   </label>
-                  <label>
+                  <label className="bay-board-type-field">
                     <span>
                       Board Type <b>*</b>
                     </span>
@@ -1988,7 +1988,7 @@ export default function BoardAcademicYearManagementPage() {
                       ))}
                     </select>
                   </label>
-                  <label className="bay-board-status-field">
+                  <label className={`bay-board-status-field${choosingOtherCountry ? " has-other-country" : ""}`}>
                     <span>
                       Status <b>*</b>
                     </span>
