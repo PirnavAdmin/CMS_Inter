@@ -16,6 +16,7 @@ const groups = [
     ["Financial Reports", "reports", "reports-analytics", "reports-analytics"],
   ]],
   ["ACCOUNT", [
+    ["Academic Calendar", "academic-calendar", "timetable"],
     ["My Profile", "profile", "staff", "profile"],
     ["Settings", "settings", "settings", "settings"],
   ]],

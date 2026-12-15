@@ -299,6 +299,7 @@ export const parentMenu = [
       { to: "/parent-dashboard/examinations", label: "Examinations", icon: examinationIcon, moduleKey: getParentNavigationItem("/parent-dashboard/examinations")?.permissionKey || getParentNavigationItem("/parent-dashboard/examinations")?.id },
       { to: "/parent-dashboard/fees", label: "Fees & Payments", icon: feeManagementIcon, moduleKey: getParentNavigationItem("/parent-dashboard/fees")?.permissionKey || getParentNavigationItem("/parent-dashboard/fees")?.id },
       { to: "/parent-dashboard/timetable", label: "Timetable", icon: timetableIcon, moduleKey: getParentNavigationItem("/parent-dashboard/timetable")?.permissionKey || getParentNavigationItem("/parent-dashboard/timetable")?.id },
+      { to: "/parent-dashboard/academic-calendar", label: "Academic Calendar", icon: timetableIcon },
       { to: "/parent-dashboard/communication", label: "Communication", icon: marksEvaluationIcon, moduleKey: getParentNavigationItem("/parent-dashboard/communication")?.permissionKey || getParentNavigationItem("/parent-dashboard/communication")?.id },
       { to: "/parent-dashboard/announcements", label: "Announcements & Events", icon: reportsAnalyticsIcon, moduleKey: getParentNavigationItem("/parent-dashboard/announcements")?.permissionKey || getParentNavigationItem("/parent-dashboard/announcements")?.id },
       { to: "/parent-dashboard/documents", label: "Documents", icon: certificatesIcon, moduleKey: getParentNavigationItem("/parent-dashboard/documents")?.permissionKey || getParentNavigationItem("/parent-dashboard/documents")?.id },
@@ -337,6 +338,7 @@ export const wardenMenu = [
       { to: "/warden-dashboard/my-attendance", label: "My Attendance", icon: attendanceIcon, moduleKey: getHostelWardenNavigationItem("/warden-dashboard/my-attendance")?.permissionKey || getHostelWardenNavigationItem("/warden-dashboard/my-attendance")?.id },
       { to: "/warden-dashboard/my-leaves", label: "Staff Leave Management", icon: generatedSidebarIcons.staffLeave, moduleKey: getHostelWardenNavigationItem("/warden-dashboard/my-leaves")?.permissionKey || getHostelWardenNavigationItem("/warden-dashboard/my-leaves")?.id },
       { to: "/warden-dashboard/holidays", label: "Holidays", icon: holidayManagementIcon, moduleKey: getHostelWardenNavigationItem("/warden-dashboard/holidays")?.permissionKey || getHostelWardenNavigationItem("/warden-dashboard/holidays")?.id },
+      { to: "/warden-dashboard/academic-calendar", label: "Academic Calendar", icon: timetableIcon },
       { to: "/warden-dashboard/expenses", label: "Reimbursements", icon: reimbursementIcon, moduleKey: getHostelWardenNavigationItem("/warden-dashboard/expenses")?.permissionKey || getHostelWardenNavigationItem("/warden-dashboard/expenses")?.id },
     ],
   },
@@ -349,11 +351,22 @@ export const wardenMenu = [
   },
 ];
 
-export const principalMenu = menu.map((group) => (
-  group.section === "Overview"
-    ? { ...group, items: [{ ...group.items[0], to: "/principal-dashboard" }] }
-    : group
-));
+export const principalMenu = menu.map((group) => {
+  if (group.section === "Overview") {
+    return { ...group, items: [{ ...group.items[0], to: "/principal-dashboard" }] };
+  }
+  if (group.section === "Academic") {
+    return {
+      ...group,
+      items: group.items.map((item) =>
+        item.to === "/admin-dashboard/academic-calendar"
+          ? { ...item, to: "/principal-dashboard/academic-calendar" }
+          : item,
+      ),
+    };
+  }
+  return group;
+});
 
 export const examCellMenu = [
   {
@@ -384,6 +397,7 @@ export const examCellMenu = [
       { to: "/exam-cell-dashboard/certificates", label: "Certificates", icon: certificatesIcon, moduleKey: "certificates" },
       { to: "/exam-cell-dashboard/promotions", label: "Promotions", icon: promotionIcon, moduleKey: "promotion" },
       { to: "/exam-cell-dashboard/holidays", label: "Holiday Management", icon: holidayManagementIcon, moduleKey: "holiday-management" },
+      { to: "/exam-cell-dashboard/academic-calendar", label: "Academic Calendar", icon: timetableIcon },
     ],
   },
   {
@@ -471,6 +485,7 @@ const canteenManagerMenu = [
       { to: "/canteen-manager/leave", label: "Staff Leave", icon: generatedSidebarIcons.staffLeave, moduleKey: "staff-leave-management" },
       { to: "/canteen-manager/reimbursements", label: "Reimbursements", icon: reimbursementIcon, moduleKey: "reimbursement" },
       { to: "/canteen-manager/holidays", label: "Holidays", icon: holidayManagementIcon, moduleKey: "holiday-management" },
+      { to: "/canteen-manager/academic-calendar", label: "Academic Calendar", icon: timetableIcon },
     ],
   },
 ];
@@ -493,6 +508,7 @@ const cashierMenu = [
       { to: "/cashier-dashboard/leave", label: "Staff Leave", icon: generatedSidebarIcons.staffLeave },
       { to: "/cashier-dashboard/reimbursements", label: "Reimbursements", icon: reimbursementIcon },
       { to: "/cashier-dashboard/holidays", label: "Holidays", icon: holidayManagementIcon },
+      { to: "/cashier-dashboard/academic-calendar", label: "Academic Calendar", icon: timetableIcon },
     ],
   },
   {

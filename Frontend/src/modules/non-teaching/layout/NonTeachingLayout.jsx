@@ -19,6 +19,7 @@ const nonTeachingMenu = [
       { to: "/non-teaching-dashboard/tasks", label: "My Tasks", icon: generatedSidebarIcons.department, moduleKey: "dashboard" },
       { to: "/non-teaching-dashboard/payslip", label: "Salary & Payslips", icon: generatedSidebarIcons.payroll, moduleKey: "payroll" },
       { to: "/non-teaching-dashboard/canteen/wallet", label: "Canteen Wallet", icon: adminIconAssets.feeManagement, moduleKey: "dashboard" },
+      { to: "/non-teaching-dashboard/academic-calendar", label: "Academic Calendar", icon: generatedSidebarIcons.timetable },
       { to: "/non-teaching-dashboard/announcements", label: "Announcements", icon: adminIconAssets.financialReports, moduleKey: "reports-analytics" },
     ],
   },

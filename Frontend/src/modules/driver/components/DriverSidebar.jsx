@@ -29,6 +29,7 @@ export default function DriverSidebar({ activeTab, onSelectTab, onLogout, open, 
         { id: "payslips", label: "My Payslips", icon: "payroll", moduleKey: "payroll" },
         { id: "reports", label: "Trip Reports", icon: "reports-analytics", moduleKey: "reports-analytics" },
         { id: "holidays", label: "Holidays", icon: "holidays", moduleKey: "holiday-management" },
+        { id: "academic-calendar", label: "Academic Calendar", icon: "timetable" },
       ],
     },
     {
