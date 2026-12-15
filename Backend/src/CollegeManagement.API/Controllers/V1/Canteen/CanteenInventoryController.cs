@@ -240,7 +240,6 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 outletId = restrictedOutletId.Value;
                 storeType = "KitchenOutlet";
             }
-
             var ledger = await _inventoryService.GetLedgerAsync(campusId, outletId, storeType);
             return Ok(CanteenApiResponse<IEnumerable<StockMovementLedgerDto>>.SuccessResponse(ledger));
         }
@@ -249,6 +248,16 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         public async Task<IActionResult> GetPurchaseOrders([FromQuery] int? outletId, [FromQuery] string? storeType)
         {
             var campusId = User.ResolveCampusId(Request);
+            if (User.IsOutletRestrictedRole())
+            {
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue)
+                {
+                    return Ok(CanteenApiResponse<IEnumerable<PurchaseOrderDto>>.SuccessResponse(Array.Empty<PurchaseOrderDto>()));
+                }
+                outletId = liveOutletId.Value;
+                storeType = "KitchenOutlet";
+            }
             var pos = await _inventoryService.GetPurchaseOrdersAsync(campusId, outletId, storeType);
             return Ok(CanteenApiResponse<IEnumerable<PurchaseOrderDto>>.SuccessResponse(pos));
         }
@@ -283,6 +292,31 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             catch (KeyNotFoundException ex)
             {
                 return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+            }
+        }
+
+        [HttpPost("purchase-orders/{id}/receive")]
+        [Authorize(Policy = "RequireCanteenAdmin")]
+        public async Task<IActionResult> ReceivePurchaseOrder(int id, [FromBody] ReceivePurchaseOrderDto dto)
+        {
+            try
+            {
+                var campusId = User.ResolveCampusId(Request);
+                var userName = User.ResolveUserName();
+                var updated = await _inventoryService.ReceivePurchaseOrderAsync(id, dto, campusId, userName);
+                return Ok(CanteenApiResponse<PurchaseOrderDto>.SuccessResponse(updated, $"Purchase order {updated.PoNumber} received ({updated.Status})."));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(CanteenApiResponse<string>.ErrorResponse(ex.Message));
             }
         }
 

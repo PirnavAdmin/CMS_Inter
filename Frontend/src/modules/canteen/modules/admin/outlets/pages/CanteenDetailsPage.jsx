@@ -41,7 +41,10 @@ export const CanteenDetailsPage = () => {
 
   const handleAssignStaff = async (outletId, staffData) => {
     await assignStaff(outletId, staffData);
-    navigate('/admin-dashboard/canteen/outlets', { replace: true });
+    const targetPath = window.location.pathname.includes('/canteen-manager')
+      ? '/canteen-manager/outlets'
+      : '/admin-dashboard/canteen/outlets';
+    navigate(targetPath, { replace: true });
   };
 
   if (loading) {

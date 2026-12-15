@@ -37,11 +37,11 @@ export const FeedbackPage = () => {
       .filter(item => {
         if (searchTerm) {
           const q = searchTerm.toLowerCase();
-          const matchesId = item.id?.toLowerCase().includes(q);
+          const matchesId = String(item.id ?? '').toLowerCase().includes(q);
           const matchesName = item.customerName?.toLowerCase().includes(q);
           const matchesComments = item.comments?.toLowerCase().includes(q);
           const matchesCategory = item.complaintCategory?.toLowerCase().includes(q);
-          const matchesOrder = item.orderToken?.toLowerCase().includes(q) || item.orderId?.toLowerCase().includes(q);
+          const matchesOrder = String(item.orderToken ?? '').toLowerCase().includes(q) || String(item.orderId ?? '').toLowerCase().includes(q);
           if (!matchesId && !matchesName && !matchesComments && !matchesCategory && !matchesOrder) return false;
         }
         if (selectedCategory !== 'ALL' && item.complaintCategory !== selectedCategory) return false;

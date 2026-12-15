@@ -649,6 +649,7 @@ export const StaffLeavePage = () => {
         onClose={() => !submitting && setApplyOpen(false)}
         title="Apply for Leave"
         subtitle="Submitted requests follow your campus leave approval workflow"
+        respectNavbar
       >
         <form onSubmit={handleApplyLeave} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div>

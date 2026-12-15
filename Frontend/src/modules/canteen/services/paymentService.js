@@ -11,26 +11,8 @@ export const paymentService = {
    * Fetch public payment configuration (active methods, merchant VPA, name, gateway key)
    */
   getPublicConfig: async () => {
-    try {
-      const response = await apiClient.get(API_ENDPOINTS.PAYMENTS.CONFIG);
-      return response?.data ?? response;
-    } catch {
-      // Sensible default fallback if backend temporarily unreachable
-      return {
-        upiEnabled: true,
-        upiVpa: 'canteen.apex@icici',
-        upiMerchantName: 'Apex Institute Canteen',
-        cardNetBankingEnabled: false,
-        gatewayProvider: 'Razorpay',
-        campusWalletEnabled: true,
-        campusWalletMaxBalance: 1000,
-        walletMinTopUpAmount: 50,
-        walletMaxTopUpAmount: 500,
-        cashOnCounterEnabled: true,
-        minOrderAmount: 10,
-        gstPercent: 5
-      };
-    }
+    const response = await apiClient.get(API_ENDPOINTS.PAYMENTS.CONFIG);
+    return response?.data ?? response;
   },
 
   /**

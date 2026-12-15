@@ -58,6 +58,7 @@ export const StaffVerifyPickupModal = ({
       title="Verify Counter Pickup"
       subtitle={`Order #${order.id} • Token: ${order.token || '—'}`}
       maxWidth="480px"
+      respectNavbar
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
         {verifiedSuccess ? (

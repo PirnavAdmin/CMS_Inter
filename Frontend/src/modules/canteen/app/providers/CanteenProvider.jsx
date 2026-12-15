@@ -229,7 +229,8 @@ export const CanteenProvider = ({ children }) => {
       }
 
       setSelectedOutletState((prev) => {
-        if (staffSession) {
+        const { isCashier } = getAuthRoleInfo();
+        if (staffSession || isCashier) {
           const dining = list.filter((c) => c && !isWarehouseOutlet(c));
           const { parsedUser } = getAuthRoleInfo();
           const allowedIds = new Set();
@@ -313,7 +314,7 @@ export const CanteenProvider = ({ children }) => {
   }, [loadCanteens]);
 
   const getCanteen = useCallback((id) => {
-    return canteens.find(c => c.id === id) || null;
+    return canteens.find(c => String(c.id) === String(id) || String(c.outletId) === String(id)) || null;
   }, [canteens]);
 
   const createCanteen = useCallback(async (formData) => {
@@ -363,7 +364,9 @@ export const CanteenProvider = ({ children }) => {
   const assignStaff = useCallback(async (canteenId, staffData) => {
     try {
       const updated = await canteenService.assignStaffMember(canteenId, staffData);
-      setCanteens(prev => prev.map(c => c.id === canteenId ? updated : c));
+      setCanteens(prev => prev.map(c =>
+        (String(c.id) === String(canteenId) || String(c.outletId) === String(canteenId)) ? updated : c
+      ));
       success('Staff Assigned', `Successfully assigned "${staffData.name}" as ${staffData.role}.`);
       return updated;
     } catch (err) {
@@ -375,7 +378,9 @@ export const CanteenProvider = ({ children }) => {
   const removeStaff = useCallback(async (canteenId, staffId) => {
     try {
       const updated = await canteenService.removeStaffMember(canteenId, staffId);
-      setCanteens(prev => prev.map(c => c.id === canteenId ? updated : c));
+      setCanteens(prev => prev.map(c =>
+        (String(c.id) === String(canteenId) || String(c.outletId) === String(canteenId)) ? updated : c
+      ));
       info('Staff Removed', 'Staff assignment removed from outlet.');
       return updated;
     } catch (err) {

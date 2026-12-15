@@ -453,8 +453,14 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                     if (dto.Approve)
                     {
                         var wallet = await LockWalletByIdAsync(request.WalletId, ct);
+                        var config = await _settingsService.GetPublicPaymentConfigAsync(campusId);
+                        var maxBalance = config?.CampusWalletMaxBalance > 0 ? config.CampusWalletMaxBalance : 5000m;
                         var balanceBefore = wallet.Balance;
                         var balanceAfter = balanceBefore + request.Amount;
+                        if (balanceAfter > maxBalance)
+                        {
+                            throw new InvalidOperationException($"Approving this top-up would exceed the maximum wallet balance limit of ₹{maxBalance:F2}.");
+                        }
 
                         wallet.Balance = balanceAfter;
                         wallet.TotalCredited += request.Amount;
@@ -549,6 +555,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             var isCredit = !dto.AdjustmentType.Equals("Debit", StringComparison.OrdinalIgnoreCase);
             var cleanReason = dto.Reason.Trim();
             var amount = Math.Round(dto.Amount, 2);
+            if (amount <= 0) throw new ArgumentException("Adjustment amount must be greater than zero.");
 
             if (walletId <= 0)
             {
@@ -716,6 +723,8 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 .Include(u => u.Student)
                 .Include(u => u.Staff)
                 .Where(u => u.IsActive &&
+                    ((u.Student != null && (u.Student.CampusId == campusId || u.Student.CampusId == null)) ||
+                     (u.Staff != null && (u.Staff.CampusId == campusId || u.Staff.CampusId == null))) &&
                     (u.Email.ToLower() == lookup ||
                      (u.Student != null && (u.Student.RollNo != null && u.Student.RollNo.ToLower() == lookup || u.Student.AdmissionNo.ToLower() == lookup)) ||
                      (u.Staff != null && u.Staff.EmployeeId.ToLower() == lookup)))

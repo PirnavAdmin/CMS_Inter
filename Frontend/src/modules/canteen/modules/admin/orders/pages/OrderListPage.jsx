@@ -192,7 +192,7 @@ export const OrderListPage = ({ cashierMode = false }) => {
       if (searchTerm) {
         const q = searchTerm.toLowerCase();
         const matchesToken = order.token?.toLowerCase().includes(q);
-        const matchesId = order.id?.toLowerCase().includes(q);
+        const matchesId = String(order.id ?? '').toLowerCase().includes(q);
         const matchesCustomer = order.customer?.name?.toLowerCase().includes(q);
         const matchesRoll = order.customer?.rollNo?.toLowerCase().includes(q);
         if (!matchesToken && !matchesId && !matchesCustomer && !matchesRoll) return false;
