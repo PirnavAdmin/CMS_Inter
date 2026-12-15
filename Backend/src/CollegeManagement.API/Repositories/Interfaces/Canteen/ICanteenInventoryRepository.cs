@@ -1,4 +1,4 @@
-﻿using CollegeManagement.API.Models.Canteen;
+using CollegeManagement.API.Models.Canteen;
 
 namespace CollegeManagement.API.Repositories.Interfaces.Canteen
 {
@@ -10,8 +10,8 @@ namespace CollegeManagement.API.Repositories.Interfaces.Canteen
         Task<CanteenInventoryItem> UpdateItemAsync(CanteenInventoryItem item);
         Task<bool> DeleteItemAsync(int id, int campusId);
         Task<CanteenStockMovement> AddMovementAsync(CanteenStockMovement movement);
-        Task<IEnumerable<CanteenStockMovement>> GetLedgerAsync(int campusId, int? outletId = null);
-        Task<IEnumerable<CanteenPurchaseOrder>> GetPurchaseOrdersAsync(int campusId, int? outletId = null);
+        Task<IEnumerable<CanteenStockMovement>> GetLedgerAsync(int campusId, int? outletId = null, string? storeType = null);
+        Task<IEnumerable<CanteenPurchaseOrder>> GetPurchaseOrdersAsync(int campusId, int? outletId = null, string? storeType = null);
         Task<CanteenPurchaseOrder?> GetPurchaseOrderByIdAsync(int id, int campusId);
         Task<CanteenPurchaseOrder> CreatePurchaseOrderAsync(CanteenPurchaseOrder po);
         Task<CanteenPurchaseOrder> UpdatePurchaseOrderAsync(CanteenPurchaseOrder po);

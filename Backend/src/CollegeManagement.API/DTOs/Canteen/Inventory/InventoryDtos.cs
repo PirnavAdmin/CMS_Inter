@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace CollegeManagement.API.DTOs.Canteen.Inventory
 {
@@ -51,6 +51,10 @@ namespace CollegeManagement.API.DTOs.Canteen.Inventory
         public int Id { get; set; }
         public int IngredientId { get; set; }
         public string IngredientName { get; set; } = string.Empty;
+        public int? OutletId { get; set; }
+        public int? WarehouseId { get; set; }
+        public string StoreType { get; set; } = "KitchenOutlet";
+        public string OutletName { get; set; } = string.Empty;
         public string MovementType { get; set; } = string.Empty;
         public decimal Quantity { get; set; }
         public string Unit { get; set; } = "kg";

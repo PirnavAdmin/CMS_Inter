@@ -245,7 +245,7 @@
 
 .campus-table {
   width: 100%;
-  min-width: 1180px;
+  min-width: 1360px;
   table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
@@ -260,11 +260,13 @@
   text-transform: uppercase;
   letter-spacing: 0.5px;
   border-bottom: 1px solid #edf0eb;
-  white-space: nowrap;
+  white-space: normal;
+  line-height: 1.35;
 }
 
 .campus-table td {
-  height: 68px;
+  height: auto;
+  min-height: 68px;
   padding: 10px 14px;
   font-size: 13px;
   color: var(--cms-text, #334155);
@@ -275,7 +277,22 @@
 }
 
 .campus-table tbody tr {
-  height: 68px;
+  height: auto;
+}
+
+.campus-table th.campus-col-name,
+.campus-table td.campus-col-name { width: 220px; }
+
+.campus-table th.campus-col-code,
+.campus-table td.campus-col-code { width: 130px; }
+
+.campus-table th.campus-col-boards,
+.campus-table td.campus-col-boards { width: 180px; }
+
+.campus-table td.campus-col-name,
+.campus-table td.campus-col-code {
+  overflow: visible;
+  overflow-wrap: anywhere;
 }
 
 .campus-table th.campus-col-address,
@@ -400,18 +417,20 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  white-space: nowrap;
+  white-space: normal;
+  flex-wrap: wrap;
   min-width: 0;
   width: 100%;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .campus-name-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  flex: 1 1 100%;
+  min-width: 100%;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
 }
 
 .campus-active-badge {
@@ -432,8 +451,8 @@
 .campus-code-tag {
   display: inline-block;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: visible;
+  text-overflow: clip;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11.5px;
   font-weight: 750;
@@ -442,7 +461,8 @@
   padding: 3px 8px;
   border-radius: 6px;
   border: 1px solid #e5e7eb;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Boards in Table Cell */

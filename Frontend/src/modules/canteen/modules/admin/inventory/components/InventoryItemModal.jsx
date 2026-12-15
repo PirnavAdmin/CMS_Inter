@@ -28,7 +28,7 @@ export const InventoryItemModal = ({
   loading = false,
   initialData = null,
   outlets = [],
-  defaultOutletId = 4
+  defaultOutletId = 'CENTRAL'
 }) => {
   const isEdit = Boolean(initialData);
 
@@ -204,7 +204,6 @@ export const InventoryItemModal = ({
         return;
       }
     }
-
     const payload = {
       ingredientName: finalIngredientName,
       category: finalCategory,
@@ -212,7 +211,9 @@ export const InventoryItemModal = ({
       unit: formData.unit,
       reorderLevel: reorder,
       costPerUnit: cost,
-      outletId: Number(centralWarehouseOutlet.id) || 4,
+      outletId: null,
+      warehouseId: 1,
+      storeType: 'CentralWarehouse',
       batchNumber: formData.batchNumber.trim() || null,
       expiryDate: formData.expiryDate ? new Date(formData.expiryDate).toISOString() : null,
       status: qty <= 0 ? 'Out of Stock' : (qty <= reorder ? 'Low Stock' : 'In Stock')

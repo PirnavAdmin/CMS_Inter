@@ -118,18 +118,18 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         }
 
         [HttpGet("ledger")]
-        public async Task<IActionResult> GetLedger([FromQuery] int? outletId)
+        public async Task<IActionResult> GetLedger([FromQuery] int? outletId, [FromQuery] string? storeType)
         {
             var campusId = User.ResolveCampusId(Request);
-            var ledger = await _inventoryService.GetLedgerAsync(campusId, outletId);
+            var ledger = await _inventoryService.GetLedgerAsync(campusId, outletId, storeType);
             return Ok(CanteenApiResponse<IEnumerable<StockMovementLedgerDto>>.SuccessResponse(ledger));
         }
 
         [HttpGet("purchase-orders")]
-        public async Task<IActionResult> GetPurchaseOrders([FromQuery] int? outletId)
+        public async Task<IActionResult> GetPurchaseOrders([FromQuery] int? outletId, [FromQuery] string? storeType)
         {
             var campusId = User.ResolveCampusId(Request);
-            var pos = await _inventoryService.GetPurchaseOrdersAsync(campusId, outletId);
+            var pos = await _inventoryService.GetPurchaseOrdersAsync(campusId, outletId, storeType);
             return Ok(CanteenApiResponse<IEnumerable<PurchaseOrderDto>>.SuccessResponse(pos));
         }
 

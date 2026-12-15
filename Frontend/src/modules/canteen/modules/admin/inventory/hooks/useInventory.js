@@ -113,15 +113,22 @@ export const useInventory = (selectedOutlet = 'ALL') => {
 
   const recordMovement = useCallback(async (movementData) => {
     try {
-      const res = await inventoryService.recordMovement(movementData);
+      const isWarehouse = String(selectedOutlet) === 'CENTRAL' || String(selectedOutlet) === '4' || String(selectedOutlet) === 'WH-01';
+      const scopeParams = isWarehouse
+        ? { storeType: 'CentralWarehouse' }
+        : (selectedOutlet && selectedOutlet !== 'ALL' && Number(selectedOutlet) > 0 ? { outletId: Number(selectedOutlet) } : {});
+      const res = await inventoryService.recordMovement({ ...movementData, scopeParams });
       const ingredient = items.find(i => Number(i.id) === Number(movementData.ingredientId)) || {};
+      const isCentralItem = ingredient.storeType === 'CentralWarehouse' || Boolean(ingredient.warehouseId) || isWarehouse;
 
       const movementEntry = {
         id: res.movement?.id || `mov-${Date.now()}`,
         dateTime: res.movement?.dateTime || res.movement?.createdAt || new Date().toISOString(),
         ingredientName: res.movement?.ingredientName || ingredient.ingredientName || 'Raw Material',
-        outletId: res.movement?.outletId || ingredient.outletId || (selectedOutlet !== 'ALL' && selectedOutlet !== 'CENTRAL' ? Number(selectedOutlet) : null),
-        outletName: res.movement?.outletName || ingredient.outletName || '',
+        outletId: res.movement?.outletId ?? (isCentralItem ? null : (ingredient.outletId || (selectedOutlet !== 'ALL' && selectedOutlet !== 'CENTRAL' ? Number(selectedOutlet) : null))),
+        warehouseId: res.movement?.warehouseId ?? (isCentralItem ? (ingredient.warehouseId || 1) : null),
+        storeType: res.movement?.storeType || ingredient.storeType || (isCentralItem ? 'CentralWarehouse' : 'KitchenOutlet'),
+        outletName: res.movement?.outletName || ingredient.outletName || (isCentralItem ? 'Central Warehouse (Admin Master Store)' : ''),
         movementType: movementData.movementType,
         quantity: Number(movementData.quantity),
         unit: res.movement?.unit || ingredient.unit || 'kg',

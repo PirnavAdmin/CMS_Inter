@@ -59,7 +59,7 @@ export const PurchaseOrdersTable = ({
             {val}
           </strong>
           <span style={{ fontSize: '11px', color: 'var(--text-secondary)', display: 'block', marginTop: '2px' }}>
-            {row.outletName || (row.outletId === 1 ? 'Main Canteen' : `Outlet #${row.outletId || 1}`)}
+            {row.warehouseName || ((row.warehouseId || !row.outletId) ? 'Central Warehouse (Admin Master Store)' : (row.outletName || (row.outletId === 1 ? 'Main Canteen' : `Outlet #${row.outletId}`)))}
           </span>
         </div>
       )

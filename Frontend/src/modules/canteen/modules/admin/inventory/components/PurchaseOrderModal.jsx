@@ -5,13 +5,13 @@ import { Modal } from '../../../../components/modals/Modal';
 import { SearchableSelect } from './SearchableSelect';
 import { IngredientMultiSelectDropdown, DEFAULT_BASIC_INGREDIENTS } from './IngredientMultiSelectDropdown';
 
-export const PurchaseOrderModal = ({ isOpen, onClose, suppliers = [], outlets = [], defaultOutletId = 1, loading = false, onCreatePO }) => {
+export const PurchaseOrderModal = ({ isOpen, onClose, suppliers = [], outlets = [], defaultOutletId = 'CENTRAL', loading = false, onCreatePO }) => {
   // Only show Active suppliers in the purchase order modal dropdown
   const activeSuppliers = useMemo(() => {
     return (suppliers || []).filter(s => (s.status || 'Active').toLowerCase() === 'active');
   }, [suppliers]);
 
-  const [outletId, setOutletId] = useState(defaultOutletId || (outlets[0]?.outletId || 1));
+  const [outletId, setOutletId] = useState(defaultOutletId || 'CENTRAL');
   const [supplierId, setSupplierId] = useState('');
   const [expectedDelivery, setExpectedDelivery] = useState('');
   const [items, setItems] = useState([]);
@@ -160,8 +160,11 @@ export const PurchaseOrderModal = ({ isOpen, onClose, suppliers = [], outlets = 
     }));
     const totalAmount = processedItems.reduce((acc, curr) => acc + curr.total, 0);
 
+    const isCentral = outletId === 'CENTRAL' || !outletId || Number(outletId) <= 0;
     await onCreatePO({
-      outletId: Number(outletId) || 1,
+      outletId: isCentral ? null : Number(outletId),
+      warehouseId: isCentral ? 1 : null,
+      storeType: isCentral ? 'CentralWarehouse' : 'KitchenOutlet',
       supplierId,
       supplierName: selectedSup.name || 'Institutional Vendor',
       expectedDelivery,
