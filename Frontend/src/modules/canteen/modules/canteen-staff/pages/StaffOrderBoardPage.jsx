@@ -82,12 +82,12 @@ export const StaffOrderBoardPage = () => {
   }, [orders, dateFilter]);
 
   const activeOrders = useMemo(
-    () => dateFilteredOrders.filter((o) => !isStatusCompleted(o.status)),
+    () => dateFilteredOrders.filter((o) => !isStatusCompleted(o.status) && !isStatusCancelled(o.status)),
     [dateFilteredOrders]
   );
 
   const completedOrders = useMemo(
-    () => dateFilteredOrders.filter((o) => isStatusCompleted(o.status)),
+    () => dateFilteredOrders.filter((o) => isStatusCompleted(o.status) || isStatusCancelled(o.status)),
     [dateFilteredOrders]
   );
 
@@ -188,6 +188,7 @@ export const StaffOrderBoardPage = () => {
   };
 
   const handleMarkReady = async (orderId) => {
+    if (!orderId || actionLoadingId === orderId) return;
     try {
       setActionLoadingId(orderId);
       const updated = await markReadyForPickup(orderId);
@@ -228,8 +229,12 @@ export const StaffOrderBoardPage = () => {
   const handleUpdateStatusConfirm = async (orderId, newStatus, note) => {
     try {
       setActionLoadingId(orderId);
-      const updated = await advanceOrderStatus(orderId, newStatus, note);
-      success('Status Updated', `Order #${updated.token || orderId} updated to ${newStatus}.`);
+      const updated = isStatusPreparing(newStatus)
+        ? await startPreparation(orderId)
+        : isStatusReady(newStatus)
+          ? await markReadyForPickup(orderId)
+          : await advanceOrderStatus(orderId, newStatus, note);
+      success('Status Updated', `Order #${updated.token || orderId} updated to ${updated.status || newStatus}.`);
       if (selectedOrderForView && String(selectedOrderForView.id) === String(orderId)) {
         setSelectedOrderForView(updated);
       }
@@ -384,9 +389,9 @@ export const StaffOrderBoardPage = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <History size={18} style={{ color: 'var(--color-primary)' }} />
             <div>
-              <strong style={{ fontSize: '13px', color: 'var(--text-primary)' }}>Order History (Completed Orders)</strong>
+              <strong style={{ fontSize: '13px', color: 'var(--text-primary)' }}>Order History (Completed &amp; Cancelled Orders)</strong>
               <span style={{ fontSize: '12px', color: 'var(--text-muted)', marginLeft: '8px' }}>
-                — Historical completed orders saved in database
+                — Historical completed, cancelled &amp; refunded orders saved in database
               </span>
             </div>
           </div>

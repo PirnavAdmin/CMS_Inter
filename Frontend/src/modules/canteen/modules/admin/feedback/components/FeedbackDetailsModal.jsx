@@ -3,6 +3,7 @@ import { X, Star, Clock } from 'lucide-react';
 import { Button } from '../../../../components/common/Button';
 import { StatusBadge } from '../../../../components/common/StatusBadge';
 import { FEEDBACK_STATUS } from '../../../../constants/appConstants';
+import { useAuth } from '../../../../app/providers/AuthProvider';
 
 const parseComments = (comments = '') => {
   if (!comments) return { reviewText: '', tags: [] };
@@ -21,7 +22,8 @@ const parseComments = (comments = '') => {
     .replace(/\(Tags:\s*[^)]+\)/gi, '')
     .replace(/^Dish:\s*[^.]+\.\s*/i, '')
     .replace(/Customer rated\s*\d+\/\d+\s*stars\.?\s*/i, '')
-    .replace(/Tags:\s*[^\]"\n]+/gi, '')
+    .replace(/Tags:\s*[^\]"\n]*/gi, '')
+    .replace(/^["'\s]+|["'\s]+$/g, '')
     .trim();
 
   reviewText = cleaned;
@@ -29,6 +31,9 @@ const parseComments = (comments = '') => {
 };
 
 export const FeedbackDetailsModal = ({ isOpen, onClose, ticket, onResolve }) => {
+  const { user } = useAuth();
+  const adminName = user?.fullName || user?.name || user?.email || 'Canteen Administrator';
+  const adminRole = user?.role || 'Administrator';
   const [status, setStatus] = useState(FEEDBACK_STATUS.RESOLVED);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
@@ -55,7 +60,7 @@ export const FeedbackDetailsModal = ({ isOpen, onClose, ticket, onResolve }) => 
       await onResolve(ticket.id, {
         status,
         notes,
-        resolvedBy: 'Dr. Rajesh Sharma (Administrator)'
+        resolvedBy: `${adminName} (${adminRole})`
       });
       onClose();
     } finally {
@@ -252,7 +257,7 @@ export const FeedbackDetailsModal = ({ isOpen, onClose, ticket, onResolve }) => 
                 <input
                   type="text"
                   disabled
-                  value="Dr. Rajesh Sharma"
+                  value={adminName}
                   style={{
                     width: '100%',
                     height: '36px',

@@ -44,13 +44,19 @@ export const MyOrdersPage = () => {
     const finalReason = cancelReason.trim() || 'Cancelled by customer';
     try {
       setCancelling(true);
-      await customerOrderService.cancelAndRefundOrder(orderToCancel.id, finalReason, user);
-      setOrders(prev => prev.map(o => String(o.id) === String(orderToCancel.id) ? { ...o, status: 'Cancelled', cancellationReason: finalReason } : o));
+      const updated = await customerOrderService.cancelAndRefundOrder(orderToCancel.id, finalReason, user);
+      const nextStatus = updated?.status || 'Cancelled';
+      setOrders(prev => prev.map(o => String(o.id) === String(orderToCancel.id) ? { ...o, ...(updated || {}), status: nextStatus, cancellationReason: finalReason } : o));
       if (trackedOrder && String(trackedOrder.id) === String(orderToCancel.id)) {
-        setTrackedOrder(prev => ({ ...prev, status: 'Cancelled', cancellationReason: finalReason }));
+        setTrackedOrder(prev => ({ ...prev, ...(updated || {}), status: nextStatus, cancellationReason: finalReason }));
       }
-      notifyOrderStatusUpdated({ ...orderToCancel, status: 'Cancelled', cancellationReason: finalReason });
-      setNotice(`Order #${orderToCancel.id} has been cancelled successfully.`);
+      notifyOrderStatusUpdated({ ...orderToCancel, ...(updated || {}), status: nextStatus, cancellationReason: finalReason });
+      window.dispatchEvent(new CustomEvent('cms:wallet_updated'));
+      setNotice(
+        nextStatus === 'Refunded'
+          ? `Order #${orderToCancel.id} cancelled & ₹${Number(orderToCancel.totalAmount || 0).toFixed(2)} credited to your Campus Wallet.`
+          : `Order #${orderToCancel.id} has been cancelled successfully.`
+      );
       setOrderToCancel(null);
       setCancelReason('Changed my mind');
     } catch (err) {
@@ -520,6 +526,19 @@ export const MyOrdersPage = () => {
           </div>
           <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '14px', lineHeight: 1.5 }}>
             Are you sure you want to cancel this order? Kitchen preparation will be cancelled and cancellation will be recorded.
+            {(() => {
+              const pm = String(orderToCancel.paymentMethod || orderToCancel.payments?.[0]?.method || '');
+              const ps = String(orderToCancel.paymentStatus || orderToCancel.payments?.[0]?.status || '');
+              const isCash = pm.toLowerCase().includes('cash');
+              if (!isCash && ps.toLowerCase() === 'paid') {
+                return (
+                  <span style={{ display: 'block', marginTop: '8px', padding: '8px 10px', borderRadius: '8px', backgroundColor: '#ecfdf5', color: '#065f46', fontSize: '12px', fontWeight: 600 }}>
+                    Refund Policy: Since you paid via {pm || 'non-cash payment'}, ₹{Number(orderToCancel.totalAmount || 0).toFixed(2)} will be credited directly to your Campus Wallet upon cancellation.
+                  </span>
+                );
+              }
+              return null;
+            })()}
           </p>
           <div style={{ marginBottom: '14px' }}>
             <label style={{ fontSize: '12px', fontWeight: 600, display: 'block', marginBottom: '6px' }}>Reason for Cancellation:</label>

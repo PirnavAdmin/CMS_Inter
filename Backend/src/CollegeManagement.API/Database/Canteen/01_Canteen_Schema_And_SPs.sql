@@ -95,6 +95,7 @@ CREATE TABLE IF NOT EXISTS `CanteenMenuItems` (
     `DiscountPercent` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
     `DailyCapacity` INT NOT NULL DEFAULT 100,
     `RemainingCapacity` INT NOT NULL DEFAULT 100,
+    `ExtraCapacityToday` INT NOT NULL DEFAULT 0,
     `LastResetDate` DATE NULL,
     `Availability` VARCHAR(20) NOT NULL DEFAULT 'Available',
     `Status` VARCHAR(20) NOT NULL DEFAULT 'Active',

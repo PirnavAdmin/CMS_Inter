@@ -20,12 +20,31 @@ export const Modal = ({
         onClose();
       }
     };
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-      window.addEventListener('keydown', handleKeyDown);
-    }
+    if (!isOpen) return undefined;
+
+    const scrollTargets = [
+      document.documentElement,
+      document.body,
+      ...Array.from(document.querySelectorAll('.cms-content, .cms-main'))
+    ].filter(Boolean);
+
+    const previousStyles = scrollTargets.map((el) => ({
+      el,
+      overflow: el.style.overflow,
+      overflowY: el.style.overflowY,
+    }));
+
+    scrollTargets.forEach((el) => {
+      el.style.overflow = 'hidden';
+      el.style.overflowY = 'hidden';
+    });
+
+    window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = 'auto';
+      previousStyles.forEach(({ el, overflow, overflowY }) => {
+        el.style.overflow = overflow;
+        el.style.overflowY = overflowY;
+      });
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen, onClose]);
@@ -77,9 +96,10 @@ export const Modal = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              padding: 'clamp(10px, 2vh, 20px) clamp(10px, 2vw, 20px)',
+              padding: 'clamp(12px, 2vh, 20px) clamp(12px, 2vw, 20px)',
               boxSizing: 'border-box',
-              overflow: 'hidden'
+              overflow: 'hidden',
+              overscrollBehavior: 'contain'
             }
           : {
               position: 'fixed',
@@ -114,7 +134,7 @@ export const Modal = ({
           boxShadow: 'var(--shadow-modal)',
           width: '100%',
           maxWidth,
-          maxHeight: respectNavbar ? '100%' : '90vh',
+          maxHeight: respectNavbar ? `calc(100dvh - ${bounds.top + 24}px)` : '90vh',
           display: 'flex',
           flexDirection: 'column',
           zIndex: respectNavbar ? 1 : 1001,
@@ -177,6 +197,7 @@ export const Modal = ({
             padding: respectNavbar ? '18px 20px' : '24px',
             overflowY: 'auto',
             overflowX: 'hidden',
+            overscrollBehavior: 'contain',
             flex: '1 1 auto',
             minHeight: 0
           }}

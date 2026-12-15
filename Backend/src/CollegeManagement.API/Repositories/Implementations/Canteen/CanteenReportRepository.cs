@@ -83,19 +83,25 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                 parameters,
                 commandType: CommandType.StoredProcedure)).ToList();
 
-            var salesRows = sales.Select(s => new Dictionary<string, object>
+            var salesRows = sales.Select(s =>
             {
-                ["date"] = s.Date ?? string.Empty,
-                ["outlet"] = s.Outlet ?? string.Empty,
-                ["orders"] = s.Orders,
-                ["grossSales"] = s.GrossSales,
-                ["tax"] = s.Tax,
-                ["netSales"] = s.NetSales
+                var packagingFee = Math.Max(0m, s.NetSales - (s.GrossSales + s.Tax));
+                return new Dictionary<string, object>
+                {
+                    ["date"] = s.Date ?? string.Empty,
+                    ["outlet"] = s.Outlet ?? string.Empty,
+                    ["orders"] = s.Orders,
+                    ["grossSales"] = s.GrossSales,
+                    ["tax"] = s.Tax,
+                    ["packagingFee"] = packagingFee,
+                    ["netSales"] = s.NetSales
+                };
             }).ToList();
 
             decimal sumGross = sales.Sum(s => s.GrossSales);
             decimal sumNet = sales.Sum(s => s.NetSales);
             decimal sumTax = sales.Sum(s => s.Tax);
+            decimal sumPackaging = Math.Max(0m, sumNet - (sumGross + sumTax));
             int sumOrders = sales.Sum(s => s.Orders);
 
             return new ReportResultDto
@@ -106,6 +112,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                     ["totalOrders"] = sumOrders,
                     ["grossSales"] = sumGross,
                     ["taxCollected"] = sumTax,
+                    ["packagingFees"] = sumPackaging,
                     ["netSales"] = sumNet
                 },
                 Columns = new List<ReportColumnDto>
@@ -115,6 +122,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                     new() { Key = "orders", Header = "Total Orders" },
                     new() { Key = "grossSales", Header = "Gross Sales (\u20B9)" },
                     new() { Key = "tax", Header = "Taxes (\u20B9)" },
+                    new() { Key = "packagingFee", Header = "Packaging Fee (\u20B9)" },
                     new() { Key = "netSales", Header = "Net Revenue (\u20B9)" }
                 },
                 Rows = salesRows

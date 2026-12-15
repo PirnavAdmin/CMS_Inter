@@ -31,6 +31,7 @@ import { ACTIONS } from "@/modules/admin/AdminRolesPermissions/rolesPermissions.
 import { reimbursementApi } from "@/api/staffApi";
 import { useEffectivePermissions } from "@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js";
 import pirnavCollegesLogo from "@/assets/pirnav-colleges-logo.png";
+import pirnavCollegeCrest from "@/assets/pirnav-college-crest.png";
 import dashboardIcon from "@/assets/sidebar-3d/dashboard.png";
 import holidayManagementIcon from "@/assets/sidebar-3d/holiday-management.svg";
 import boardAcademicYearIcon from "@/assets/sidebar-3d/board-academic-year.png";
@@ -1165,6 +1166,7 @@ export default function DashboardLayout({
       <aside className={`cms-sidebar ${ready && navOpen ? "is-open" : ""}`}>
         <div className="cms-brand">
           <CampusBrandImage className="cms-brand-logo" src={pirnavCollegesLogo} alt="Pirnav Colleges" />
+          <img className="cms-brand-crest" src={pirnavCollegeCrest} alt="Pirnav Colleges" />
         </div>
         <nav className="cms-nav" ref={sidebarNavRef} onScroll={rememberSidebarScroll}>
           {activeMenu.map((group) => (

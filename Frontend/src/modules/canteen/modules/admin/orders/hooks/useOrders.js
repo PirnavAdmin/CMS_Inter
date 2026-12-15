@@ -3,21 +3,30 @@ import { orderService } from '../services/orderService';
 import { useToast } from '../../../../app/providers/ToastProvider';
 import { notifyOrderStatusUpdated } from '../../../../utils/orderSync';
 
-export const useOrders = ({ _localDemoMode = false, outletId = 'ALL' } = {}) => {
+export const useOrders = ({ _localDemoMode = false, outletId = 'ALL', academicYearId = null, enabled = true } = {}) => {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const { success, error: toastError, info } = useToast();
 
   const loadOrders = useCallback(async () => {
+    if (!enabled) {
+      setOrders([]);
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
       setError(null);
-      const params = (outletId && outletId !== 'ALL')
-        ? { outletId: Number(outletId) }
-        : {};
+      const params = {};
+      if (outletId && String(outletId).toUpperCase() !== 'ALL' && String(outletId) !== 'NONE') {
+        params.outletId = Number(outletId);
+      }
+      if (academicYearId) {
+        params.academicYearId = academicYearId;
+      }
       const data = await orderService.getAll(params);
-      setOrders(data);
+      setOrders(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error('Failed to load orders:', err);
       setError(err.message || 'Error loading orders');
@@ -25,7 +34,7 @@ export const useOrders = ({ _localDemoMode = false, outletId = 'ALL' } = {}) => 
     } finally {
       setLoading(false);
     }
-  }, [outletId, toastError]);
+  }, [enabled, outletId, academicYearId, toastError]);
 
   useEffect(() => {
     loadOrders();

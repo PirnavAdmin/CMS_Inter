@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Plus, Minus, Star, Clock, Heart } from 'lucide-react';
+import React from 'react';
+import { Plus, Minus, Star, Package } from 'lucide-react';
 import { SafeImage } from '../../../../components/common/SafeImage';
 import { formatCurrency } from '../../../../utils/formatters';
 
@@ -10,18 +10,31 @@ export const ProductCard = ({
   onRemove,
   disabled = false
 }) => {
-  const [isLiked, setIsLiked] = useState(false);
+
+  const rawRemaining =
+    item.remainingCapacity !== undefined && item.remainingCapacity !== null && item.remainingCapacity !== ''
+      ? item.remainingCapacity
+      : item.dailyCapacity;
+  const parsedRemaining = rawRemaining !== undefined && rawRemaining !== null && rawRemaining !== ''
+    ? Number(rawRemaining)
+    : null;
+  const totalRemaining = parsedRemaining !== null && Number.isFinite(parsedRemaining)
+    ? Math.max(0, parsedRemaining)
+    : null;
+  const bowlsLeft = totalRemaining !== null ? Math.max(0, totalRemaining - quantity) : null;
+  const isExhausted = totalRemaining !== null && totalRemaining <= 0;
 
   const isOutOfStock =
     disabled ||
     item.availability === 'Out of Stock' ||
     item.status === 'Inactive' ||
-    (typeof item.remainingCapacity === 'number' && item.remainingCapacity <= 0);
+    isExhausted;
 
-  // Derive rating and prep time consistently from item data
+  const isLowStock = !isOutOfStock && bowlsLeft !== null && bowlsLeft <= 5;
+
+  // Derive rating consistently from item data
   const rating = Number(item.rating || (4.5 + ((item.id % 5) * 0.1)).toFixed(1));
   const reviewCount = item.historicalOrderCount || (15 + (item.id * 11) % 150);
-  const prepTime = item.servingSize || '10-15 min';
 
   const isVeg = (item.foodType || '').toLowerCase().includes('veg') && !(item.foodType || '').toLowerCase().includes('non');
 
@@ -110,34 +123,6 @@ export const ProductCard = ({
             </span>
           )}
         </div>
-
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            setIsLiked(!isLiked);
-          }}
-          aria-label="Favorite item"
-          style={{
-            pointerEvents: 'auto',
-            background: 'rgba(255, 255, 255, 0.85)',
-            border: 'none',
-            borderRadius: '50%',
-            width: '32px',
-            height: '32px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer',
-            boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
-            color: isLiked ? '#ef4444' : '#64748b',
-            transition: 'transform 0.15s ease'
-          }}
-          onMouseDown={(e) => { e.currentTarget.style.transform = 'scale(0.9)'; }}
-          onMouseUp={(e) => { e.currentTarget.style.transform = 'scale(1)'; }}
-        >
-          <Heart size={16} fill={isLiked ? '#ef4444' : 'none'} />
-        </button>
       </div>
 
       {/* Food Image */}
@@ -246,10 +231,48 @@ export const ProductCard = ({
               <span>({reviewCount})</span>
             </span>
 
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-              <Clock size={13} color="var(--text-muted)" />
-              <span>{prepTime}</span>
-            </span>
+            {isOutOfStock ? (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '2px 7px',
+                  borderRadius: '9999px',
+                  fontSize: '10.5px',
+                  fontWeight: 700,
+                  backgroundColor: '#fef2f2',
+                  color: '#dc2626',
+                  border: '1px solid #fecaca'
+                }}
+              >
+                <Package size={11} />
+                <span>Out of Stock</span>
+              </span>
+            ) : isLowStock ? (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  padding: '2px 7px',
+                  borderRadius: '9999px',
+                  fontSize: '10.5px',
+                  fontWeight: 700,
+                  backgroundColor: '#fef3c7',
+                  color: '#b45309',
+                  border: '1px solid #fde68a'
+                }}
+              >
+                <Package size={11} />
+                <span>{bowlsLeft === 0 ? 'Max in cart' : `Only ${bowlsLeft} left`}</span>
+              </span>
+            ) : (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--text-secondary)', fontWeight: 500 }}>
+                <Package size={12} color="var(--text-muted)" />
+                <span>{bowlsLeft !== null ? `${bowlsLeft} left` : 'Available'}</span>
+              </span>
+            )}
           </div>
         </div>
 
@@ -267,16 +290,48 @@ export const ProductCard = ({
             <div style={{ fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
               Price
             </div>
-            <div
-              style={{
-                fontSize: '17px',
-                fontWeight: 800,
-                color: 'var(--text-primary)',
-                letterSpacing: '-0.2px'
-              }}
-            >
-              {formatCurrency(item.price)}
-            </div>
+            {(() => {
+              const discount = Number(item?.discountPercent || 0);
+              const basePrice = Number(item?.price || 0);
+              if (discount > 0) {
+                const discountedPrice = Math.round(basePrice * (1 - discount / 100) * 100) / 100;
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
+                    <div
+                      style={{
+                        fontSize: '17px',
+                        fontWeight: 800,
+                        color: '#16a34a',
+                        letterSpacing: '-0.2px',
+                        lineHeight: 1.15
+                      }}
+                    >
+                      {formatCurrency(discountedPrice)}
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <span style={{ fontSize: '11px', textDecoration: 'line-through', color: 'var(--text-muted)' }}>
+                        {formatCurrency(basePrice)}
+                      </span>
+                      <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#dc2626', backgroundColor: '#fee2e2', padding: '1px 4px', borderRadius: '4px' }}>
+                        -{discount}%
+                      </span>
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <div
+                  style={{
+                    fontSize: '17px',
+                    fontWeight: 800,
+                    color: 'var(--text-primary)',
+                    letterSpacing: '-0.2px'
+                  }}
+                >
+                  {formatCurrency(basePrice)}
+                </div>
+              );
+            })()}
           </div>
 
           <div>
@@ -370,18 +425,19 @@ export const ProductCard = ({
                 <button
                   type="button"
                   onClick={onAdd}
+                  disabled={bowlsLeft !== null && bowlsLeft <= 0}
                   aria-label={`Increase ${item.name}`}
                   style={{
                     width: '26px',
                     height: '26px',
                     borderRadius: '50%',
-                    backgroundColor: 'var(--color-primary)',
+                    backgroundColor: bowlsLeft !== null && bowlsLeft <= 0 ? 'var(--bg-muted)' : 'var(--color-primary)',
                     border: 'none',
-                    color: '#ffffff',
+                    color: bowlsLeft !== null && bowlsLeft <= 0 ? 'var(--text-muted)' : '#ffffff',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    cursor: 'pointer'
+                    cursor: bowlsLeft !== null && bowlsLeft <= 0 ? 'not-allowed' : 'pointer'
                   }}
                 >
                   <Plus size={14} strokeWidth={2.5} />
