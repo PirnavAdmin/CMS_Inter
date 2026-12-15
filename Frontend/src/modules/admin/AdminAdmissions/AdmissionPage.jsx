@@ -2274,9 +2274,9 @@ function AdmissionPreview({ sections, values, errors, onEdit, feeNode, photoPrev
                 const missingRequired = fieldRequired && (value === undefined || value === null || String(value).trim() === "");
                 const isPhoto = field.type === "file" && field.name === "photo";
                 return (
-                  <div key={field.name} className={`cms-preview-item ${isPhoto ? "cms-preview-photo-item" : ""} ${missingRequired ? "is-missing" : ""}`}>
+                  <div key={field.name} className={`cms-preview-item ${field.name === "guardianName" ? "cms-preview-item-guardian" : ""} ${isPhoto ? "cms-preview-photo-item" : ""} ${missingRequired ? "is-missing" : ""}`}>
                     <span>{field.label}</span>
-                    {isPhoto ? <StudentPhotoPreview src={studentPhotoSource(values, photoPreviewUrl)} emptyLabel="No Photo" /> : <strong>{formatPreviewValue(field, value)}</strong>}
+                    {isPhoto ? <StudentPhotoPreview src={studentPhotoSource(values, photoPreviewUrl)} emptyLabel="No Photo" /> : <strong title={field.name === "guardianName" ? String(value ?? "") : undefined}>{formatPreviewValue(field, value)}</strong>}
                     {errors[field.name] || missingRequired ? <small>{errors[field.name] || `${field.label} is required`}</small> : null}
                   </div>
                 );
@@ -2338,6 +2338,28 @@ function AdmissionFormSections({ sections, values, errors, onChange, onBlur, onF
 
 function AdmissionField({ field, value, error, onChange, onBlur, onFileChange, onFileRemove, inputRef, previewUrl = "" }) {
   const fieldStyle = field.gridColumn || field.gridRow ? { gridColumn: field.gridColumn, gridRow: field.gridRow, minWidth: 0 } : undefined;
+  if (field.name === "guardianName") {
+    const maxLength = field.maxLength || 100;
+    const guardianName = String(value ?? "");
+    return (
+      <div className={`cms-field ${error ? "has-error" : ""}`} style={fieldStyle}>
+        <label htmlFor={`f-${field.name}`}>
+          {field.label} {field.required ? <span className="req">*</span> : null}
+        </label>
+        <input
+          id={`f-${field.name}`}
+          value={guardianName}
+          maxLength={maxLength}
+          disabled={field.disabled}
+          placeholder={field.placeholder || field.label}
+          onChange={(event) => onChange(field.name, event.target.value)}
+          onBlur={() => onBlur?.(field.name)}
+        />
+        <small className="cms-admission-char-count" aria-live="polite">{guardianName.length}/{maxLength} characters</small>
+        {error ? <span className="cms-error">{error}</span> : null}
+      </div>
+    );
+  }
   if (field.type === "campusSearch") {
     const normalizedOptions = (field.options || []).map((option, index) => (
       option && typeof option === "object"
