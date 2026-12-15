@@ -137,7 +137,21 @@ export const StockAlertsCard = ({ alerts = [], loading = false, selectedOutletNa
           </div>
         ) : (
           itemsList.map((alert, idx) => {
-            const isExpiring = alert.status === 'Expiring Soon';
+            const isExpired =
+              alert.status === 'Expired' ||
+              (alert.daysUntilExpiry !== null && alert.daysUntilExpiry !== undefined && alert.daysUntilExpiry <= 0);
+            const isExpiring =
+              !isExpired &&
+              (alert.status === 'Expiring Soon' ||
+                (alert.daysUntilExpiry !== null && alert.daysUntilExpiry !== undefined && alert.daysUntilExpiry >= 1 && alert.daysUntilExpiry <= 7));
+
+            let expiryMessage = null;
+            if (isExpired) {
+              expiryMessage = 'Item expired';
+            } else if (isExpiring && alert.daysUntilExpiry !== null && alert.daysUntilExpiry !== undefined) {
+              expiryMessage = `Item expires in ${alert.daysUntilExpiry} ${alert.daysUntilExpiry === 1 ? 'day' : 'days'}`;
+            }
+
             return (
               <div
                 key={alert.id || alert.itemId || idx}
@@ -173,6 +187,16 @@ export const StockAlertsCard = ({ alerts = [], loading = false, selectedOutletNa
                   }}>
                     {alert.outletName || (typeof alert.outlet === 'object' ? (alert.outlet?.name || alert.outlet?.id) : alert.outlet) || 'Central Warehouse (Admin Master Store)'} • Stock: <strong>{alert.available || `${alert.availableQuantity ?? 0} ${alert.unit || 'units'}`}</strong> (Reorder: {alert.reorderLevel ?? 0})
                   </div>
+                  {expiryMessage && (
+                    <div style={{
+                      fontSize: '10px',
+                      fontWeight: 600,
+                      color: isExpired ? '#dc2626' : '#d97706',
+                      marginTop: '2px'
+                    }}>
+                      {expiryMessage}
+                    </div>
+                  )}
                 </div>
 
                 <div style={{

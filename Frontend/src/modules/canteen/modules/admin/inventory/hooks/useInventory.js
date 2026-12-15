@@ -31,18 +31,37 @@ export const useInventory = (selectedOutlet = 'ALL') => {
 
       const [itms, ledg, pos, sups, reqs, cItems] = await Promise.all([
         inventoryService.getItems(outletParams),
-        inventoryService.getLedger((isAll || isWarehouse) ? {} : outletParams),
+        inventoryService.getLedger(outletParams),
         inventoryService.getPurchaseOrders((isAll || isWarehouse) ? {} : outletParams),
         inventoryService.getSuppliers(),
         inventoryService.getStockRequests(requestParams),
         inventoryService.getItems({ storeType: 'CentralWarehouse' }).catch(() => [])
       ]);
+
+      const rawLedger = Array.isArray(ledg) ? ledg : [];
+      const scopedLedger = isWarehouse
+        ? rawLedger.filter(l => {
+            const st = String(l.storeType || '').toLowerCase();
+            const oName = String(l.outletName || '').toLowerCase();
+            const oid = l.outletId ?? l.OutletId;
+            if (st.includes('central') || st.includes('warehouse')) return true;
+            if (oName.includes('warehouse') || oName.includes('central')) return true;
+            if (oid !== undefined && oid !== null && Number(oid) === 4) return true;
+            return false;
+          })
+        : (!isAll && Number(selectedOutlet) > 0
+            ? rawLedger.filter(l => {
+                const oid = l.outletId ?? l.OutletId;
+                return oid !== undefined && oid !== null ? Number(oid) === Number(selectedOutlet) : true;
+              })
+            : rawLedger);
+
       const rawReqs = Array.isArray(reqs) ? reqs : (reqs?.data || reqs?.requests || []);
       const outletFilteredReqs = (isAll || isWarehouse)
         ? rawReqs
         : rawReqs.filter(r => {
             const oid = r.outletId ?? r.OutletId;
-            return oid ? Number(oid) === Number(selectedOutlet) : true;
+            return oid !== undefined && oid !== null ? Number(oid) === Number(selectedOutlet) : false;
           });
 
       // Filter kitchen requests: only show requests which are NOT accepted or issued (exclude issued, dispatched, approved, accepted, received, completed)
@@ -53,9 +72,9 @@ export const useInventory = (selectedOutlet = 'ALL') => {
         return !isIssued && !isReceived;
       });
 
-      setItems(itms);
-      setCentralItems(Array.isArray(cItems) && cItems.length > 0 ? cItems : itms);
-      setLedger(ledg);
+      setItems(Array.isArray(itms) ? itms : []);
+      setCentralItems(Array.isArray(cItems) ? cItems : []);
+      setLedger(scopedLedger);
       setPurchaseOrders(pos);
       setSuppliers(sups);
       setKitchenRequests(unissuedReqs);
@@ -101,8 +120,8 @@ export const useInventory = (selectedOutlet = 'ALL') => {
         id: res.movement?.id || `mov-${Date.now()}`,
         dateTime: res.movement?.dateTime || res.movement?.createdAt || new Date().toISOString(),
         ingredientName: res.movement?.ingredientName || ingredient.ingredientName || 'Raw Material',
-        outletId: res.movement?.outletId || ingredient.outletId || (selectedOutlet !== 'ALL' ? Number(selectedOutlet) : 1),
-        outletName: res.movement?.outletName || ingredient.outletName || 'Main Canteen',
+        outletId: res.movement?.outletId || ingredient.outletId || (selectedOutlet !== 'ALL' && selectedOutlet !== 'CENTRAL' ? Number(selectedOutlet) : null),
+        outletName: res.movement?.outletName || ingredient.outletName || '',
         movementType: movementData.movementType,
         quantity: Number(movementData.quantity),
         unit: res.movement?.unit || ingredient.unit || 'kg',
