@@ -23,6 +23,57 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             _dbContext = dbContext;
         }
 
+        private async Task<(int? OutletId, IActionResult? ForbiddenResult)> ResolveRestrictedInventoryOutletAsync(int campusId, string forbiddenMessage)
+        {
+            if (!User.IsOutletRestrictedRole())
+            {
+                return (null, null);
+            }
+
+            var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+            if (!liveOutletId.HasValue || liveOutletId.Value <= 0)
+            {
+                return (null, StatusCode(StatusCodes.Status403Forbidden,
+                    CanteenApiResponse<string>.ErrorResponse(forbiddenMessage)));
+            }
+
+            return (liveOutletId.Value, null);
+        }
+
+        private async Task<IActionResult?> EnsureRestrictedItemAccessAsync(int itemId, int campusId, int restrictedOutletId, string forbiddenMessage)
+        {
+            var existing = await _inventoryService.GetItemByIdAsync(itemId, campusId);
+            if (existing == null)
+            {
+                return NotFound(CanteenApiResponse<string>.ErrorResponse($"Inventory item with ID {itemId} was not found."));
+            }
+            if (existing.OutletId != restrictedOutletId)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden,
+                    CanteenApiResponse<string>.ErrorResponse(forbiddenMessage));
+            }
+            return null;
+        }
+
+        private async Task<IActionResult?> EnsureRestrictedStockRequestAccessAsync(string requestId, int campusId, string forbiddenMessage)
+        {
+            var (restrictedOutletId, forbidResult) = await ResolveRestrictedInventoryOutletAsync(campusId, forbiddenMessage);
+            if (forbidResult != null) return forbidResult;
+            if (!restrictedOutletId.HasValue) return null;
+
+            var existing = await _inventoryService.GetStockRequestByIdAsync(requestId, campusId);
+            if (existing == null)
+            {
+                return NotFound(CanteenApiResponse<string>.ErrorResponse($"Stock request with ID {requestId} was not found."));
+            }
+            if (existing.OutletId != restrictedOutletId.Value)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden,
+                    CanteenApiResponse<string>.ErrorResponse(forbiddenMessage));
+            }
+            return null;
+        }
+
         [HttpGet]
         [HttpGet("items")]
         public async Task<IActionResult> GetItems([FromQuery] int? outletId, [FromQuery] string? storeType)
@@ -40,7 +91,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         }
 
         [HttpPost("items")]
-        [Authorize(Policy = "RequireCanteenAdmin")]
+        [Authorize(Policy = "RequireCanteenMenuAccess")]
         public async Task<IActionResult> CreateItem([FromBody] CreateInventoryItemDto dto)
         {
             if (!ModelState.IsValid)
@@ -50,13 +101,35 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
 
             var campusId = User.ResolveCampusId(Request);
+            var (restrictedOutletId, forbidResult) = await ResolveRestrictedInventoryOutletAsync(
+                campusId,
+                "You do not have permission to create inventory items without an assigned canteen outlet.");
+            if (forbidResult != null) return forbidResult;
+
+            if (restrictedOutletId.HasValue)
+            {
+                if (string.Equals(dto.StoreType, "CentralWarehouse", StringComparison.OrdinalIgnoreCase) || dto.WarehouseId.HasValue)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden,
+                        CanteenApiResponse<string>.ErrorResponse("You do not have permission to create Central Warehouse inventory items."));
+                }
+                if (dto.OutletId.HasValue && dto.OutletId.Value > 0 && dto.OutletId.Value != restrictedOutletId.Value)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden,
+                        CanteenApiResponse<string>.ErrorResponse("You do not have permission to manage inventory items for this outlet."));
+                }
+                dto.OutletId = restrictedOutletId.Value;
+                dto.StoreType = "KitchenOutlet";
+                dto.WarehouseId = null;
+            }
+
             var userName = User.ResolveUserName();
             var created = await _inventoryService.CreateItemAsync(dto, campusId, userName);
             return Ok(CanteenApiResponse<InventoryItemDto>.SuccessResponse(created, $"Raw material '{created.IngredientName}' added to inventory successfully."));
         }
 
         [HttpPut("items/{id:int}")]
-        [Authorize(Policy = "RequireCanteenAdmin")]
+        [Authorize(Policy = "RequireCanteenMenuAccess")]
         public async Task<IActionResult> UpdateItem(int id, [FromBody] UpdateInventoryItemDto dto)
         {
             if (!ModelState.IsValid)
@@ -66,6 +139,28 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
 
             var campusId = User.ResolveCampusId(Request);
+            var (restrictedOutletId, forbidResult) = await ResolveRestrictedInventoryOutletAsync(
+                campusId,
+                "You do not have permission to update inventory items without an assigned canteen outlet.");
+            if (forbidResult != null) return forbidResult;
+
+            if (restrictedOutletId.HasValue)
+            {
+                var existing = await _inventoryService.GetItemByIdAsync(id, campusId);
+                if (existing == null)
+                {
+                    return NotFound(CanteenApiResponse<string>.ErrorResponse($"Inventory item with ID {id} was not found."));
+                }
+                if (existing.OutletId != restrictedOutletId.Value)
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden,
+                        CanteenApiResponse<string>.ErrorResponse("You do not have permission to update inventory items for this outlet."));
+                }
+                dto.OutletId = restrictedOutletId.Value;
+                dto.StoreType = existing.StoreType;
+                dto.WarehouseId = null;
+            }
+
             var userName = User.ResolveUserName();
             var updated = await _inventoryService.UpdateItemAsync(id, dto, campusId, userName);
             if (updated == null)
@@ -103,6 +198,21 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             try
             {
                 var campusId = User.ResolveCampusId(Request);
+                var (restrictedOutletId, forbidResult) = await ResolveRestrictedInventoryOutletAsync(
+                    campusId,
+                    "You do not have permission to record stock movements without an assigned canteen outlet.");
+                if (forbidResult != null) return forbidResult;
+
+                if (restrictedOutletId.HasValue)
+                {
+                    var itemAccessError = await EnsureRestrictedItemAccessAsync(
+                        dto.IngredientId,
+                        campusId,
+                        restrictedOutletId.Value,
+                        "You do not have permission to record stock movements for this outlet.");
+                    if (itemAccessError != null) return itemAccessError;
+                }
+
                 var userName = User.ResolveUserName();
                 var result = await _inventoryService.RecordMovementAsync(dto, campusId, userName);
                 return Ok(CanteenApiResponse<StockMovementLedgerDto>.SuccessResponse(result, "Stock movement recorded successfully."));
@@ -118,18 +228,37 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         }
 
         [HttpGet("ledger")]
-        public async Task<IActionResult> GetLedger([FromQuery] int? outletId)
+        public async Task<IActionResult> GetLedger([FromQuery] int? outletId, [FromQuery] string? storeType)
         {
             var campusId = User.ResolveCampusId(Request);
-            var ledger = await _inventoryService.GetLedgerAsync(campusId, outletId);
+            var (restrictedOutletId, forbidResult) = await ResolveRestrictedInventoryOutletAsync(
+                campusId,
+                "No canteen assigned yet. Please contact an administrator.");
+            if (forbidResult != null) return forbidResult;
+            if (restrictedOutletId.HasValue)
+            {
+                outletId = restrictedOutletId.Value;
+                storeType = "KitchenOutlet";
+            }
+            var ledger = await _inventoryService.GetLedgerAsync(campusId, outletId, storeType);
             return Ok(CanteenApiResponse<IEnumerable<StockMovementLedgerDto>>.SuccessResponse(ledger));
         }
 
         [HttpGet("purchase-orders")]
-        public async Task<IActionResult> GetPurchaseOrders([FromQuery] int? outletId)
+        public async Task<IActionResult> GetPurchaseOrders([FromQuery] int? outletId, [FromQuery] string? storeType)
         {
             var campusId = User.ResolveCampusId(Request);
-            var pos = await _inventoryService.GetPurchaseOrdersAsync(campusId, outletId);
+            if (User.IsOutletRestrictedRole())
+            {
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue)
+                {
+                    return Ok(CanteenApiResponse<IEnumerable<PurchaseOrderDto>>.SuccessResponse(Array.Empty<PurchaseOrderDto>()));
+                }
+                outletId = liveOutletId.Value;
+                storeType = "KitchenOutlet";
+            }
+            var pos = await _inventoryService.GetPurchaseOrdersAsync(campusId, outletId, storeType);
             return Ok(CanteenApiResponse<IEnumerable<PurchaseOrderDto>>.SuccessResponse(pos));
         }
 
@@ -163,6 +292,31 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             catch (KeyNotFoundException ex)
             {
                 return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+            }
+        }
+
+        [HttpPost("purchase-orders/{id}/receive")]
+        [Authorize(Policy = "RequireCanteenAdmin")]
+        public async Task<IActionResult> ReceivePurchaseOrder(int id, [FromBody] ReceivePurchaseOrderDto dto)
+        {
+            try
+            {
+                var campusId = User.ResolveCampusId(Request);
+                var userName = User.ResolveUserName();
+                var updated = await _inventoryService.ReceivePurchaseOrderAsync(id, dto, campusId, userName);
+                return Ok(CanteenApiResponse<PurchaseOrderDto>.SuccessResponse(updated, $"Purchase order {updated.PoNumber} received ({updated.Status})."));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(CanteenApiResponse<string>.ErrorResponse(ex.Message));
             }
         }
 
@@ -284,6 +438,10 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             try
             {
                 var campusId = User.ResolveCampusId(Request);
+                var accessError = await EnsureRestrictedStockRequestAccessAsync(
+                    id, campusId, "You do not have permission to update stock requests for this outlet.");
+                if (accessError != null) return accessError;
+
                 var userName = User.ResolveUserName();
                 var updated = await _inventoryService.UpdateStockRequestAsync(id, dto, campusId, userName);
                 return Ok(CanteenApiResponse<StockRequestDto>.SuccessResponse(updated, $"Stock requisition #{id} updated successfully."));
@@ -325,6 +483,10 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             try
             {
                 var campusId = User.ResolveCampusId(Request);
+                var accessError = await EnsureRestrictedStockRequestAccessAsync(
+                    id, campusId, "You do not have permission to confirm stock receipts for this outlet.");
+                if (accessError != null) return accessError;
+
                 var userName = User.ResolveUserName();
                 var updated = await _inventoryService.ReceiveStockRequestAsync(id, campusId, userName);
                 return Ok(CanteenApiResponse<StockRequestDto>.SuccessResponse(updated, $"Stock requisition #{id} received into kitchen inventory."));
@@ -367,6 +529,10 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             try
             {
                 var campusId = User.ResolveCampusId(Request);
+                var accessError = await EnsureRestrictedStockRequestAccessAsync(
+                    id, campusId, "You do not have permission to delete stock requests for this outlet.");
+                if (accessError != null) return accessError;
+
                 var userName = User.ResolveUserName();
                 var success = await _inventoryService.DeleteStockRequestAsync(id, campusId, userName);
                 if (!success)

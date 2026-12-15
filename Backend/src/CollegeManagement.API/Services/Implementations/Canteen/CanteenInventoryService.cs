@@ -30,11 +30,73 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             return items.Select(MapToItemDto).ToList();
         }
 
+        public async Task<InventoryItemDto?> GetItemByIdAsync(int id, int campusId)
+        {
+            var item = await _repository.GetItemByIdAsync(id, campusId);
+            return item == null ? null : MapToItemDto(item);
+        }
+
         public async Task<InventoryItemDto> CreateItemAsync(CreateInventoryItemDto dto, int campusId, string performedBy)
         {
             var isCentral = string.Equals(dto.StoreType, "CentralWarehouse", StringComparison.OrdinalIgnoreCase) ||
                             dto.WarehouseId.HasValue ||
                             (dto.OutletId == null || dto.OutletId <= 0);
+
+            var targetName = dto.IngredientName.Trim();
+            var existingItems = await _repository.GetItemsAsync(
+                campusId,
+                isCentral ? null : dto.OutletId,
+                isCentral ? "CentralWarehouse" : "KitchenOutlet");
+
+            var existing = existingItems.FirstOrDefault(i =>
+                string.Equals(i.IngredientName.Trim(), targetName, StringComparison.OrdinalIgnoreCase));
+
+            if (existing != null)
+            {
+                existing.AvailableQuantity += dto.AvailableQuantity;
+                if (dto.CostPerUnit > 0) existing.CostPerUnit = dto.CostPerUnit;
+                if (dto.ReorderLevel > 0) existing.ReorderLevel = dto.ReorderLevel;
+                if (!string.IsNullOrWhiteSpace(dto.BatchNumber)) existing.BatchNumber = dto.BatchNumber.Trim();
+                if (dto.ExpiryDate.HasValue) existing.ExpiryDate = dto.ExpiryDate;
+                existing.Status = existing.AvailableQuantity <= 0
+                    ? "Out of Stock"
+                    : (existing.AvailableQuantity <= existing.ReorderLevel ? "Low Stock" : "In Stock");
+                existing.UpdatedAt = DateTime.UtcNow;
+
+                var updatedExisting = await _repository.UpdateItemAsync(existing);
+
+                if (dto.AvailableQuantity > 0)
+                {
+                    try
+                    {
+                        await _repository.AddMovementAsync(new CanteenStockMovement
+                        {
+                            ItemId = updatedExisting.ItemId,
+                            MovementType = "Stock In",
+                            Quantity = dto.AvailableQuantity,
+                            BatchNumber = updatedExisting.BatchNumber,
+                            ExpiryDate = updatedExisting.ExpiryDate,
+                            Reference = "RESTOCK",
+                            Reason = $"Restocked existing inventory item '{updatedExisting.IngredientName}'",
+                            PerformedBy = performedBy,
+                            DateTime = DateTime.UtcNow
+                        });
+                    }
+                    catch { }
+                }
+
+                await _auditService.LogActionAsync(
+                    campusId,
+                    isCentral ? null : dto.OutletId,
+                    performedBy,
+                    "RESTOCK_INVENTORY_ITEM",
+                    "CanteenInventoryItem",
+                    updatedExisting.ItemId.ToString(),
+                    $"Restocked '{updatedExisting.IngredientName}' by +{dto.AvailableQuantity} {updatedExisting.Unit} (New qty: {updatedExisting.AvailableQuantity})."
+                );
+
+                return MapToItemDto(updatedExisting);
+            }
 
             var item = new CanteenInventoryItem
             {
@@ -42,7 +104,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 OutletId = isCentral ? null : dto.OutletId,
                 WarehouseId = isCentral ? (dto.WarehouseId ?? 1) : null,
                 StoreType = isCentral ? "CentralWarehouse" : "KitchenOutlet",
-                IngredientName = dto.IngredientName.Trim(),
+                IngredientName = targetName,
                 Category = string.IsNullOrWhiteSpace(dto.Category) ? "Groceries" : dto.Category.Trim(),
                 AvailableQuantity = dto.AvailableQuantity,
                 Unit = string.IsNullOrWhiteSpace(dto.Unit) ? "kg" : dto.Unit.Trim(),
@@ -270,41 +332,47 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 $"{dto.MovementType} of {dto.Quantity} {item.Unit} on '{item.IngredientName}'. Reason: {dto.Reason}."
             );
 
-            return new StockMovementLedgerDto
-            {
-                Id = createdMovement.MovementId,
-                IngredientId = item.ItemId,
-                IngredientName = item.IngredientName,
-                MovementType = createdMovement.MovementType,
-                Quantity = createdMovement.Quantity,
-                Unit = item.Unit,
-                BatchNumber = createdMovement.BatchNumber,
-                ExpiryDate = createdMovement.ExpiryDate?.ToString("yyyy-MM-dd"),
-                Reference = createdMovement.Reference,
-                Reason = createdMovement.Reason,
-                PerformedBy = createdMovement.PerformedBy,
-                DateTime = createdMovement.DateTime
-            };
+            return MapToLedgerDto(createdMovement, item);
         }
 
-        public async Task<IEnumerable<StockMovementLedgerDto>> GetLedgerAsync(int campusId, int? outletId = null)
+        public async Task<IEnumerable<StockMovementLedgerDto>> GetLedgerAsync(int campusId, int? outletId = null, string? storeType = null)
         {
-            var movements = await _repository.GetLedgerAsync(campusId, outletId);
-            return movements.Select(m => new StockMovementLedgerDto
+            var movements = await _repository.GetLedgerAsync(campusId, outletId, storeType);
+            return movements.Select(m => MapToLedgerDto(m, m.Item)).ToList();
+        }
+
+        private static StockMovementLedgerDto MapToLedgerDto(CanteenStockMovement m, CanteenInventoryItem? item)
+        {
+            var isCentral = item != null && (
+                string.Equals(item.StoreType, "CentralWarehouse", StringComparison.OrdinalIgnoreCase) ||
+                item.WarehouseId.HasValue ||
+                !item.OutletId.HasValue);
+
+            var outletName = item == null
+                ? string.Empty
+                : isCentral
+                    ? (item.Warehouse?.Name ?? "Central Warehouse (Admin Master Store)")
+                    : (item.Outlet?.Name ?? $"Kitchen Outlet #{item.OutletId}");
+
+            return new StockMovementLedgerDto
             {
                 Id = m.MovementId,
                 IngredientId = m.ItemId,
-                IngredientName = m.Item?.IngredientName ?? string.Empty,
+                IngredientName = item?.IngredientName ?? string.Empty,
+                OutletId = isCentral ? null : item?.OutletId,
+                WarehouseId = isCentral ? (item?.WarehouseId ?? 1) : null,
+                StoreType = item?.StoreType ?? (isCentral ? "CentralWarehouse" : "KitchenOutlet"),
+                OutletName = outletName,
                 MovementType = m.MovementType,
                 Quantity = m.Quantity,
-                Unit = m.Item?.Unit ?? "kg",
+                Unit = item?.Unit ?? "kg",
                 BatchNumber = m.BatchNumber,
                 ExpiryDate = m.ExpiryDate?.ToString("yyyy-MM-dd"),
                 Reference = m.Reference,
                 Reason = m.Reason,
                 PerformedBy = m.PerformedBy,
                 DateTime = m.DateTime
-            }).ToList();
+            };
         }
 
         private static List<PurchaseOrderItemDto> ParseItemsJson(string? json)
@@ -321,9 +389,9 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             }
         }
 
-        public async Task<IEnumerable<PurchaseOrderDto>> GetPurchaseOrdersAsync(int campusId, int? outletId = null)
+        public async Task<IEnumerable<PurchaseOrderDto>> GetPurchaseOrdersAsync(int campusId, int? outletId = null, string? storeType = null)
         {
-            var pos = await _repository.GetPurchaseOrdersAsync(campusId, outletId);
+            var pos = await _repository.GetPurchaseOrdersAsync(campusId, outletId, storeType);
             return pos.Select(p => new PurchaseOrderDto
             {
                 Id = p.PurchaseOrderId,
@@ -417,6 +485,11 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             }
 
             var previousStatus = po.Status;
+            if (string.Equals(previousStatus, "Received", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(status, "Received", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Cannot change status of an already received purchase order.");
+            }
             po.Status = status;
             var updated = await _repository.UpdatePurchaseOrderAsync(po);
 
@@ -427,68 +500,34 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 var items = ParseItemsJson(po.ItemsJson);
                 if (items != null && items.Count > 0)
                 {
-                    var existingStockItems = (await _repository.GetItemsAsync(campusId, po.OutletId > 0 ? po.OutletId : null)).ToList();
+                    var isCentralPo = po.WarehouseId.HasValue || po.OutletId == null || po.OutletId <= 0;
+                    var existingStockItems = (await _repository.GetItemsAsync(
+                        campusId,
+                        isCentralPo ? null : po.OutletId,
+                        isCentralPo ? "CentralWarehouse" : "KitchenOutlet")).ToList();
 
                     foreach (var item in items)
                     {
                         if (string.IsNullOrWhiteSpace(item.IngredientName) || item.Qty <= 0) continue;
+                        var remainingToReceive = item.ReceivedQty.HasValue
+                            ? Math.Max(0, item.Qty - item.ReceivedQty.Value)
+                            : item.Qty;
+                        if (remainingToReceive <= 0) continue;
 
-                        var targetName = item.IngredientName.Trim();
-                        var match = existingStockItems.FirstOrDefault(s =>
-                            string.Equals(s.IngredientName.Trim(), targetName, StringComparison.OrdinalIgnoreCase));
+                        await InwardPoItemAsync(
+                            po, isCentralPo, existingStockItems, campusId, performedBy,
+                            item.IngredientName.Trim(),
+                            remainingToReceive,
+                            string.IsNullOrWhiteSpace(item.Unit) ? "kg" : item.Unit.Trim(),
+                            item.UnitPrice,
+                            item.BatchNumber,
+                            item.ExpiryDate);
 
-                        int targetItemId;
-                        string unit = string.IsNullOrWhiteSpace(item.Unit) ? "kg" : item.Unit.Trim();
-
-                        if (match != null)
-                        {
-                            match.AvailableQuantity += (decimal)item.Qty;
-                            if (item.UnitPrice > 0) match.CostPerUnit = item.UnitPrice;
-
-                            if (match.AvailableQuantity <= 0) match.Status = "Out of Stock";
-                            else if (match.AvailableQuantity <= match.ReorderLevel) match.Status = "Low Stock";
-                            else match.Status = "In Stock";
-
-                            await _repository.UpdateItemAsync(match);
-                            targetItemId = match.ItemId;
-                        }
-                        else
-                        {
-                            var newItem = new CanteenInventoryItem
-                            {
-                                CampusId = campusId,
-                                OutletId = po.OutletId > 0 ? po.OutletId : 1,
-                                IngredientName = targetName,
-                                Category = "Groceries",
-                                AvailableQuantity = (decimal)item.Qty,
-                                Unit = unit,
-                                ReorderLevel = Math.Max(5, (decimal)item.Qty * 0.2m),
-                                CostPerUnit = item.UnitPrice > 0 ? item.UnitPrice : 0,
-                                BatchNumber = $"PO-{po.PurchaseOrderId}-{DateTime.UtcNow:yyyyMMdd}",
-                                ExpiryDate = po.ExpectedDelivery?.AddDays(30) ?? DateTime.UtcNow.AddDays(30),
-                                Status = "In Stock",
-                                CreatedAt = DateTime.UtcNow
-                            };
-                            var createdItem = await _repository.AddItemAsync(newItem);
-                            targetItemId = createdItem.ItemId;
-                            existingStockItems.Add(createdItem);
-                        }
-
-                        // Create Stock Movement log entry for Movement Ledger
-                        var movement = new CanteenStockMovement
-                        {
-                            ItemId = targetItemId,
-                            MovementType = "Stock In",
-                            Quantity = (decimal)item.Qty,
-                            BatchNumber = $"PO-{po.PurchaseOrderId}-{DateTime.UtcNow:yyyyMMdd}",
-                            ExpiryDate = po.ExpectedDelivery?.AddDays(30) ?? DateTime.UtcNow.AddDays(30),
-                            Reference = po.PoNumber,
-                            Reason = $"Procurement arrival from {po.SupplierName ?? "CanteenSupplier"} (PO: {po.PoNumber})",
-                            PerformedBy = string.IsNullOrWhiteSpace(performedBy) ? "Campus Inventory Incharge" : performedBy,
-                            DateTime = DateTime.UtcNow
-                        };
-                        await _repository.AddMovementAsync(movement);
+                        item.ReceivedQty = (item.ReceivedQty ?? 0m) + remainingToReceive;
                     }
+
+                    updated.ItemsJson = JsonSerializer.Serialize(items);
+                    updated = await _repository.UpdatePurchaseOrderAsync(updated);
                 }
             }
 
@@ -502,23 +541,189 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 $"PO {updated.PoNumber} status changed to {status}."
             );
 
-            return new PurchaseOrderDto
-            {
-                Id = updated.PurchaseOrderId,
-                OutletId = updated.OutletId,
-                WarehouseId = updated.WarehouseId,
-                WarehouseName = updated.Warehouse?.Name,
-                PoNumber = updated.PoNumber,
-                SupplierId = updated.SupplierId,
-                SupplierName = updated.SupplierName,
-                OrderDate = updated.OrderDate.ToString("yyyy-MM-dd"),
-                ExpectedDelivery = updated.ExpectedDelivery?.ToString("yyyy-MM-dd"),
-                TotalAmount = updated.TotalAmount,
-                Status = updated.Status,
-                Items = ParseItemsJson(updated.ItemsJson),
-                CreatedAt = updated.CreatedAt
-            };
+            return MapToPurchaseOrderDto(updated);
         }
+
+        public async Task<PurchaseOrderDto> ReceivePurchaseOrderAsync(int id, ReceivePurchaseOrderDto dto, int campusId, string performedBy)
+        {
+            var po = await _repository.GetPurchaseOrderByIdAsync(id, campusId);
+            if (po == null)
+            {
+                throw new KeyNotFoundException($"Purchase order {id} was not found.");
+            }
+
+            if (string.Equals(po.Status, "Received", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(po.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"Cannot receive purchase order while status is '{po.Status}'.");
+            }
+
+            var orderedItems = ParseItemsJson(po.ItemsJson);
+            if (orderedItems.Count == 0)
+            {
+                throw new InvalidOperationException("Purchase order has no line items to receive.");
+            }
+
+            var isCentralPo = po.WarehouseId.HasValue || po.OutletId == null || po.OutletId <= 0;
+            var existingStockItems = (await _repository.GetItemsAsync(
+                campusId,
+                isCentralPo ? null : po.OutletId,
+                isCentralPo ? "CentralWarehouse" : "KitchenOutlet")).ToList();
+
+            decimal totalReceivedInCall = 0m;
+            foreach (var ordered in orderedItems)
+            {
+                var targetName = (ordered.IngredientName ?? string.Empty).Trim();
+                var incoming = dto.Items?.FirstOrDefault(x =>
+                    string.Equals((x.IngredientName ?? string.Empty).Trim(), targetName, StringComparison.OrdinalIgnoreCase));
+
+                if (incoming == null || incoming.IsMissing || incoming.ReceivedQty <= 0)
+                {
+                    if (!ordered.ReceivedQty.HasValue) ordered.ReceivedQty = 0m;
+                    continue;
+                }
+
+                if (incoming.ReceivedQty < 0)
+                {
+                    throw new InvalidOperationException($"Received quantity for '{targetName}' cannot be negative.");
+                }
+
+                var unit = string.IsNullOrWhiteSpace(ordered.Unit) ? "kg" : ordered.Unit.Trim();
+                var unitPrice = incoming.UnitPrice.HasValue && incoming.UnitPrice.Value > 0
+                    ? incoming.UnitPrice.Value
+                    : ordered.UnitPrice;
+
+                await InwardPoItemAsync(
+                    po, isCentralPo, existingStockItems, campusId, performedBy,
+                    targetName, incoming.ReceivedQty, unit, unitPrice,
+                    incoming.BatchNumber, incoming.ExpiryDate);
+
+                ordered.ReceivedQty = (ordered.ReceivedQty ?? 0m) + incoming.ReceivedQty;
+                ordered.UnitPrice = unitPrice;
+                ordered.Total = ordered.ReceivedQty.Value * unitPrice;
+                if (!string.IsNullOrWhiteSpace(incoming.BatchNumber)) ordered.BatchNumber = incoming.BatchNumber.Trim();
+                if (incoming.ExpiryDate.HasValue) ordered.ExpiryDate = incoming.ExpiryDate;
+                totalReceivedInCall += incoming.ReceivedQty;
+            }
+
+            if (totalReceivedInCall <= 0 && !dto.CloseAsComplete)
+            {
+                throw new InvalidOperationException("Enter at least one received quantity (> 0) or choose 'Close PO as Completed'.");
+            }
+
+            bool allFullyReceived = orderedItems.All(it => (it.ReceivedQty ?? 0m) >= it.Qty);
+            foreach (var item in orderedItems)
+            {
+                item.Total = (item.ReceivedQty ?? 0m) * item.UnitPrice;
+            }
+            po.TotalAmount = orderedItems.Sum(it => (it.ReceivedQty ?? 0m) * it.UnitPrice);
+            po.ItemsJson = JsonSerializer.Serialize(orderedItems);
+            po.Status = (allFullyReceived || dto.CloseAsComplete) ? "Received" : "Partially Received";
+
+            var updated = await _repository.UpdatePurchaseOrderAsync(po);
+
+            await _auditService.LogActionAsync(
+                campusId,
+                po.OutletId,
+                performedBy,
+                "RECEIVE_PURCHASE_ORDER",
+                "CanteenPurchaseOrder",
+                updated.PurchaseOrderId.ToString(),
+                $"PO {updated.PoNumber} reviewed & inwarded (Status: {updated.Status}). {(string.IsNullOrWhiteSpace(dto.Notes) ? "" : $"Notes: {dto.Notes.Trim()}")}".Trim()
+            );
+
+            return MapToPurchaseOrderDto(updated);
+        }
+
+        private async Task InwardPoItemAsync(
+            CanteenPurchaseOrder po,
+            bool isCentralPo,
+            List<CanteenInventoryItem> existingStockItems,
+            int campusId,
+            string performedBy,
+            string targetName,
+            decimal qty,
+            string unit,
+            decimal unitPrice,
+            string? explicitBatch,
+            DateTime? explicitExpiry)
+        {
+            var match = existingStockItems.FirstOrDefault(s =>
+                string.Equals(s.IngredientName.Trim(), targetName, StringComparison.OrdinalIgnoreCase));
+
+            int targetItemId;
+            var batch = !string.IsNullOrWhiteSpace(explicitBatch)
+                ? explicitBatch.Trim()
+                : $"PO-{po.PurchaseOrderId}-{DateTime.UtcNow:yyyyMMdd}";
+
+            if (match != null)
+            {
+                match.AvailableQuantity += qty;
+                if (unitPrice > 0) match.CostPerUnit = unitPrice;
+                if (!string.IsNullOrWhiteSpace(explicitBatch)) match.BatchNumber = batch;
+                if (explicitExpiry.HasValue) match.ExpiryDate = explicitExpiry.Value;
+
+                if (match.AvailableQuantity <= 0) match.Status = "Out of Stock";
+                else if (match.AvailableQuantity <= match.ReorderLevel) match.Status = "Low Stock";
+                else match.Status = "In Stock";
+
+                await _repository.UpdateItemAsync(match);
+                targetItemId = match.ItemId;
+            }
+            else
+            {
+                var newItem = new CanteenInventoryItem
+                {
+                    CampusId = campusId,
+                    OutletId = isCentralPo ? null : po.OutletId,
+                    WarehouseId = isCentralPo ? (po.WarehouseId ?? 1) : null,
+                    StoreType = isCentralPo ? "CentralWarehouse" : "KitchenOutlet",
+                    IngredientName = targetName,
+                    Category = "Groceries",
+                    AvailableQuantity = qty,
+                    Unit = unit,
+                    ReorderLevel = Math.Max(5, qty * 0.2m),
+                    CostPerUnit = unitPrice > 0 ? unitPrice : 0,
+                    BatchNumber = batch,
+                    ExpiryDate = explicitExpiry,
+                    Status = "In Stock",
+                    CreatedAt = DateTime.UtcNow
+                };
+                var createdItem = await _repository.AddItemAsync(newItem);
+                targetItemId = createdItem.ItemId;
+                existingStockItems.Add(createdItem);
+            }
+
+            await _repository.AddMovementAsync(new CanteenStockMovement
+            {
+                ItemId = targetItemId,
+                MovementType = "Stock In",
+                Quantity = qty,
+                BatchNumber = batch,
+                ExpiryDate = explicitExpiry,
+                Reference = po.PoNumber,
+                Reason = $"Procurement arrival from {po.SupplierName ?? "CanteenSupplier"} (PO: {po.PoNumber})",
+                PerformedBy = string.IsNullOrWhiteSpace(performedBy) ? "Campus Inventory Incharge" : performedBy,
+                DateTime = DateTime.UtcNow
+            });
+        }
+
+        private static PurchaseOrderDto MapToPurchaseOrderDto(CanteenPurchaseOrder p) => new()
+        {
+            Id = p.PurchaseOrderId,
+            OutletId = p.OutletId,
+            WarehouseId = p.WarehouseId,
+            WarehouseName = p.Warehouse?.Name,
+            PoNumber = p.PoNumber,
+            SupplierId = p.SupplierId,
+            SupplierName = p.SupplierName ?? p.Supplier?.Name ?? "Institutional CanteenSupplier",
+            OrderDate = p.OrderDate.ToString("yyyy-MM-dd"),
+            ExpectedDelivery = p.ExpectedDelivery?.ToString("yyyy-MM-dd"),
+            TotalAmount = p.TotalAmount,
+            Status = p.Status,
+            Items = ParseItemsJson(p.ItemsJson),
+            CreatedAt = p.CreatedAt
+        };
 
         public async Task<IEnumerable<SupplierDto>> GetSuppliersAsync(int campusId)
         {
@@ -706,6 +911,12 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             return list.Select(MapToStockRequestDto).ToList();
         }
 
+        public async Task<StockRequestDto?> GetStockRequestByIdAsync(string id, int campusId)
+        {
+            var req = await _repository.GetStockRequestByIdAsync(id, campusId);
+            return req == null ? null : MapToStockRequestDto(req);
+        }
+
         public async Task<StockRequestDto> CreateStockRequestAsync(CreateStockRequestDto dto, int campusId, string requestedBy)
         {
             var req = new CanteenStockRequest
@@ -812,9 +1023,11 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 throw new KeyNotFoundException($"Stock request with ID {id} was not found.");
             }
 
-            if (req.Status == "Received")
+            if (!string.Equals(req.Status, "Pending Review", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(req.Status, "Pending", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(req.Status, "Requested", StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException("Stock request has already been received and fulfilled.");
+                throw new InvalidOperationException($"Cannot dispatch stock request in '{req.Status}' status.");
             }
 
             var issuedQty = dto.IssuedQuantity > 0 ? dto.IssuedQuantity : req.RequestedQuantity;
@@ -829,7 +1042,11 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 (req.ItemId.HasValue && i.ItemId == req.ItemId.Value) ||
                 string.Equals(i.IngredientName.Trim(), req.ItemName.Trim(), StringComparison.OrdinalIgnoreCase));
 
-            if (centralItem != null)
+            if (centralItem == null)
+            {
+                throw new InvalidOperationException($"Raw material '{req.ItemName}' was not found in Central Warehouse inventory.");
+            }
+
             {
                 if (centralItem.AvailableQuantity < issuedQty)
                 {
@@ -912,13 +1129,20 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             {
                 return MapToStockRequestDto(req);
             }
+            if (!string.Equals(req.Status, "Dispatched", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(req.Status, "Issued", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(req.Status, "Approved", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException($"Cannot receive stock request while status is '{req.Status}'. It must be dispatched from Central Warehouse first.");
+            }
 
             var receivedQty = req.IssuedQuantity ?? req.RequestedQuantity;
 
             // Check if this outlet kitchen already has an inventory item for this ingredient
-            var outletItems = await _repository.GetItemsAsync(campusId, req.OutletId);
+            var targetName = (req.ItemName ?? string.Empty).Trim();
+            var outletItems = await _repository.GetItemsAsync(campusId, req.OutletId, "KitchenOutlet");
             var kitchenItem = outletItems.FirstOrDefault(i =>
-                string.Equals(i.IngredientName, req.ItemName, StringComparison.OrdinalIgnoreCase));
+                string.Equals(i.IngredientName.Trim(), targetName, StringComparison.OrdinalIgnoreCase));
 
             if (kitchenItem != null)
             {
@@ -952,7 +1176,9 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 {
                     CampusId = campusId,
                     OutletId = req.OutletId,
-                    IngredientName = req.ItemName,
+                    WarehouseId = null,
+                    StoreType = "KitchenOutlet",
+                    IngredientName = targetName,
                     Category = req.Category,
                     AvailableQuantity = receivedQty,
                     Unit = req.Unit,

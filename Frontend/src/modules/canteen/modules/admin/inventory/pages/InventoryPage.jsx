@@ -1,5 +1,5 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { Package, BookOpen, ShoppingCart, Users, PlusCircle, ArrowDownUp, Store, ChefHat, Search, X } from 'lucide-react';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { Button } from '../../../../components/common/Button';
@@ -11,6 +11,7 @@ import { StockMovementModal } from '../components/StockMovementModal';
 import { StockLedgerTable } from '../components/StockLedgerTable';
 import { PurchaseOrdersTable } from '../components/PurchaseOrdersTable';
 import { PurchaseOrderModal } from '../components/PurchaseOrderModal';
+import { ReceivePurchaseOrderModal } from '../components/ReceivePurchaseOrderModal';
 import { SuppliersTable } from '../components/SuppliersTable';
 import { SupplierModal } from '../components/SupplierModal';
 import { InventoryItemModal } from '../components/InventoryItemModal';
@@ -25,6 +26,7 @@ import { useCanteens } from '../../outlets/hooks/useCanteens';
 
 export const InventoryPage = () => {
   const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { canteens: outlets = [], selectedOutlet, setSelectedOutlet } = useCanteens();
 
   // Pure dining canteen kitchen outlets (WH-01 is decoupled into dedicated CanteenWarehouses)
@@ -87,6 +89,7 @@ export const InventoryPage = () => {
     recordMovement,
     createPO,
     updatePOStatus,
+    receivePO,
     createSupplier,
     updateSupplier,
     deleteSupplier,
@@ -103,16 +106,46 @@ export const InventoryPage = () => {
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
 
   // Tab state: 'items' | 'ledger' | 'pos' | 'suppliers' | 'kitchen-requests'
-  const [activeTab, setActiveTab] = useState(() => {
-    return location.state?.tab || 'items';
+  const validTabs = useMemo(() => ['items', 'ledger', 'pos', 'suppliers', 'kitchen-requests'], []);
+  const [activeTab, setActiveTabState] = useState(() => {
+    const stateTab = location.state?.tab;
+    if (stateTab && ['items', 'ledger', 'pos', 'suppliers', 'kitchen-requests'].includes(stateTab)) {
+      return stateTab;
+    }
+    const queryTab = searchParams.get('tab');
+    if (queryTab && ['items', 'ledger', 'pos', 'suppliers', 'kitchen-requests'].includes(queryTab)) {
+      return queryTab;
+    }
+    return 'items';
   });
+
+  const setActiveTab = useCallback((nextTab) => {
+    const targetTab = validTabs.includes(nextTab) ? nextTab : 'items';
+    setActiveTabState(targetTab);
+    setSearchParams((prev) => {
+      const nextParams = new URLSearchParams(prev);
+      if (targetTab === 'items') {
+        nextParams.delete('tab');
+      } else {
+        nextParams.set('tab', targetTab);
+      }
+      return nextParams;
+    }, { replace: true });
+  }, [validTabs, setSearchParams]);
 
   // Listen to incoming tab state from dashboard navigation (e.g. from Kitchen Requisition KPI card)
   useEffect(() => {
     if (location.state?.tab) {
       setActiveTab(location.state.tab);
     }
-  }, [location.state]);
+  }, [location.state, setActiveTab]);
+
+  // Reset to first tab on login
+  useEffect(() => {
+    const handleLoginReset = () => setActiveTab('items');
+    window.addEventListener('cms-auth-login', handleLoginReset);
+    return () => window.removeEventListener('cms-auth-login', handleLoginReset);
+  }, [setActiveTab]);
 
   // When switching to kitchen-requests tab, trigger fresh API load
   useEffect(() => {
@@ -126,7 +159,7 @@ export const InventoryPage = () => {
     if (!isWarehouseView && (activeTab === 'pos' || activeTab === 'suppliers')) {
       setActiveTab('items');
     }
-  }, [isWarehouseView, activeTab]);
+  }, [isWarehouseView, activeTab, setActiveTab]);
 
   // Search term state
   const [searchTerm, setSearchTerm] = useState('');
@@ -216,19 +249,12 @@ export const InventoryPage = () => {
   }, [suppliers, searchTerm]);
 
   const filteredKitchenRequests = useMemo(() => {
-    // Only show requests which are NOT accepted or issued (exclude issued, dispatched, approved, accepted, received, completed)
-    const base = (kitchenRequests || []).filter(r => {
-      const s = String(r.status || 'Pending Review').toLowerCase();
-      const isIssued = s.includes('issued') || s.includes('dispatch') || s.includes('approved') || s.includes('accept');
-      const isReceived = s.includes('received') || s.includes('fulfilled') || s.includes('completed');
-      return !isIssued && !isReceived;
-    });
-
+    const base = kitchenRequests || [];
     if (!searchTerm || !searchTerm.trim()) return base;
     const q = searchTerm.trim().toLowerCase();
     return base.filter(r =>
       (r.itemName || r.ingredientName || '').toLowerCase().includes(q) ||
-      (r.requestId || r.id || '').toLowerCase().includes(q) ||
+      String(r.requestId || r.id || '').toLowerCase().includes(q) ||
       (r.outletName || '').toLowerCase().includes(q)
     );
   }, [kitchenRequests, searchTerm]);
@@ -271,6 +297,7 @@ export const InventoryPage = () => {
   const [approveModal, setApproveModal] = useState({ isOpen: false, request: null });
   const [rejectModal, setRejectModal] = useState({ isOpen: false, request: null });
   const [isPOModalOpen, setIsPOModalOpen] = useState(false);
+  const [receivingPO, setReceivingPO] = useState(null);
   const [isSupplierModalOpen, setIsSupplierModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState(null);
   const [supplierToDelete, setSupplierToDelete] = useState(null);
@@ -795,6 +822,7 @@ export const InventoryPage = () => {
           loading={loading}
           actionLoadingId={actionLoadingId}
           onUpdateStatus={handleUpdatePOStatus}
+          onOpenReceive={(po) => setReceivingPO(po)}
           footer={
             <Pagination
               currentPage={posPage}
@@ -893,6 +921,9 @@ export const InventoryPage = () => {
         defaultType={movementModal.type}
         loading={modalLoading}
         onRecordMovement={handleRecordMovement}
+        outlets={outlets}
+        selectedScope={inventoryScope}
+        purchaseOrders={purchaseOrders}
       />
 
       <PurchaseOrderModal
@@ -900,9 +931,24 @@ export const InventoryPage = () => {
         onClose={() => !modalLoading && setIsPOModalOpen(false)}
         suppliers={suppliers}
         outlets={outlets}
-        defaultOutletId={Number(inventoryScope) || (outlets[0]?.outletId || outlets[0]?.id || 1)}
+        defaultOutletId={isWarehouseView ? 'CENTRAL' : (Number(inventoryScope) || (outlets[0]?.outletId || outlets[0]?.id || 1))}
         loading={modalLoading}
         onCreatePO={handleCreatePO}
+      />
+
+      <ReceivePurchaseOrderModal
+        isOpen={Boolean(receivingPO)}
+        onClose={() => !modalLoading && setReceivingPO(null)}
+        purchaseOrder={receivingPO}
+        loading={modalLoading}
+        onConfirmReceive={async (id, payload) => {
+          try {
+            setModalLoading(true);
+            await receivePO(id, payload);
+          } finally {
+            setModalLoading(false);
+          }
+        }}
       />
 
       <SupplierModal
@@ -941,7 +987,7 @@ export const InventoryPage = () => {
         onSave={handleSaveItem}
         initialData={editingItem}
         outlets={outlets}
-        defaultOutletId={isWarehouseView ? null : (Number(inventoryScope) || 1)}
+        defaultOutletId={isWarehouseView ? 'CENTRAL' : (Number(inventoryScope) || 1)}
         loading={modalLoading}
       />
 

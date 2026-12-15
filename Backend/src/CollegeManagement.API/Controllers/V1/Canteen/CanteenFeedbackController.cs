@@ -10,6 +10,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
 {
     [ApiController]
     [ApiVersion("1.0")]
+    [Authorize]
     [Route("api/v{version:apiVersion}/canteen-feedback")]
     public class CanteenFeedbackController : ControllerBase
     {

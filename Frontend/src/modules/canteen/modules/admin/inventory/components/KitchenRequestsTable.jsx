@@ -153,10 +153,10 @@ export const KitchenRequestsTable = ({
         }
 
         if (isReceived) {
-          const label = isWarehouseScope ? 'Received' : 'Completed';
+          const label = isWarehouseScope ? 'Received by Outlet' : 'Completed';
           return <StatusBadge status="Completed" label={label} size="sm" />;
         } else if (isIssued) {
-          const label = isWarehouseScope ? 'Dispatched' : 'Approved';
+          const label = isWarehouseScope ? 'Dispatched (In Transit)' : 'Approved';
           return <StatusBadge status="Ready for Pickup" label={label} size="sm" />;
         }
 
@@ -168,7 +168,7 @@ export const KitchenRequestsTable = ({
       key: 'actions',
       header: 'Actions',
       align: 'center',
-      width: '180px',
+      width: '110px',
       render: (_, row) => {
         const s = (row.status || 'Pending Review').toLowerCase();
         const isRejected = s.includes('reject');
@@ -180,28 +180,25 @@ export const KitchenRequestsTable = ({
           // ADMIN / CENTRAL WAREHOUSE VIEW:
           if (isPending) {
             return (
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
                 <button
                   type="button"
                   onClick={() => onOpenApprove(row)}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '4px',
-                    padding: '5px 9px',
-                    fontSize: '11.5px',
-                    fontWeight: 600,
+                    justifyContent: 'center',
+                    padding: '6px',
                     color: '#ffffff',
                     backgroundColor: 'var(--color-primary)',
                     border: 'none',
-                    borderRadius: 'var(--border-radius-sm)',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap'
+                    borderRadius: 'var(--border-radius-sm, 4px)',
+                    cursor: 'pointer'
                   }}
-                  title="Approve & Dispatch Stock"
+                  title="Approve Issue"
+                  aria-label="Approve Issue"
                 >
-                  <Send size={11} />
-                  <span>Approve & Issue</span>
+                  <Send size={14} />
                 </button>
 
                 <button
@@ -210,21 +207,18 @@ export const KitchenRequestsTable = ({
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '4px',
-                    padding: '5px 8px',
-                    fontSize: '11.5px',
-                    fontWeight: 600,
+                    justifyContent: 'center',
+                    padding: '6px',
                     color: 'var(--color-danger, #ef4444)',
                     backgroundColor: 'var(--color-danger-light, #fee2e2)',
                     border: '1px solid var(--color-danger-border, #fecaca)',
-                    borderRadius: 'var(--border-radius-sm)',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap'
+                    borderRadius: 'var(--border-radius-sm, 4px)',
+                    cursor: 'pointer'
                   }}
-                  title="Reject Requisition with Reason"
+                  title="Reject Issue"
+                  aria-label="Reject Issue"
                 >
-                  <XCircle size={11} />
-                  <span>Reject</span>
+                  <XCircle size={14} />
                 </button>
               </div>
             );

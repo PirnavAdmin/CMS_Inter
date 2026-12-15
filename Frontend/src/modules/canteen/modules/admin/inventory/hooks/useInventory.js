@@ -31,34 +31,45 @@ export const useInventory = (selectedOutlet = 'ALL') => {
 
       const [itms, ledg, pos, sups, reqs, cItems] = await Promise.all([
         inventoryService.getItems(outletParams),
-        inventoryService.getLedger((isAll || isWarehouse) ? {} : outletParams),
+        inventoryService.getLedger(outletParams),
         inventoryService.getPurchaseOrders((isAll || isWarehouse) ? {} : outletParams),
         inventoryService.getSuppliers(),
         inventoryService.getStockRequests(requestParams),
         inventoryService.getItems({ storeType: 'CentralWarehouse' }).catch(() => [])
       ]);
+
+      const rawLedger = Array.isArray(ledg) ? ledg : [];
+      const scopedLedger = isWarehouse
+        ? rawLedger.filter(l => {
+            const st = String(l.storeType || '').toLowerCase();
+            const oName = String(l.outletName || '').toLowerCase();
+            const oid = l.outletId ?? l.OutletId;
+            if (st.includes('central') || st.includes('warehouse')) return true;
+            if (oName.includes('warehouse') || oName.includes('central')) return true;
+            if (oid !== undefined && oid !== null && Number(oid) === 4) return true;
+            return false;
+          })
+        : (!isAll && Number(selectedOutlet) > 0
+            ? rawLedger.filter(l => {
+                const oid = l.outletId ?? l.OutletId;
+                return oid !== undefined && oid !== null ? Number(oid) === Number(selectedOutlet) : true;
+              })
+            : rawLedger);
+
       const rawReqs = Array.isArray(reqs) ? reqs : (reqs?.data || reqs?.requests || []);
       const outletFilteredReqs = (isAll || isWarehouse)
         ? rawReqs
         : rawReqs.filter(r => {
             const oid = r.outletId ?? r.OutletId;
-            return oid ? Number(oid) === Number(selectedOutlet) : true;
+            return oid !== undefined && oid !== null ? Number(oid) === Number(selectedOutlet) : false;
           });
 
-      // Filter kitchen requests: only show requests which are NOT accepted or issued (exclude issued, dispatched, approved, accepted, received, completed)
-      const unissuedReqs = outletFilteredReqs.filter(r => {
-        const s = String(r.status || 'Pending Review').toLowerCase();
-        const isIssued = s.includes('issued') || s.includes('dispatch') || s.includes('approved') || s.includes('accept');
-        const isReceived = s.includes('received') || s.includes('fulfilled') || s.includes('completed');
-        return !isIssued && !isReceived;
-      });
-
-      setItems(itms);
-      setCentralItems(Array.isArray(cItems) && cItems.length > 0 ? cItems : itms);
-      setLedger(ledg);
+      setItems(Array.isArray(itms) ? itms : []);
+      setCentralItems(Array.isArray(cItems) ? cItems : []);
+      setLedger(scopedLedger);
       setPurchaseOrders(pos);
       setSuppliers(sups);
-      setKitchenRequests(unissuedReqs);
+      setKitchenRequests(outletFilteredReqs);
     } catch (err) {
       console.error('Failed to load inventory data:', err);
       setError(err.message || 'Error loading inventory');
@@ -94,15 +105,22 @@ export const useInventory = (selectedOutlet = 'ALL') => {
 
   const recordMovement = useCallback(async (movementData) => {
     try {
-      const res = await inventoryService.recordMovement(movementData);
+      const isWarehouse = String(selectedOutlet) === 'CENTRAL' || String(selectedOutlet) === '4' || String(selectedOutlet) === 'WH-01';
+      const scopeParams = isWarehouse
+        ? { storeType: 'CentralWarehouse' }
+        : (selectedOutlet && selectedOutlet !== 'ALL' && Number(selectedOutlet) > 0 ? { outletId: Number(selectedOutlet) } : {});
+      const res = await inventoryService.recordMovement({ ...movementData, scopeParams });
       const ingredient = items.find(i => Number(i.id) === Number(movementData.ingredientId)) || {};
+      const isCentralItem = ingredient.storeType === 'CentralWarehouse' || Boolean(ingredient.warehouseId) || isWarehouse;
 
       const movementEntry = {
         id: res.movement?.id || `mov-${Date.now()}`,
         dateTime: res.movement?.dateTime || res.movement?.createdAt || new Date().toISOString(),
         ingredientName: res.movement?.ingredientName || ingredient.ingredientName || 'Raw Material',
-        outletId: res.movement?.outletId || ingredient.outletId || (selectedOutlet !== 'ALL' ? Number(selectedOutlet) : 1),
-        outletName: res.movement?.outletName || ingredient.outletName || 'Main Canteen',
+        outletId: res.movement?.outletId ?? (isCentralItem ? null : (ingredient.outletId || (selectedOutlet !== 'ALL' && selectedOutlet !== 'CENTRAL' ? Number(selectedOutlet) : null))),
+        warehouseId: res.movement?.warehouseId ?? (isCentralItem ? (ingredient.warehouseId || 1) : null),
+        storeType: res.movement?.storeType || ingredient.storeType || (isCentralItem ? 'CentralWarehouse' : 'KitchenOutlet'),
+        outletName: res.movement?.outletName || ingredient.outletName || (isCentralItem ? 'Central Warehouse (Admin Master Store)' : ''),
         movementType: movementData.movementType,
         quantity: Number(movementData.quantity),
         unit: res.movement?.unit || ingredient.unit || 'kg',
@@ -141,7 +159,10 @@ export const useInventory = (selectedOutlet = 'ALL') => {
 
       // Step 5 -> Step 6: When marked Received, auto-reload stock and ledger so tabs reflect inward immediately!
       if (status === 'Received') {
-        const outletParams = selectedOutlet && selectedOutlet !== 'ALL' && Number(selectedOutlet) > 0 ? { outletId: Number(selectedOutlet) } : {};
+        const isWarehouse = String(selectedOutlet) === 'CENTRAL' || String(selectedOutlet) === '4' || String(selectedOutlet) === 'WH-01';
+        const outletParams = isWarehouse
+          ? { storeType: 'CentralWarehouse' }
+          : (selectedOutlet && selectedOutlet !== 'ALL' && Number(selectedOutlet) > 0 ? { outletId: Number(selectedOutlet) } : {});
         const [updatedItems, updatedLedger] = await Promise.all([
           inventoryService.getItems(outletParams).catch(() => null),
           inventoryService.getLedger(outletParams).catch(() => null)
@@ -185,6 +206,22 @@ export const useInventory = (selectedOutlet = 'ALL') => {
       throw err;
     }
   }, [info, success, toastError, selectedOutlet]);
+
+  const receivePO = useCallback(async (id, receivePayload) => {
+    try {
+      const updated = await inventoryService.receivePO(id, receivePayload);
+      setPurchaseOrders(prev => prev.map(p => p.id === id ? updated : p));
+      await loadAll();
+      success(
+        updated.status === 'Partially Received' ? 'Partial Delivery Recorded' : 'Delivery Received',
+        `Stock inward completed for PO ${updated.poNumber} (${updated.status}).`
+      );
+      return updated;
+    } catch (err) {
+      toastError('Receiving Failed', err.message || 'Failed to receive purchase order.');
+      throw err;
+    }
+  }, [loadAll, success, toastError]);
 
   const createSupplier = useCallback(async (supData) => {
     try {
@@ -260,47 +297,11 @@ export const useInventory = (selectedOutlet = 'ALL') => {
 
       const qty = Number(issuedQty);
 
-      // 1. Dispatch the stock request on backend
-      try {
-        await inventoryService.dispatchStockRequest(reqId, {
-          issuedQuantity: qty,
-          adminNotes: 'Approved & Dispatched from Central Warehouse'
-        });
-      } catch (dispErr) {
-        console.warn('Dispatch endpoint fallback to status update:', dispErr);
-        await inventoryService.updateStockRequestStatus(reqId, 'Dispatched', 'Approved & Dispatched from Central Warehouse').catch(() => null);
-      }
-
-      // 2. Subtract the issued quantity from Central Warehouse raw material inventory
-      const warehouseItems = centralItems && centralItems.length > 0 ? centralItems : items;
-      const targetItem = (warehouseItems || []).find(i =>
-        (request.ingredientId && String(i.id) === String(request.ingredientId)) ||
-        ((request.itemName || request.ingredientName) && (i.ingredientName || '').trim().toLowerCase() === (request.itemName || request.ingredientName).trim().toLowerCase()) ||
-        (request.itemCode && (i.itemCode || '').trim().toLowerCase() === request.itemCode.trim().toLowerCase())
-      );
-
-      if (targetItem) {
-        try {
-          // Record Stock Out movement from Central Warehouse
-          await inventoryService.recordMovement({
-            ingredientId: targetItem.id,
-            movementType: 'Stock Out',
-            quantity: qty,
-            reference: `REQ-${reqId}`,
-            reason: `Dispatched to ${request.outletName || (request.outletId === 1 ? 'Main Canteen' : `Outlet #${request.outletId}`)} Kitchen`,
-            performedBy: 'Central Warehouse Admin'
-          });
-
-          // Deduct available quantity on the Central Warehouse item
-          const currentQty = Number(targetItem.availableQuantity ?? targetItem.quantity ?? 0);
-          const newQty = Math.max(0, currentQty - qty);
-          await inventoryService.updateItem(targetItem.id, {
-            availableQuantity: newQty
-          }).catch(() => null);
-        } catch (movErr) {
-          console.warn('Auto stock deduction on dispatch error:', movErr);
-        }
-      }
+      // Dispatch the stock request on backend (backend atomically deducts Central Warehouse stock & logs movement)
+      await inventoryService.dispatchStockRequest(reqId, {
+        issuedQuantity: qty,
+        adminNotes: 'Approved & Dispatched from Central Warehouse'
+      });
 
       window.dispatchEvent(new CustomEvent('cms:stock_request_updated', { detail: { id: reqId, status: 'Dispatched' } }));
       window.dispatchEvent(new CustomEvent('cms:inventory_updated', { detail: { id: reqId } }));
@@ -545,6 +546,7 @@ export const useInventory = (selectedOutlet = 'ALL') => {
     recordMovement,
     createPO,
     updatePOStatus,
+    receivePO,
     createSupplier,
     updateSupplier,
     deleteSupplier,

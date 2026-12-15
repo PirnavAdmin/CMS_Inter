@@ -54,10 +54,14 @@
   }
 
   .cms-shell.nav-closed .cms-brand-logo {
-    max-width: 44px !important;
-    height: 40px !important;
-    object-fit: contain !important;
-    transform: none !important;
+    display: none !important;
+  }
+
+  .cms-shell.nav-closed .cms-brand-crest {
+    display: block !important;
+    width: 42px;
+    height: 42px;
+    object-fit: contain;
   }
 
   .cms-shell.nav-closed .cms-sidebar .cms-nav {
@@ -137,6 +141,10 @@
   filter: brightness(1.02) contrast(1.06) saturate(1.08) drop-shadow(0 1px 1px rgba(0, 0, 0, 0.08));
   transform: scale(1.08);
   transform-origin: center;
+}
+
+.cms-brand-crest {
+  display: none;
 }
 
 .cms-brand-title {

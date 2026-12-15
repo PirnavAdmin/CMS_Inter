@@ -15,7 +15,7 @@ export const SuppliersTable = ({
       key: 'name',
       header: 'Suppliers Name',
       render: (val, row) => (
-        <strong style={{ fontSize: '13px', color: 'var(--text-primary)' }}>
+        <strong style={{ fontSize: '13px', color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>
           {val || row.contactPerson}
         </strong>
       )
@@ -24,14 +24,14 @@ export const SuppliersTable = ({
       key: 'contact',
       header: 'Details',
       render: (_, row) => (
-        <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <Phone size={11} style={{ color: 'var(--text-muted)' }} />
-            <span>{row.phone}</span>
+        <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', display: 'flex', flexDirection: 'column', gap: '4px', minWidth: '175px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
+            <Phone size={12} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />
+            <span>{row.phone || '--'}</span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <Mail size={11} style={{ color: 'var(--text-muted)' }} />
-            <span>{row.email}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}>
+            <Mail size={12} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />
+            <span>{row.email || '--'}</span>
           </div>
         </div>
       )
@@ -39,11 +39,49 @@ export const SuppliersTable = ({
     {
       key: 'suppliedCategories',
       header: 'Raw Materials',
-      render: (val) => (
-        <span style={{ fontSize: '12px', color: val ? 'var(--text-secondary)' : 'var(--text-muted)' }}>
-          {val || '--'}
-        </span>
-      )
+      render: (val) => {
+        const items = Array.isArray(val)
+          ? val.map((item) => String(item).trim()).filter(Boolean)
+          : String(val || '')
+              .split(',')
+              .map((item) => item.trim())
+              .filter(Boolean);
+
+        if (items.length === 0) {
+          return <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>--</span>;
+        }
+
+        const visibleItems = items.slice(0, 3).join(', ');
+        const hasOverflow = items.length > 3;
+        const fullListText = items.join(', ');
+
+        return (
+          <div
+            title={fullListText}
+            style={{
+              fontSize: '12px',
+              color: 'var(--text-secondary)',
+              maxWidth: '280px',
+              lineHeight: 1.4,
+              cursor: hasOverflow ? 'help' : 'default'
+            }}
+          >
+            <span>{visibleItems}</span>
+            {hasOverflow && (
+              <span
+                title={fullListText}
+                style={{
+                  marginLeft: '4px',
+                  fontWeight: 700,
+                  color: 'var(--color-primary)'
+                }}
+              >
+                ...
+              </span>
+            )}
+          </div>
+        );
+      }
     },
     {
       key: 'address',

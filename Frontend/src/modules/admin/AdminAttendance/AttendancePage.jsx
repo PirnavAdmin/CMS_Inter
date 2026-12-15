@@ -265,7 +265,7 @@ export default function AttendancePage({ area: areaProp } = {}) {
         subtitle={dynamicHeader.subtitle}
         breadcrumb={dynamicHeader.breadcrumb}
         actions={
-          dynamicHeader.showImport ? (
+          dynamicHeader.showImport && staff ? (
             <button
               type="button"
               className="cms-btn cms-btn-primary attendance-import-trigger"
@@ -328,7 +328,7 @@ export default function AttendancePage({ area: areaProp } = {}) {
                 </div>
               }
             >
-              <Screen key={staff ? "staff" : "student"} staff={staff} say={say} onHolidayLockChange={handleHolidayLockChange} />
+              <Screen key={staff ? "staff" : "student"} staff={staff} say={say} onHolidayLockChange={handleHolidayLockChange} onImport={() => setImportOpen(true)} />
             </ErrorBoundary>
           )}
         </main>
@@ -530,7 +530,7 @@ function useStudentOptions(boardId, academicYearId, levelId, groupId, programId,
   return options;
 }
 
-function Screen({ staff = false, say, onHolidayLockChange }) {
+function Screen({ staff = false, say, onHolidayLockChange, onImport }) {
  const navigate = useNavigate();
  const location = useLocation();
  const [editParams, setEditParams] = useSearchParams();
@@ -649,6 +649,7 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
  const holidayLocked = !staff && (Boolean(setupMessage) || holidayCheckedKey !== holidayKey || Boolean(activeHoliday) || Boolean(holidayError));
  useEffect(() => { onHolidayLockChange?.(holidayLocked || (!staff && (busy || dataScope !== requestScope || rows.length === 0)), f.date); }, [holidayLocked, staff, busy, dataScope, requestScope, rows.length, f.date, onHolidayLockChange]);
  const [dirty, setDirty] = useState(false);
+ const saveInFlightRef = useRef(false);
  const holidaysCacheRef = useRef(new Map());
  const [admissionDates, setAdmissionDates] = useState(new Map());
  const initialAcademicContext = useRef(`${staff}:${navbarCampusId}:${navbarBoardId}:${navbarAcademicYearId}`);
@@ -944,6 +945,11 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
      setDirty(true);
      say("All eligible staff marked Present (except Leave/Holiday). Click 'Save Attendance' to persist.", "info");
    } else {
+     const hasPendingChanges = rows.some((row) =>
+       studentSessionStatus(row, "morning") !== "Present"
+       || studentSessionStatus(row, "afternoon") !== "Present"
+       || !row.isAttendanceMarked
+     );
      const updated = rows.map((r) => ({
        ...r,
        morningStatus: 1,
@@ -951,14 +957,16 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
        isAttendanceMarked: true
      }));
      setRows(updated);
-     setDirty(true);
+     if (hasPendingChanges) setDirty(true);
      say("All students marked Present for both sessions. Click 'Save Attendance' to persist.", "info");
    }
  };
 
  const saveAllAttendance = async () => {
+   if (saveInFlightRef.current || (!staff && !dirty)) return;
    if (!staff && (setupMessage || busy || dataScope !== requestScope || rows.length === 0)) return;
    if (holidayLocked) return say("Attendance is disabled for this date.", "error");
+   saveInFlightRef.current = true;
    setBusy(true);
    try {
      if (staff) {
@@ -1001,6 +1009,7 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
    } catch (e) {
      say(getApiErrorMessage(e) || "Failed to save attendance.", "error");
    } finally {
+     saveInFlightRef.current = false;
      setBusy(false);
    }
  };
@@ -1160,16 +1169,14 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
                    >
                      <UserCheck size={16} /> Mark All Present
                    </button>
-                   {dirty && (
-                     <button
-                       type="button"
-                       className="cms-btn cms-btn-primary"
-                       onClick={saveAllAttendance}
-                       disabled={busy || holidayLocked || studentActionsDisabled}
-                     >
-                       Save Attendance
-                     </button>
-                   )}
+                   {dirty && <button
+                     type="button"
+                     className="cms-btn cms-btn-primary"
+                     onClick={saveAllAttendance}
+                     disabled={busy || holidayLocked || studentActionsDisabled}
+                   >
+                     {busy ? "Saving..." : "Save Attendance"}
+                   </button>}
                  </>
                )}
                {staff ? (
@@ -1192,7 +1199,7 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
 
  return (
    <>
-     <Filters f={f} update={update} o={options} staff={staff} busy={busy} load={load} exportReport={exportReport} search={search} onSearchChange={setSearch} switchView={switchView} />
+     <Filters f={f} update={update} o={options} staff={staff} busy={busy} load={load} exportReport={exportReport} search={search} onSearchChange={setSearch} switchView={switchView} onImport={onImport} onMarkAllPresent={markAllPresent} onSaveAttendance={saveAllAttendance} dirty={dirty} savingBlocked={studentActionsDisabled || dataScope !== requestScope} holidayLocked={holidayLocked} hasStudents={scopedRows.length > 0} />
      {loadError && <p className="att-card att-student-setup-message" role="alert">{loadError}</p>}
 
      {staff && f.view === "Regularize" ? (
@@ -1215,7 +1222,7 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
          )}
          {staff ? <StaffSummary rows={visible} /> : <StudentSummary rows={visible} />}
          {staff ? <section className="att-card att-staff-record-controls">{recordsToolbar}<StaffAttendanceFilters f={f} update={update} o={options} /></section> : null}
-         {!staff ? <section className="att-card att-student-record-controls">{recordsToolbar}<StudentAttendanceFilters f={f} update={update} o={options} /></section> : null}
+         {!staff && f.view !== "Attendance" ? <section className="att-card att-student-record-controls">{recordsToolbar}<StudentAttendanceFilters f={f} update={update} o={options} /></section> : null}
          <section className={`att-card att-table-card ${staff ? "att-staff-table-card" : ""}`}>
 
            <DailyTable
@@ -1286,18 +1293,39 @@ function Screen({ staff = false, say, onHolidayLockChange }) {
  );
 }
 
-function Filters({ f, update, o, staff, busy, load, exportReport, search, onSearchChange, switchView }) {
+function Filters({ f, update, o, staff, busy, load, exportReport, search, onSearchChange, switchView, onImport, onMarkAllPresent, onSaveAttendance, dirty, savingBlocked, holidayLocked, hasStudents }) {
   const isMonth = f.view === "Monthly Report";
   const label = new Date(`${f.date.slice(0, 7)}-01T00:00:00`)
     .toLocaleDateString("en-US", { month: "long", year: "numeric" })
     .replace(" ", ", ");
   if (!staff) return <>
-    <div className="att-student-date-card">
-      {isMonth ? <Field label="Month"><div className="att-month-picker"><span>{label}</span><CalendarDays size={18} /><input type="month" value={f.date.slice(0, 7)} onChange={(event) => update("date")({ target: { value: `${event.target.value}-01` } })} /></div></Field> : <Field label={<>Date <span className="req">*</span></>}><input type="date" value={f.date} onChange={update("date")} /></Field>}
-      <AttendanceViewSection view={f.view} update={switchView} staff={staff} />
-      {isMonth ? <button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => exportReport("excel")}>Export</button> : null}
+    <div className="att-student-tabs-row">
+      <AttendanceViewSection view={f.view} update={switchView} staff={false} />
+      <button type="button" className="cms-btn cms-btn-primary attendance-import-trigger" disabled={holidayLocked} title={holidayLocked ? "Attendance is unavailable for this date" : undefined} onClick={onImport}>
+        <Upload size={16} /> Import Attendance
+      </button>
     </div>
-    {f.view !== "Attendance" ? <section className="att-card att-student-report-filters"><label className="att-student-top-search"><Search3DIcon size={18} /><input type="search" aria-label="Search students" value={search} onChange={(e) => onSearchChange(e.target.value)} placeholder="Search by name, admission no, roll no..." /></label><StudentAttendanceFilters f={f} update={update} o={o} /></section> : null}
+    {f.view === "Attendance" ? <section className="att-card att-student-attendance-filter-card">
+      <div className="att-student-attendance-filter-grid">
+        <Field label={<>Date <span className="req">*</span></>}><input type="date" value={f.date} onChange={update("date")} /></Field>
+        <StudentAttendanceFilters f={f} update={update} o={o} />
+      </div>
+      <div className="att-student-attendance-actions">
+        <label className="att-student-top-search"><Search3DIcon size={18} /><input type="search" aria-label="Search students" value={search} onChange={(event) => onSearchChange(event.target.value)} placeholder="Search by student name, roll no. or admission no..." /></label>
+        <button type="button" className="cms-btn cms-btn-outline" onClick={onMarkAllPresent} disabled={savingBlocked || holidayLocked || !hasStudents} title="Mark all eligible records as Present">
+          <UserCheck size={16} /> Mark All Present
+        </button>
+        <button type="button" className={`cms-btn cms-btn-primary${dirty ? "" : " att-student-save-disabled"}`} onClick={onSaveAttendance} disabled={!dirty || savingBlocked || holidayLocked}>
+          {busy && dirty ? "Saving..." : "Save Attendance"}
+        </button>
+      </div>
+    </section> : <>
+      <div className="att-student-date-card">
+        {isMonth ? <Field label="Month"><div className="att-month-picker"><span>{label}</span><CalendarDays size={18} /><input type="month" value={f.date.slice(0, 7)} onChange={(event) => update("date")({ target: { value: `${event.target.value}-01` } })} /></div></Field> : <Field label={<>Date <span className="req">*</span></>}><input type="date" value={f.date} onChange={update("date")} /></Field>}
+        {isMonth ? <button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => exportReport("excel")}>Export</button> : null}
+      </div>
+      {f.view !== "Attendance" ? <section className="att-card att-student-report-filters"><label className="att-student-top-search"><Search3DIcon size={18} /><input type="search" aria-label="Search students" value={search} onChange={(e) => onSearchChange(e.target.value)} placeholder="Search by name, admission no, roll no..." /></label><StudentAttendanceFilters f={f} update={update} o={o} /></section> : null}
+    </>}
   </>;
   const isRegularize = f.view === "Regularize";
   return <>

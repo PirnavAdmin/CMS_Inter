@@ -29,8 +29,20 @@ public interface IChatbotService
         ClaimsPrincipal user,
         CancellationToken cancellationToken = default);
 
+    Task<string?> RenameSessionAsync(
+        string sessionId,
+        string title,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken = default);
+
     Task<bool> DeleteSessionAsync(
         string sessionId,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> DeleteMessageAsync(
+        string sessionId,
+        long messageId,
         ClaimsPrincipal user,
         CancellationToken cancellationToken = default);
 

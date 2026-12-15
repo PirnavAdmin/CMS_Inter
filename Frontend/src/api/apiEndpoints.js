@@ -100,7 +100,6 @@ export const apiEndpoints = {
     getWorkload: (staffId) => `/api/v1/staff/workload/${staffId}`,
     settings: "/api/v1/staff/settings",
     updateProfileSettings: "/api/v1/staff/settings/profile",
-    updatePreferences: "/api/v1/staff/settings/preferences",
     changePassword: "/api/v1/staff/settings/change-password",
     offerLetterPdf: (id) => `/api/v1/staff/${id}/offer-letter-pdf`,
     experienceSummary: (id) => `/api/v1/staff/${id}/experience-summary`,
@@ -1070,7 +1069,10 @@ export const apiEndpoints = {
     sessions: "/api/v1/chatbot/sessions",
     history: "/api/v1/chatbot/history",
     pinSession: (sessionId) => `/api/v1/chatbot/sessions/${encodeURIComponent(sessionId)}/pin`,
+    renameSession: (sessionId) => `/api/v1/chatbot/sessions/${encodeURIComponent(sessionId)}/rename`,
     deleteSession: (sessionId) => `/api/v1/chatbot/sessions/${encodeURIComponent(sessionId)}`,
+    deleteMessage: (sessionId, messageId) =>
+      `/api/v1/chatbot/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}`,
     imageQuota: "/api/v1/chatbot/images/quota",
     enhanceImagePrompt: "/api/v1/chatbot/images/enhance-prompt",
     generateImages: "/api/v1/chatbot/images/generate",

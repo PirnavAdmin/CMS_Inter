@@ -25,6 +25,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
 
         public async Task<IEnumerable<MenuItemDto>> GetAllAsync(int campusId, MenuItemFilterDto? filter = null)
         {
+            await _repository.ResetDailyCapacityAsync(campusId, force: false, outletId: filter?.OutletId);
             var items = await _repository.GetAllAsync(campusId, filter);
             return items.Select(MapToDto).ToList();
         }
@@ -32,6 +33,11 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
         public async Task<MenuItemDto?> GetByIdAsync(int id, int campusId)
         {
             var item = await _repository.GetByIdAsync(id, campusId);
+            if (item != null && (item.LastResetDate == null || item.LastResetDate.Value.Date < Helpers.Canteen.IndianTime.Today))
+            {
+                await _repository.ResetDailyCapacityAsync(campusId, force: false, outletId: item.OutletId);
+                item = await _repository.GetByIdAsync(id, campusId);
+            }
             return item == null ? null : MapToDto(item);
         }
 

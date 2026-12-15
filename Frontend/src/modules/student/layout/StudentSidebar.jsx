@@ -25,6 +25,7 @@ export const studentMenuGroups = [
   ["ACADEMICS", [
     ["My Profile", "profile", profileIcon, "profile"],
     ["My Timetable", "timetable", timetableIcon, "timetable"],
+    ["Academic Calendar", "academic-calendar", timetableIcon, "academic-calendar"],
     ["My Syllabus", "syllabus", subjectsIcon, "syllabus"],
     ["My Attendance", "attendance", attendanceIcon, "attendance"],
     ["Examinations", "examinations", examinationIcon, "examinations"],
@@ -74,8 +75,7 @@ export default function StudentSidebar({ open, collapsed, mobile, onClose, onRes
               return canView(moduleKey);
             }
 
-            // Syllabus is a read-only student page and is available to all signed-in students.
-            if (path === "syllabus") return true;
+            if (path === "academic-calendar") return true;
             if (!moduleKey || moduleKey === "dashboard") return true;
             if (loading && (!Array.isArray(permissions) || permissions.length === 0)) return false;
             return canView(moduleKey);

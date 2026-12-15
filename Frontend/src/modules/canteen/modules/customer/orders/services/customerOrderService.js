@@ -184,13 +184,20 @@ export const customerOrderService = {
       ? numOutlet
       : (!isNaN(numItemOutlet) && numItemOutlet > 0)
         ? numItemOutlet
-        : 1;
+        : null;
+
+    if (!resolvedOutletId) {
+      throw new Error('Unable to determine target canteen outlet for this order.');
+    }
 
     const itemsPayload = (orderPayload.items || []).map(item => {
       const rawId = item.menuItemId || item.id;
       const numId = Number(rawId);
+      if (isNaN(numId) || numId <= 0) {
+        throw new Error(`Invalid menu item "${item.name || 'Unknown'}" in cart.`);
+      }
       return {
-        menuItemId: (!isNaN(numId) && numId > 0) ? numId : 1,
+        menuItemId: numId,
         quantity: Math.max(1, Number(item.quantity || 1)),
         variantName: item.variantName || item.variant || undefined
       };

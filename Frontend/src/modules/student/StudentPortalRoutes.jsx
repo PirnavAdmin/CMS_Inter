@@ -4,6 +4,7 @@ import StudentLayout from "./layout/StudentLayout.jsx";
 import StudentDashboard from "./StudentDashboard.jsx";
 import StudentProfile from "./pages/StudentProfile.jsx";
 import StudentTimetable from "./pages/StudentTimetable.jsx";
+import StudentAcademicCalendar from "./pages/StudentAcademicCalendar.jsx";
 import StudentAttendance from "./pages/StudentAttendance.jsx";
 import StudentExaminations from "./pages/StudentExaminations.jsx";
 import StudentQuestionPapers from "./pages/StudentQuestionPapers.jsx";
@@ -24,7 +25,8 @@ export default function StudentPortalRoutes() {
         <Route index element={<StudentDashboard />} />
         <Route path="profile" element={<ProtectedRoute requiredModule="profile"><StudentProfile /></ProtectedRoute>} />
         <Route path="timetable" element={<ProtectedRoute requiredModule="timetable"><StudentTimetable /></ProtectedRoute>} />
-        <Route path="syllabus" element={<StudentSyllabus />} />
+        <Route path="academic-calendar" element={<StudentAcademicCalendar />} />
+        <Route path="syllabus" element={<ProtectedRoute requiredModule="subject-management"><StudentSyllabus /></ProtectedRoute>} />
         <Route path="attendance" element={<ProtectedRoute requiredModule="attendance"><StudentAttendance /></ProtectedRoute>} />
         <Route path="examinations" element={<ProtectedRoute requiredModule="examinations"><StudentExaminations /></ProtectedRoute>} />
         <Route path="question-papers" element={<ProtectedRoute requiredModule="examinations"><StudentQuestionPapers /></ProtectedRoute>} />

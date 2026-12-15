@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace CollegeManagement.API.DTOs.Canteen.Inventory
 {
@@ -51,6 +51,10 @@ namespace CollegeManagement.API.DTOs.Canteen.Inventory
         public int Id { get; set; }
         public int IngredientId { get; set; }
         public string IngredientName { get; set; } = string.Empty;
+        public int? OutletId { get; set; }
+        public int? WarehouseId { get; set; }
+        public string StoreType { get; set; } = "KitchenOutlet";
+        public string OutletName { get; set; } = string.Empty;
         public string MovementType { get; set; } = string.Empty;
         public decimal Quantity { get; set; }
         public string Unit { get; set; } = "kg";
@@ -66,9 +70,29 @@ namespace CollegeManagement.API.DTOs.Canteen.Inventory
     {
         public string IngredientName { get; set; } = string.Empty;
         public decimal Qty { get; set; } = 1;
+        public decimal? ReceivedQty { get; set; }
         public string Unit { get; set; } = "kg";
         public decimal UnitPrice { get; set; }
         public decimal Total { get; set; }
+        public string? BatchNumber { get; set; }
+        public DateTime? ExpiryDate { get; set; }
+    }
+
+    public class ReceivePurchaseOrderItemDto
+    {
+        public string IngredientName { get; set; } = string.Empty;
+        public decimal ReceivedQty { get; set; }
+        public decimal? UnitPrice { get; set; }
+        public string? BatchNumber { get; set; }
+        public DateTime? ExpiryDate { get; set; }
+        public bool IsMissing { get; set; }
+    }
+
+    public class ReceivePurchaseOrderDto
+    {
+        public List<ReceivePurchaseOrderItemDto> Items { get; set; } = new();
+        public bool CloseAsComplete { get; set; }
+        public string? Notes { get; set; }
     }
 
     public class PurchaseOrderDto

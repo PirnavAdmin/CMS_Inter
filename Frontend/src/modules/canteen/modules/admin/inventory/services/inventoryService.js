@@ -14,6 +14,7 @@ export const inventoryService = {
   },
 
   createItem: async (itemData) => {
+    const isCentral = itemData.storeType === 'CentralWarehouse' || itemData.outletId === 'CENTRAL' || itemData.outletId === null || itemData.outletId === undefined || Number(itemData.outletId) <= 0;
     const payload = {
       ingredientName: itemData.ingredientName?.trim(),
       category: itemData.category || 'Groceries',
@@ -21,7 +22,9 @@ export const inventoryService = {
       unit: itemData.unit || 'kg',
       reorderLevel: Number(itemData.reorderLevel || 10),
       costPerUnit: Number(itemData.costPerUnit || 0),
-      outletId: Number(itemData.outletId || 1),
+      outletId: isCentral ? null : Number(itemData.outletId),
+      warehouseId: isCentral ? (Number(itemData.warehouseId) || 1) : null,
+      storeType: isCentral ? 'CentralWarehouse' : 'KitchenOutlet',
       batchNumber: itemData.batchNumber || null,
       expiryDate: itemData.expiryDate || null,
       status: itemData.status || 'In Stock'
@@ -31,6 +34,7 @@ export const inventoryService = {
   },
 
   updateItem: async (id, itemData) => {
+    const isCentral = itemData.storeType === 'CentralWarehouse' || itemData.outletId === 'CENTRAL';
     const payload = {
       ingredientName: itemData.ingredientName?.trim(),
       category: itemData.category,
@@ -38,7 +42,9 @@ export const inventoryService = {
       unit: itemData.unit,
       reorderLevel: itemData.reorderLevel !== undefined ? Number(itemData.reorderLevel) : undefined,
       costPerUnit: itemData.costPerUnit !== undefined ? Number(itemData.costPerUnit) : undefined,
-      outletId: itemData.outletId ? Number(itemData.outletId) : undefined,
+      outletId: isCentral ? null : (itemData.outletId ? Number(itemData.outletId) : undefined),
+      warehouseId: isCentral ? (Number(itemData.warehouseId) || 1) : undefined,
+      storeType: isCentral ? 'CentralWarehouse' : (itemData.outletId ? 'KitchenOutlet' : undefined),
       batchNumber: itemData.batchNumber || null,
       expiryDate: itemData.expiryDate || null,
       status: itemData.status
@@ -70,7 +76,7 @@ export const inventoryService = {
     const movement = res?.data ?? res;
 
     // Refresh items to get updated quantities
-    const itemsRes = await apiClient.get(API_ENDPOINTS.INVENTORY.ITEMS);
+    const itemsRes = await apiClient.get(API_ENDPOINTS.INVENTORY.ITEMS, movementData.scopeParams || {});
     const items = itemsRes?.data ?? itemsRes;
     const updatedItem = Array.isArray(items) ? items.find(i => i.id === ingredientId) : null;
 
@@ -140,8 +146,10 @@ export const inventoryService = {
 
     const calculatedTotal = items.reduce((acc, curr) => acc + curr.total, 0);
 
+    const isCentral = poData.storeType === 'CentralWarehouse' || poData.outletId === 'CENTRAL' || poData.outletId === null || poData.outletId === undefined || Number(poData.outletId) <= 0;
     const payload = {
-      outletId: Number(poData.outletId) || 1,
+      outletId: isCentral ? null : Number(poData.outletId),
+      warehouseId: isCentral ? (Number(poData.warehouseId) || 1) : null,
       supplierId: Number(poData.supplierId) || 1,
       supplierName: poData.supplierName || null,
       expectedDelivery: poData.expectedDelivery || null,
@@ -154,6 +162,11 @@ export const inventoryService = {
 
   updatePOStatus: async (id, status) => {
     const response = await apiClient.patch(API_ENDPOINTS.INVENTORY.PO_UPDATE_STATUS(id), { status });
+    return response?.data ?? response;
+  },
+
+  receivePO: async (id, receivePayload) => {
+    const response = await apiClient.post(API_ENDPOINTS.INVENTORY.PO_RECEIVE(id), receivePayload);
     return response?.data ?? response;
   },
 
@@ -221,27 +234,20 @@ export const inventoryService = {
   },
 
   updateStockRequestStatus: async (id, status, notes = '') => {
-    try {
-      const response = await apiClient.patch(API_ENDPOINTS.INVENTORY.STOCK_REQUEST_BY_ID(id), { status, notes });
-      return response?.data ?? response;
-    } catch (err) {
-      return { id, status };
-    }
+    const response = await apiClient.patch(API_ENDPOINTS.INVENTORY.STOCK_REQUEST_BY_ID(id), { status, notes });
+    return response?.data ?? response;
   },
 
   dispatchStockRequest: async (id, data = {}) => {
-    try {
-      const response = await apiClient.patch(API_ENDPOINTS.INVENTORY.STOCK_REQUEST_DISPATCH(id), data);
-      return response?.data ?? response;
-    } catch (err) {
-      console.error('Failed to dispatch stock request:', err);
-      throw err;
-    }
+    const response = await apiClient.patch(API_ENDPOINTS.INVENTORY.STOCK_REQUEST_DISPATCH(id), data);
+    window.dispatchEvent(new CustomEvent('cms:stock_request_updated', { detail: { id, status: 'Dispatched', request: response?.data ?? response } }));
+    return response?.data ?? response;
   },
 
   rejectStockRequest: async (id, reason = '') => {
     try {
       const response = await apiClient.patch(API_ENDPOINTS.INVENTORY.STOCK_REQUEST_REJECT(id), { reason });
+      window.dispatchEvent(new CustomEvent('cms:stock_request_updated', { detail: { id, status: 'Rejected', request: response?.data ?? response } }));
       return response?.data ?? response;
     } catch (err) {
       console.warn('Reject endpoint failed, falling back to status update:', err?.message);
@@ -251,17 +257,16 @@ export const inventoryService = {
         adminNotes: reason,
         notes: reason
       });
+      window.dispatchEvent(new CustomEvent('cms:stock_request_updated', { detail: { id, status: 'Rejected', request: fallback?.data ?? fallback } }));
       return fallback?.data ?? fallback;
     }
   },
 
   markStockRequestReceived: async (id) => {
-    try {
-      const response = await apiClient.patch(API_ENDPOINTS.INVENTORY.STOCK_REQUEST_RECEIVED(id));
-      return response?.data ?? response;
-    } catch (err) {
-      return { id, status: 'Received' };
-    }
+    const response = await apiClient.patch(API_ENDPOINTS.INVENTORY.STOCK_REQUEST_RECEIVED(id));
+    window.dispatchEvent(new CustomEvent('cms:stock_request_updated', { detail: { id, status: 'Received', request: response?.data ?? response } }));
+    window.dispatchEvent(new CustomEvent('cms:inventory_updated', { detail: { id } }));
+    return response?.data ?? response;
   }
 };
 

@@ -101,6 +101,14 @@ export const STAFF_NAV_CONFIG = [
         badge: null,
         description: 'View upcoming holidays, holiday calendar & campus schedule',
       },
+      {
+        id: 'staff-academic-calendar',
+        label: 'Academic Calendar',
+        path: '/canteen-staff-dashboard/academic-calendar',
+        icon: 'CalendarDays',
+        badge: null,
+        description: 'View published campus events, staff schedules & institutional holidays',
+      },
     ],
   },
   {

@@ -14,14 +14,25 @@ import { useEffectivePermissions } from '@/modules/admin/AdminRolesPermissions/u
 import { ACTIONS } from '@/modules/admin/AdminRolesPermissions/rolesPermissions.constants.js';
 
 export const MenuListPage = () => {
-  const { selectedOutlet: globalOutlet, setSelectedOutlet: setGlobalOutlet, myAssignedOutlet } = useCanteens();
+  const { selectedOutlet: globalOutlet, setSelectedOutlet: setGlobalOutlet, myAssignedOutlet, canteens = [], error: outletsError } = useCanteens();
   const assignedOutletId = myAssignedOutlet?.outletId ?? myAssignedOutlet?.id ?? null;
+  const staffMode = Boolean(assignedOutletId);
+  const isRestrictedToAssignedOutlet = staffMode;
+  const effectiveStaffOutlet = assignedOutletId ? String(assignedOutletId) : 'ALL';
+  const authorizedOutlets = useMemo(() => (
+    assignedOutletId && myAssignedOutlet ? [myAssignedOutlet] : canteens
+  ), [assignedOutletId, myAssignedOutlet, canteens]);
+  const authorizedOutletIdSet = useMemo(() => (
+    new Set(assignedOutletId ? [String(assignedOutletId)] : [])
+  ), [assignedOutletId]);
+  const permissionFlags = useMemo(() => ({ canCreate: true, canEdit: true }), []);
   const effectiveDefaultOutlet = assignedOutletId ? String(assignedOutletId) : (globalOutlet || 'ALL');
 
   const {
     menuItems,
     loading,
     error: menuError,
+    fetchMenuItems: refreshMenu,
     createMenuItem,
     updateMenuItem,
     toggleStatus,

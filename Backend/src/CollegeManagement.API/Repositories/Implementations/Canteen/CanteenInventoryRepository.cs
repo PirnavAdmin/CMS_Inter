@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using CollegeManagement.API.Data;
 using CollegeManagement.API.Models.Canteen;
 using CollegeManagement.API.Models.Canteen;
@@ -34,8 +34,97 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             {
                 query = query.Where(i => i.OutletId == outletId.Value && i.StoreType != "CentralWarehouse");
             }
+            else if (!string.IsNullOrWhiteSpace(storeType) && storeType.Equals("KitchenOutlet", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(i => i.StoreType != "CentralWarehouse" && i.OutletId != null);
+            }
 
-            return await query.OrderBy(i => i.IngredientName).AsNoTracking().ToListAsync();
+            var result = await query.OrderBy(i => i.IngredientName).AsNoTracking().ToListAsync();
+
+            var hasDuplicates = result
+                .GroupBy(i => new
+                {
+                    Scope = (i.WarehouseId != null || i.StoreType == "CentralWarehouse" || i.OutletId == null)
+                        ? "CENTRAL"
+                        : $"OUTLET_{i.OutletId}",
+                    Name = (i.IngredientName ?? string.Empty).Trim().ToLowerInvariant()
+                })
+                .Any(g => g.Count() > 1);
+
+            if (hasDuplicates)
+            {
+                await MergeDuplicateItemsAsync(campusId);
+                result = await query.OrderBy(i => i.IngredientName).AsNoTracking().ToListAsync();
+            }
+
+            return result;
+        }
+
+        private async Task MergeDuplicateItemsAsync(int campusId)
+        {
+            var allCampusItems = await _dbContext.CanteenInventoryItems
+                .Where(i => i.CampusId == campusId)
+                .OrderBy(i => i.ItemId)
+                .ToListAsync();
+
+            var duplicateGroups = allCampusItems
+                .GroupBy(i => new
+                {
+                    Scope = (i.WarehouseId != null || i.StoreType == "CentralWarehouse" || i.OutletId == null)
+                        ? "CENTRAL"
+                        : $"OUTLET_{i.OutletId}",
+                    Name = (i.IngredientName ?? string.Empty).Trim().ToLowerInvariant()
+                })
+                .Where(g => g.Count() > 1)
+                .ToList();
+
+            if (duplicateGroups.Count == 0) return;
+
+            foreach (var group in duplicateGroups)
+            {
+                var ordered = group.OrderBy(i => i.ItemId).ToList();
+                var primary = ordered[0];
+                var duplicates = ordered.Skip(1).ToList();
+                var dupIds = duplicates.Select(d => d.ItemId).ToList();
+
+                primary.IngredientName = primary.IngredientName.Trim();
+                primary.AvailableQuantity += duplicates.Sum(d => d.AvailableQuantity);
+                primary.ReorderLevel = Math.Max(primary.ReorderLevel, duplicates.Max(d => d.ReorderLevel));
+
+                var latestCost = ordered.LastOrDefault(d => d.CostPerUnit > 0)?.CostPerUnit;
+                if (latestCost.HasValue) primary.CostPerUnit = latestCost.Value;
+
+                var latestBatch = ordered.LastOrDefault(d => !string.IsNullOrWhiteSpace(d.BatchNumber))?.BatchNumber;
+                if (!string.IsNullOrWhiteSpace(latestBatch)) primary.BatchNumber = latestBatch;
+
+                var latestExpiry = ordered.LastOrDefault(d => d.ExpiryDate.HasValue)?.ExpiryDate;
+                if (latestExpiry.HasValue) primary.ExpiryDate = latestExpiry;
+
+                primary.Status = primary.AvailableQuantity <= 0
+                    ? "Out of Stock"
+                    : (primary.AvailableQuantity <= primary.ReorderLevel ? "Low Stock" : "In Stock");
+                primary.UpdatedAt = DateTime.UtcNow;
+
+                var movements = await _dbContext.CanteenStockMovements
+                    .Where(m => dupIds.Contains(m.ItemId))
+                    .ToListAsync();
+                foreach (var mov in movements)
+                {
+                    mov.ItemId = primary.ItemId;
+                }
+
+                var requests = await _dbContext.CanteenStockRequests
+                    .Where(r => r.ItemId.HasValue && dupIds.Contains(r.ItemId.Value))
+                    .ToListAsync();
+                foreach (var req in requests)
+                {
+                    req.ItemId = primary.ItemId;
+                }
+
+                _dbContext.CanteenInventoryItems.RemoveRange(duplicates);
+            }
+
+            await _dbContext.SaveChangesAsync();
         }
 
         public async Task<CanteenInventoryItem?> GetItemByIdAsync(int id, int campusId)
@@ -179,47 +268,43 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             }
         }
 
-        public async Task<IEnumerable<CanteenStockMovement>> GetLedgerAsync(int campusId, int? outletId = null)
+        public async Task<IEnumerable<CanteenStockMovement>> GetLedgerAsync(int campusId, int? outletId = null, string? storeType = null)
         {
-            try
+            var query = _dbContext.CanteenStockMovements
+                .Include(m => m.Item)
+                    .ThenInclude(i => i!.Outlet)
+                .Include(m => m.Item)
+                    .ThenInclude(i => i!.Warehouse)
+                .Where(m => m.Item != null && m.Item.CampusId == campusId);
+
+            if (!string.IsNullOrWhiteSpace(storeType) && storeType.Equals("CentralWarehouse", StringComparison.OrdinalIgnoreCase))
             {
-                using var connection = _connectionFactory.CreateConnection();
-                var ledger = await connection.QueryAsync<CanteenStockMovement, CanteenInventoryItem, CanteenStockMovement>(
-                    "sp_Canteen_GetStockLedger",
-                    (movement, item) =>
-                    {
-                        movement.Item = item;
-                        return movement;
-                    },
-                    new { p_CampusId = campusId, p_OutletId = outletId ?? 0 },
-                    splitOn: "ItemId",
-                    commandType: CommandType.StoredProcedure);
-
-                return ledger;
+                query = query.Where(m => m.Item!.WarehouseId != null || m.Item.StoreType == "CentralWarehouse" || m.Item.OutletId == null);
             }
-            catch
+            else if (outletId.HasValue && outletId.Value > 0)
             {
-                var query = _dbContext.CanteenStockMovements
-                    .Include(m => m.Item)
-                    .Where(m => m.Item != null && m.Item.CampusId == campusId);
-
-                if (outletId.HasValue && outletId.Value > 0)
-                {
-                    query = query.Where(m => m.Item!.OutletId == outletId.Value);
-                }
-
-                return await query.OrderByDescending(m => m.DateTime).AsNoTracking().ToListAsync();
+                query = query.Where(m => m.Item!.OutletId == outletId.Value && m.Item.StoreType != "CentralWarehouse");
             }
+            else if (!string.IsNullOrWhiteSpace(storeType) && storeType.Equals("KitchenOutlet", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(m => m.Item!.StoreType != "CentralWarehouse" && m.Item.OutletId != null);
+            }
+
+            return await query.OrderByDescending(m => m.DateTime).AsNoTracking().ToListAsync();
         }
 
-        public async Task<IEnumerable<CanteenPurchaseOrder>> GetPurchaseOrdersAsync(int campusId, int? outletId = null)
+        public async Task<IEnumerable<CanteenPurchaseOrder>> GetPurchaseOrdersAsync(int campusId, int? outletId = null, string? storeType = null)
         {
             var query = _dbContext.CanteenPurchaseOrders
                 .Include(p => p.Supplier)
                 .Include(p => p.Warehouse)
                 .Where(p => p.CampusId == campusId);
 
-            if (outletId.HasValue && outletId.Value > 0)
+            if (!string.IsNullOrWhiteSpace(storeType) && storeType.Equals("CentralWarehouse", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(p => p.WarehouseId != null || p.OutletId == null);
+            }
+            else if (outletId.HasValue && outletId.Value > 0)
             {
                 query = query.Where(p => p.OutletId == outletId.Value);
             }

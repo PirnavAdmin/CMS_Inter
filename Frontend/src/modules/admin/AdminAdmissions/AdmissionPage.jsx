@@ -792,7 +792,13 @@ const yesterdayISO = () => {
 const isTodayOrFutureDate = (value) => {
   if (!value) return false;
   const normalized = String(value).slice(0, 10);
-  return /^\d{4}-\d{2}-\d{2}$/.test(normalized) && normalized >= localISODate(new Date());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(normalized)) return true;
+  const [year, month, day] = normalized.split("-").map(Number);
+  const parsed = new Date(year, month - 1, day);
+  const isRealCalendarDate = parsed.getFullYear() === year
+    && parsed.getMonth() === month - 1
+    && parsed.getDate() === day;
+  return !isRealCalendarDate || normalized >= localISODate(new Date());
 };
 
 const appendIfPresent = (formData, key, value) => {
@@ -887,7 +893,7 @@ const steps = [
       { name: "lastName", label: "Last Name", required: true, gridColumn: "2 / span 1", gridRow: "1" },
       { name: "gender", label: "Gender", type: "select", options: ADMISSION_GENDER_OPTIONS, required: true, gridColumn: "3 / span 1", gridRow: "1" },
       { name: "photo", label: "Student Photo", type: "file", gridColumn: "4 / span 1", gridRow: "1 / span 3" },
-      { name: "dob", label: "Date of Birth", type: "date", required: true, gridColumn: "1 / span 1", gridRow: "2" },
+      { name: "dob", label: "Date of Birth", type: "date", max: yesterdayISO(), required: true, gridColumn: "1 / span 1", gridRow: "2" },
       { name: "bloodGroup", label: "Blood Group", type: "select", options: [], required: true, gridColumn: "2 / span 1", gridRow: "2" },
       { name: "aadhaar", label: "Aadhaar Number", required: true, gridColumn: "3 / span 1", gridRow: "2" },
       { name: "studentMobileNumber", label: "Student Mobile", type: "tel", gridColumn: "1 / span 1", gridRow: "3" },
@@ -927,7 +933,7 @@ const steps = [
     fields: [
       { name: "prevSchool", label: "Previous School Name", required: true, maxLength: 100 },
       { name: "prevBoard", label: "Previous Board", placeholder: "Enter Previous Board", maxLength: 80 },
-      { name: "passYear", label: "Year of Passing", type: "number", min: 1950, max: new Date().getFullYear() },
+      { name: "passYear", label: "Year of Passing", inputMode: "numeric", maxLength: 4, placeholder: "YYYY" },
       { name: "prevMarks", label: "Marks / GPA Obtained" },
       { name: "hallTicket", label: "Hall Ticket Number" },
     ],
@@ -2268,9 +2274,9 @@ function AdmissionPreview({ sections, values, errors, onEdit, feeNode, photoPrev
                 const missingRequired = fieldRequired && (value === undefined || value === null || String(value).trim() === "");
                 const isPhoto = field.type === "file" && field.name === "photo";
                 return (
-                  <div key={field.name} className={`cms-preview-item ${isPhoto ? "cms-preview-photo-item" : ""} ${missingRequired ? "is-missing" : ""}`}>
+                  <div key={field.name} className={`cms-preview-item ${field.name === "guardianName" ? "cms-preview-item-guardian" : ""} ${isPhoto ? "cms-preview-photo-item" : ""} ${missingRequired ? "is-missing" : ""}`}>
                     <span>{field.label}</span>
-                    {isPhoto ? <StudentPhotoPreview src={studentPhotoSource(values, photoPreviewUrl)} emptyLabel="No Photo" /> : <strong>{formatPreviewValue(field, value)}</strong>}
+                    {isPhoto ? <StudentPhotoPreview src={studentPhotoSource(values, photoPreviewUrl)} emptyLabel="No Photo" /> : <strong title={field.name === "guardianName" ? String(value ?? "") : undefined}>{formatPreviewValue(field, value)}</strong>}
                     {errors[field.name] || missingRequired ? <small>{errors[field.name] || `${field.label} is required`}</small> : null}
                   </div>
                 );
@@ -2283,7 +2289,7 @@ function AdmissionPreview({ sections, values, errors, onEdit, feeNode, photoPrev
   );
 }
 
-function AdmissionFormSections({ sections, values, errors, onChange, onFileChange, onFileRemove, inputRefs, photoPreviewUrl, readOnly = false }) {
+function AdmissionFormSections({ sections, values, errors, onChange, onBlur, onFileChange, onFileRemove, inputRefs, photoPreviewUrl, readOnly = false }) {
   return (
     <div className="cms-admission-form-sections">
       {sections.map((section) => {
@@ -2315,6 +2321,7 @@ function AdmissionFormSections({ sections, values, errors, onChange, onFileChang
                   value={values[field.name]}
                   error={errors[field.name]}
                   onChange={onChange}
+                  onBlur={onBlur}
                   onFileChange={onFileChange}
                   onFileRemove={onFileRemove}
                   inputRef={(element) => { inputRefs.current[field.name] = element; }}
@@ -2329,8 +2336,30 @@ function AdmissionFormSections({ sections, values, errors, onChange, onFileChang
   );
 }
 
-function AdmissionField({ field, value, error, onChange, onFileChange, onFileRemove, inputRef, previewUrl = "" }) {
+function AdmissionField({ field, value, error, onChange, onBlur, onFileChange, onFileRemove, inputRef, previewUrl = "" }) {
   const fieldStyle = field.gridColumn || field.gridRow ? { gridColumn: field.gridColumn, gridRow: field.gridRow, minWidth: 0 } : undefined;
+  if (field.name === "guardianName") {
+    const maxLength = field.maxLength || 100;
+    const guardianName = String(value ?? "");
+    return (
+      <div className={`cms-field ${error ? "has-error" : ""}`} style={fieldStyle}>
+        <label htmlFor={`f-${field.name}`}>
+          {field.label} {field.required ? <span className="req">*</span> : null}
+        </label>
+        <input
+          id={`f-${field.name}`}
+          value={guardianName}
+          maxLength={maxLength}
+          disabled={field.disabled}
+          placeholder={field.placeholder || field.label}
+          onChange={(event) => onChange(field.name, event.target.value)}
+          onBlur={() => onBlur?.(field.name)}
+        />
+        <small className="cms-admission-char-count" aria-live="polite">{guardianName.length}/{maxLength} characters</small>
+        {error ? <span className="cms-error">{error}</span> : null}
+      </div>
+    );
+  }
   if (field.type === "campusSearch") {
     const normalizedOptions = (field.options || []).map((option, index) => (
       option && typeof option === "object"
@@ -2657,9 +2686,11 @@ function AdmissionField({ field, value, error, onChange, onFileChange, onFileRem
             max={field.max}
             maxLength={field.maxLength}
             step={field.step}
+            inputMode={field.inputMode}
             autoComplete={field.autoComplete}
             onChange={(event) => onChange(field.name, event.target.value)}
             onBlur={(event) => {
+              onBlur?.(field.name);
               if (field.name === "prevSchool" || field.name === "prevBoard") {
                 onChange(field.name, formatAcademicInstitutionText(event.target.value));
               }
@@ -2672,7 +2703,7 @@ function AdmissionField({ field, value, error, onChange, onFileChange, onFileRem
   }
 
   if (field.type !== "file") {
-    return <Field field={field} value={value} error={error} onChange={onChange} />;
+    return <Field field={field} value={value} error={error} onChange={onChange} onBlur={onBlur} />;
   }
 
   const fileName = value?.name || "";
@@ -6174,6 +6205,15 @@ export default function AdmissionPage() {
               values={values}
               errors={errors}
               onChange={setValue}
+              onBlur={(name) => {
+                if (name !== "dob") return;
+                setErrors((currentErrors) => ({
+                  ...currentErrors,
+                  dob: values.dob && isTodayOrFutureDate(values.dob)
+                    ? "Enter a valid date of birth before today"
+                    : undefined,
+                }));
+              }}
               onFileChange={setFileValue}
               onFileRemove={removeFileValue}
               inputRefs={fileInputRefs}
@@ -6192,6 +6232,15 @@ export default function AdmissionPage() {
                   value={values[f.name]}
                   error={errors[f.name]}
                   onChange={setValue}
+                  onBlur={(name) => {
+                    if (name !== "dob") return;
+                    setErrors((currentErrors) => ({
+                      ...currentErrors,
+                      dob: values.dob && isTodayOrFutureDate(values.dob)
+                        ? "Enter a valid date of birth before today"
+                        : undefined,
+                    }));
+                  }}
                   onFileChange={setFileValue}
                   onFileRemove={removeFileValue}
                   inputRef={(element) => { fileInputRefs.current[f.name] = element; }}

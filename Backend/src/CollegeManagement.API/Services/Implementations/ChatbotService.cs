@@ -137,14 +137,14 @@ public class ChatbotService : IChatbotService
 
             var query = db.ChatSessions
                 .AsNoTracking()
-                .Where(s => s.UserId == userId.Value && s.IsActive);
+                .Where(s => s.UserId == userId.Value && s.IsActive && s.Messages.Any());
 
             if (collegeId.HasValue && collegeId.Value > 0)
             {
                 query = query.Where(s => s.CollegeId == null || s.CollegeId == collegeId.Value);
             }
 
-            return await query
+            var items = await query
                 .OrderByDescending(s => s.IsPinned)
                 .ThenByDescending(s => s.PinnedAt)
                 .ThenByDescending(s => s.LastMessageAt)
@@ -161,6 +161,18 @@ public class ChatbotService : IChatbotService
                     PinnedAt = s.PinnedAt
                 })
                 .ToListAsync(cancellationToken);
+
+            foreach (var item in items)
+            {
+                item.CreatedAt = EnsureUtc(item.CreatedAt);
+                item.LastMessageAt = EnsureUtc(item.LastMessageAt);
+                if (item.PinnedAt.HasValue)
+                {
+                    item.PinnedAt = EnsureUtc(item.PinnedAt.Value);
+                }
+            }
+
+            return items;
         }
         catch (Exception ex)
         {
@@ -227,7 +239,7 @@ public class ChatbotService : IChatbotService
                     UsedAiModel = m.UsedAiModel,
                     DataSourcesUsed = DeserializeSafe<List<string>>(m.DataSourcesJson) ?? new List<string>(),
                     Actions = DeserializeSafe<List<ChatActionDto>>(m.ActionsJson) ?? new List<ChatActionDto>(),
-                    CreatedAt = m.CreatedAt
+                    CreatedAt = EnsureUtc(m.CreatedAt)
                 }).ToList()
             };
         }
@@ -279,6 +291,9 @@ public class ChatbotService : IChatbotService
         VerifiedSchemaDatabases.TryAdd(dbKey, 1);
     }
 
+    private static DateTime EnsureUtc(DateTime value) =>
+        value.Kind == DateTimeKind.Utc ? value : DateTime.SpecifyKind(value, DateTimeKind.Utc);
+
     public async Task<bool> SetSessionPinnedAsync(
         string sessionId,
         bool isPinned,
@@ -291,17 +306,54 @@ public class ChatbotService : IChatbotService
         var key = sessionId.Trim();
         if (!SafeSessionKeyRegex.IsMatch(key)) return false;
 
+        var collegeId = _jwtTokenHelper.GetCollegeId(user);
         var db = _serviceProvider.GetRequiredService<AppDbContext>();
         await EnsureChatSchemaExtensionsAsync(db, cancellationToken);
 
         var session = await db.ChatSessions
-            .FirstOrDefaultAsync(s => s.SessionKey == key && s.UserId == userId.Value && s.IsActive, cancellationToken);
+            .FirstOrDefaultAsync(s => s.SessionKey == key && s.UserId == userId.Value && s.IsActive &&
+                                      (!collegeId.HasValue || s.CollegeId == null || s.CollegeId == collegeId.Value),
+                                      cancellationToken);
         if (session == null) return false;
 
         session.IsPinned = isPinned;
         session.PinnedAt = isPinned ? DateTime.UtcNow : null;
         await db.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    public async Task<string?> RenameSessionAsync(
+        string sessionId,
+        string title,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken = default)
+    {
+        var userId = _jwtTokenHelper.GetUserId(user);
+        if (!userId.HasValue || userId.Value <= 0 || string.IsNullOrWhiteSpace(sessionId)) return null;
+
+        var key = sessionId.Trim();
+        if (!SafeSessionKeyRegex.IsMatch(key)) return null;
+
+        var cleanTitle = Regex.Replace(title ?? string.Empty, @"\s+", " ").Trim();
+        if (string.IsNullOrWhiteSpace(cleanTitle)) return null;
+        if (cleanTitle.Length > 160)
+        {
+            cleanTitle = cleanTitle[..160].TrimEnd();
+        }
+
+        var collegeId = _jwtTokenHelper.GetCollegeId(user);
+        var db = _serviceProvider.GetRequiredService<AppDbContext>();
+        await EnsureChatSchemaExtensionsAsync(db, cancellationToken);
+
+        var session = await db.ChatSessions
+            .FirstOrDefaultAsync(s => s.SessionKey == key && s.UserId == userId.Value && s.IsActive &&
+                                      (!collegeId.HasValue || s.CollegeId == null || s.CollegeId == collegeId.Value),
+                                      cancellationToken);
+        if (session == null) return null;
+
+        session.Title = cleanTitle;
+        await db.SaveChangesAsync(cancellationToken);
+        return cleanTitle;
     }
 
     public async Task<bool> DeleteSessionAsync(
@@ -315,15 +367,64 @@ public class ChatbotService : IChatbotService
         var key = sessionId.Trim();
         if (!SafeSessionKeyRegex.IsMatch(key)) return false;
 
+        var collegeId = _jwtTokenHelper.GetCollegeId(user);
         var db = _serviceProvider.GetRequiredService<AppDbContext>();
         await EnsureChatSchemaExtensionsAsync(db, cancellationToken);
         var session = await db.ChatSessions
-            .FirstOrDefaultAsync(s => s.SessionKey == key && s.UserId == userId.Value && s.IsActive, cancellationToken);
+            .FirstOrDefaultAsync(s => s.SessionKey == key && s.UserId == userId.Value && s.IsActive &&
+                                      (!collegeId.HasValue || s.CollegeId == null || s.CollegeId == collegeId.Value),
+                                      cancellationToken);
         if (session == null) return false;
 
         session.IsActive = false;
         session.IsPinned = false;
         session.PinnedAt = null;
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> DeleteMessageAsync(
+        string sessionId,
+        long messageId,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken = default)
+    {
+        var userId = _jwtTokenHelper.GetUserId(user);
+        if (!userId.HasValue || userId.Value <= 0 || string.IsNullOrWhiteSpace(sessionId) || messageId <= 0)
+        {
+            return false;
+        }
+
+        var key = sessionId.Trim();
+        if (!SafeSessionKeyRegex.IsMatch(key)) return false;
+
+        var collegeId = _jwtTokenHelper.GetCollegeId(user);
+        var db = _serviceProvider.GetRequiredService<AppDbContext>();
+        await EnsureChatSchemaExtensionsAsync(db, cancellationToken);
+
+        var session = await db.ChatSessions
+            .FirstOrDefaultAsync(s => s.SessionKey == key && s.UserId == userId.Value && s.IsActive &&
+                                      (!collegeId.HasValue || s.CollegeId == null || s.CollegeId == collegeId.Value),
+                                      cancellationToken);
+        if (session == null) return false;
+
+        var message = await db.ChatMessages
+            .FirstOrDefaultAsync(m => m.ChatMessageId == messageId && m.ChatSessionId == session.ChatSessionId,
+                                      cancellationToken);
+        if (message == null) return false;
+
+        db.ChatMessages.Remove(message);
+        await db.SaveChangesAsync(cancellationToken);
+
+        var latestCreatedAt = await db.ChatMessages
+            .AsNoTracking()
+            .Where(m => m.ChatSessionId == session.ChatSessionId)
+            .OrderByDescending(m => m.CreatedAt)
+            .ThenByDescending(m => m.ChatMessageId)
+            .Select(m => (DateTime?)m.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        session.LastMessageAt = latestCreatedAt ?? session.CreatedAt;
         await db.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -817,7 +918,7 @@ public class ChatbotService : IChatbotService
                 requestedKey = Guid.NewGuid().ToString("N");
             }
 
-            var cleanTitle = (firstTitle ?? string.Empty).Trim();
+            var cleanTitle = Regex.Replace(firstTitle ?? string.Empty, @"\s+", " ").Trim();
             if (cleanTitle.Length > 72)
             {
                 cleanTitle = cleanTitle[..69] + "...";
@@ -827,9 +928,10 @@ public class ChatbotService : IChatbotService
                 cleanTitle = $"{profile.PersonaTitle} Chat";
             }
 
+            var safeKey = requestedKey.Length > 64 ? requestedKey[..64] : requestedKey;
             var created = new ChatSession
             {
-                SessionKey = requestedKey.Length > 64 ? requestedKey[..64] : requestedKey,
+                SessionKey = safeKey,
                 UserId = userContext.UserId.Value,
                 CollegeId = userContext.CollegeId,
                 ResolvedRole = profile.DisplayName,
@@ -839,9 +941,23 @@ public class ChatbotService : IChatbotService
                 IsActive = true
             };
 
-            db.ChatSessions.Add(created);
-            await db.SaveChangesAsync(cancellationToken);
-            return created;
+            try
+            {
+                db.ChatSessions.Add(created);
+                await db.SaveChangesAsync(cancellationToken);
+                return created;
+            }
+            catch (DbUpdateException)
+            {
+                db.Entry(created).State = EntityState.Detached;
+                var concurrent = await db.ChatSessions
+                    .FirstOrDefaultAsync(s => s.SessionKey == safeKey && s.UserId == userContext.UserId.Value && s.IsActive, cancellationToken);
+                if (concurrent != null)
+                {
+                    return concurrent;
+                }
+                throw;
+            }
         }
         catch (Exception ex)
         {
@@ -934,16 +1050,40 @@ public class ChatbotService : IChatbotService
         try
         {
             var now = DateTime.UtcNow;
-            db.ChatMessages.Add(new ChatMessage
+            var normalizedUserMsg = userMessage ?? string.Empty;
+
+            // Guard against SignalR -> REST fallback race creating duplicate turns for the same session
+            var recentTurns = await db.ChatMessages
+                .AsNoTracking()
+                .Where(m => m.ChatSessionId == session.ChatSessionId)
+                .OrderByDescending(m => m.CreatedAt)
+                .ThenByDescending(m => m.ChatMessageId)
+                .Take(2)
+                .ToListAsync(cancellationToken);
+
+            if (recentTurns.Count == 2
+                && string.Equals(recentTurns[0].Role, "assistant", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(recentTurns[1].Role, "user", StringComparison.OrdinalIgnoreCase)
+                && string.Equals(recentTurns[1].Content, normalizedUserMsg, StringComparison.Ordinal)
+                && EnsureUtc(recentTurns[1].CreatedAt) >= now.AddSeconds(-25))
+            {
+                response.UserMessageId = recentTurns[1].ChatMessageId;
+                response.AssistantMessageId = recentTurns[0].ChatMessageId;
+                response.UserCreatedAt = EnsureUtc(recentTurns[1].CreatedAt);
+                response.AssistantCreatedAt = EnsureUtc(recentTurns[0].CreatedAt);
+                return;
+            }
+
+            var userEntity = new ChatMessage
             {
                 ChatSessionId = session.ChatSessionId,
                 Role = "user",
-                Content = userMessage ?? string.Empty,
+                Content = normalizedUserMsg,
                 UsedAiModel = false,
                 CreatedAt = now
-            });
+            };
 
-            db.ChatMessages.Add(new ChatMessage
+            var assistantEntity = new ChatMessage
             {
                 ChatSessionId = session.ChatSessionId,
                 Role = "assistant",
@@ -952,10 +1092,18 @@ public class ChatbotService : IChatbotService
                 DataSourcesJson = response.DataSourcesUsed.Count > 0 ? JsonSerializer.Serialize(response.DataSourcesUsed, JsonOptions) : null,
                 ActionsJson = response.Actions.Count > 0 ? JsonSerializer.Serialize(response.Actions, JsonOptions) : null,
                 CreatedAt = now.AddMilliseconds(1)
-            });
+            };
 
-            session.LastMessageAt = now;
+            db.ChatMessages.Add(userEntity);
+            db.ChatMessages.Add(assistantEntity);
+
+            session.LastMessageAt = assistantEntity.CreatedAt;
             await db.SaveChangesAsync(cancellationToken);
+
+            response.UserMessageId = userEntity.ChatMessageId;
+            response.AssistantMessageId = assistantEntity.ChatMessageId;
+            response.UserCreatedAt = EnsureUtc(userEntity.CreatedAt);
+            response.AssistantCreatedAt = EnsureUtc(assistantEntity.CreatedAt);
         }
         catch (Exception ex)
         {

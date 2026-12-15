@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { X } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
 import { Button } from '../../../../components/common/Button';
+import { Modal } from '../../../../components/modals/Modal';
+import { SearchableSelect } from './SearchableSelect';
 import { IngredientMultiSelectDropdown } from './IngredientMultiSelectDropdown';
 
 export const SupplierModal = ({
@@ -86,171 +87,164 @@ export const SupplierModal = ({
     }
   };
 
+  const fieldLabelStyle = {
+    display: 'block',
+    fontSize: '12px',
+    fontWeight: 600,
+    color: 'var(--text-primary)',
+    marginBottom: '4px'
+  };
+
+  const inputStyle = {
+    width: '100%',
+    height: '34px',
+    padding: '0 10px',
+    fontSize: '12.5px',
+    border: '1px solid var(--border-color)',
+    borderRadius: 'var(--border-radius-md)',
+    backgroundColor: 'var(--bg-surface)',
+    color: 'var(--text-primary)',
+    boxSizing: 'border-box'
+  };
+
   return (
-    <div style={{
-      position: 'fixed',
-      inset: 0,
-      backgroundColor: 'rgba(15, 23, 42, 0.6)',
-      backdropFilter: 'blur(3px)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 1500,
-      padding: '16px'
-    }}>
-      <div style={{
-        backgroundColor: 'var(--modal-bg)',
-        color: 'var(--text-primary)',
-        border: '1px solid var(--border-color)',
-        borderRadius: 'var(--border-radius-xl)',
-        maxWidth: '500px',
-        width: '100%',
-        boxShadow: 'var(--shadow-modal)',
-        overflow: 'hidden'
-      }}>
-        <div style={{
-          padding: '16px 20px',
-          borderBottom: '1px solid var(--border-color)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between'
-        }}>
-          <div>
-            <h3 style={{ fontSize: '16px', fontWeight: 700, margin: 0, color: 'var(--text-primary)' }}>
-              {isEdit ? 'Edit Vendor / Supplier' : 'Register Vendor / Supplier'}
-            </h3>
-            <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '2px 0 0 0' }}>
-              {isEdit ? 'Update existing supplier fields and raw material mappings.' : 'Add a trusted kitchen raw material supplier.'}
-            </p>
-          </div>
-          <button type="button" onClick={handleClose} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}>
-            <X size={18} />
-          </button>
+    <Modal
+      isOpen={isOpen}
+      onClose={handleClose}
+      respectNavbar
+      maxWidth="480px"
+      title={isEdit ? 'Edit Vendor / Supplier' : 'Register Vendor / Supplier'}
+      subtitle={
+        isEdit
+          ? 'Update existing supplier fields and raw material mappings.'
+          : 'Add a trusted kitchen raw material supplier.'
+      }
+      footer={
+        <>
+          <Button variant="secondary" onClick={handleClose} type="button" disabled={loading}>
+            Cancel
+          </Button>
+          <Button variant="primary" type="submit" form="supplier-modal-form" loading={loading}>
+            {isEdit ? 'Save Changes' : 'Register Supplier'}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="supplier-modal-form"
+        onSubmit={handleSubmit}
+        style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
+      >
+        <div>
+          <label style={fieldLabelStyle}>
+            Company / Vendor Name *
+          </label>
+          <input
+            type="text"
+            value={formData.name}
+            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+            placeholder="e.g. Amul Dairy Cooperative"
+            style={inputStyle}
+          />
         </div>
 
-        <form onSubmit={handleSubmit} style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '10px' }}>
           <div>
-            <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '4px' }}>
-              Company / Vendor Name *
+            <label style={fieldLabelStyle}>
+              Contact Person
             </label>
             <input
               type="text"
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              placeholder="e.g. Amul Dairy Cooperative"
-              style={{ width: '100%', height: '36px', padding: '0 8px', fontSize: '13px', border: '1px solid var(--border-color)', borderRadius: 'var(--border-radius-md)' }}
-            />
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '4px' }}>
-                Contact Person
-              </label>
-              <input
-                type="text"
-                value={formData.contactPerson}
-                onChange={(e) => setFormData({ ...formData, contactPerson: e.target.value })}
-                placeholder="e.g. Suresh Patel"
-                style={{ width: '100%', height: '36px', padding: '0 8px', fontSize: '13px', border: '1px solid var(--border-color)', borderRadius: 'var(--border-radius-md)' }}
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '4px' }}>
-                Phone Number *
-              </label>
-              <input
-                type="text"
-                value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                placeholder="e.g. +91 98250 44332"
-                style={{ width: '100%', height: '36px', padding: '0 8px', fontSize: '13px', border: '1px solid var(--border-color)', borderRadius: 'var(--border-radius-md)' }}
-              />
-            </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '12px' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '4px' }}>
-                Email Address
-              </label>
-              <input
-                type="email"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                placeholder="e.g. orders@supplier.com"
-                style={{ width: '100%', height: '36px', padding: '0 8px', fontSize: '13px', border: '1px solid var(--border-color)', borderRadius: 'var(--border-radius-md)', backgroundColor: 'var(--bg-surface)', color: 'var(--text-primary)' }}
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '4px' }}>
-                Status *
-              </label>
-              <select
-                value={formData.status}
-                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                style={{
-                  width: '100%',
-                  height: '36px',
-                  padding: '0 8px',
-                  fontSize: '13px',
-                  border: '1px solid var(--border-color)',
-                  borderRadius: 'var(--border-radius-md)',
-                  backgroundColor: 'var(--bg-surface)',
-                  color: 'var(--text-primary)',
-                  cursor: 'pointer'
-                }}
-              >
-                <option value="Active">Active</option>
-                <option value="Inactive">Inactive</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '4px' }}>
-              Supplied Categories / Ingredients
-            </label>
-            <IngredientMultiSelectDropdown
-              placeholder="Search or select supplied ingredients (e.g. Dairy, Milk, Rice...)"
-              selected={formData.suppliedCategories ? formData.suppliedCategories.split(',').map(s => s.trim()).filter(Boolean) : []}
-              onChange={(newSelected) => {
-                setFormData(prev => ({
-                  ...prev,
-                  suppliedCategories: newSelected.join(', ')
-                }));
-              }}
+              value={formData.contactPerson}
+              onChange={(e) => setFormData({ ...formData, contactPerson: e.target.value })}
+              placeholder="e.g. Suresh Patel"
+              style={inputStyle}
             />
           </div>
 
           <div>
-            <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '4px' }}>
-              Physical Address / Warehouse
+            <label style={fieldLabelStyle}>
+              Phone Number *
             </label>
-            <textarea
-              rows={2}
-              value={formData.address}
-              onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-              placeholder="e.g. GIDC Industrial Estate, Anand, Gujarat"
-              style={{ width: '100%', padding: '8px', fontSize: '13px', border: '1px solid var(--border-color)', borderRadius: 'var(--border-radius-md)' }}
+            <input
+              type="text"
+              value={formData.phone}
+              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+              placeholder="e.g. +91 98250 44332"
+              style={inputStyle}
+            />
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '10px' }}>
+          <div>
+            <label style={fieldLabelStyle}>
+              Email Address
+            </label>
+            <input
+              type="email"
+              value={formData.email}
+              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+              placeholder="e.g. orders@supplier.com"
+              style={inputStyle}
             />
           </div>
 
-          {error && <div style={{ fontSize: '11.5px', color: 'var(--color-danger)' }}>{error}</div>}
-
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '12px', borderTop: '1px solid var(--border-color)', paddingTop: '14px' }}>
-            <Button variant="secondary" onClick={handleClose} type="button" disabled={loading}>
-              Cancel
-            </Button>
-            <Button variant="primary" type="submit" loading={loading}>
-              {isEdit ? 'Save Changes' : 'Register Supplier'}
-            </Button>
+          <div>
+            <label style={fieldLabelStyle}>
+              Status *
+            </label>
+            <SearchableSelect
+              options={['Active', 'Inactive']}
+              value={formData.status}
+              onChange={(val) => setFormData({ ...formData, status: val })}
+              searchPlaceholder="Search status..."
+            />
           </div>
-        </form>
-      </div>
-    </div>
+        </div>
+
+        <div>
+          <label style={fieldLabelStyle}>
+            Supplied Categories / Ingredients
+          </label>
+          <IngredientMultiSelectDropdown
+            placeholder="Search or select supplied ingredients (e.g. Dairy, Milk, Rice...)"
+            selected={formData.suppliedCategories ? formData.suppliedCategories.split(',').map(s => s.trim()).filter(Boolean) : []}
+            onChange={(newSelected) => {
+              setFormData(prev => ({
+                ...prev,
+                suppliedCategories: newSelected.join(', ')
+              }));
+            }}
+          />
+        </div>
+
+        <div>
+          <label style={fieldLabelStyle}>
+            Physical Address / Warehouse
+          </label>
+          <textarea
+            rows={2}
+            value={formData.address}
+            onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+            placeholder="e.g. GIDC Industrial Estate, Anand, Gujarat"
+            style={{
+              width: '100%',
+              padding: '7px 10px',
+              fontSize: '12.5px',
+              border: '1px solid var(--border-color)',
+              borderRadius: 'var(--border-radius-md)',
+              backgroundColor: 'var(--bg-surface)',
+              color: 'var(--text-primary)',
+              resize: 'vertical',
+              boxSizing: 'border-box'
+            }}
+          />
+        </div>
+
+        {error && <div style={{ fontSize: '11.5px', color: 'var(--color-danger)' }}>{error}</div>}
+      </form>
+    </Modal>
   );
 };
 
