@@ -67,8 +67,25 @@ export const ConfirmReceiptModal = ({
       title="Confirm Stock Inward"
       subtitle="Verify received delivery from Central Warehouse"
       maxWidth="480px"
+      respectNavbar
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={loading}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form="confirm-stock-inward-form"
+            variant="primary"
+            icon={CheckCircle2}
+            loading={loading}
+          >
+            Confirm &amp; Inward to Kitchen
+          </Button>
+        </>
+      }
     >
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      <form id="confirm-stock-inward-form" onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {error && (
           <div className={styles.errorBanner} role="alert">
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -175,15 +192,6 @@ export const ConfirmReceiptModal = ({
           <span>
             Confirming will add <strong>+{enteredQty} {unitLabel}</strong> to your kitchen stock and log an inward entry in the Stock Ledger.
           </span>
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', paddingTop: '8px', borderTop: '1px solid var(--border-color)' }}>
-          <Button variant="secondary" onClick={onClose} disabled={loading}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" icon={CheckCircle2} loading={loading}>
-            Confirm &amp; Inward to Kitchen
-          </Button>
         </div>
       </form>
     </Modal>

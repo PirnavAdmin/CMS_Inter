@@ -121,6 +121,7 @@ export const StaffDashboardPage = () => {
     stockRequests,
     lowStockItems,
     outOfStockItems,
+    trackedExpiryItems = [],
     expiringItems,
     loading: inventoryLoading,
     error: inventoryError,
@@ -326,7 +327,7 @@ export const StaffDashboardPage = () => {
     [sortedRequisitions]
   );
 
-  // 4. Expiry Tracking (urgent & latest batches matching StaffExpiryTrackingPage)
+  // 4. Expiry Tracking (urgent & tracked batches matching StaffExpiryTrackingPage)
   const expirySummaryCounts = useMemo(
     () => ({
       expired: expiringItems.filter((item) => item.urgencyTag === 'expired').length,
@@ -336,7 +337,8 @@ export const StaffDashboardPage = () => {
     [expiringItems]
   );
 
-  const latestExpiringItems = useMemo(() => expiringItems.slice(0, 3), [expiringItems]);
+  const previewExpiryPool = expiringItems.length > 0 ? expiringItems : trackedExpiryItems;
+  const latestExpiringItems = useMemo(() => previewExpiryPool.slice(0, 3), [previewExpiryPool]);
 
   // 5. My Attendance (Current Month metrics, donut breakdown, shift timing & check-in status)
   const myAttendanceSummary = useMemo(() => {
@@ -894,7 +896,7 @@ export const StaffDashboardPage = () => {
           </div>
 
           <div className={styles.dashCardBody}>
-            {inventoryLoading && expiringItems.length === 0 ? (
+            {inventoryLoading && previewExpiryPool.length === 0 ? (
               <div className={styles.dashCardState}>
                 <span>Loading expiry tracking...</span>
               </div>
@@ -948,7 +950,9 @@ export const StaffDashboardPage = () => {
                           className={`${styles.dashTag} ${
                             item.urgencyTag === 'expired' || item.urgencyTag === 'today'
                               ? styles.dashTagDanger
-                              : styles.dashTagWarning
+                              : item.daysToExpiry <= 7
+                                ? styles.dashTagWarning
+                                : styles.dashTagSuccess
                           }`}
                         >
                           {item.urgencyTag === 'expired'
@@ -967,9 +971,9 @@ export const StaffDashboardPage = () => {
 
           <div className={styles.dashCardFooter}>
             <span>
-              {expiringItems.length > 3
-                ? `Showing top 3 of ${expiringItems.length} batches`
-                : `${expiringItems.length} tracked batch${expiringItems.length === 1 ? '' : 'es'}`}
+              {trackedExpiryItems.length > 3
+                ? `Showing top 3 of ${trackedExpiryItems.length} batches`
+                : `${trackedExpiryItems.length} tracked batch${trackedExpiryItems.length === 1 ? '' : 'es'}`}
             </span>
             <Link className={styles.dashCardFooterLink} to="/canteen-staff-dashboard/inventory/expiry">
               Open Expiry Tracking <ArrowRight size={11} />

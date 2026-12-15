@@ -49,29 +49,36 @@ export const StaffStockRequestHistoryPage = () => {
     {
       key: 'id',
       header: 'Req ID',
-      render: (val, req) => (
-        <div>
-          <code style={{
-            backgroundColor: 'var(--bg-muted)',
-            padding: '2px 6px',
-            borderRadius: '4px',
-            fontSize: '11.5px',
-            fontWeight: 700,
-            color: 'var(--color-primary)'
-          }}>
-            REQ-{val}
-          </code>
-          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-            {req.createdAt ? formatDate(req.createdAt) : '—'}
+      width: '145px',
+      render: (val, req) => {
+        const rawCode = String(val || req.requestId || '—').trim();
+        const displayCode = /^REQ-/i.test(rawCode) || rawCode === '—' ? rawCode : `REQ-${rawCode}`;
+        return (
+          <div style={{ whiteSpace: 'nowrap' }}>
+            <code style={{
+              display: 'inline-block',
+              whiteSpace: 'nowrap',
+              backgroundColor: 'var(--bg-muted)',
+              padding: '2px 6px',
+              borderRadius: '4px',
+              fontSize: '11.5px',
+              fontWeight: 700,
+              color: 'var(--color-primary)'
+            }}>
+              {displayCode}
+            </code>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+              {req.createdAt ? formatDate(req.createdAt) : '—'}
+            </div>
           </div>
-        </div>
-      )
+        );
+      }
     },
     {
       key: 'itemName',
       header: 'Requested Item',
       render: (val, req) => (
-        <div>
+        <div style={{ minWidth: '170px' }}>
           <strong style={{ color: 'var(--text-primary)', display: 'block' }}>{val}</strong>
           <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
             {req.itemCode} • {req.category}
@@ -82,20 +89,26 @@ export const StaffStockRequestHistoryPage = () => {
     {
       key: 'requestedQuantity',
       header: 'Qty & Unit',
+      width: '110px',
       align: 'right',
       render: (val, req) => (
-        <strong>{val} {req.unit}</strong>
+        <strong style={{ whiteSpace: 'nowrap' }}>{val} {req.unit}</strong>
       )
     },
     {
       key: 'urgency',
       header: 'Urgency',
+      width: '96px',
       align: 'center',
       render: (val) => {
         const isEmergency = String(val).toLowerCase() === 'emergency';
         const isHigh = String(val).toLowerCase() === 'high' || String(val).toLowerCase() === 'urgent';
         return (
           <span style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            whiteSpace: 'nowrap',
             fontSize: '11px',
             fontWeight: 600,
             padding: '2px 8px',
@@ -112,6 +125,7 @@ export const StaffStockRequestHistoryPage = () => {
     {
       key: 'status',
       header: 'Admin Status',
+      width: '145px',
       align: 'center',
       render: (val) => <StatusBadge status={val} size="sm" />
     },
@@ -127,6 +141,7 @@ export const StaffStockRequestHistoryPage = () => {
     {
       key: 'actions',
       header: 'Action',
+      width: '140px',
       align: 'right',
       render: (_, req) => {
         const s = String(req.status || '').toLowerCase();
@@ -141,14 +156,14 @@ export const StaffStockRequestHistoryPage = () => {
               icon={PackageCheck}
               loading={actionLoadingId === req.id}
               onClick={() => handleMarkReceived(req.id)}
-              style={{ backgroundColor: 'var(--color-success)', borderColor: 'var(--color-success)' }}
+              style={{ backgroundColor: 'var(--color-success)', borderColor: 'var(--color-success)', whiteSpace: 'nowrap' }}
             >
               Mark Received
             </Button>
           );
         }
         return (
-          <span style={{ fontSize: '12px', color: isDone ? 'var(--color-success-text)' : 'var(--text-muted)', fontWeight: 500 }}>
+          <span style={{ fontSize: '12px', color: isDone ? 'var(--color-success-text)' : 'var(--text-muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>
             {isDone ? 'Received ✓' : 'Awaiting Admin'}
           </span>
         );

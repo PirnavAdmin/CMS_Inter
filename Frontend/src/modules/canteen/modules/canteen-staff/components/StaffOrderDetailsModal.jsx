@@ -60,6 +60,7 @@ export const StaffOrderDetailsModal = ({
       title={`Order #${resolvedId} (${token || 'Token'})`}
       subtitle={[outletName, orderType].filter(Boolean).join(' • ')}
       maxWidth="720px"
+      respectNavbar
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
         {/* Status Strip */}
