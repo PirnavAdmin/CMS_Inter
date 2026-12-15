@@ -636,6 +636,15 @@ WHERE r.`RoleName` IN ('Canteen Chef', 'Canteen Staff')
     'staff.records.profile.view', 'staff.records.profile.edit'
   );
 
+INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)
+SELECT r.`RoleId`, p.`PermissionId`
+FROM `Roles` r
+CROSS JOIN `Permissions` p
+WHERE r.`RoleName` IN ('Canteen Chef', 'Canteen Staff')
+  AND LOWER(p.`SubModule`) = 'settings'
+  AND LOWER(p.`Action`) IN ('view', 'edit')
+  AND COALESCE(p.`ScreenCode`, '') = '';
+
 -- Student (5) & Faculty (4): Ordering + Feedback
 INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)
 SELECT r.`RoleId`, p.`PermissionId`
@@ -695,6 +704,7 @@ CROSS JOIN (
     UNION ALL SELECT 'staff-reimbursements', 'Staff Reimbursements'
     UNION ALL SELECT 'holiday-management', 'Holiday Management'
     UNION ALL SELECT 'my-profile', 'My Profile'
+    UNION ALL SELECT 'settings', 'Settings'
 ) m
 WHERE r.`RoleName` IN ('Canteen Chef', 'Canteen Staff');
 

@@ -24,7 +24,7 @@ export default function StudentPortalRoutes() {
         <Route index element={<StudentDashboard />} />
         <Route path="profile" element={<ProtectedRoute requiredModule="profile"><StudentProfile /></ProtectedRoute>} />
         <Route path="timetable" element={<ProtectedRoute requiredModule="timetable"><StudentTimetable /></ProtectedRoute>} />
-        <Route path="syllabus" element={<StudentSyllabus />} />
+        <Route path="syllabus" element={<ProtectedRoute requiredModule="subject-management"><StudentSyllabus /></ProtectedRoute>} />
         <Route path="attendance" element={<ProtectedRoute requiredModule="attendance"><StudentAttendance /></ProtectedRoute>} />
         <Route path="examinations" element={<ProtectedRoute requiredModule="examinations"><StudentExaminations /></ProtectedRoute>} />
         <Route path="question-papers" element={<ProtectedRoute requiredModule="examinations"><StudentQuestionPapers /></ProtectedRoute>} />

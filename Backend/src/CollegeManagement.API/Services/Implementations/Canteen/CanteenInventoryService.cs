@@ -30,6 +30,12 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             return items.Select(MapToItemDto).ToList();
         }
 
+        public async Task<InventoryItemDto?> GetItemByIdAsync(int id, int campusId)
+        {
+            var item = await _repository.GetItemByIdAsync(id, campusId);
+            return item == null ? null : MapToItemDto(item);
+        }
+
         public async Task<InventoryItemDto> CreateItemAsync(CreateInventoryItemDto dto, int campusId, string performedBy)
         {
             var isCentral = string.Equals(dto.StoreType, "CentralWarehouse", StringComparison.OrdinalIgnoreCase) ||
@@ -716,6 +722,12 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
         {
             var list = await _repository.GetStockRequestsAsync(campusId, outletId, status);
             return list.Select(MapToStockRequestDto).ToList();
+        }
+
+        public async Task<StockRequestDto?> GetStockRequestByIdAsync(string id, int campusId)
+        {
+            var req = await _repository.GetStockRequestByIdAsync(id, campusId);
+            return req == null ? null : MapToStockRequestDto(req);
         }
 
         public async Task<StockRequestDto> CreateStockRequestAsync(CreateStockRequestDto dto, int campusId, string requestedBy)
