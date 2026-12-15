@@ -29,7 +29,7 @@ const ROUTE_HEADERS = [
   { prefix: '/cashier-dashboard/holidays', title: 'Holidays', subtitle: 'View published academic and institutional holidays' },
   { prefix: '/cashier-dashboard/academic-calendar', title: 'Academic Calendar', subtitle: 'View published campus events, staff schedules, and holidays' },
   { prefix: '/cashier-dashboard/profile', title: 'My Profile', subtitle: 'View and manage your staff profile and documents' },
-  { prefix: '/cashier-dashboard/settings', title: 'Settings', subtitle: 'Manage your account, profile settings, password, and general preferences.' },
+  { prefix: '/cashier-dashboard/settings', title: 'Settings', subtitle: 'Manage your account, profile settings, and password.' },
 ];
 
 export default function CashierPortalRoutes() {
