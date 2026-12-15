@@ -25,6 +25,9 @@ const MODULE_ALIASES = Object.freeze({
   "course-management": "group-management",
   "examinations": "examination",
   "examination": "examination",
+  "question-papers": "examination",
+  "questionpapers": "examination",
+  "student-question-papers": "examination",
   "my-profile": "profile",
   "my profile": "profile",
   "profile": "profile",
@@ -37,6 +40,8 @@ const MODULE_ALIASES = Object.freeze({
   "parent-children": "student-management",
   "parent-attendance": "attendance",
   "parent-academics-results": "results",
+  "parent-syllabus": "subject-management",
+  "syllabus": "subject-management",
   "parent-examinations": "examination",
   "parent-fees-payments": "fee-management",
   "parent-timetable": "timetable",
@@ -321,13 +326,21 @@ export const toPermissionMap = (permissions = []) => {
     map["examinations"] = map["examination"];
     map["examduties"] = map["examination"];
     map["exam-duties"] = map["examination"];
+    map["question-papers"] = map["examination"];
+    map["questionpapers"] = map["examination"];
+    map["student-question-papers"] = map["examination"];
   } else if (map["examinations"]) {
     map["examination"] = map["examinations"];
     map["examduties"] = map["examinations"];
     map["exam-duties"] = map["examinations"];
+    map["question-papers"] = map["examinations"];
+    map["questionpapers"] = map["examinations"];
+    map["student-question-papers"] = map["examinations"];
   }
   if (map["subject-management"]) {
     map["classes"] = map["subject-management"];
+    map["syllabus"] = map["subject-management"];
+    map["parent-syllabus"] = map["subject-management"];
   }
   if (map["hostel-management"]) {
     ["warden-rooms-beds", "warden-student-allocations", "warden-hostel-attendance", "warden-outpass-leaves", "warden-resident-students", "warden-hostel-reports"].forEach((k) => { map[k] = map["hostel-management"]; });
