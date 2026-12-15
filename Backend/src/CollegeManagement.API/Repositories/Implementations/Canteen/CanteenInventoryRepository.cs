@@ -34,8 +34,97 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             {
                 query = query.Where(i => i.OutletId == outletId.Value && i.StoreType != "CentralWarehouse");
             }
+            else if (!string.IsNullOrWhiteSpace(storeType) && storeType.Equals("KitchenOutlet", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(i => i.StoreType != "CentralWarehouse" && i.OutletId != null);
+            }
 
-            return await query.OrderBy(i => i.IngredientName).AsNoTracking().ToListAsync();
+            var result = await query.OrderBy(i => i.IngredientName).AsNoTracking().ToListAsync();
+
+            var hasDuplicates = result
+                .GroupBy(i => new
+                {
+                    Scope = (i.WarehouseId != null || i.StoreType == "CentralWarehouse" || i.OutletId == null)
+                        ? "CENTRAL"
+                        : $"OUTLET_{i.OutletId}",
+                    Name = (i.IngredientName ?? string.Empty).Trim().ToLowerInvariant()
+                })
+                .Any(g => g.Count() > 1);
+
+            if (hasDuplicates)
+            {
+                await MergeDuplicateItemsAsync(campusId);
+                result = await query.OrderBy(i => i.IngredientName).AsNoTracking().ToListAsync();
+            }
+
+            return result;
+        }
+
+        private async Task MergeDuplicateItemsAsync(int campusId)
+        {
+            var allCampusItems = await _dbContext.CanteenInventoryItems
+                .Where(i => i.CampusId == campusId)
+                .OrderBy(i => i.ItemId)
+                .ToListAsync();
+
+            var duplicateGroups = allCampusItems
+                .GroupBy(i => new
+                {
+                    Scope = (i.WarehouseId != null || i.StoreType == "CentralWarehouse" || i.OutletId == null)
+                        ? "CENTRAL"
+                        : $"OUTLET_{i.OutletId}",
+                    Name = (i.IngredientName ?? string.Empty).Trim().ToLowerInvariant()
+                })
+                .Where(g => g.Count() > 1)
+                .ToList();
+
+            if (duplicateGroups.Count == 0) return;
+
+            foreach (var group in duplicateGroups)
+            {
+                var ordered = group.OrderBy(i => i.ItemId).ToList();
+                var primary = ordered[0];
+                var duplicates = ordered.Skip(1).ToList();
+                var dupIds = duplicates.Select(d => d.ItemId).ToList();
+
+                primary.IngredientName = primary.IngredientName.Trim();
+                primary.AvailableQuantity += duplicates.Sum(d => d.AvailableQuantity);
+                primary.ReorderLevel = Math.Max(primary.ReorderLevel, duplicates.Max(d => d.ReorderLevel));
+
+                var latestCost = ordered.LastOrDefault(d => d.CostPerUnit > 0)?.CostPerUnit;
+                if (latestCost.HasValue) primary.CostPerUnit = latestCost.Value;
+
+                var latestBatch = ordered.LastOrDefault(d => !string.IsNullOrWhiteSpace(d.BatchNumber))?.BatchNumber;
+                if (!string.IsNullOrWhiteSpace(latestBatch)) primary.BatchNumber = latestBatch;
+
+                var latestExpiry = ordered.LastOrDefault(d => d.ExpiryDate.HasValue)?.ExpiryDate;
+                if (latestExpiry.HasValue) primary.ExpiryDate = latestExpiry;
+
+                primary.Status = primary.AvailableQuantity <= 0
+                    ? "Out of Stock"
+                    : (primary.AvailableQuantity <= primary.ReorderLevel ? "Low Stock" : "In Stock");
+                primary.UpdatedAt = DateTime.UtcNow;
+
+                var movements = await _dbContext.CanteenStockMovements
+                    .Where(m => dupIds.Contains(m.ItemId))
+                    .ToListAsync();
+                foreach (var mov in movements)
+                {
+                    mov.ItemId = primary.ItemId;
+                }
+
+                var requests = await _dbContext.CanteenStockRequests
+                    .Where(r => r.ItemId.HasValue && dupIds.Contains(r.ItemId.Value))
+                    .ToListAsync();
+                foreach (var req in requests)
+                {
+                    req.ItemId = primary.ItemId;
+                }
+
+                _dbContext.CanteenInventoryItems.RemoveRange(duplicates);
+            }
+
+            await _dbContext.SaveChangesAsync();
         }
 
         public async Task<CanteenInventoryItem?> GetItemByIdAsync(int id, int campusId)
@@ -195,6 +284,10 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             else if (outletId.HasValue && outletId.Value > 0)
             {
                 query = query.Where(m => m.Item!.OutletId == outletId.Value && m.Item.StoreType != "CentralWarehouse");
+            }
+            else if (!string.IsNullOrWhiteSpace(storeType) && storeType.Equals("KitchenOutlet", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(m => m.Item!.StoreType != "CentralWarehouse" && m.Item.OutletId != null);
             }
 
             return await query.OrderByDescending(m => m.DateTime).AsNoTracking().ToListAsync();

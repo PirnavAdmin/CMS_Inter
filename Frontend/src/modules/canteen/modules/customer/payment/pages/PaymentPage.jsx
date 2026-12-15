@@ -1,6 +1,6 @@
 import { customerCanteenPath } from '@/modules/canteen/utils/canteenPortalPaths.js';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../../../app/providers/AuthProvider';
 import { useCart } from '../../cart/hooks/useCart';
 import { customerOrderService } from '../../orders/services/customerOrderService';
@@ -11,7 +11,7 @@ import { Card } from '../../../../components/common/Card';
 import { Button } from '../../../../components/common/Button';
 import { DynamicQrCode } from '../../../../components/common/DynamicQrCode';
 import { buildUpiIntentUri } from '../../../../utils/upiHelpers';
-import { apiClient } from '../../../../services/api/apiClient';
+import { apiClient, API_ENDPOINTS } from '../../../../services/api';
 import {
   QrCode,
   Banknote,
@@ -62,6 +62,7 @@ export const PaymentPage = () => {
   const [walletInfo, setWalletInfo] = useState(null);
 
   const pollingRef = useRef(null);
+  const location = useLocation();
 
   // Customer identity resolution
   const rawRole = user?.role || user?.roleCode || user?.userType || 'Student';
@@ -176,9 +177,7 @@ export const PaymentPage = () => {
       setErrorMessage(null);
       const formData = new FormData();
       formData.append('file', file);
-      const res = await apiClient.post('/media/upload?folder=payments', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
+      const res = await apiClient.post(`${API_ENDPOINTS.MEDIA.UPLOAD}?folder=payments`, formData);
       const uploadedUrl = res?.data?.data?.fileUrl || res?.data?.fileUrl || res?.fileUrl;
       setScreenshotUrl(uploadedUrl || preview);
     } catch (err) {

@@ -34,9 +34,8 @@ export default function CashierReportsPage() {
       return oid != null ? String(oid) : '';
     }
     if (user?.outletId) return String(user.outletId);
-    const current = canteens?.[0];
-    return current ? String(current.outletId || current.id) : '';
-  }, [myAssignedOutletLoaded, myAssignedOutlet, user?.outletId, canteens]);
+    return '';
+  }, [myAssignedOutletLoaded, myAssignedOutlet, user?.outletId]);
 
   const academicYearId = selectedAcademicYear?.id ?? selectedAcademicYear?.academicYearId ?? null;
 

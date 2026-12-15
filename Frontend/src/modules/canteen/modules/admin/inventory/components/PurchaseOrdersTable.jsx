@@ -9,6 +9,7 @@ export const PurchaseOrdersTable = ({
   loading = false,
   actionLoadingId = null,
   onUpdateStatus,
+  onOpenReceive,
   footer
 }) => {
   const columns = [
@@ -73,15 +74,23 @@ export const PurchaseOrdersTable = ({
           {items?.map((it, i) => {
             const name = it.ingredientName || it.name || 'Item';
             const qty = it.qty || it.quantity || 1;
+            const recQty = it.receivedQty;
             const unit = it.unit || 'units';
             const price = it.unitPrice || it.price || 0;
             return (
               <div
                 key={i}
-                title={`${name}: ${qty} ${unit} @ ₹${price}`}
+                title={`${name}: ${qty} ${unit} @ ₹${price}${recQty != null ? ` (Received: ${recQty} ${unit})` : ''}`}
                 style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
               >
-                {name}: {qty} {unit} @ ₹{price}
+                {name}: {recQty !== null && recQty !== undefined && Number(recQty) !== Number(qty)
+                  ? `${recQty}/${qty}`
+                  : qty} {unit} @ ₹{price}
+                {recQty !== null && recQty !== undefined && (
+                  <span style={{ marginLeft: '4px', color: recQty >= qty ? 'var(--color-success)' : 'var(--color-warning-text, #b45309)', fontWeight: 600 }}>
+                    (Rec: {recQty})
+                  </span>
+                )}
               </div>
             );
           })}
@@ -111,7 +120,7 @@ export const PurchaseOrdersTable = ({
       width: '88px',
       render: (_, row) => {
         const canApprove = row.status === 'Submitted';
-        const canReceive = row.status === 'Approved' || row.status === 'Submitted';
+        const canReceive = row.status === 'Approved' || row.status === 'Submitted' || row.status === 'Partially Received';
         const canCancel = row.status !== 'Received' && row.status !== 'Cancelled';
 
         if (!canApprove && !canReceive && !canCancel) {
@@ -154,7 +163,7 @@ export const PurchaseOrdersTable = ({
               <button
                 type="button"
                 disabled={isRowLoading}
-                onClick={() => onUpdateStatus(row.id, 'Received')}
+                onClick={() => (onOpenReceive ? onOpenReceive(row) : onUpdateStatus(row.id, 'Received'))}
                 style={{
                   background: 'var(--color-success-bg)',
                   border: '1px solid var(--color-success-border)',

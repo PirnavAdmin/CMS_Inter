@@ -226,29 +226,10 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
 
         public async Task<CanteenOrder> UpdateAsync(CanteenOrder order)
         {
-            try
-            {
-                using var connection = _connectionFactory.CreateConnection();
-                await connection.ExecuteAsync(
-                    "sp_Canteen_UpdateOrderStatus",
-                    new
-                    {
-                        p_OrderId = order.OrderId,
-                        p_Status = order.Status,
-                        p_CancellationReason = order.CancellationReason
-                    },
-                    commandType: CommandType.StoredProcedure);
-
-                order.UpdatedAt = DateTime.UtcNow;
-                return order;
-            }
-            catch
-            {
-                order.UpdatedAt = DateTime.UtcNow;
-                _dbContext.CanteenOrders.Update(order);
-                await _dbContext.SaveChangesAsync();
-                return order;
-            }
+            order.UpdatedAt = DateTime.UtcNow;
+            _dbContext.CanteenOrders.Update(order);
+            await _dbContext.SaveChangesAsync();
+            return order;
         }
 
         public async Task<bool> UpdatePaymentTransactionAsync(CanteenPaymentTransaction payment)
@@ -294,7 +275,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                     .Include(o => o.Items)
                     .Include(o => o.Timeline)
                     .Include(o => o.Payments)
-                    .FirstOrDefaultAsync(o => o.OrderId == id && (campusId <= 0 || o.CampusId == campusId));
+                    .FirstOrDefaultAsync(o => o.OrderId == id && o.CampusId == campusId);
 
                 if (order == null) return false;
 
@@ -306,7 +287,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             {
                 using var connection = _connectionFactory.CreateConnection();
                 var rows = await connection.ExecuteAsync(
-                    "DELETE FROM Orders WHERE OrderId = @Id AND (@CampusId <= 0 OR CampusId = @CampusId);",
+                    "DELETE FROM CanteenOrders WHERE OrderId = @Id AND CampusId = @CampusId;",
                     new { Id = id, CampusId = campusId });
                 return rows > 0;
             }

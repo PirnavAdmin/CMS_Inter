@@ -13,6 +13,7 @@ namespace CollegeManagement.API.Services.Interfaces.Canteen
         Task<IEnumerable<PurchaseOrderDto>> GetPurchaseOrdersAsync(int campusId, int? outletId = null, string? storeType = null);
         Task<PurchaseOrderDto> CreatePurchaseOrderAsync(CreatePurchaseOrderDto dto, int campusId, string performedBy);
         Task<PurchaseOrderDto> UpdatePurchaseOrderStatusAsync(int id, string status, int campusId, string performedBy);
+        Task<PurchaseOrderDto> ReceivePurchaseOrderAsync(int id, ReceivePurchaseOrderDto dto, int campusId, string performedBy);
         Task<IEnumerable<SupplierDto>> GetSuppliersAsync(int campusId);
         Task<SupplierDto> CreateSupplierAsync(CreateSupplierDto dto, int campusId, string performedBy);
         Task<SupplierDto?> UpdateSupplierAsync(int id, UpdateSupplierDto dto, int campusId, string performedBy);

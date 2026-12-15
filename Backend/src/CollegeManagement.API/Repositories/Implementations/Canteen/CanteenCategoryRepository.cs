@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using CollegeManagement.API.Data;
 using CollegeManagement.API.Models.Canteen;
 using CollegeManagement.API.Repositories.Interfaces.Canteen;
@@ -88,7 +88,10 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             }
             catch
             {
-                return (0, 0);
+                var linkedItems = await _dbContext.CanteenMenuItems.CountAsync(m => m.CategoryId == categoryId);
+                var orders = await _dbContext.CanteenOrderItems
+                    .CountAsync(oi => _dbContext.CanteenMenuItems.Any(m => m.MenuItemId == oi.MenuItemId && m.CategoryId == categoryId));
+                return (linkedItems, orders);
             }
         }
 

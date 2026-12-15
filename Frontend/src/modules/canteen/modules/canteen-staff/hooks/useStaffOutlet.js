@@ -22,8 +22,8 @@ export const useStaffOutlet = () => {
     assignedOutletId != null && String(assignedOutletId).trim() !== '' && String(assignedOutletId) !== '0';
   const roleCombined = `${user?.roleCode || ''} ${user?.role || ''}`.toLowerCase();
   const isCanteenStaff =
-    ['CANTEEN_STAFF', 'CANTEEN_CHEF'].includes(String(user?.roleCode || '').toUpperCase()) ||
-    /canteen.?chef|canteen.?staff|\bchef\b/.test(roleCombined);
+    ['CANTEEN_STAFF', 'CANTEEN_CHEF', 'CASHIER', 'CANTEEN_CASHIER'].includes(String(user?.roleCode || '').toUpperCase()) ||
+    /canteen.?chef|canteen.?staff|\bchef\b|cashier|billing/.test(roleCombined);
   const isStaffRestricted = Boolean(
     isCanteenStaff ||
     (hasAssignedOutlet && user?.role && !String(user.role).toLowerCase().includes('admin') && !String(user.role).toLowerCase().includes('manager'))

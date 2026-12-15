@@ -165,6 +165,11 @@ export const inventoryService = {
     return response?.data ?? response;
   },
 
+  receivePO: async (id, receivePayload) => {
+    const response = await apiClient.post(API_ENDPOINTS.INVENTORY.PO_RECEIVE(id), receivePayload);
+    return response?.data ?? response;
+  },
+
   // Suppliers
   getSuppliers: async () => {
     const response = await apiClient.get(API_ENDPOINTS.INVENTORY.SUPPLIERS);
@@ -229,27 +234,20 @@ export const inventoryService = {
   },
 
   updateStockRequestStatus: async (id, status, notes = '') => {
-    try {
-      const response = await apiClient.patch(API_ENDPOINTS.INVENTORY.STOCK_REQUEST_BY_ID(id), { status, notes });
-      return response?.data ?? response;
-    } catch (err) {
-      return { id, status };
-    }
+    const response = await apiClient.patch(API_ENDPOINTS.INVENTORY.STOCK_REQUEST_BY_ID(id), { status, notes });
+    return response?.data ?? response;
   },
 
   dispatchStockRequest: async (id, data = {}) => {
-    try {
-      const response = await apiClient.patch(API_ENDPOINTS.INVENTORY.STOCK_REQUEST_DISPATCH(id), data);
-      return response?.data ?? response;
-    } catch (err) {
-      console.error('Failed to dispatch stock request:', err);
-      throw err;
-    }
+    const response = await apiClient.patch(API_ENDPOINTS.INVENTORY.STOCK_REQUEST_DISPATCH(id), data);
+    window.dispatchEvent(new CustomEvent('cms:stock_request_updated', { detail: { id, status: 'Dispatched', request: response?.data ?? response } }));
+    return response?.data ?? response;
   },
 
   rejectStockRequest: async (id, reason = '') => {
     try {
       const response = await apiClient.patch(API_ENDPOINTS.INVENTORY.STOCK_REQUEST_REJECT(id), { reason });
+      window.dispatchEvent(new CustomEvent('cms:stock_request_updated', { detail: { id, status: 'Rejected', request: response?.data ?? response } }));
       return response?.data ?? response;
     } catch (err) {
       console.warn('Reject endpoint failed, falling back to status update:', err?.message);
@@ -259,17 +257,16 @@ export const inventoryService = {
         adminNotes: reason,
         notes: reason
       });
+      window.dispatchEvent(new CustomEvent('cms:stock_request_updated', { detail: { id, status: 'Rejected', request: fallback?.data ?? fallback } }));
       return fallback?.data ?? fallback;
     }
   },
 
   markStockRequestReceived: async (id) => {
-    try {
-      const response = await apiClient.patch(API_ENDPOINTS.INVENTORY.STOCK_REQUEST_RECEIVED(id));
-      return response?.data ?? response;
-    } catch (err) {
-      return { id, status: 'Received' };
-    }
+    const response = await apiClient.patch(API_ENDPOINTS.INVENTORY.STOCK_REQUEST_RECEIVED(id));
+    window.dispatchEvent(new CustomEvent('cms:stock_request_updated', { detail: { id, status: 'Received', request: response?.data ?? response } }));
+    window.dispatchEvent(new CustomEvent('cms:inventory_updated', { detail: { id } }));
+    return response?.data ?? response;
   }
 };
 

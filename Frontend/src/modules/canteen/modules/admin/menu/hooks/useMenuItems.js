@@ -134,7 +134,7 @@ export const useMenuItems = (selectedOutlet = 'ALL', { skip = false } = {}) => {
     try {
       ensureActiveSession();
       const res = await menuService.deleteItem(id);
-      if (res.blockedByPolicy) {
+      if (res?.blockedByPolicy) {
         warning('Action Blocked by Institutional Policy', res.reason);
         return res;
       }
@@ -142,6 +142,10 @@ export const useMenuItems = (selectedOutlet = 'ALL', { skip = false } = {}) => {
       success('Item Deleted', 'Menu item permanently removed.');
       return res;
     } catch (err) {
+      if (err?.status === 409 || err?.response?.status === 409) {
+        warning('Action Blocked by Institutional Policy', err?.message || 'This menu item cannot be deleted because it has linked orders.');
+        return { blockedByPolicy: true, reason: err?.message };
+      }
       toastError('Deletion Failed', formatMenuActionError(err, 'delete menu items'));
       throw err;
     }
