@@ -62,6 +62,15 @@ class Program
             return;
         }
 
+        if (args.Length > 0 && args[0] == "DEPLOY_ACADEMIC_CALENDAR")
+        {
+            string apiRoot = args.Length > 1
+                ? args[1]
+                : Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "Backend/src/CollegeManagement.API"));
+            DBTest.DeployAcademicCalendarModule.Run(connStr, apiRoot);
+            return;
+        }
+
         string sql = args.Length > 0 ? string.Join(" ", args) : Console.In.ReadToEnd();
         if (string.IsNullOrWhiteSpace(sql))
         {

@@ -221,6 +221,8 @@ namespace CollegeManagement.API.Tests
                     BoardId = validBoardId,
                     AcademicYearId = validAyId,
                     Location = "Campus Auditorium Room 101",
+                    Audience = "Staff",
+                    StaffType = "Teaching Staff",
                     IsPublished = false,
                     CreatedBy = 1
                 };
@@ -228,32 +230,50 @@ namespace CollegeManagement.API.Tests
                 // 1. Create
                 var created = await calendarRepo.CreateAsync(newEvent);
                 createdEventId = created.EventId;
-                Console.WriteLine($"  Created Event ID: {created.EventId}, Title: '{created.Title}', BoardName: '{created.Board?.BoardName}'");
+                Console.WriteLine($"  Created Event ID: {created.EventId}, Title: '{created.Title}', Audience: '{created.Audience}', StaffType: '{created.StaffType}', BoardName: '{created.Board?.BoardName}'");
 
-                if (created.EventId <= 0 || string.IsNullOrEmpty(created.Board?.BoardName))
+                if (created.EventId <= 0 || string.IsNullOrEmpty(created.Board?.BoardName)
+                    || created.Audience != "Staff" || created.StaffType != "Teaching Staff")
                 {
-                    throw new Exception("CreateAsync failed to return populated ID or joined BoardName in 1 round trip.");
+                    throw new Exception("CreateAsync failed to persist/return populated ID, Audience, StaffType, or joined BoardName in 1 round trip.");
                 }
 
                 // 2. GetById
                 var fetched = await calendarRepo.GetByIdAsync(created.EventId);
-                if (fetched == null || fetched.Title != newEvent.Title)
+                if (fetched == null || fetched.Title != newEvent.Title || fetched.Audience != "Staff" || fetched.StaffType != "Teaching Staff")
                 {
-                    throw new Exception($"GetByIdAsync failed to fetch created event #{created.EventId}.");
+                    throw new Exception($"GetByIdAsync failed to fetch created event #{created.EventId} with Audience/StaffType.");
                 }
-                Console.WriteLine($"  GetById fetched: '{fetched.Title}' with AcademicYear: '{fetched.AcademicYear?.AcademicYearName}'");
+                Console.WriteLine($"  GetById fetched: '{fetched.Title}' with Audience='{fetched.Audience}', StaffType='{fetched.StaffType}', AcademicYear='{fetched.AcademicYear?.AcademicYearName}'");
 
-                // 3. Update
+                // 3. Update (Draft Staff/Teaching -> Draft Both/Non-Teaching Staff -> Draft Student)
                 fetched.Title = "Phase 5 Updated Event Title";
                 fetched.Location = "Advanced Lecture Theatre";
+                fetched.Audience = "Student";
+                fetched.StaffType = null;
                 fetched.UpdatedBy = 1;
 
                 var updated = await calendarRepo.UpdateAsync(fetched);
-                if (updated.Title != "Phase 5 Updated Event Title" || updated.Location != "Advanced Lecture Theatre")
+                if (updated.Title != "Phase 5 Updated Event Title"
+                    || updated.Location != "Advanced Lecture Theatre"
+                    || updated.Audience != "Student"
+                    || !string.IsNullOrEmpty(updated.StaffType))
                 {
-                    throw new Exception("UpdateAsync did not reflect updated fields.");
+                    throw new Exception($"UpdateAsync did not reflect updated fields/Audience/StaffType. Got Audience='{updated.Audience}', StaffType='{updated.StaffType}'.");
                 }
-                Console.WriteLine($"  UpdateAsync verified: '{updated.Title}', Location: '{updated.Location}'");
+                Console.WriteLine($"  UpdateAsync verified: '{updated.Title}', Audience='{updated.Audience}', StaffType='{updated.StaffType ?? "null"}'");
+
+                // Draft event must NOT appear when PublishedOnly = true
+                var (hiddenDrafts, _) = await calendarRepo.GetPagedEventsAsync(new AcademicCalendarFilterDto
+                {
+                    Search = "Phase 5 Updated Event Title",
+                    AudienceScope = "Student",
+                    PublishedOnly = true
+                });
+                if (hiddenDrafts.Any(e => e.EventId == created.EventId))
+                {
+                    throw new Exception("Draft event was returned even though PublishedOnly=true.");
+                }
 
                 // 4. Publish
                 var published = await calendarRepo.PublishAsync(created.EventId, 1);
@@ -262,6 +282,24 @@ namespace CollegeManagement.API.Tests
                     throw new Exception("PublishAsync failed to set status to Published.");
                 }
                 Console.WriteLine($"  PublishAsync verified: Status='{published.Status}', IsPublished={published.IsPublished}");
+
+                // Published Student-only event must appear for Student scope, NOT for Teaching/Non-Teaching scope
+                var (studentVisible, _) = await calendarRepo.GetPagedEventsAsync(new AcademicCalendarFilterDto
+                {
+                    Search = "Phase 5 Updated Event Title",
+                    AudienceScope = "Student",
+                    PublishedOnly = true
+                });
+                var (staffHidden, _) = await calendarRepo.GetPagedEventsAsync(new AcademicCalendarFilterDto
+                {
+                    Search = "Phase 5 Updated Event Title",
+                    AudienceScope = "Non-Teaching",
+                    PublishedOnly = true
+                });
+                if (!studentVisible.Any(e => e.EventId == created.EventId) || staffHidden.Any(e => e.EventId == created.EventId))
+                {
+                    throw new Exception("AudienceScope filtering mismatch on published Student-only event.");
+                }
 
                 // 5. Delete (Soft Delete)
                 bool deleted = await calendarRepo.DeleteAsync(created.EventId, 1);

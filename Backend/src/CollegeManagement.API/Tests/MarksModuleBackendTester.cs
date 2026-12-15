@@ -168,7 +168,7 @@ public class MarksModuleBackendTester
                 }
             };
             var json = JsonSerializer.Serialize(testMarks);
-            var affected = await evalRepo.BulkUpsertMarksAsync(json, 1, null);
+            var affected = await evalRepo.BulkUpsertMarksAsync(json, 1, 1);
             Console.WriteLine($"  [PASS] sp_BulkUpsertMarks executed successfully with affected count: {affected}");
             passed++;
 

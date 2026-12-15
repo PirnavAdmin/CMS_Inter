@@ -100,13 +100,26 @@ namespace CollegeManagement.API.Controllers.V1
 
             var callerStaffId = GetCallerStaffId();
             var callerCampusClaim = User.Claims.FirstOrDefault(c => c.Type == "CampusId" || c.Type == "campus_id" || c.Type == "campusId")?.Value;
-            int? callerCampusId = int.TryParse(callerCampusClaim, out int cid) ? cid : null;
-            if ((!callerCampusId.HasValue || callerCampusId.Value <= 0) &&
-                Request.Headers.TryGetValue("X-Campus-Id", out var campusHeader) &&
-                int.TryParse(campusHeader.FirstOrDefault(), out int headerCid) && headerCid > 0)
+            int? jwtCampusId = int.TryParse(callerCampusClaim, out int cid) && cid > 0 ? cid : null;
+            int? headerCampusId = Request.Headers.TryGetValue("X-Campus-Id", out var campusHeader)
+                && int.TryParse(campusHeader.FirstOrDefault(), out int headerCid) && headerCid > 0
+                ? headerCid
+                : null;
+
+            int? bodyCampusId = (dto.CampusId.HasValue && dto.CampusId.Value > 0)
+                ? dto.CampusId.Value
+                : dto.Marks?.Where(m => m.CampusId.HasValue && m.CampusId.Value > 0).Select(m => m.CampusId).FirstOrDefault();
+
+            int? resolvedCampusId = (!IsAdmin() && jwtCampusId.HasValue)
+                ? jwtCampusId
+                : (bodyCampusId ?? headerCampusId ?? jwtCampusId);
+
+            if (!resolvedCampusId.HasValue || resolvedCampusId.Value <= 0)
             {
-                callerCampusId = headerCid;
+                return BadRequest(new { success = false, message = "CampusId is required to record marks." });
             }
+
+            dto.CampusId = resolvedCampusId;
 
             if (dto?.Marks != null)
             {
@@ -116,11 +129,13 @@ namespace CollegeManagement.API.Controllers.V1
                     {
                         m.FacultyId = callerStaffId.Value;
                     }
-                    if (!m.CampusId.HasValue || m.CampusId.Value <= 0)
+                    if (!IsAdmin() && jwtCampusId.HasValue)
                     {
-                        if (!callerCampusId.HasValue || callerCampusId.Value <= 0)
-                            return BadRequest(new { success = false, message = "CampusId is required to save marks." });
-                        m.CampusId = callerCampusId.Value;
+                        m.CampusId = jwtCampusId.Value;
+                    }
+                    else if (!m.CampusId.HasValue || m.CampusId.Value <= 0)
+                    {
+                        m.CampusId = resolvedCampusId.Value;
                     }
                     if (string.IsNullOrWhiteSpace(m.Board))
                     {

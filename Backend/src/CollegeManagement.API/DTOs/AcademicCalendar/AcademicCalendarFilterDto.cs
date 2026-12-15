@@ -14,7 +14,15 @@ namespace CollegeManagement.API.DTOs.AcademicCalendar
 
         public string? EventType { get; set; }
         public string? Status { get; set; } // 'Draft', 'Published', 'Cancelled'
+        public string? Audience { get; set; } // Admin filter: 'Student', 'Staff', 'Both'
+        public string? StaffType { get; set; } // Admin filter: 'All Staff', 'Teaching Staff', 'Non-Teaching Staff'
         public string? Search { get; set; }
+
+        // Server-enforced caller scope (never bound from external query params)
+        [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever]
+        public string? AudienceScope { get; set; } // 'Student', 'Teaching', 'Non-Teaching', 'Staff', or null (all)
+        [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever]
+        public bool PublishedOnly { get; set; } = false;
 
         public DateTime? StartDate { get; set; }
         public DateTime? EndDate { get; set; }
