@@ -39,21 +39,25 @@ CREATE PROCEDURE `sp_Inventory_CreateItem`(
     IN p_Status VARCHAR(20),
     IN p_Remarks TEXT,
     IN p_UserId INT,
-    IN p_UserName VARCHAR(150)
+    IN p_UserName VARCHAR(150),
+    IN p_CollegeId INT
 )
 BEGIN
     DECLARE v_CleanCode VARCHAR(50);
     DECLARE v_CleanName VARCHAR(150);
     DECLARE v_Exists INT DEFAULT 0;
     DECLARE v_NewItemId INT;
+    DECLARE v_CollegeId INT;
 
     SET v_CleanCode = TRIM(p_Code);
     SET v_CleanName = TRIM(p_Name);
+    SET v_CollegeId = COALESCE(NULLIF(p_CollegeId, 0), 1);
 
     -- Check unique code
     SELECT COUNT(*) INTO v_Exists
     FROM `InventoryItems`
-    WHERE LOWER(Code) = LOWER(v_CleanCode);
+    WHERE LOWER(Code) = LOWER(v_CleanCode)
+      AND CollegeId = v_CollegeId;
 
     IF v_Exists > 0 THEN
         SIGNAL SQLSTATE '45000'
@@ -62,14 +66,14 @@ BEGIN
 
     -- Insert new item
     INSERT INTO `InventoryItems` (
-        `Code`, `Name`, `CategoryId`, `Unit`, `Type`, `Description`,
+        `CollegeId`, `Code`, `Name`, `CategoryId`, `Unit`, `Type`, `Description`,
         `Brand`, `Model`, `Sku`, `Department`, `Location`, `Rack`,
         `OpeningQuantity`, `OpeningCost`, `Quantity`, `UnitCost`,
         `MinStock`, `MaxStock`, `ReorderQty`, `IssueValue`,
         `SupplierId`, `SupplierItemCode`, `PurchaseDate`, `WarrantyDate`,
         `Status`, `Remarks`, `CreatedAt`, `UpdatedAt`
     ) VALUES (
-        v_CleanCode, v_CleanName, p_CategoryId, COALESCE(p_Unit, 'Pieces'), COALESCE(p_Type, 'Consumable'), p_Description,
+        v_CollegeId, v_CleanCode, v_CleanName, p_CategoryId, COALESCE(p_Unit, 'Pieces'), COALESCE(p_Type, 'Consumable'), p_Description,
         p_Brand, p_Model, p_Sku, p_Department, p_Location, p_Rack,
         COALESCE(p_OpeningQuantity, 0.00), COALESCE(p_OpeningCost, 0.00),
         COALESCE(p_OpeningQuantity, 0.00), COALESCE(p_OpeningCost, 0.00),
@@ -81,8 +85,8 @@ BEGIN
     SET v_NewItemId = LAST_INSERT_ID();
 
     -- Log Activity
-    INSERT INTO `InventoryActivities` (`ActivityDate`, `ActivityText`, `UserId`, `UserName`, `CreatedAt`)
-    VALUES (CURRENT_DATE(), CONCAT('Created item: ', v_CleanName), p_UserId, p_UserName, NOW());
+    INSERT INTO `InventoryActivities` (`CollegeId`, `ActivityDate`, `ActivityText`, `UserId`, `UserName`, `CreatedAt`)
+    VALUES (v_CollegeId, CURRENT_DATE(), CONCAT('Created item: ', v_CleanName), p_UserId, p_UserName, NOW());
 
     -- Return Generated Id
     SELECT v_NewItemId AS ItemId;

@@ -441,6 +441,115 @@
   margin-top: 10px;
 }
 
+/* Student Attendance screen layout; staff attendance and report views keep their existing layout. */
+.attendance-module .att-student-tabs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 0;
+  margin-bottom: 8px;
+}
+.attendance-module .att-student-tabs-row .attendance-view-section {
+  min-width: 0;
+  margin: 0;
+}
+.attendance-module .att-student-tabs-row .attendance-view-tabs {
+  width: fit-content;
+  max-width: 100%;
+}
+.attendance-module .att-student-tabs-row .attendance-import-trigger {
+  flex: 0 0 auto;
+  min-height: 44px;
+}
+.attendance-module .att-student-attendance-filter-card {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+.attendance-module .att-student-attendance-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+  min-width: 0;
+}
+.attendance-module .att-student-attendance-filter-grid > .att-field,
+.attendance-module .att-student-attendance-filter-grid .att-field {
+  min-width: 0;
+  width: 100%;
+  color: var(--cms-muted);
+}
+.attendance-module .att-student-attendance-filter-grid .att-student-relocated-filters {
+  display: contents;
+}
+.attendance-module .att-student-attendance-filter-grid input,
+.attendance-module .att-student-attendance-filter-grid select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+}
+.attendance-module .att-student-attendance-filter-grid select:has(> option:first-child:checked) {
+  color: var(--cms-muted);
+}
+.attendance-module .att-student-attendance-actions .att-student-top-search input::placeholder {
+  color: var(--cms-muted);
+  opacity: 1;
+}
+.attendance-module .att-student-summary .att-summary-copy > span {
+  color: var(--cms-muted);
+}
+.attendance-module .att-student-summary .att-summary-copy > b {
+  color: var(--cms-text);
+}
+.attendance-module .att-student-attendance-actions {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) max-content max-content;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.attendance-module .att-student-attendance-actions .att-student-top-search,
+.attendance-module .att-student-attendance-actions .cms-btn {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  height: 44px;
+}
+.attendance-module .att-student-attendance-actions .cms-btn {
+  white-space: nowrap;
+}
+.attendance-module .att-student-attendance-actions .att-student-save-disabled:disabled {
+  border-color: color-mix(in srgb, var(--cms-primary) 24%, var(--cms-border));
+  background: color-mix(in srgb, var(--cms-primary) 12%, var(--cms-surface));
+  color: color-mix(in srgb, var(--cms-primary) 52%, var(--cms-muted));
+  opacity: 1;
+  cursor: not-allowed;
+}
+@media (max-width: 1120px) {
+  .attendance-module .att-student-attendance-filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .attendance-module .att-student-tabs-row { align-items: stretch; flex-direction: column; }
+  .attendance-module .att-student-tabs-row .attendance-view-tabs { width: 100%; }
+  .attendance-module .att-student-tabs-row .attendance-import-trigger { align-self: flex-end; }
+  .attendance-module .att-student-attendance-actions { grid-template-columns: minmax(0, 1fr) max-content; }
+  .attendance-module .att-student-attendance-actions .att-student-top-search { grid-column: 1 / -1; }
+}
+@media (max-width: 520px) {
+  .attendance-module .att-student-attendance-filter-card { padding: 12px; }
+  .attendance-module .att-student-attendance-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .attendance-module .att-student-attendance-actions { grid-template-columns: 1fr; }
+  .attendance-module .att-student-attendance-actions .att-student-top-search { grid-column: auto; }
+  .attendance-module .att-student-attendance-actions .cms-btn { width: 100%; justify-content: center; }
+  .attendance-module .att-student-tabs-row .attendance-view-tabs { height: auto; flex-wrap: wrap; }
+  .attendance-module .att-student-tabs-row .attendance-view-tabs button { flex: 1 1 auto; }
+}
+
 /* Compact Student Monthly Attendance header without a search divider. */
 .attendance-module .att-month-card:has(.att-month-hd) {
   padding: 0;
