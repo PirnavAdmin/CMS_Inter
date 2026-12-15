@@ -560,9 +560,9 @@ export default function CampusConfigurationPage() {
           <table className="campus-table">
             <thead>
               <tr>
-                <th>Campus / Branch Name</th>
-                <th>Branch Code</th>
-                <th>Affiliated Boards</th>
+                <th className="campus-col-name">Campus / Branch Name</th>
+                <th className="campus-col-code">Branch Code</th>
+                <th className="campus-col-boards">Affiliated Boards</th>
                 <th className="campus-col-address">Address</th>
                 <th className="campus-col-phone">Contact Phone</th>
                 <th className="campus-col-email">Email</th>
@@ -591,7 +591,7 @@ export default function CampusConfigurationPage() {
 
                   return (
                     <tr key={campus.campusId || campus.id} className={isSelected ? "is-selected" : ""}>
-                      <td>
+                      <td className="campus-col-name">
                         <div className="campus-name-cell">
                           <span className="campus-name-title" title={campusName}>
                             <span className="campus-name-text" title={campusName}>{campusName}</span>
@@ -604,10 +604,10 @@ export default function CampusConfigurationPage() {
                           </span>
                         </div>
                       </td>
-                      <td>
+                      <td className="campus-col-code">
                         <span className="campus-code-tag" title={campus.code || campus.campusCode || ""}>{campus.code || campus.campusCode}</span>
                       </td>
-                      <td>
+                      <td className="campus-col-boards">
                         <div className="campus-boards-cell" title={campusBoardNames} aria-label={`Affiliated boards: ${campusBoardNames}`} tabIndex={0}>
                           {campusBoards.slice(0, 2).map((bName) => (
                             <span 
