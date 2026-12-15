@@ -455,19 +455,19 @@ export const OrderReceiptModal = ({ isOpen, onClose, order }) => {
                 <div style={{ borderTop: '1px dashed #6b7280', margin: '7px 0', width: '100%' }} />
 
                 {/* Order Meta Info in Table Layout */}
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px', lineHeight: '1.6', marginBottom: '4px' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: '11px', lineHeight: '1.6', marginBottom: '4px', backgroundColor: '#ffffff' }}>
                   <tbody>
-                    <tr>
-                      <td style={{ textAlign: 'left', color: '#374151', width: '40%' }}>TOKEN:</td>
-                      <td style={{ textAlign: 'right', fontWeight: 800, fontSize: '13px', width: '60%', color: '#111827' }}>{order.token}</td>
+                    <tr style={{ backgroundColor: '#ffffff' }}>
+                      <td style={{ textAlign: 'left', color: '#374151', width: '40%', padding: '0', backgroundColor: '#ffffff' }}>TOKEN:</td>
+                      <td style={{ textAlign: 'right', fontWeight: 800, fontSize: '13px', width: '60%', color: '#111827', padding: '0', whiteSpace: 'nowrap', backgroundColor: '#ffffff' }}>{order.token}</td>
                     </tr>
-                    <tr>
-                      <td style={{ textAlign: 'left', color: '#374151' }}>ORDER ID:</td>
-                      <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>#{order.id}</td>
+                    <tr style={{ backgroundColor: '#ffffff' }}>
+                      <td style={{ textAlign: 'left', color: '#374151', padding: '0', backgroundColor: '#ffffff' }}>ORDER ID:</td>
+                      <td style={{ textAlign: 'right', fontFamily: 'monospace', padding: '0', whiteSpace: 'nowrap', backgroundColor: '#ffffff' }}>#{order.id}</td>
                     </tr>
-                    <tr>
-                      <td style={{ textAlign: 'left', color: '#374151' }}>DATE:</td>
-                      <td style={{ textAlign: 'right' }}>{orderDate ? `${formatDate(orderDate)}, ${formatTimeIST(orderDate)}` : '—'}</td>
+                    <tr style={{ backgroundColor: '#ffffff' }}>
+                      <td style={{ textAlign: 'left', color: '#374151', padding: '0', backgroundColor: '#ffffff' }}>DATE:</td>
+                      <td style={{ textAlign: 'right', padding: '0', whiteSpace: 'nowrap', backgroundColor: '#ffffff' }}>{orderDate ? `${formatDate(orderDate)}, ${formatTimeIST(orderDate).toUpperCase()}` : '—'}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -478,9 +478,9 @@ export const OrderReceiptModal = ({ isOpen, onClose, order }) => {
                 {/* Items Breakdown Table (Fixed column widths guarantee zero text fragmentation) */}
                 <table style={{ width: '100%', borderCollapse: 'collapse', tableLayout: 'fixed', fontSize: '11.5px', margin: '4px 0 6px' }}>
                   <thead>
-                    <tr style={{ borderBottom: '1px dashed #9ca3af' }}>
-                      <th style={{ textAlign: 'left', padding: '4px 0', fontWeight: 700, width: '68%', color: '#111827' }}>Description</th>
-                      <th style={{ textAlign: 'right', padding: '4px 0', fontWeight: 700, width: '32%', color: '#111827' }}>Price</th>
+                    <tr style={{ borderBottom: '1px dashed #9ca3af', backgroundColor: '#ffffff' }}>
+                      <th style={{ textAlign: 'left', padding: '4px 0', fontWeight: 700, width: '68%', color: '#111827', textTransform: 'uppercase', backgroundColor: '#ffffff' }}>Description</th>
+                      <th style={{ textAlign: 'right', padding: '4px 0', fontWeight: 700, width: '32%', color: '#111827', textTransform: 'uppercase', backgroundColor: '#ffffff' }}>Price</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -610,7 +610,7 @@ export const OrderReceiptModal = ({ isOpen, onClose, order }) => {
                     Order Details
                   </div>
                   <div><strong>Order ID:</strong> #{order.id}</div>
-                  <div><strong>Date:</strong> {orderDate ? `${formatDate(orderDate)}, ${formatTimeIST(orderDate)}` : '—'}</div>
+                  <div><strong>Date:</strong> {orderDate ? `${formatDate(orderDate)}, ${formatTimeIST(orderDate).toUpperCase()}` : '—'}</div>
                   <div><strong>Outlet:</strong> {outletName}</div>
                   <div><strong>Status:</strong> {order.status}</div>
                 </div>

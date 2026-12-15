@@ -12,6 +12,7 @@ import DriverPayslipsPage from "./pages/DriverPayslipsPage.jsx";
 import DriverLeavePage from "./pages/DriverLeavePage.jsx";
 import DriverAttendancePage from "./pages/DriverAttendancePage.jsx";
 import DriverHolidaysPage from "./pages/DriverHolidaysPage.jsx";
+import StaffPortalAcademicCalendar from "@/shared/components/ReadOnlyAcademicCalendar/StaffPortalAcademicCalendar.jsx";
 import DriverSettingsPage from "./pages/DriverSettingsPage.jsx";
 import { DriverDataProvider } from "./DriverDataContext.jsx";
 import "./DriverDashboard.css";
@@ -117,6 +118,7 @@ export default function DriverDashboard() {
     if (path.includes("/leave")) return "leave";
     if (path.includes("/attendance")) return "attendance";
     if (path.includes("/holiday")) return "holidays";
+    if (path.includes("/academic-calendar")) return "academic-calendar";
     if (path.includes("/settings")) return "settings";
     if (path.includes("/route")) return "route";
     if (path.includes("/trips") || path.includes("/trip")) return "trips";
@@ -381,6 +383,7 @@ export default function DriverDashboard() {
             {activeTab === "leave" && <DriverLeavePage />}
             {activeTab === "attendance" && <DriverAttendancePage />}
             {activeTab === "holidays" && <DriverHolidaysPage />}
+            {activeTab === "academic-calendar" && <StaffPortalAcademicCalendar />}
             {activeTab === "settings" && <DriverSettingsPage />}
           </>
         )}
