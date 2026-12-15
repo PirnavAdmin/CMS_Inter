@@ -113,6 +113,11 @@ export const NAV_GROUPS = [
         icon: holidayManagementIcon,
         moduleKey: "holiday-management",
       },
+      {
+        to: "/transport-manager/academic-calendar",
+        label: "Academic Calendar",
+        icon: holidayManagementIcon,
+      },
     ],
   },
   {

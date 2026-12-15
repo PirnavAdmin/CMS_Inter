@@ -7,7 +7,7 @@
 
 -- ------------------------------------------------------------------------------------
 -- 1. sp_GetStaffSettings
--- Retrieves staff personal profile, department, designation, and custom preferences
+-- Retrieves staff personal profile, department, and designation
 -- ------------------------------------------------------------------------------------
 DROP PROCEDURE IF EXISTS `sp_GetStaffSettings`;
 DELIMITER //
@@ -74,27 +74,7 @@ END //
 DELIMITER ;
 
 -- ------------------------------------------------------------------------------------
--- 3. sp_UpdateStaffPreferences
--- Updates staff preferences JSON in Staff.CustomFieldsJson
--- ------------------------------------------------------------------------------------
-DROP PROCEDURE IF EXISTS `sp_UpdateStaffPreferences`;
-DELIMITER //
-CREATE PROCEDURE `sp_UpdateStaffPreferences`(
-    IN p_StaffId INT,
-    IN p_PreferencesJson LONGTEXT
-)
-BEGIN
-    UPDATE Staff
-    SET DepartmentSpecificJson = p_PreferencesJson,
-        UpdatedAt = UTC_TIMESTAMP()
-    WHERE Id = p_StaffId;
-
-    SELECT ROW_COUNT() AS AffectedRows;
-END //
-DELIMITER ;
-
--- ------------------------------------------------------------------------------------
--- 4. sp_GetFacultyEvaluations
+-- 3. sp_GetFacultyEvaluations
 -- Retrieves evaluations assigned to a faculty member with joined details
 -- ------------------------------------------------------------------------------------
 DROP PROCEDURE IF EXISTS `sp_GetFacultyEvaluations`;

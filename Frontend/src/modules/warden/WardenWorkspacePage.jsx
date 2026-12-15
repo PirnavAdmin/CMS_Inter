@@ -11,6 +11,7 @@ import { getAuthUser } from "@/modules/auth/authStorage.js";
 import holidayApi from "@/api/holidayApi.js";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import { useCampusContext } from "@/context/CampusContext.jsx";
+import ReadOnlyAcademicCalendar from "@/shared/components/ReadOnlyAcademicCalendar/ReadOnlyAcademicCalendar.jsx";
 import "./WardenWorkspacePage.css";
 
 const unwrap = (value) => value?.data?.data ?? value?.data ?? value ?? {};
@@ -221,7 +222,39 @@ function SettingsPage() {
 
 function Records({ rows, headers, render, empty }) { return <div className="warden-table-wrap"><table><thead><tr>{headers.map((header) => <th key={header}>{header}</th>)}</tr></thead><tbody>{rows.length ? rows.map(render) : <tr><td colSpan={headers.length}><Empty text={empty} /></td></tr>}</tbody></table></div>; }
 function Workspace({ title, subtitle, section = "My Workspace", children }) { return <DashboardLayout hidePageHeader><main className="warden-workspace"><nav className="warden-breadcrumb">Hostel Warden Portal <span>›</span> {section} <span>›</span> {title}</nav><header className="warden-heading"><div><h1>{title}</h1><p>{subtitle}</p></div></header>{children}</main></DashboardLayout>; }
+function AcademicCalendarSection() {
+  const { selectedAcademicYearId, selectedAcademicYear, selectedBoardId } = useAcademicContext();
+  const { selectedCampusId, selectedCampus } = useCampusContext();
+  const scope = {
+    campusId: selectedCampusId,
+    boardId: selectedBoardId,
+    academicYearId: selectedAcademicYearId,
+  };
+  const contextLabel = [
+    selectedCampus?.name || selectedCampus?.campusName,
+    selectedAcademicYear?.academicYearName || selectedAcademicYear?.name,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return (
+    <DashboardLayout
+      title="Academic Calendar"
+      subtitle="View published campus events, staff schedules, and holidays."
+      hidePageHeader
+    >
+      <ReadOnlyAcademicCalendar
+        audienceGroup="staff"
+        scope={scope}
+        contextLabel={contextLabel}
+        subtitle="View published campus events, staff schedules, and holidays."
+      />
+    </DashboardLayout>
+  );
+}
+
 export default function WardenWorkspacePage({ page }) {
+  if (page === "academic-calendar") return <AcademicCalendarSection />;
   if (page === "leaves") return <LeavesPage />;
   if (page === "expenses") return <ExpensesPage />;
   if (page === "holidays") return <HolidaysPage />;

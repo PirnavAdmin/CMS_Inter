@@ -236,9 +236,20 @@ function resolveFallbackKey(role = "") {
   return "general";
 }
 
+function generateClientSessionKey() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID().replace(/-/g, "");
+  }
+  return `chat_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
 function normalizeMessageResponse(data, payload, fallbackRole) {
   return {
     sessionId: data.sessionId ?? data.SessionId ?? payload.sessionId ?? "default",
+    userMessageId: data.userMessageId ?? data.UserMessageId ?? null,
+    assistantMessageId: data.assistantMessageId ?? data.AssistantMessageId ?? null,
+    userCreatedAt: data.userCreatedAt ?? data.UserCreatedAt ?? null,
+    assistantCreatedAt: data.assistantCreatedAt ?? data.AssistantCreatedAt ?? null,
     resolvedRole: data.resolvedRole ?? data.ResolvedRole ?? fallbackRole,
     usedAiModel: Boolean(data.usedAiModel ?? data.UsedAiModel),
     usedWebSearch: Boolean(data.usedWebSearch ?? data.UsedWebSearch),
@@ -312,25 +323,35 @@ export async function fetchChatbotCapabilities(fallbackRole = "") {
   };
 }
 
-export async function fetchChatSessions(limit = 20) {
+export async function fetchChatSessions(limit = 30) {
   try {
     const response = await apiClient.get(apiEndpoints.chatbot.sessions, {
       params: { limit },
+      timeout: 12000,
       skipGlobalLoader: true,
       silentAuth: true,
     });
     const list = response.data?.data ?? response.data?.Data ?? [];
     if (!Array.isArray(list)) return [];
-    return list.map((s) => ({
-      sessionId: s.sessionId ?? s.SessionId,
-      title: s.title ?? s.Title ?? "Conversation",
-      resolvedRole: s.resolvedRole ?? s.ResolvedRole ?? "",
-      createdAt: s.createdAt ?? s.CreatedAt,
-      lastMessageAt: s.lastMessageAt ?? s.LastMessageAt,
-      messageCount: Number(s.messageCount ?? s.MessageCount ?? 0),
-      isPinned: Boolean(s.isPinned ?? s.IsPinned),
-      pinnedAt: s.pinnedAt ?? s.PinnedAt ?? null,
-    }));
+    const seen = new Set();
+    const normalized = [];
+    for (const s of list) {
+      const sid = String(s.sessionId ?? s.SessionId ?? "").trim();
+      if (!sid || seen.has(sid)) continue;
+      seen.add(sid);
+      const rawTitle = String(s.title ?? s.Title ?? "").trim();
+      normalized.push({
+        sessionId: sid,
+        title: rawTitle || "New Conversation",
+        resolvedRole: s.resolvedRole ?? s.ResolvedRole ?? "",
+        createdAt: s.createdAt ?? s.CreatedAt ?? null,
+        lastMessageAt: s.lastMessageAt ?? s.LastMessageAt ?? null,
+        messageCount: Number(s.messageCount ?? s.MessageCount ?? 0),
+        isPinned: Boolean(s.isPinned ?? s.IsPinned),
+        pinnedAt: s.pinnedAt ?? s.PinnedAt ?? null,
+      });
+    }
+    return normalized;
   } catch {
     return [];
   }
@@ -349,18 +370,25 @@ export async function fetchChatHistory(sessionId) {
     const rawMsgs = data.messages ?? data.Messages ?? [];
     return {
       sessionId: data.sessionId ?? data.SessionId ?? sessionId,
-      title: data.title ?? data.Title ?? "Conversation",
-      messages: rawMsgs.map((m, idx) => ({
-        id: `hist-${m.messageId ?? m.MessageId ?? idx}`,
-        role: m.role ?? m.Role ?? "user",
-        content: m.content ?? m.Content ?? "",
-        usedAiModel: Boolean(m.usedAiModel ?? m.UsedAiModel),
-        dataSourcesUsed: m.dataSourcesUsed ?? m.DataSourcesUsed ?? [],
-        actions: (m.actions ?? m.Actions ?? []).map((a) => ({
-          type: a.type ?? a.Type,
-          payload: a.payload ?? a.Payload ?? {},
-        })),
-      })),
+      title: String(data.title ?? data.Title ?? "").trim() || "New Conversation",
+      messages: rawMsgs.map((m, idx) => {
+        const messageId = m.messageId ?? m.MessageId ?? null;
+        return {
+          id: `hist-${messageId ?? idx}`,
+          messageId,
+          role: m.role ?? m.Role ?? "user",
+          content: m.content ?? m.Content ?? "",
+          createdAt: m.createdAt ?? m.CreatedAt ?? null,
+          usedAiModel: Boolean(m.usedAiModel ?? m.UsedAiModel),
+          usedWebSearch: Boolean(m.usedWebSearch ?? m.UsedWebSearch),
+          citations: m.citations ?? m.Citations ?? [],
+          dataSourcesUsed: m.dataSourcesUsed ?? m.DataSourcesUsed ?? [],
+          actions: (m.actions ?? m.Actions ?? []).map((a) => ({
+            type: a.type ?? a.Type,
+            payload: a.payload ?? a.Payload ?? {},
+          })),
+        };
+      }),
     };
   } catch {
     return null;
@@ -370,6 +398,7 @@ export async function fetchChatHistory(sessionId) {
 export async function sendChatbotMessage(payload, fallbackRole = "") {
   try {
     const response = await apiClient.post(apiEndpoints.chatbot.message, payload, {
+      timeout: 45000,
       skipGlobalLoader: true,
       silentAuth: true,
     });
@@ -401,9 +430,14 @@ export async function sendChatbotMessage(payload, fallbackRole = "") {
  * seamlessly falling back to POST /api/v1/chatbot/message only on transport errors.
  */
 export async function sendChatbotMessageStreaming(payload, fallbackRole = "", onChunk = null) {
+  // Always ensure a deterministic client-side sessionId before streaming/fallback so retries never spawn duplicate sessions
+  const effectivePayload = payload?.sessionId
+    ? payload
+    : { ...payload, sessionId: generateClientSessionKey() };
+
   const token = String(getAuthToken() || "").replace(/^Bearer\s+/i, "").trim();
   if (!token || typeof onChunk !== "function") {
-    return sendChatbotMessage(payload, fallbackRole);
+    return sendChatbotMessage(effectivePayload, fallbackRole);
   }
 
   const hubUrl = env.useDevProxy
@@ -418,13 +452,13 @@ export async function sendChatbotMessageStreaming(payload, fallbackRole = "", on
     .build();
 
   let serverValidationOrRateLimit = null;
+  let streamedText = "";
 
   try {
-    let streamedText = "";
     const completedPromise = new Promise((resolve, reject) => {
       const timeoutId = setTimeout(() => {
         reject(new Error("SignalR stream timed out"));
-      }, 28000);
+      }, 60000);
 
       connection.on("ReceiveChunk", (_sessionKey, chunk) => {
         streamedText += chunk || "";
@@ -433,7 +467,7 @@ export async function sendChatbotMessageStreaming(payload, fallbackRole = "", on
 
       connection.on("StreamCompleted", (rawResult) => {
         clearTimeout(timeoutId);
-        resolve(normalizeMessageResponse(rawResult || {}, payload, fallbackRole));
+        resolve(normalizeMessageResponse(rawResult || {}, effectivePayload, fallbackRole));
       });
 
       connection.on("StreamError", (msg) => {
@@ -444,7 +478,7 @@ export async function sendChatbotMessageStreaming(payload, fallbackRole = "", on
     });
 
     await connection.start();
-    await connection.invoke("StreamMessage", payload);
+    await connection.invoke("StreamMessage", effectivePayload);
     const result = await completedPromise;
     await connection.stop().catch(() => {});
     return result;
@@ -453,7 +487,7 @@ export async function sendChatbotMessageStreaming(payload, fallbackRole = "", on
     if (serverValidationOrRateLimit) {
       const isRateLimited = serverValidationOrRateLimit.toLowerCase().includes("too many");
       return {
-        sessionId: payload.sessionId || "rejected",
+        sessionId: effectivePayload.sessionId || "rejected",
         resolvedRole: fallbackRole || "User",
         usedAiModel: false,
         rateLimited: isRateLimited,
@@ -462,7 +496,17 @@ export async function sendChatbotMessageStreaming(payload, fallbackRole = "", on
         suggestions: [],
       };
     }
-    return sendChatbotMessage(payload, fallbackRole);
+    if (streamedText) {
+      return {
+        sessionId: effectivePayload.sessionId,
+        resolvedRole: fallbackRole || "User",
+        usedAiModel: false,
+        reply: streamedText,
+        actions: [],
+        suggestions: [],
+      };
+    }
+    return sendChatbotMessage(effectivePayload, fallbackRole);
   }
 }
 
@@ -491,10 +535,27 @@ export async function pinChatSession(sessionId, isPinned) {
   return response.data;
 }
 
+export async function renameChatSession(sessionId, title) {
+  const response = await apiClient.patch(
+    apiEndpoints.chatbot.renameSession(sessionId),
+    { title },
+    { skipGlobalLoader: true }
+  );
+  return response.data?.data ?? response.data?.Data ?? response.data;
+}
+
 export async function deleteChatSession(sessionId) {
   const response = await apiClient.delete(apiEndpoints.chatbot.deleteSession(sessionId), {
     skipGlobalLoader: true,
   });
+  return response.data;
+}
+
+export async function deleteChatMessage(sessionId, messageId) {
+  const response = await apiClient.delete(
+    apiEndpoints.chatbot.deleteMessage(sessionId, messageId),
+    { skipGlobalLoader: true }
+  );
   return response.data;
 }
 

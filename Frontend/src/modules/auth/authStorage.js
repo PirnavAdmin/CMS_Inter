@@ -244,7 +244,17 @@ export const clearAuthSession = () => {
       }
     });
     Object.keys(window.sessionStorage || {}).forEach((k) => {
-      if (k.startsWith("cms_examcell_") || k.startsWith("cms-parent-") || k.startsWith("NumberSeries_") || k === "pjc-mock-salary-v1" || k === "warden-holiday-view" || (k.startsWith("staff_profile_") && k !== "staff_profile_photo" && !k.endsWith("_photo"))) {
+      if (
+        k.startsWith("cms_examcell_") ||
+        k.startsWith("cms-parent-") ||
+        k.startsWith("NumberSeries_") ||
+        k === "pjc-mock-salary-v1" ||
+        k === "warden-holiday-view" ||
+        k === "campusai-pending-login-intro" ||
+        k === "campusai-launcher-state" ||
+        k === "campusai-fab-position" ||
+        (k.startsWith("staff_profile_") && k !== "staff_profile_photo" && !k.endsWith("_photo"))
+      ) {
         window.sessionStorage.removeItem(k);
       }
     });
@@ -262,6 +272,11 @@ export const saveAuthSession = ({ token, user, role }, persistent) => {
   const cleanedUser = cleanUserObject(user);
   storage.setItem("user", JSON.stringify(cleanedUser));
   storage.setItem("role", String(role ?? cleanedUser?.role ?? ""));
+  try {
+    window.sessionStorage.setItem("campusai-pending-login-intro", "1");
+    window.sessionStorage.removeItem("campusai-launcher-state");
+    window.sessionStorage.removeItem("campusai-fab-position");
+  } catch { /* Storage unavailable */ }
   try {
     window.dispatchEvent(new Event("cms-auth-login"));
   } catch { /* Event dispatch unavailable */ }
