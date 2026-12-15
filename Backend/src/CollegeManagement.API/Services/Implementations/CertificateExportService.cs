@@ -5,6 +5,8 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using CollegeManagement.API.DTOs.Certificate;
+using CollegeManagement.API.Models.Pdf;
+using CollegeManagement.API.Services.Exports;
 using CollegeManagement.API.Services.Interfaces;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -19,23 +21,21 @@ public class CertificateExportService : ICertificateExportService
         QuestPDF.Settings.License = LicenseType.Community;
     }
 
-    public byte[] GenerateCertificatePdf(CertificatePreviewResponseDto preview, string? signaturePath = null)
+    public byte[] GenerateCertificatePdf(CertificatePreviewResponseDto preview, string? signaturePath = null, PdfCollegeBranding? branding = null)
     {
-        var crestPath = ResolveCrestPath();
         var document = Document.Create(container =>
         {
             container.Page(page =>
             {
-                RenderCertificatePage(page, preview, crestPath, signaturePath);
+                RenderCertificatePage(page, preview, signaturePath, branding);
             });
         });
 
         return document.GeneratePdf();
     }
 
-    public byte[] GenerateBulkCertificatesPdf(IReadOnlyList<CertificateResponseDto> certificates, CancellationToken ct = default)
+    public byte[] GenerateBulkCertificatesPdf(IReadOnlyList<CertificateResponseDto> certificates, CancellationToken ct = default, PdfCollegeBranding? branding = null)
     {
-        var crestPath = ResolveCrestPath();
         var signaturePath = ResolveSignaturePath();
 
         if (!certificates.Any())
@@ -65,7 +65,7 @@ public class CertificateExportService : ICertificateExportService
             {
                 container.Page(page =>
                 {
-                    RenderCertificatePage(page, preview, crestPath, signaturePath);
+                    RenderCertificatePage(page, preview, signaturePath, branding);
                 });
             }
         });
@@ -202,18 +202,22 @@ public class CertificateExportService : ICertificateExportService
         return fallback;
     }
 
-    private static void RenderCertificatePage(PageDescriptor page, CertificatePreviewResponseDto preview, string? crestPath, string? signaturePath)
+    private static void RenderCertificatePage(PageDescriptor page, CertificatePreviewResponseDto preview, string? signaturePath, PdfCollegeBranding? branding)
     {
         var borderColor = !string.IsNullOrWhiteSpace(preview.BorderColor) ? preview.BorderColor : "#1e3a8a";
         var badgeBgColor = !string.IsNullOrWhiteSpace(preview.BadgeBgColor) ? preview.BadgeBgColor : borderColor;
         var badgeTextColor = !string.IsNullOrWhiteSpace(preview.BadgeTextColor) ? preview.BadgeTextColor : "#ffffff";
-        var taglineColor = "#b45309";
         var isPortrait = string.Equals(preview.Orientation, "Portrait", StringComparison.OrdinalIgnoreCase);
-        var collegeName = ResolvePayloadValue(preview, "Authorized Educational Institution", "college_name", "CollegeName");
-        var collegeAddress = ResolvePayloadValue(preview, "Institutional Campus", "college_address", "CollegeAddress");
+        var collegeName = !string.IsNullOrWhiteSpace(branding?.CollegeName)
+            ? branding.CollegeName.Trim()
+            : ResolvePayloadValue(preview, string.Empty, "college_name", "CollegeName");
+        if (string.IsNullOrWhiteSpace(collegeName))
+        {
+            throw new CollegeManagement.API.Exceptions.NotFoundException("Registered college name could not be resolved for certificate PDF generation.");
+        }
+
+        var effectiveBranding = branding ?? new PdfCollegeBranding { CollegeName = collegeName };
         var place = ResolvePayloadValue(preview, "Campus", "place", "Place");
-        var boardName = ResolvePayloadValue(preview, "Board of Intermediate Education", "board_name", "BoardName");
-        var collegeCode = ResolvePayloadValue(preview, "", "college_code", "CollegeCode", "campus_code", "CampusCode");
         var verifyUrl = $"/verify-certificate/{Uri.EscapeDataString(preview.CertificateNumber)}";
 
         page.Size(isPortrait ? PageSizes.A4.Portrait() : PageSizes.A4.Landscape());
@@ -226,40 +230,18 @@ public class CertificateExportService : ICertificateExportService
             .Padding(isPortrait ? 16 : 14)
             .Column(col =>
         {
-            // 1. Header
+            // 1. Header — ONLY registered College Logo (when available) + registered College Name
             col.Item().Column(headerCol =>
             {
-                headerCol.Item().Row(headerRow =>
-                {
-                    headerRow.ConstantItem(isPortrait ? 120 : 155).AlignLeft().AlignMiddle().Column(c =>
+                headerCol.Item().Element(h =>
+                    PdfBrandingHeaderHelper.ComposeHeader(h, effectiveBranding, new PdfBrandingHeaderOptions
                     {
-                        if (collegeName.Contains("Pirnav", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(crestPath) && File.Exists(crestPath))
-                        {
-                            c.Item().Width(isPortrait ? 42 : 46).Height(isPortrait ? 42 : 46).Image(crestPath);
-                        }
-                        else
-                        {
-                            c.Item().Width(isPortrait ? 38 : 42).Height(isPortrait ? 38 : 42).Svg(GetCollegeLogoSvg(borderColor, collegeName));
-                        }
-                    });
-
-                    headerRow.RelativeItem().AlignCenter().AlignMiddle().Column(c =>
-                    {
-                        c.Item().AlignCenter().Text(collegeName.ToUpperInvariant()).Bold().FontSize(isPortrait ? 18 : 20).FontColor(borderColor);
-                        c.Item().AlignCenter().Text("(Academic & Institutional Administration)").Bold().FontSize(isPortrait ? 9f : 9.5f).FontColor(taglineColor);
-                        c.Item().AlignCenter().Text(collegeAddress).FontSize(isPortrait ? 7.8f : 8.5f).FontColor("#64748b");
-                    });
-
-                    headerRow.ConstantItem(isPortrait ? 120 : 155).AlignRight().AlignMiddle().Column(c =>
-                    {
-                        c.Item().AlignRight().Text("Affiliated to").FontSize(isPortrait ? 7.2f : 7.8f).FontColor("#64748b");
-                        c.Item().AlignRight().Text(boardName).Bold().FontSize(isPortrait ? 7.8f : 8.5f).FontColor("#1e293b");
-                        if (!string.IsNullOrWhiteSpace(collegeCode))
-                        {
-                            c.Item().AlignRight().Text($"Code: {collegeCode}").FontSize(isPortrait ? 7.2f : 7.8f).FontColor("#64748b");
-                        }
-                    });
-                });
+                        LogoMaxSize = isPortrait ? 42f : 46f,
+                        FontSize = isPortrait ? 17f : 19f,
+                        PrimaryColorHex = borderColor,
+                        ShowBottomBorder = false,
+                        CenterAlign = true
+                    }));
 
                 var issueDateStr = preview.IssueDate.HasValue 
                     ? preview.IssueDate.Value.ToString("dd/MM/yyyy") 
@@ -352,16 +334,6 @@ public class CertificateExportService : ICertificateExportService
         });
     }
 
-    private static string? ResolveCrestPath()
-    {
-        var candidates = new[]
-        {
-            Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "images", "pirnav-college-crest.png"),
-            Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "wwwroot", "images", "pirnav-college-crest.png")
-        };
-        return candidates.FirstOrDefault(File.Exists);
-    }
-
     private static string? ResolveSignaturePath()
     {
         var candidates = new[]
@@ -386,15 +358,6 @@ public class CertificateExportService : ICertificateExportService
             return $"Ramesh {last}";
         }
         return $"K. {studentName.Trim()} Rao";
-    }
-
-    private static string GetCollegeLogoSvg(string color = "#1e3a8a", string? collegeName = null)
-    {
-        var initial = string.IsNullOrWhiteSpace(collegeName) ? "C" : collegeName.Trim()[0].ToString().ToUpperInvariant();
-        return $@"<svg xmlns=""http://www.w3.org/2000/svg"" viewBox=""0 0 50 50"" width=""50"" height=""50"">
-          <circle cx=""25"" cy=""25"" r=""23"" fill=""{color}"" />
-          <text x=""25"" y=""33"" font-size=""24"" font-weight=""bold"" fill=""#ffffff"" text-anchor=""middle"" font-family=""sans-serif"">{System.Security.SecurityElement.Escape(initial)}</text>
-        </svg>";
     }
 
     private static string GetCollegeSealSvg(string color = "#1e3a8a", string? collegeName = null)

@@ -6,6 +6,7 @@ import ParentLayout from "../components/ParentLayout.jsx";
 import { useParentPortal } from "../context/ParentPortalContext.jsx";
 
 import { Modal } from "@/shared/components/Ui.jsx";
+import PdfBrandingHeader from "@/components/common/PdfBrandingHeader.jsx";
 import "../ParentDashboard.css";
 
 const getExamMetaForYear = (year) => {
@@ -421,12 +422,13 @@ export default function ParentExaminationsPage() {
           >
             <div className="parent-hall-ticket">
               <div className="parent-hall-ticket-head">
-                <div>
-                  <h2 style={{ margin: "0 0 2px 0", fontSize: 20, color: "var(--cms-primary-dark)" }}>PIRNAV JUNIOR COLLEGE</h2>
-                  <div style={{ fontSize: 12, textTransform: "uppercase", letterSpacing: 1, color: "var(--cms-muted)" }}>Affiliated to Board of Intermediate Education</div>
-                  <strong style={{ display: "block", marginTop: 4, fontSize: 15 }}>{examMeta.admitCardTitle}</strong>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <PdfBrandingHeader
+                    campusId={child?.campusId ?? null}
+                    documentTitle={examMeta.admitCardTitle}
+                  />
                 </div>
-                <img src={child.avatar} alt={child.name} style={{ width: 70, height: 80, objectFit: "cover", border: "2px solid #000", borderRadius: 4 }} />
+                <img src={child.avatar} alt={child.name} style={{ width: 70, height: 80, objectFit: "cover", border: "2px solid #000", borderRadius: 4, flexShrink: 0 }} />
               </div>
 
               <div className="parent-hall-ticket-meta">
@@ -434,7 +436,7 @@ export default function ParentExaminationsPage() {
                 <div><span>Admission No:</span> <strong style={{ display: "block" }}>{child.admissionNo}</strong></div>
                 <div><span>Roll / Hall Ticket No:</span> <strong style={{ display: "block" }}>{examMeta.hallTicketPrefix}{child.roll}</strong></div>
                 <div><span>Course & Group:</span> <strong style={{ display: "block" }}>{child.programme}</strong></div>
-                <div><span>Center:</span> <strong style={{ display: "block" }}>Pirnav Campus - Block A</strong></div>
+                <div><span>Center:</span> <strong style={{ display: "block" }}>{child?.campusName || "Examination Center - Block A"}</strong></div>
                 <div><span>Parent Endorsement:</span> <strong style={{ display: "block" }}>Verified by Parent Portal</strong></div>
               </div>
 

@@ -20,7 +20,16 @@ export const PlaceOrderCatalog = ({
 }) => {
   const { error: toastError } = useToast();
   const { user } = useAuth();
-  const { selectedOutlet: globalOutlet, setSelectedOutlet: setGlobalOutlet } = useCanteens();
+  const {
+    selectedOutlet: globalOutlet,
+    setSelectedOutlet: setGlobalOutlet,
+    myAssignedOutlet,
+    myAssignedOutletLoaded,
+  } = useCanteens();
+
+  const assignedOutletId = myAssignedOutletLoaded
+    ? (myAssignedOutlet?.outletId ?? myAssignedOutlet?.id ?? null)
+    : (user?.outletId ?? user?.assignedOutletId ?? user?.canteenOutletId ?? user?.assignedOutlet?.outletId ?? user?.assignedOutlet?.id ?? null);
 
   const [menuItems, setMenuItems] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -30,16 +39,18 @@ export const PlaceOrderCatalog = ({
   // Filters & Sorting
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
-  const [selectedOutlet, setSelectedOutlet] = useState(cashierMode && user?.outletId ? String(user.outletId) : (globalOutlet || 'ALL'));
+  const [selectedOutlet, setSelectedOutlet] = useState(
+    cashierMode ? (assignedOutletId ? String(assignedOutletId) : 'NONE') : (globalOutlet || 'ALL')
+  );
   const [sortBy, setSortBy] = useState('popular');
 
   useEffect(() => {
-    if (cashierMode && user?.outletId) {
-      setSelectedOutlet(String(user.outletId));
+    if (cashierMode) {
+      setSelectedOutlet(assignedOutletId ? String(assignedOutletId) : 'NONE');
     } else {
       setSelectedOutlet(globalOutlet || 'ALL');
     }
-  }, [globalOutlet, cashierMode, user?.outletId]);
+  }, [globalOutlet, cashierMode, assignedOutletId]);
 
   // Cart state: fallback to internal state if not provided externally
   const [internalCart, setInternalCart] = useState({});
@@ -74,9 +85,7 @@ export const PlaceOrderCatalog = ({
 
       const outs = Array.isArray(outRes) ? outRes : (outRes?.data || []);
       setOutlets(outs);
-      // Cashiers work from one assigned counter/canteen, rather than choosing
-      // an outlet from the Admin selector.
-      if (cashierMode && selectedOutlet === 'ALL' && outs.length > 0) {
+      if (cashierMode && !myAssignedOutletLoaded && selectedOutlet === 'ALL' && outs.length > 0) {
         setSelectedOutlet(String(outs[0].outletId || outs[0].id));
       }
     } catch (err) {

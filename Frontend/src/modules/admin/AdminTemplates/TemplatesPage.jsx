@@ -53,32 +53,33 @@ import { useCampusContext } from "@/context/CampusContext.jsx";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import { getAuthUser } from "@/modules/auth/authStorage.js";
 import { generateQrCodeSvg } from "@/utils/qrCodeGenerator.js";
-import pirnavCollegeCrest from "@/assets/pirnav-college-crest.png";
+import { resolvePdfCollegeBranding } from "@/utils/pdfBranding.js";
 import "./TemplatesPage.css";
 
 export function getActiveInstitutionBranding(selectedCampus = null, selectedBoard = null, selectedAcademicYear = null) {
   const u = getAuthUser();
   const isTenantCollege = Boolean(u?.collegeId && Number(u.collegeId) > 1);
-  const collegeName = (u?.collegeName || selectedCampus?.collegeName || (isTenantCollege ? "Institution" : "Pirnav College")).trim();
-  const collegeCode = (u?.collegeCode || selectedCampus?.code || selectedCampus?.campusCode || (isTenantCollege ? "" : "12345")).trim();
+  const collegeName = (u?.collegeName || selectedCampus?.collegeName || "").trim();
+  const collegeCode = (u?.collegeCode || selectedCampus?.code || selectedCampus?.campusCode || "").trim();
   const campusName = (selectedCampus?.name || selectedCampus?.campusName || "").trim();
-  const campusAddress = (selectedCampus?.address || (isTenantCollege ? (campusName ? `${campusName} Campus` : collegeName) : "D.No. 12-3-45, College Road, Vijayawada - 520 001, Andhra Pradesh")).trim();
-  const boardName = (selectedBoard?.boardName || selectedBoard?.name || "Board of Intermediate Education, Andhra Pradesh (BIEAP)").trim();
+  const campusAddress = (selectedCampus?.address || (campusName ? `${campusName} Campus` : collegeName)).trim();
+  const boardName = (selectedBoard?.boardName || selectedBoard?.name || "").trim();
   const academicYear = (selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code || `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`).trim();
-  const place = (selectedCampus?.city || campusName || (isTenantCollege ? collegeName : "Vijayawada")).trim();
+  const place = (selectedCampus?.city || campusName || collegeName).trim();
   const formattedCampusLabel = campusName
     ? (/campus$/i.test(campusName) ? campusName : `${campusName} Campus`)
-    : "(Intermediate / Junior College)";
+    : "";
   const initials = collegeName
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 3)
     .map((w) => w[0]?.toUpperCase() || "")
-    .join("") || "CMS";
+    .join("");
 
   return {
     isTenantCollege,
     collegeName,
+    logoUrl: u?.collegeLogo || null,
     collegeCode,
     campusName,
     campusAddress,
@@ -2226,31 +2227,20 @@ function CertificateEditorScreen({ template, branding, onSave, onResetDefault, o
                   <header className="cert-header">
                     <div className="cert-header-grid">
                       <div className="cert-header-left">
-                        {showLogo && (
-                          customLogoUrl ? (
-                            <img src={customLogoUrl} alt={institutionName} className="cert-college-logo" style={{ width: logoSize, height: logoSize, objectFit: "contain" }} />
-                          ) : resolvedBranding.isTenantCollege ? (
-                            <div
-                              className="cert-seal-stamp"
-                              style={{ width: logoSize + 10, height: logoSize + 10, borderColor: borderColor, color: borderColor, fontSize: "11px" }}
-                            >
-                              <span>{resolvedBranding.initials}</span>
-                            </div>
-                          ) : (
-                            <img src={pirnavCollegeCrest} alt={institutionName} className="cert-logo-img" style={{ height: logoSize, width: logoSize, objectFit: "contain" }} />
-                          )
-                        )}
+                        {showLogo && (customLogoUrl || resolvedBranding.logoDataUrl || resolvedBranding.logoUrl) ? (
+                          <img
+                            src={customLogoUrl || resolvedBranding.logoDataUrl || resolvedBranding.logoUrl}
+                            alt={institutionName}
+                            onError={(e) => { e.currentTarget.style.display = "none"; }}
+                            className="cert-college-logo"
+                            style={{ maxWidth: logoSize, maxHeight: logoSize, width: "auto", height: "auto", objectFit: "contain" }}
+                          />
+                        ) : null}
                       </div>
                       <div className="cert-header-center">
                         <h1 className="cert-institution-name" style={{ color: borderColor }}>{institutionName}</h1>
-                        <p className="cert-tagline" style={{ color: borderColor }}>{tagline}</p>
-                        <p className="cert-address">{addressText}</p>
                       </div>
-                      <div className="cert-header-right">
-                        <small>Affiliated to</small>
-                        <strong>{resolvedBranding.boardName}</strong>
-                        {resolvedBranding.collegeCode && <small>Code: {resolvedBranding.collegeCode}</small>}
-                      </div>
+                      <div className="cert-header-right" />
                     </div>
 
                     <div className="cert-ref-row">
@@ -3047,8 +3037,21 @@ function AddTemplateWizardScreen({ onAdd }) {
 // Sub-Component: Template Preview Screen (Full Read-Only Visual Preview with Demo Student Data)
 function TemplatePreviewScreen({ template, branding, onDownload, notify }) {
   const navigate = useNavigate();
-  const resolvedBranding = branding || getActiveInstitutionBranding();
-  const collegeUpper = resolvedBranding.collegeName.toUpperCase();
+  const [liveBranding, setLiveBranding] = useState(null);
+  useEffect(() => {
+    let active = true;
+    resolvePdfCollegeBranding()
+      .then((b) => { if (active) setLiveBranding(b); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+  const resolvedBranding = useMemo(() => {
+    const base = branding || getActiveInstitutionBranding();
+    return liveBranding?.collegeName
+      ? { ...base, collegeName: liveBranding.collegeName, logoUrl: liveBranding.logoDataUrl || liveBranding.logoUrl }
+      : base;
+  }, [branding, liveBranding]);
+  const collegeUpper = (resolvedBranding.collegeName || "").toUpperCase();
   const renderedContent = useMemo(
     () =>
       renderWithDemoData(template.content, template, {
@@ -3063,18 +3066,15 @@ function TemplatePreviewScreen({ template, branding, onDownload, notify }) {
   const isReport = template.type === "Report";
   const isLetter = template.type === "Letter";
 
-  const previewCrest = template.logoPath ? (
-    <img src={template.logoPath} alt={resolvedBranding.collegeName} className="cert-logo-img" />
-  ) : resolvedBranding.isTenantCollege ? (
-    <div
-      className="cert-seal-stamp"
-      style={{ width: "52px", height: "52px", borderColor: template.borderColor || "#1e3a8a", color: template.borderColor || "#1e3a8a", fontSize: "12px" }}
-    >
-      <span>{resolvedBranding.initials}</span>
-    </div>
-  ) : (
-    <img src={pirnavCollegeCrest} alt={resolvedBranding.collegeName} className="cert-logo-img" />
-  );
+  const previewLogoSrc = template.logoPath || resolvedBranding.logoUrl || null;
+  const previewCrest = previewLogoSrc ? (
+    <img
+      src={previewLogoSrc}
+      alt={resolvedBranding.collegeName}
+      onError={(e) => { e.currentTarget.style.display = "none"; }}
+      className="cert-logo-img"
+    />
+  ) : null;
 
   return (
     <DashboardLayout

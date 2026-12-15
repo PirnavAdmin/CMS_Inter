@@ -43,9 +43,8 @@ import { feePaymentGatewayApi } from "@/api/feePaymentGatewayApi.js";
 import { useEffectivePermissions } from "@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js";
 import { ACTIONS } from "@/modules/admin/AdminRolesPermissions/rolesPermissions.constants.js";
 import { useCampusContext } from "@/context/CampusContext.jsx";
-import collegeLogo from "@/assets/pirnav-colleges-logo.png";
+import { buildPrintBrandingHeaderHtml, resolvePdfCollegeBranding } from "@/utils/pdfBranding.js";
 import {
-  COLLEGE_NAME,
   PAYMENT_METHODS,
   PAYMENT_PLANS,
   deriveAccount,
@@ -1092,7 +1091,7 @@ const normalizeReceipt = (payload, fallback = {}) => {
     date: textValue(data, "receiptDate", "ReceiptDate", "paymentDate", "PaymentDate", "paidDate", "PaidDate", "date", "Date", "createdAt", "CreatedAt") || fallback.date || "",
     method: textValue(data, "paymentMethod", "PaymentMethod", "paymentMode", "PaymentMode", "method", "Method") || fallback.method || row?.method,
     reference: textValue(data, "transactionReference", "TransactionReference", "transactionNumber", "TransactionNumber", "reference", "Reference") || fallback.reference || "",
-    collegeName: textValue(merged, "collegeName", "CollegeName", "institutionName", "InstitutionName") || COLLEGE_NAME,
+    collegeName: textValue(merged, "collegeName", "CollegeName", "institutionName", "InstitutionName") || "",
     campusName: textValue(merged, "campusName", "CampusName") || textValue(read(merged, "campus", "Campus"), "campusName", "CampusName", "name", "Name"),
     type: paymentType || feeSchedule || (row?.type && normalizeKey(row.type) !== normalizeKey(rawMethod) ? row.type : "Fee Payment"),
     feeSchedule,
@@ -1540,44 +1539,52 @@ const escapePrintValue = (value) => String(value ?? "-")
   .replace(/>/g, "&gt;")
   .replace(/"/g, "&quot;");
 
-const printFeeList = (title, columns, rows) => {
+const printFeeList = async (title, columns, rows) => {
   const printableRows = rows.length ? rows : [];
-  const html = `
-    <html>
-      <head>
-        <title>${escapePrintValue(title)}</title>
-        <style>
-          body { font-family: Arial, sans-serif; color: #111827; margin: 24px; }
-          h1 { margin: 0; font-size: 20px; }
-          .meta { margin: 6px 0 18px; color: #6b7280; font-size: 12px; }
-          table { width: 100%; border-collapse: collapse; font-size: 12px; }
-          th, td { border: 1px solid #d1d5db; padding: 8px; text-align: left; vertical-align: top; }
-          th { background: #eff6ff; color: #1e3a8a; }
-          td.num, th.num { text-align: right; }
-        </style>
-      </head>
-      <body>
-        <h1>${escapePrintValue(COLLEGE_NAME)}</h1>
-        <div class="meta">${escapePrintValue(title)} &middot; ${printableRows.length} records &middot; ${formatDate(todayISO())}</div>
-        <table>
-          <thead><tr>${columns.map((column) => `<th class="${column.num ? "num" : ""}">${escapePrintValue(column.label)}</th>`).join("")}</tr></thead>
-          <tbody>
-            ${printableRows.length ? printableRows.map((row) => `<tr>${columns.map((column) => `<td class="${column.num ? "num" : ""}">${escapePrintValue(column.value(row))}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${columns.length}">No records available.</td></tr>`}
-          </tbody>
-        </table>
-      </body>
-    </html>
-  `;
   const popup = window.open("", "_blank", "width=960,height=720");
   if (!popup) return;
-  popup.document.open();
-  popup.document.write(html);
-  popup.document.close();
-  popup.focus();
-  window.setTimeout(() => {
-    popup.print();
+  popup.document.write("<p style='font-family:Arial,sans-serif;padding:24px'>Preparing print document...</p>");
+  try {
+    const branding = await resolvePdfCollegeBranding();
+    const headerHtml = buildPrintBrandingHeaderHtml(branding, {
+      documentTitle: title,
+      documentSubtitle: `${printableRows.length} records · ${formatDate(todayISO())}`,
+    });
+    const html = `
+      <html>
+        <head>
+          <title>${escapePrintValue(branding.collegeName)} - ${escapePrintValue(title)}</title>
+          <style>
+            body { font-family: Arial, sans-serif; color: #111827; margin: 24px; }
+            table { width: 100%; border-collapse: collapse; font-size: 12px; }
+            th, td { border: 1px solid #d1d5db; padding: 8px; text-align: left; vertical-align: top; }
+            th { background: #eff6ff; color: #1e3a8a; }
+            td.num, th.num { text-align: right; }
+          </style>
+        </head>
+        <body>
+          ${headerHtml}
+          <table>
+            <thead><tr>${columns.map((column) => `<th class="${column.num ? "num" : ""}">${escapePrintValue(column.label)}</th>`).join("")}</tr></thead>
+            <tbody>
+              ${printableRows.length ? printableRows.map((row) => `<tr>${columns.map((column) => `<td class="${column.num ? "num" : ""}">${escapePrintValue(column.value(row))}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${columns.length}">No records available.</td></tr>`}
+            </tbody>
+          </table>
+        </body>
+      </html>
+    `;
+    popup.document.open();
+    popup.document.write(html);
+    popup.document.close();
+    popup.focus();
+    window.setTimeout(() => {
+      popup.print();
+      popup.close();
+    }, 150);
+  } catch (err) {
     popup.close();
-  }, 150);
+    console.error("Failed to print fee list:", err);
+  }
 };
 
 function StatusBadge({ status }) {

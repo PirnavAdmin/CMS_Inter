@@ -49,6 +49,8 @@ namespace CollegeManagement.API.Models.Canteen
 
         public int RemainingCapacity { get; set; } = 100;
 
+        public int ExtraCapacityToday { get; set; } = 0;
+
         [Column(TypeName = "date")]
         public DateTime? LastResetDate { get; set; }
 

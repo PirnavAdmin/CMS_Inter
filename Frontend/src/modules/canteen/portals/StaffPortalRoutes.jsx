@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { CanteenProviders } from '../app/providers/CanteenProviders';
 import { AssignedOutletGuard } from '../components/common/AssignedOutletGuard';
@@ -22,6 +22,8 @@ import {
   StaffSettingsPage,
 } from '../modules/canteen-staff';
 
+const MenuListPage = lazy(() => import('../modules/admin/menu/pages/MenuListPage'));
+
 export default function StaffPortalRoutes() {
   return (
     <CanteenProviders>
@@ -33,6 +35,7 @@ export default function StaffPortalRoutes() {
           <Route path="order-board" element={<Navigate to="/canteen-staff-dashboard/board" replace />} />
           <Route path="kitchen" element={<AssignedOutletGuard dashboardPath="/canteen-staff-dashboard"><KitchenDisplayPage /></AssignedOutletGuard>} />
           <Route path="kitchen-display" element={<Navigate to="/canteen-staff-dashboard/kitchen" replace />} />
+          <Route path="menu" element={<AssignedOutletGuard dashboardPath="/canteen-staff-dashboard"><MenuListPage /></AssignedOutletGuard>} />
           <Route path="verify" element={<AssignedOutletGuard dashboardPath="/canteen-staff-dashboard"><VerifyPickupPage /></AssignedOutletGuard>} />
           <Route path="verify-pickup" element={<Navigate to="/canteen-staff-dashboard/verify" replace />} />
           <Route path="inventory" element={<AssignedOutletGuard dashboardPath="/canteen-staff-dashboard"><StaffInventoryPage /></AssignedOutletGuard>} />

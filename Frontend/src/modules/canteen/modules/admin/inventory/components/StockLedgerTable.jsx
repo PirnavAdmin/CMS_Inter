@@ -22,7 +22,7 @@ export const StockLedgerTable = ({ ledger = [], loading = false, footer }) => {
             {val || row.name || row.itemName || 'Raw Material'}
           </strong>
           <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', marginTop: '1px' }}>
-            {row.outletName || (row.outletId === 1 ? 'Main Canteen' : (row.outletId ? `Outlet #${row.outletId}` : 'Main Canteen'))}
+            {row.outletName || (row.storeType === 'CentralWarehouse' || row.warehouseId || !row.outletId ? 'Central Warehouse (Admin Master Store)' : (row.outletId === 1 ? 'Main Canteen' : `Outlet #${row.outletId}`))}
           </span>
         </div>
       )

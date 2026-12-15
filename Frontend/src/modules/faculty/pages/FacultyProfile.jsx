@@ -780,8 +780,9 @@ export default function FacultyProfile() {
       setIsDownloadingPdf(true);
       notify("Generating official profile PDF...", "info");
 
-      const [{ default: jsPDFModule, jsPDF: jsPDFNamed }, { default: autoTableModule, autoTable: autoTableNamed }] =
-        await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+      const [{ default: jsPDFModule, jsPDF: jsPDFNamed }, { default: autoTableModule, autoTable: autoTableNamed }, { resolvePdfCollegeBranding, renderJsPdfBrandingHeader }] =
+        await Promise.all([import("jspdf"), import("jspdf-autotable"), import("@/utils/pdfBranding.js")]);
+      const branding = await resolvePdfCollegeBranding({ campusId: profileData?.campusId ?? null });
 
       const jsPDF = jsPDFNamed || (typeof jsPDFModule === "function" ? jsPDFModule : jsPDFModule.jsPDF);
       const autoTable = autoTableNamed || autoTableModule.default || autoTableModule;
@@ -792,34 +793,15 @@ export default function FacultyProfile() {
         format: "a4",
       });
 
-      // 1. Top Olive Banner
-      doc.setFillColor(111, 132, 0);
-      doc.roundedRect(36, 20, 523, 46, 4, 4, "F");
-
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(14);
-      doc.setTextColor(255, 255, 255);
-      doc.text((profileData.collegeName || getAuthUser()?.collegeName || "COLLEGE MANAGEMENT SYSTEM").toUpperCase(), 48, 39);
-
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8);
-      doc.setTextColor(235, 240, 210);
-      doc.text("OFFICIAL STAFF PROFILE & SERVICE RECORD", 48, 52);
-
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(8.5);
-      doc.setTextColor(255, 255, 255);
-      doc.text(`ACADEMIC YEAR: ${profileData.academicYear || "2025-2026"}`, 547, 39, { align: "right" });
-
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(8);
-      doc.setTextColor(235, 240, 210);
-      doc.text(
-        `BOARD: ${profileData.board || "BIEAP"}  |  STATUS: ${(profileData.status || "ACTIVE").toUpperCase()}`,
-        547,
-        52,
-        { align: "right" }
-      );
+      renderJsPdfBrandingHeader(doc, branding, {
+        unit: "pt",
+        marginX: 36,
+        topY: 16,
+        primaryColor: [111, 132, 0],
+        accentColor: [111, 132, 0],
+        documentTitle: "OFFICIAL STAFF PROFILE & SERVICE RECORD",
+        documentSubtitle: `Academic Year: ${profileData.academicYear || "2025-2026"} | Status: ${(profileData.status || "ACTIVE").toUpperCase()}`,
+      });
 
       // 2. Staff Identity Summary Card
       doc.setFillColor(248, 250, 242);

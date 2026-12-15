@@ -45,6 +45,11 @@ export const menuService = {
   resetDailyCapacity: async (force = false) => {
     const response = await apiClient.post(`${API_ENDPOINTS.MENU.BASE}/reset-capacity?force=${force}`);
     return response?.data ?? response;
+  },
+
+  restockToday: async (id, addPortions) => {
+    const response = await apiClient.post(`${API_ENDPOINTS.MENU.BY_ID(id)}/restock`, { addPortions });
+    return response?.data ?? response;
   }
 };
 

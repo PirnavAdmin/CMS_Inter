@@ -2,6 +2,7 @@ using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 using System;
+using CollegeManagement.API.Models.Pdf;
 
 namespace CollegeManagement.API.Services.Exports
 {
@@ -46,26 +47,32 @@ namespace CollegeManagement.API.Services.Exports
 
         private void ComposeHeader(IContainer container)
         {
+            var branding = _model.Branding ?? new PdfCollegeBranding { CollegeName = _model.InstitutionName };
+
             container.Column(col =>
             {
                 col.Spacing(4);
 
                 col.Item().Row(row =>
                 {
-                    row.RelativeItem().Column(titleCol =>
-                    {
-                        titleCol.Item().Text(_model.InstitutionName.ToUpperInvariant())
-                            .FontSize(12)
-                            .SemiBold()
-                            .FontColor(PrimaryNavy);
+                    row.RelativeItem().Element(left =>
+                        PdfBrandingHeaderHelper.ComposeHeader(left, branding, new PdfBrandingHeaderOptions
+                        {
+                            LogoMaxSize = 36f,
+                            FontSize = 15f,
+                            PrimaryColorHex = PrimaryNavy,
+                            ShowBottomBorder = false
+                        }));
 
-                        titleCol.Item().Text("STUDENT ONBOARDING & LOGIN CREDENTIAL SLIP")
-                            .FontSize(15)
+                    row.AutoItem().AlignMiddle().Column(rightCol =>
+                    {
+                        rightCol.Item().AlignRight().Text("STUDENT ONBOARDING & LOGIN CREDENTIAL SLIP")
+                            .FontSize(10.5f)
                             .Bold()
                             .FontColor(AccentBlue);
 
-                        titleCol.Item().Text($"Generated: {_model.GeneratedAt:dd-MMM-yyyy hh:mm tt} | Document Ref: ONB-CRD-{_model.StudentId:D6}")
-                            .FontSize(8.5f)
+                        rightCol.Item().AlignRight().Text($"Generated: {_model.GeneratedAt:dd-MMM-yyyy hh:mm tt} | Document Ref: ONB-CRD-{_model.StudentId:D6}")
+                            .FontSize(8)
                             .FontColor(TextMuted);
                     });
                 });
@@ -122,7 +129,7 @@ namespace CollegeManagement.API.Services.Exports
                         r.RelativeItem().Text(t =>
                         {
                             t.Span("Gender: ").SemiBold();
-                            t.Span(string.IsNullOrWhiteSpace(_model.Gender) ? "—" : _model.Gender);
+                            t.Span(string.IsNullOrWhiteSpace(_model.Gender) ? "â€”" : _model.Gender);
                         });
                     });
                 });
@@ -245,13 +252,13 @@ namespace CollegeManagement.API.Services.Exports
                         r.RelativeItem().Text(t =>
                         {
                             t.Span("Registered Mobile: ").SemiBold();
-                            t.Span(string.IsNullOrWhiteSpace(_model.MobileNumber) ? "—" : _model.MobileNumber);
+                            t.Span(string.IsNullOrWhiteSpace(_model.MobileNumber) ? "â€”" : _model.MobileNumber);
                         });
 
                         r.RelativeItem().Text(t =>
                         {
                             t.Span("Registered Email: ").SemiBold();
-                            t.Span(string.IsNullOrWhiteSpace(_model.Email) ? "—" : _model.Email);
+                            t.Span(string.IsNullOrWhiteSpace(_model.Email) ? "â€”" : _model.Email);
                         });
                     });
                 }
@@ -266,7 +273,7 @@ namespace CollegeManagement.API.Services.Exports
 
                 col.Item().PaddingTop(4).Row(row =>
                 {
-                    row.RelativeItem().Text("CONFIDENTIAL — FOR STUDENT / PARENT DISTRIBUTION ONLY")
+                    row.RelativeItem().Text("CONFIDENTIAL â€” FOR STUDENT / PARENT DISTRIBUTION ONLY")
                         .FontSize(7.5f)
                         .FontColor(TextMuted);
 

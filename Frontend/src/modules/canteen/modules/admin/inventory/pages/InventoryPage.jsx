@@ -900,7 +900,7 @@ export const InventoryPage = () => {
         onClose={() => !modalLoading && setIsPOModalOpen(false)}
         suppliers={suppliers}
         outlets={outlets}
-        defaultOutletId={Number(inventoryScope) || (outlets[0]?.outletId || outlets[0]?.id || 1)}
+        defaultOutletId={isWarehouseView ? 'CENTRAL' : (Number(inventoryScope) || (outlets[0]?.outletId || outlets[0]?.id || 1))}
         loading={modalLoading}
         onCreatePO={handleCreatePO}
       />
@@ -941,7 +941,7 @@ export const InventoryPage = () => {
         onSave={handleSaveItem}
         initialData={editingItem}
         outlets={outlets}
-        defaultOutletId={isWarehouseView ? null : (Number(inventoryScope) || 1)}
+        defaultOutletId={isWarehouseView ? 'CENTRAL' : (Number(inventoryScope) || 1)}
         loading={modalLoading}
       />
 

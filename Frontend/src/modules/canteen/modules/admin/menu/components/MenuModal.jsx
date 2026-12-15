@@ -1,13 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { X, Plus, Trash2, Camera, Upload, Sparkles, Loader2, CheckCircle2, Globe, AlertCircle } from 'lucide-react';
+import { Plus, Trash2, Camera, Upload, Sparkles, Loader2, CheckCircle2, Globe, AlertCircle } from 'lucide-react';
 import { Button } from '../../../../components/common/Button';
+import { Modal } from '../../../../components/modals/Modal';
 import { ALLERGENS, FOOD_TYPES } from '../../../../constants/appConstants';
 import { canteenService } from '../../outlets/services/canteenService';
 import { categoryService } from '../../categories/services/categoryService';
 import { mediaService } from '../../../../services/api/mediaService';
 import { SafeImage } from '../../../../components/common/SafeImage';
+import { useAuth } from '../../../../app/providers/AuthProvider';
 import { useToast } from '../../../../app/providers/ToastProvider';
 import { useCanteens } from '../../outlets/hooks/useCanteens';
+import { useCategories } from '../../categories/hooks/useCategories';
 
 export const MenuModal = ({
   isOpen,
@@ -16,18 +19,26 @@ export const MenuModal = ({
   initialData = null,
   loading = false,
   title = 'Add Menu Item',
-  selectedOutlet: propSelectedOutlet
+  selectedOutlet: propSelectedOutlet,
+  staffMode = false,
+  authorizedOutlets,
+  isOutletLocked = false
 }) => {
-  const { selectedOutlet: globalOutlet, canteens: contextCanteens } = useCanteens();
-  const activeSelectedOutlet = propSelectedOutlet !== undefined ? propSelectedOutlet : globalOutlet;
+  const { selectedOutlet: globalOutlet, canteens: contextCanteens, myAssignedOutlet } = useCanteens();
+  const { categories: contextCategories } = useCategories();
+  const assignedOutletId = myAssignedOutlet?.outletId ?? myAssignedOutlet?.id ?? null;
+  const activeSelectedOutlet = assignedOutletId ? String(assignedOutletId) : (propSelectedOutlet !== undefined ? propSelectedOutlet : globalOutlet);
 
   const [outlets, setOutlets] = useState([]);
   const [categories, setCategories] = useState([]);
 
   const campusOutlets = React.useMemo(() => {
-    const list = Array.isArray(outlets) && outlets.length > 0
-      ? outlets
-      : (Array.isArray(contextCanteens) ? contextCanteens : []);
+    const list =
+      staffMode && Array.isArray(authorizedOutlets)
+        ? authorizedOutlets
+        : (Array.isArray(outlets) && outlets.length > 0
+            ? outlets
+            : (Array.isArray(contextCanteens) ? contextCanteens : []));
 
     return list.filter(out => {
       const id = Number(out.outletId || out.id);
@@ -37,7 +48,7 @@ export const MenuModal = ({
       if (String(out.outletId || out.id).toUpperCase() === 'ALL' || name.includes('all campus') || name.includes('all outlets')) return false;
       return true;
     });
-  }, [outlets, contextCanteens]);
+  }, [staffMode, authorizedOutlets, outlets, contextCanteens]);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imagePreview, setImagePreview] = useState('');
   const [photoSourceMode, setPhotoSourceMode] = useState('upload'); // 'upload' | 'url'
@@ -73,16 +84,19 @@ export const MenuModal = ({
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
+    if (!isOpen) return undefined;
     let isMounted = true;
     Promise.all([
-      canteenService.getAll().catch(() => []),
+      staffMode && Array.isArray(authorizedOutlets)
+        ? Promise.resolve(authorizedOutlets)
+        : canteenService.getAll().catch(() => []),
       categoryService.getAll().catch(() => [])
     ]).then(([outletsData, categoriesData]) => {
       if (isMounted) {
         const parsedOutlets = Array.isArray(outletsData)
           ? outletsData
           : (Array.isArray(outletsData?.data) ? outletsData.data : []);
-        if (parsedOutlets.length > 0) {
+        if (parsedOutlets.length > 0 || staffMode) {
           const filteredOutlets = parsedOutlets.filter(o => {
             const oid = Number(o.outletId || o.id);
             const code = String(o.code || '').toUpperCase();
@@ -99,23 +113,70 @@ export const MenuModal = ({
               : (Array.isArray(categoriesData?.categories) ? categoriesData.categories : []));
         if (Array.isArray(parsedCategories) && parsedCategories.length > 0) {
           setCategories(parsedCategories);
-          setFormData(prev => {
-            if (!initialData && !prev.category) {
-              const activeCats = parsedCategories.filter(c => String(c.status || '').toLowerCase() === 'active' || c.isActive === true);
-              const defaultCat = activeCats.length > 0 ? activeCats[0] : parsedCategories[0];
-              return {
-                ...prev,
-                category: defaultCat.name,
-                categoryId: defaultCat.id || defaultCat.categoryId || 1
-              };
-            }
-            return prev;
-          });
         }
       }
     });
     return () => { isMounted = false; };
-  }, [initialData]);
+  }, [isOpen, initialData, staffMode, authorizedOutlets]);
+
+  const availableCategories = React.useMemo(() => {
+    const source = categories.length > 0
+      ? categories
+      : (Array.isArray(contextCategories) ? contextCategories : []);
+    const selectedOutletIdStr = String(assignedOutletId || formData.outletId || '');
+
+    const hasOutletMetadata = source.some(
+      (c) =>
+        c.outletId != null ||
+        c.canteenId != null ||
+        (Array.isArray(c.outletIds) && c.outletIds.length > 0) ||
+        (Array.isArray(c.outlets) && c.outlets.length > 0)
+    );
+
+    return source.filter((c) => {
+      const isActive = String(c.status || '').toLowerCase() === 'active' || c.isActive === true;
+      const isInitialMatch = initialData && (
+        c.name === initialData.category ||
+        Number(c.id || c.categoryId) === Number(initialData.categoryId)
+      );
+      if (!isActive && !isInitialMatch) return false;
+
+      if (!hasOutletMetadata || !selectedOutletIdStr) return true;
+
+      if (c.outletId != null && String(c.outletId) === selectedOutletIdStr) return true;
+      if (c.canteenId != null && String(c.canteenId) === selectedOutletIdStr) return true;
+      if (Array.isArray(c.outletIds) && c.outletIds.map(String).includes(selectedOutletIdStr)) return true;
+      if (Array.isArray(c.outlets) && c.outlets.some((o) => String(o?.outletId ?? o?.id ?? o) === selectedOutletIdStr)) return true;
+
+      const catHasAnyOutlet =
+        c.outletId != null ||
+        c.canteenId != null ||
+        (Array.isArray(c.outletIds) && c.outletIds.length > 0) ||
+        (Array.isArray(c.outlets) && c.outlets.length > 0);
+      return !catHasAnyOutlet;
+    });
+  }, [categories, contextCategories, assignedOutletId, formData.outletId, initialData]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (availableCategories.length === 0) {
+      if (formData.category !== '') {
+        setFormData((prev) => ({ ...prev, category: '', categoryId: '' }));
+      }
+      return;
+    }
+    const stillValid = availableCategories.some(
+      (c) => c.name === formData.category || Number(c.id || c.categoryId) === Number(formData.categoryId)
+    );
+    if (!stillValid) {
+      const firstCat = availableCategories[0];
+      setFormData((prev) => ({
+        ...prev,
+        category: firstCat.name,
+        categoryId: firstCat.id || firstCat.categoryId || 1
+      }));
+    }
+  }, [isOpen, availableCategories, formData.category, formData.categoryId]);
 
   useEffect(() => {
     if (initialData) {
@@ -160,14 +221,20 @@ export const MenuModal = ({
       setCustomFoodTypeValue('');
       const firstActiveCat = categories.find(c => String(c.status || '').toLowerCase() === 'active' || c.isActive === true) || categories[0];
 
-      let defaultOutletId = 1;
+      let defaultOutletId = staffMode ? '' : 1;
       const currentSelected = activeSelectedOutlet;
       if (currentSelected && String(currentSelected).toUpperCase() !== 'ALL') {
         const matched = campusOutlets.find(o => String(o.outletId || o.id) === String(currentSelected));
         if (matched) {
           defaultOutletId = Number(matched.outletId || matched.id);
-        } else {
+        } else if (!staffMode) {
           defaultOutletId = Number(currentSelected) || 1;
+        } else if (campusOutlets.length > 0) {
+          defaultOutletId = Number(campusOutlets[0].outletId || campusOutlets[0].id);
+        }
+      } else if (staffMode) {
+        if (campusOutlets.length > 0) {
+          defaultOutletId = Number(campusOutlets[0].outletId || campusOutlets[0].id);
         }
       } else {
         const mainCanteen = campusOutlets.find(o => Number(o.outletId || o.id) === 1 || String(o.name).toLowerCase().includes('main canteen'));
@@ -183,10 +250,11 @@ export const MenuModal = ({
         code: '',
         description: '',
         category: firstActiveCat?.name || '',
-        categoryId: firstActiveCat?.id || firstActiveCat?.categoryId || 1,
+        categoryId: firstActiveCat?.id || firstActiveCat?.categoryId || '',
         outletId: defaultOutletId,
         foodType: FOOD_TYPES.VEG,
         price: '',
+        discountPercent: 0,
         dailyCapacity: '',
         servingSize: '',
         calories: '',
@@ -205,7 +273,7 @@ export const MenuModal = ({
       setPhotoSourceMode('upload');
     }
     setErrors({});
-  }, [initialData, isOpen, categories, campusOutlets, activeSelectedOutlet]);
+  }, [initialData, isOpen, categories, campusOutlets, activeSelectedOutlet, staffMode]);
 
   if (!isOpen) return null;
 
@@ -271,6 +339,18 @@ export const MenuModal = ({
   const validate = () => {
     const errs = {};
     if (!formData.name.trim()) errs.name = 'Item name is required.';
+    if (!formData.category && !formData.categoryId) errs.category = 'Please select an active category.';
+    if (staffMode) {
+      const selectedOid = Number(formData.outletId);
+      if (!selectedOid || selectedOid <= 0) {
+        errs.outletId = 'An authorized campus outlet is required.';
+      } else if (
+        campusOutlets.length === 0 ||
+        !campusOutlets.some(o => Number(o.outletId || o.id) === selectedOid)
+      ) {
+        errs.outletId = 'You are not authorized to manage menu items for the selected outlet.';
+      }
+    }
     if (!formData.price || Number(formData.price) <= 0) errs.price = 'Price must be a positive amount.';
     if (!formData.dailyCapacity || Number(formData.dailyCapacity) <= 0) errs.dailyCapacity = 'Daily capacity must be greater than zero.';
     if (!formData.description.trim()) errs.description = 'Description is required before publishing.';
@@ -285,7 +365,9 @@ export const MenuModal = ({
     e.preventDefault();
     if (!validate()) return;
 
-    const numericOutletId = Number(formData.outletId) || (campusOutlets[0]?.outletId ?? campusOutlets[0]?.id ?? 1);
+    const numericOutletId = Number(formData.outletId) || (staffMode ? 0 : (campusOutlets[0]?.outletId ?? campusOutlets[0]?.id ?? 1));
+    const matchedOutlet = campusOutlets.find(o => Number(o.outletId ?? o.id) === numericOutletId);
+    const resolvedCampusId = Number(matchedOutlet?.campusId ?? matchedOutlet?.CampusId ?? user?.campusId ?? user?.CampusId ?? 0) || undefined;
     const matchedCategory = categories.find(c => c.name === formData.category || c.id === formData.categoryId);
     const numericCategoryId = Number(formData.categoryId) || (matchedCategory?.id || matchedCategory?.categoryId || 1);
 
@@ -310,6 +392,7 @@ export const MenuModal = ({
       foodType: finalFoodType,
       imageUrl: cleanedImageUrl,
       outletId: numericOutletId,
+      ...(resolvedCampusId ? { campusId: resolvedCampusId } : {}),
       categoryId: numericCategoryId,
       price: Number(formData.price),
       discountPercent: Number(formData.discountPercent) || 0,
@@ -372,68 +455,27 @@ export const MenuModal = ({
   };
 
   return (
-    <div style={{
-      position: 'fixed',
-      inset: 0,
-      backgroundColor: 'rgba(15, 23, 42, 0.65)',
-      backdropFilter: 'blur(4px)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      zIndex: 1500,
-      padding: '16px'
-    }}>
-      <div style={{
-        backgroundColor: 'var(--modal-bg)',
-        color: 'var(--text-primary)',
-        borderRadius: 'var(--border-radius-xl)',
-        maxWidth: '760px',
-        width: '100%',
-        maxHeight: '90vh',
-        display: 'flex',
-        flexDirection: 'column',
-        boxShadow: 'var(--shadow-modal)',
-        border: '1px solid var(--border-color)',
-        overflow: 'hidden'
-      }}>
-        {/* Header */}
-        <div style={{
-          padding: '16px 24px',
-          borderBottom: '1px solid var(--border-color)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          backgroundColor: 'var(--modal-bg)',
-          flexShrink: 0
-        }}>
-          <div>
-            <h2 style={{ fontSize: '18px', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-              {title}
-            </h2>
-            <p style={{ fontSize: '12px', color: 'var(--text-secondary)', margin: '2px 0 0 0' }}>
-              Configure dish specification, dietary allergens, dish photo, pricing and daily kitchen quotas.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--text-muted)',
-              cursor: 'pointer',
-              padding: '6px',
-              borderRadius: 'var(--border-radius-sm)'
-            }}
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        {/* Scrollable Form Body */}
-        <form onSubmit={handleSubmit} noValidate style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+    <Modal
+      isOpen={isOpen}
+      onClose={loading ? () => {} : onClose}
+      title={title}
+      subtitle="Configure dish specification, dietary allergens, dish photo, pricing and daily kitchen quotas."
+      respectNavbar={true}
+      maxWidth="720px"
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} type="button" disabled={loading}>
+            Cancel
+          </Button>
+          <Button variant="primary" type="submit" form="menu-item-form" loading={loading}>
+            {initialData ? 'Save Changes' : 'Create Menu Item'}
+          </Button>
+        </>
+      }
+    >
+      <form id="menu-item-form" onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {/* Row 1: Item Name, Code & Food Type */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '4px', color: 'var(--text-primary)' }}>
                 Item Name *
@@ -549,8 +591,53 @@ export const MenuModal = ({
             </div>
           </div>
 
-          {/* Row 2: Category, Outlet & Base Price */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
+          {/* Row 2: Outlet, Category, Base Price & Discount */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '4px', color: 'var(--text-primary)' }}>
+                Campus Outlet *
+              </label>
+              <select
+                value={assignedOutletId || formData.outletId}
+                disabled={Boolean(assignedOutletId || isOutletLocked)}
+                onChange={(e) => {
+                  const nextOutletId = Number(e.target.value) || 1;
+                  setFormData((prev) => ({ ...prev, outletId: nextOutletId }));
+                }}
+                style={{
+                  width: '100%',
+                  height: '36px',
+                  padding: '0 10px',
+                  fontSize: '13px',
+                  backgroundColor: 'var(--bg-surface)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-color)',
+                  borderRadius: 'var(--border-radius-md)',
+                  opacity: (assignedOutletId || isOutletLocked) ? 0.8 : 1
+                }}
+              >
+                {(assignedOutletId
+                  ? campusOutlets.filter(out => String(out.outletId || out.id) === String(assignedOutletId))
+                  : campusOutlets
+                ).length > 0 ? (
+                  (assignedOutletId
+                    ? campusOutlets.filter(out => String(out.outletId || out.id) === String(assignedOutletId))
+                    : campusOutlets
+                  ).map(out => (
+                    <option key={out.outletId || out.id} value={out.outletId || out.id}>
+                      {out.name} ({out.code || 'MC'})
+                    </option>
+                  ))
+                ) : assignedOutletId ? (
+                  <option value={assignedOutletId}>
+                    {myAssignedOutlet?.name || 'Assigned Canteen'} ({myAssignedOutlet?.code || 'OUT'})
+                  </option>
+                ) : (
+                  <option value={1}>Main Canteen (MC-01)</option>
+                )}
+              </select>
+            </div>
+
             <div>
               <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '4px', color: 'var(--text-primary)' }}>
                 Category *
@@ -559,12 +646,13 @@ export const MenuModal = ({
                 value={formData.category}
                 onChange={(e) => {
                   const selectedName = e.target.value;
-                  const foundCat = categories.find(c => c.name === selectedName);
+                  const foundCat = availableCategories.find(c => c.name === selectedName);
                   setFormData({
                     ...formData,
                     category: selectedName,
                     categoryId: foundCat?.id || foundCat?.categoryId || 1
                   });
+                  if (errors.category) setErrors(prev => ({ ...prev, category: null }));
                 }}
                 style={{
                   width: '100%',
@@ -573,62 +661,21 @@ export const MenuModal = ({
                   fontSize: '13px',
                   backgroundColor: 'var(--bg-surface)',
                   color: 'var(--text-primary)',
-                  border: '1px solid var(--border-color)',
+                  border: `1px solid ${errors.category ? 'var(--color-danger)' : 'var(--border-color)'}`,
                   borderRadius: 'var(--border-radius-md)'
                 }}
               >
-                {(() => {
-                  const availableCategories = categories.filter(c => {
-                    const isActive = String(c.status || '').toLowerCase() === 'active' || c.isActive === true;
-                    if (isActive) return true;
-                    // If editing an existing item whose category is currently inactive, retain it so it's not lost
-                    if (initialData && (c.name === initialData.category || c.id === initialData.categoryId)) {
-                      return true;
-                    }
-                    return false;
-                  });
-
-                  return availableCategories.length > 0 ? (
-                    availableCategories.map(c => (
-                      <option key={c.id || c.categoryId} value={c.name}>
-                        {c.name} {String(c.status || '').toLowerCase() === 'inactive' ? '(Inactive)' : ''}
-                      </option>
-                    ))
-                  ) : (
-                    <option value="" disabled>No active categories available</option>
-                  );
-                })()}
-              </select>
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '4px', color: 'var(--text-primary)' }}>
-                Campus Outlet *
-              </label>
-              <select
-                value={formData.outletId}
-                onChange={(e) => setFormData({ ...formData, outletId: Number(e.target.value) || 1 })}
-                style={{
-                  width: '100%',
-                  height: '36px',
-                  padding: '0 10px',
-                  fontSize: '13px',
-                  backgroundColor: 'var(--bg-surface)',
-                  color: 'var(--text-primary)',
-                  border: '1px solid var(--border-color)',
-                  borderRadius: 'var(--border-radius-md)'
-                }}
-              >
-                {campusOutlets.length > 0 ? (
-                  campusOutlets.map(out => (
-                    <option key={out.outletId || out.id} value={out.outletId || out.id}>
-                      {out.name} ({out.code || 'MC'})
+                {availableCategories.length > 0 ? (
+                  availableCategories.map(c => (
+                    <option key={c.id || c.categoryId} value={c.name}>
+                      {c.name} {String(c.status || '').toLowerCase() === 'inactive' ? '(Inactive)' : ''}
                     </option>
                   ))
                 ) : (
-                  <option value={1}>Main Canteen (MC-01)</option>
+                  <option value="" disabled>No active categories available</option>
                 )}
               </select>
+              {errors.category && <span style={{ fontSize: '11px', color: 'var(--color-danger)' }}>{errors.category}</span>}
             </div>
 
             <div>
@@ -1348,25 +1395,8 @@ export const MenuModal = ({
             </div>
           </div>
 
-          {/* Footer actions */}
-          <div style={{
-            display: 'flex',
-            justifyContent: 'flex-end',
-            gap: '12px',
-            marginTop: '12px',
-            paddingTop: '16px',
-            borderTop: '1px solid var(--border-color)'
-          }}>
-            <Button variant="secondary" onClick={onClose} type="button" disabled={loading}>
-              Cancel
-            </Button>
-            <Button variant="primary" type="submit" loading={loading}>
-              {initialData ? 'Save Changes' : 'Create Menu Item'}
-            </Button>
-          </div>
         </form>
-      </div>
-    </div>
+    </Modal>
   );
 };
 

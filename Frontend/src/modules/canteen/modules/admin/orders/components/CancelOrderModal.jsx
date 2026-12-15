@@ -60,7 +60,7 @@ export const CancelOrderModal = ({ isOpen, onClose, order, loading = false, onCo
 
         <form onSubmit={handleSubmit} style={{ padding: '20px' }}>
           <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: '0 0 14px 0' }}>
-            Cancelling this order will stop kitchen preparation and notify customer <strong>{order.customer?.name}</strong>. A reverse refund will be initiated to the original payment source.
+            Cancelling this order will stop kitchen preparation and notify customer <strong>{order.customer?.name}</strong>. For paid non-cash orders (Wallet / UPI / Card), the order amount will be credited directly to the customer&apos;s Campus Wallet.
           </p>
 
           <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>

@@ -1420,10 +1420,12 @@ async function directExportSchedulePdf(
   const safeSchedules = ensureArray(schedules);
   if (!safeExams.length) return false;
 
-  const [{ jsPDF }, autoTableModule] = await Promise.all([
+  const [{ jsPDF }, autoTableModule, { resolvePdfCollegeBranding, renderJsPdfBrandingHeader }] = await Promise.all([
     import("jspdf"),
     import("jspdf-autotable"),
+    import("@/utils/pdfBranding.js"),
   ]);
+  const branding = await resolvePdfCollegeBranding();
   const autoTable = autoTableModule?.default || autoTableModule;
 
   const doc = new jsPDF({ orientation: "portrait", unit: "pt", format: "a4" });
@@ -1431,7 +1433,16 @@ async function directExportSchedulePdf(
   const pageHeight = doc.internal.pageSize.getHeight();
   const margin = 24;
   const contentWidth = pageWidth - margin * 2;
-  let currentY = margin;
+  const todayFormatted = formatDDMMYYYY(new Date());
+  const pdfTitleText = safeExams.length === 1 ? `${safeExams[0].name || safeExams[0].code || "Examination"} Schedule` : "Examination Schedules";
+  const { nextY } = renderJsPdfBrandingHeader(doc, branding, {
+    unit: "pt",
+    marginX: margin,
+    topY: margin,
+    documentTitle: pdfTitleText,
+    documentSubtitle: `Generated On: ${todayFormatted}`,
+  });
+  let currentY = nextY + 6;
 
   const THEMES = [
     { headerBg: [204, 227, 253], thBg: [226, 239, 254], border: [158, 197, 247], text: [15, 53, 103] }, // Blue
@@ -1446,7 +1457,6 @@ async function directExportSchedulePdf(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(15);
   doc.setTextColor(255, 255, 255);
-  const pdfTitleText = safeExams.length === 1 ? `${safeExams[0].name || safeExams[0].code || "Examination"} Schedule` : "Examination Schedules";
   doc.text(pdfTitleText, pageWidth / 2, currentY + 20, { align: "center" });
   currentY += 36;
 
@@ -1465,7 +1475,6 @@ async function directExportSchedulePdf(
   doc.setTextColor(30, 41, 59);
   doc.text("Generated On", margin + 10, currentY + 15);
 
-  const todayFormatted = formatDDMMYYYY(new Date());
   doc.setFont("helvetica", "bold");
   doc.text(todayFormatted, margin + labelW + 10, currentY + 15);
   currentY += genH + 14;

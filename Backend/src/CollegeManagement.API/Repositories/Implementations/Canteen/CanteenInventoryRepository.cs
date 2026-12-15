@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using CollegeManagement.API.Data;
 using CollegeManagement.API.Models.Canteen;
 using CollegeManagement.API.Models.Canteen;
@@ -179,47 +179,39 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             }
         }
 
-        public async Task<IEnumerable<CanteenStockMovement>> GetLedgerAsync(int campusId, int? outletId = null)
+        public async Task<IEnumerable<CanteenStockMovement>> GetLedgerAsync(int campusId, int? outletId = null, string? storeType = null)
         {
-            try
+            var query = _dbContext.CanteenStockMovements
+                .Include(m => m.Item)
+                    .ThenInclude(i => i!.Outlet)
+                .Include(m => m.Item)
+                    .ThenInclude(i => i!.Warehouse)
+                .Where(m => m.Item != null && m.Item.CampusId == campusId);
+
+            if (!string.IsNullOrWhiteSpace(storeType) && storeType.Equals("CentralWarehouse", StringComparison.OrdinalIgnoreCase))
             {
-                using var connection = _connectionFactory.CreateConnection();
-                var ledger = await connection.QueryAsync<CanteenStockMovement, CanteenInventoryItem, CanteenStockMovement>(
-                    "sp_Canteen_GetStockLedger",
-                    (movement, item) =>
-                    {
-                        movement.Item = item;
-                        return movement;
-                    },
-                    new { p_CampusId = campusId, p_OutletId = outletId ?? 0 },
-                    splitOn: "ItemId",
-                    commandType: CommandType.StoredProcedure);
-
-                return ledger;
+                query = query.Where(m => m.Item!.WarehouseId != null || m.Item.StoreType == "CentralWarehouse" || m.Item.OutletId == null);
             }
-            catch
+            else if (outletId.HasValue && outletId.Value > 0)
             {
-                var query = _dbContext.CanteenStockMovements
-                    .Include(m => m.Item)
-                    .Where(m => m.Item != null && m.Item.CampusId == campusId);
-
-                if (outletId.HasValue && outletId.Value > 0)
-                {
-                    query = query.Where(m => m.Item!.OutletId == outletId.Value);
-                }
-
-                return await query.OrderByDescending(m => m.DateTime).AsNoTracking().ToListAsync();
+                query = query.Where(m => m.Item!.OutletId == outletId.Value && m.Item.StoreType != "CentralWarehouse");
             }
+
+            return await query.OrderByDescending(m => m.DateTime).AsNoTracking().ToListAsync();
         }
 
-        public async Task<IEnumerable<CanteenPurchaseOrder>> GetPurchaseOrdersAsync(int campusId, int? outletId = null)
+        public async Task<IEnumerable<CanteenPurchaseOrder>> GetPurchaseOrdersAsync(int campusId, int? outletId = null, string? storeType = null)
         {
             var query = _dbContext.CanteenPurchaseOrders
                 .Include(p => p.Supplier)
                 .Include(p => p.Warehouse)
                 .Where(p => p.CampusId == campusId);
 
-            if (outletId.HasValue && outletId.Value > 0)
+            if (!string.IsNullOrWhiteSpace(storeType) && storeType.Equals("CentralWarehouse", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(p => p.WarehouseId != null || p.OutletId == null);
+            }
+            else if (outletId.HasValue && outletId.Value > 0)
             {
                 query = query.Where(p => p.OutletId == outletId.Value);
             }

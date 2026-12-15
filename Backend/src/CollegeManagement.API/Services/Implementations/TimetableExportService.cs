@@ -24,13 +24,16 @@ namespace CollegeManagement.API.Services.Implementations
     {
         private readonly AppDbContext _context;
         private readonly ITimetableRepository _timetableRepository;
+        private readonly IPdfBrandingService _pdfBrandingService;
 
         public TimetableExportService(
             AppDbContext context,
-            ITimetableRepository timetableRepository)
+            ITimetableRepository timetableRepository,
+            IPdfBrandingService pdfBrandingService)
         {
             _context = context;
             _timetableRepository = timetableRepository;
+            _pdfBrandingService = pdfBrandingService;
         }
 
         #region Phase 10F.1 - Section PDF Export
@@ -74,58 +77,58 @@ namespace CollegeManagement.API.Services.Implementations
                 boardId, academicLevelId, academicYearId, groupId, programId, sectionId
             });
 
-            if (row == null || row.BoardId == null || row.BoardIsActive != 1)
+            if (row == null || row.BoardId == null || !IsFlagActive((object?)row.BoardIsActive))
             {
                 throw new ArgumentException($"Board with ID {boardId} not found or inactive.");
             }
 
-            if (row.AcademicLevelId == null || row.LevelIsActive != 1)
+            if (row.AcademicLevelId == null || !IsFlagActive((object?)row.LevelIsActive))
             {
                 throw new ArgumentException($"AcademicLevel with ID {academicLevelId} not found or inactive.");
             }
 
-            if (row.AcademicYearId == null || row.YearIsActive != 1)
+            if (row.AcademicYearId == null || !IsFlagActive((object?)row.YearIsActive))
             {
                 throw new ArgumentException($"AcademicYear with ID {academicYearId} not found or inactive.");
             }
 
-            if (row.GroupId == null || row.GroupIsActive != 1)
+            if (row.GroupId == null || !IsFlagActive((object?)row.GroupIsActive))
             {
                 throw new ArgumentException($"Group with ID {groupId} not found or inactive.");
             }
 
-            if (row.ProgramId == null || row.ProgramIsActive != 1)
+            if (row.ProgramId == null || !IsFlagActive((object?)row.ProgramIsActive))
             {
                 throw new ArgumentException($"Program with ID {programId} not found or inactive.");
             }
 
-            if (row.SectionId == null || row.SectionIsActive != 1)
+            if (row.SectionId == null || !IsFlagActive((object?)row.SectionIsActive))
             {
                 throw new ArgumentException($"Section with ID {sectionId} not found or inactive.");
             }
 
             // Matching checks
-            if (row.SectionBoardId != null && (int)row.SectionBoardId != boardId)
+            if (row.SectionBoardId != null && Convert.ToInt32(row.SectionBoardId) != boardId)
             {
                 throw new ArgumentException($"Section with ID {sectionId} does not belong to Board ID {boardId}.");
             }
 
-            if (row.SectionAcademicLevelId != null && (int)row.SectionAcademicLevelId != academicLevelId)
+            if (row.SectionAcademicLevelId != null && Convert.ToInt32(row.SectionAcademicLevelId) != academicLevelId)
             {
                 throw new ArgumentException($"Section with ID {sectionId} does not belong to AcademicLevel ID {academicLevelId}.");
             }
 
-            if (row.SectionGroupId != null && (int)row.SectionGroupId != groupId)
+            if (row.SectionGroupId != null && Convert.ToInt32(row.SectionGroupId) != groupId)
             {
                 throw new ArgumentException($"Section with ID {sectionId} does not belong to Group ID {groupId}.");
             }
 
-            if (row.SectionProgramId != null && (int)row.SectionProgramId != programId)
+            if (row.SectionProgramId != null && Convert.ToInt32(row.SectionProgramId) != programId)
             {
                 throw new ArgumentException($"Section with ID {sectionId} does not belong to Program ID {programId}.");
             }
 
-            if ((int)row.SectionAcademicYearId != academicYearId)
+            if (row.SectionAcademicYearId == null || Convert.ToInt32(row.SectionAcademicYearId) != academicYearId)
             {
                 throw new ArgumentException($"Section with ID {sectionId} does not belong to AcademicYear ID {academicYearId}.");
             }
@@ -196,8 +199,14 @@ namespace CollegeManagement.API.Services.Implementations
             // 5. ASSEMBLE PDF MODEL & RENDER DOCUMENT
             // =========================================================================
 
+            int? sectionCampusId = await dbConn.QueryFirstOrDefaultAsync<int?>(
+                "SELECT CampusId FROM Sections WHERE SectionId = @sectionId LIMIT 1;",
+                new { sectionId });
+            var branding = await _pdfBrandingService.ResolveAsync(campusId: sectionCampusId);
+
             var pdfModel = new SectionTimetablePdfModel
             {
+                Branding = branding,
                 Title = "CLASS TIMETABLE",
                 BoardName = (string)row.BoardName,
                 AcademicLevelName = (string)row.LevelName,
@@ -257,32 +266,32 @@ namespace CollegeManagement.API.Services.Implementations
                 boardId, academicLevelId, academicYearId, groupId
             });
 
-            if (row == null || row.BoardId == null || row.BoardIsActive != 1)
+            if (row == null || row.BoardId == null || !IsFlagActive((object?)row.BoardIsActive))
             {
                 throw new ArgumentException($"Board with ID {boardId} not found or inactive.");
             }
 
-            if (row.AcademicLevelId == null || row.LevelIsActive != 1)
+            if (row.AcademicLevelId == null || !IsFlagActive((object?)row.LevelIsActive))
             {
                 throw new ArgumentException($"AcademicLevel with ID {academicLevelId} not found or inactive.");
             }
 
-            if (row.AcademicYearId == null || row.YearIsActive != 1)
+            if (row.AcademicYearId == null || !IsFlagActive((object?)row.YearIsActive))
             {
                 throw new ArgumentException($"AcademicYear with ID {academicYearId} not found or inactive.");
             }
 
-            if (row.GroupId == null || row.GroupIsActive != 1)
+            if (row.GroupId == null || !IsFlagActive((object?)row.GroupIsActive))
             {
                 throw new ArgumentException($"Group with ID {groupId} not found or inactive.");
             }
 
-            if ((int)row.GroupBoardId != boardId)
+            if (row.GroupBoardId == null || Convert.ToInt32(row.GroupBoardId) != boardId)
             {
                 throw new ArgumentException($"Group with ID {groupId} does not belong to Board ID {boardId}.");
             }
 
-            if ((int)row.GroupAcademicLevelId != academicLevelId)
+            if (row.GroupAcademicLevelId == null || Convert.ToInt32(row.GroupAcademicLevelId) != academicLevelId)
             {
                 throw new ArgumentException($"Group with ID {groupId} does not belong to AcademicLevel ID {academicLevelId}.");
             }
@@ -562,6 +571,12 @@ namespace CollegeManagement.API.Services.Implementations
                 .OrderBy(p => p.DisplayOrder)
                 .ThenBy(p => p.StartTime)
                 .ToList();
+        }
+
+        private static bool IsFlagActive(object? flag)
+        {
+            if (flag == null || flag == DBNull.Value) return false;
+            return flag is bool b ? b : Convert.ToInt64(flag) != 0;
         }
 
         private static string GetDayName(int dayOfWeek)

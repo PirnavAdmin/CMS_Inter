@@ -101,12 +101,14 @@ export const OrderHistoryPage = () => {
       setCancelling(true);
       const updated = await customerOrderService.cancelAndRefundOrder(cancelModalOrder.id, finalReason, user);
       setCancelModalOrder(null);
+      window.dispatchEvent(new CustomEvent('cms:wallet_updated'));
 
-      if (updated.refundDetails && updated.refundDetails.status === 'Refund Successful') {
+      if (updated?.status === 'Refunded' || (updated?.refundDetails && updated.refundDetails.status === 'Refund Successful')) {
+        const amt = Number(updated?.refundDetails?.amount ?? updated?.totalAmount ?? cancelModalOrder.totalAmount ?? 0);
         setFeedbackToast({
           type: 'success',
           title: `Order #${updated.id} Cancelled & Refunded`,
-          message: `Refund of ₹${Number(updated.refundDetails.amount).toFixed(2)} credited back to ${updated.refundDetails.sourceAccount}.`
+          message: `₹${amt.toFixed(2)} credited back to your Campus Wallet.`
         });
       } else {
         setFeedbackToast({
@@ -980,7 +982,7 @@ export const OrderHistoryPage = () => {
             </div>
 
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5, marginBottom: '16px' }}>
-              Because your order is still in <strong>{cancelModalOrder.status}</strong> state, it is eligible for full cancellation and an immediate refund.
+              Because your order is still in <strong>{cancelModalOrder.status}</strong> state, it is eligible for cancellation. For paid non-cash orders (Wallet / UPI / Card), the refund will be credited directly to your <strong>Campus Wallet</strong>.
             </p>
 
             <div style={{ marginBottom: '16px' }}>

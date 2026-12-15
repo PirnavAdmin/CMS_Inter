@@ -12,9 +12,13 @@ export const MenuFilters = ({
   onFoodTypeChange,
   selectedOutlet = 'ALL',
   onOutletChange,
+  lockedOutletId = null,
   selectedStatus = 'ALL',
   onStatusChange,
-  onReset
+  onReset,
+  staffMode = false,
+  authorizedOutlets,
+  isOutletLocked = false
 }) => {
   const [outlets, setOutlets] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -22,7 +26,9 @@ export const MenuFilters = ({
   useEffect(() => {
     let isMounted = true;
     Promise.all([
-      canteenService.getAll().catch(() => []),
+      staffMode && Array.isArray(authorizedOutlets)
+        ? Promise.resolve(authorizedOutlets)
+        : canteenService.getAll().catch(() => []),
       categoryService.getAll().catch(() => [])
     ]).then(([outletsData, categoriesData]) => {
       if (isMounted) {
@@ -41,7 +47,7 @@ export const MenuFilters = ({
       }
     });
     return () => { isMounted = false; };
-  }, []);
+  }, [staffMode, authorizedOutlets]);
   return (
     <div
       className="no-scrollbar"
@@ -141,8 +147,9 @@ export const MenuFilters = ({
 
       {/* Outlet */}
       <select
-        value={selectedOutlet}
+        value={lockedOutletId || selectedOutlet}
         onChange={(e) => onOutletChange(e.target.value)}
+        disabled={Boolean(lockedOutletId)}
         style={{
           height: '34px',
           padding: '0 8px',
@@ -151,11 +158,12 @@ export const MenuFilters = ({
           borderRadius: 'var(--border-radius-md)',
           backgroundColor: 'var(--bg-surface)',
           color: 'var(--text-secondary)',
-          flexShrink: 0
+          flexShrink: 0,
+          opacity: lockedOutletId ? 0.78 : 1
         }}
       >
-        <option value="ALL">All Outlets</option>
-        {outlets.map(out => (
+        {!lockedOutletId && <option value="ALL">All Outlets</option>}
+        {(lockedOutletId ? outlets.filter(out => String(out.outletId || out.id) === String(lockedOutletId)) : outlets).map(out => (
           <option key={out.outletId || out.id} value={out.outletId || out.id}>
             {out.name}
           </option>

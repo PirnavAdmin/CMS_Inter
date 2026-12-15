@@ -699,6 +699,7 @@ export const apiEndpoints = {
     preview: (code) => `/api/v1/settings/number-series/${encodeURIComponent(code)}/preview`,
   },
   settingsTemplates: {
+    collegeBranding: "/api/v1/settings/college-branding",
     list: "/api/v1/settings/templates",
     categories: "/api/v1/settings/templates/categories",
     getById: (id) => `/api/v1/settings/templates/${id}`,
