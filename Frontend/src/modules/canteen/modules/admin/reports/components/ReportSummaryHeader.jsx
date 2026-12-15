@@ -16,7 +16,14 @@ export const ReportSummaryHeader = ({ metrics = {} }) => {
           .replace(/([A-Z])/g, ' $1')
           .replace(/^./, str => str.toUpperCase());
 
-        const displayVal = typeof val === 'number' && key.toLowerCase().includes('amount') || key.toLowerCase().includes('revenue') || key.toLowerCase().includes('sales') || key.toLowerCase().includes('tax')
+        const lowerKey = key.toLowerCase();
+        const isCurrencyMetric =
+          lowerKey.includes('amount') ||
+          lowerKey.includes('revenue') ||
+          lowerKey.includes('sales') ||
+          lowerKey.includes('tax') ||
+          lowerKey.includes('fee');
+        const displayVal = typeof val === 'number' && isCurrencyMetric
           ? formatCurrency(val)
           : typeof val === 'number'
             ? formatNumber(val)
