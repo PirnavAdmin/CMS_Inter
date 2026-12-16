@@ -110,7 +110,8 @@ namespace CollegeManagement.API.Helpers.Canteen
             }
             return role.Contains("Cashier", StringComparison.OrdinalIgnoreCase)
                 || role.Contains("Chef", StringComparison.OrdinalIgnoreCase)
-                || role.Contains("Canteen Staff", StringComparison.OrdinalIgnoreCase);
+                || role.Contains("Canteen Staff", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(role.Trim(), "Staff", StringComparison.OrdinalIgnoreCase);
         }
 
         public static async Task<int?> ResolveLiveAssignedOutletIdAsync(

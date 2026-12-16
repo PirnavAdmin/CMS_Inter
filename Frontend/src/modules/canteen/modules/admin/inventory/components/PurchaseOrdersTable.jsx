@@ -139,7 +139,7 @@ export const PurchaseOrdersTable = ({
                   cursor: 'pointer'
                 }}
               >
-                {isExpanded ? 'Show less' : `... (+${formattedItems.length - 3} more)`}
+                {isExpanded ? 'Show less' : `... (+${list.length - 3} more)`}
               </button>
             )}
           </div>

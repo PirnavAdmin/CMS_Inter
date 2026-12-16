@@ -327,42 +327,8 @@ export const useInventory = (selectedOutlet = 'ALL') => {
 
       const qty = Number(request.issuedQuantity || request.requestedQuantity || request.quantity || 1);
 
-      // 1. Mark request as received on backend
-      try {
-        await inventoryService.markStockRequestReceived(reqId);
-      } catch (recErr) {
-        console.warn('Received endpoint fallback to status update:', recErr);
-        await inventoryService.updateStockRequestStatus(reqId, 'Received').catch(() => null);
-      }
-
-      // 2. Inward / Add the received quantity to Kitchen Outlet inventory
-      const targetItem = (items || []).find(i =>
-        (request.ingredientId && String(i.id) === String(request.ingredientId)) ||
-        ((request.itemName || request.ingredientName) && (i.ingredientName || '').trim().toLowerCase() === (request.itemName || request.ingredientName).trim().toLowerCase()) ||
-        (request.itemCode && (i.itemCode || '').trim().toLowerCase() === request.itemCode.trim().toLowerCase())
-      );
-
-      if (targetItem) {
-        try {
-          // Record Stock In movement in Kitchen inventory
-          await inventoryService.recordMovement({
-            ingredientId: targetItem.id,
-            movementType: 'Stock In',
-            quantity: qty,
-            reference: `REQ-${reqId}`,
-            reason: 'Received from Central Warehouse',
-            performedBy: 'Kitchen Staff'
-          });
-
-          // Add to available quantity on kitchen outlet item
-          const currentQty = Number(targetItem.availableQuantity ?? targetItem.quantity ?? 0);
-          await inventoryService.updateItem(targetItem.id, {
-            availableQuantity: currentQty + qty
-          }).catch(() => null);
-        } catch (movErr) {
-          console.warn('Auto stock inward on receive error:', movErr);
-        }
-      }
+      // Mark request as received on backend (backend atomically adds stock to KitchenOutlet & logs Stock In)
+      await inventoryService.markStockRequestReceived(reqId);
 
       window.dispatchEvent(new CustomEvent('cms:stock_request_updated', { detail: { id: reqId, status: 'Received' } }));
       window.dispatchEvent(new CustomEvent('cms:inventory_updated', { detail: { id: reqId } }));
