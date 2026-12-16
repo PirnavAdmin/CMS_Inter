@@ -510,13 +510,7 @@ export const InventoryItemModal = ({
               type="date"
               value={formData.expiryDate}
               onChange={(e) => { setFormData(prev => ({ ...prev, expiryDate: e.target.value })); setError(''); }}
-              disabled={isEdit}
-              style={{
-                ...controlStyle,
-                backgroundColor: isEdit ? 'var(--bg-muted)' : 'var(--bg-surface)',
-                color: isEdit ? 'var(--text-secondary)' : 'var(--text-primary)',
-                cursor: isEdit ? 'not-allowed' : 'text'
-              }}
+              style={controlStyle}
             />
           </div>
         </div>
