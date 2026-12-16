@@ -2728,6 +2728,7 @@ function AdmissionField({ field, value, error, onChange, onBlur, onFileChange, o
           if (TITLE_CASE_FIELDS.has(name)) onChange(name, formatPersonText(value));
         }}
       />
+    );
   }
 
   const fileName = value?.name || "";
