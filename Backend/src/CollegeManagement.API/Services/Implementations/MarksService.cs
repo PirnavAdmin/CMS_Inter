@@ -166,6 +166,15 @@ namespace CollegeManagement.API.Services.Implementations
                 return result;
             }
 
+            int? resolvedCampusId = (dto.CampusId.HasValue && dto.CampusId.Value > 0)
+                ? dto.CampusId.Value
+                : dto.Marks.Where(m => m.CampusId.HasValue && m.CampusId.Value > 0).Select(m => m.CampusId).FirstOrDefault();
+
+            if (!resolvedCampusId.HasValue || resolvedCampusId.Value <= 0)
+            {
+                throw new ValidationException("CampusId is required to record marks.");
+            }
+
             var limitsCache = new Dictionary<string, (bool IsObjective, decimal MaxMarks, decimal InternalMax, decimal PracticalMax, decimal TheoryMax, decimal PassingMarks)>();
             var itemsToUpsert = new List<object>();
 
@@ -229,9 +238,13 @@ namespace CollegeManagement.API.Services.Implementations
                 }
 
                 int resolvedPass = item.PassingMarks > 0 ? item.PassingMarks : (limits.PassingMarks > 0 ? (int)Math.Round(limits.PassingMarks) : 35);
+                int itemCampusId = (item.CampusId.HasValue && item.CampusId.Value > 0)
+                    ? item.CampusId.Value
+                    : resolvedCampusId.Value;
+
                 itemsToUpsert.Add(new
                 {
-                    campusId = item.CampusId ?? 1,
+                    campusId = itemCampusId,
                     board = item.Board ?? string.Empty,
                     boardId = item.BoardId,
                     academicYearId = item.AcademicYearId,
@@ -257,7 +270,7 @@ namespace CollegeManagement.API.Services.Implementations
             }
 
             var json = System.Text.Json.JsonSerializer.Serialize(itemsToUpsert);
-            await _marksRepository.BulkUpsertMarksAsync(json, 0, null);
+            await _marksRepository.BulkUpsertMarksAsync(json, 0, resolvedCampusId.Value);
 
             try
             {

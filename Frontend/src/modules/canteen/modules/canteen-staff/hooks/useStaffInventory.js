@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { staffInventoryService, cleanOutletId } from '../services/staffInventoryService';
+import { staffInventoryService, cleanOutletId, buildTrackedExpiryBatches } from '../services/staffInventoryService';
 import { useAuth } from '../../../app/providers/AuthProvider';
 import { useStaffOutlet } from './useStaffOutlet';
 import { useEffectivePermissions } from '@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js';
@@ -247,33 +247,13 @@ export const useStaffInventory = (outletOverride = null) => {
     );
   }, [kitchenStock]);
 
+  const trackedExpiryItems = useMemo(() => {
+    return buildTrackedExpiryBatches(kitchenStock, kitchenLedger);
+  }, [kitchenStock, kitchenLedger]);
+
   const expiringItems = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    return kitchenStock
-      .filter((i) => Boolean(i.expiryDate))
-      .map((item) => {
-        const exp = new Date(item.expiryDate);
-        exp.setHours(0, 0, 0, 0);
-        const diffTime = exp.getTime() - today.getTime();
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-        let urgencyTag = 'valid';
-        if (diffDays < 0) urgencyTag = 'expired';
-        else if (diffDays === 0) urgencyTag = 'today';
-        else if (diffDays <= 3) urgencyTag = 'critical';
-        else if (diffDays <= 7) urgencyTag = 'soon';
-
-        return {
-          ...item,
-          daysToExpiry: diffDays,
-          urgencyTag
-        };
-      })
-      .filter((i) => i.daysToExpiry <= 7)
-      .sort((a, b) => a.daysToExpiry - b.daysToExpiry);
-  }, [kitchenStock]);
+    return trackedExpiryItems.filter((i) => i.daysToExpiry <= 7);
+  }, [trackedExpiryItems]);
 
   return {
     outletId,
@@ -286,6 +266,7 @@ export const useStaffInventory = (outletOverride = null) => {
     inventory: kitchenStock,
     lowStockItems,
     outOfStockItems,
+    trackedExpiryItems,
     expiringItems,
     loading,
     error,

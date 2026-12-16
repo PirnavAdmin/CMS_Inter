@@ -56,6 +56,10 @@ namespace CollegeManagement.API.Repositories.Implementations
             parameters.Add("p_Year", filter.Year > 0 ? filter.Year : null, DbType.Int32);
             parameters.Add("p_Page", filter.Page > 0 ? filter.Page : 1, DbType.Int32);
             parameters.Add("p_PageSize", filter.PageSize > 0 ? filter.PageSize : 50, DbType.Int32);
+            parameters.Add("p_Audience", string.IsNullOrWhiteSpace(filter.Audience) ? null : filter.Audience.Trim(), DbType.String);
+            parameters.Add("p_StaffType", string.IsNullOrWhiteSpace(filter.StaffType) ? null : filter.StaffType.Trim(), DbType.String);
+            parameters.Add("p_AudienceFilter", string.IsNullOrWhiteSpace(filter.AudienceScope) ? null : filter.AudienceScope.Trim(), DbType.String);
+            parameters.Add("p_PublishedOnly", filter.PublishedOnly ? 1 : 0, DbType.Int32);
 
             using var multi = await conn.QueryMultipleAsync(
                 "sp_GetAcademicCalendarEventsPaged",
@@ -76,7 +80,9 @@ namespace CollegeManagement.API.Repositories.Implementations
             int? academicYearId = null,
             int? campusId = null,
             int? academicLevelId = null,
-            int? groupId = null)
+            int? groupId = null,
+            string? audienceScope = null,
+            bool publishedOnly = false)
         {
             var conn = await GetOpenConnectionAsync();
             var parameters = new DynamicParameters();
@@ -87,6 +93,8 @@ namespace CollegeManagement.API.Repositories.Implementations
             parameters.Add("p_CampusId", campusId > 0 ? campusId : null, DbType.Int32);
             parameters.Add("p_AcademicLevelId", academicLevelId > 0 ? academicLevelId : null, DbType.Int32);
             parameters.Add("p_GroupId", groupId > 0 ? groupId : null, DbType.Int32);
+            parameters.Add("p_AudienceFilter", string.IsNullOrWhiteSpace(audienceScope) ? null : audienceScope.Trim(), DbType.String);
+            parameters.Add("p_PublishedOnly", publishedOnly ? 1 : 0, DbType.Int32);
 
             var rows = await conn.QueryAsync<AcademicCalendarDbRow>(
                 "sp_GetAcademicCalendarEventsByRange",
@@ -107,13 +115,20 @@ namespace CollegeManagement.API.Repositories.Implementations
             return row?.ToEntity();
         }
 
-        public async Task<AcademicCalendarMetricsDto> GetMetricsAsync(int? academicYearId, int? boardId, int? campusId)
+        public async Task<AcademicCalendarMetricsDto> GetMetricsAsync(
+            int? academicYearId,
+            int? boardId,
+            int? campusId,
+            string? audienceScope = null,
+            bool publishedOnly = false)
         {
             var conn = await GetOpenConnectionAsync();
             var parameters = new DynamicParameters();
             parameters.Add("p_AcademicYearId", academicYearId > 0 ? academicYearId : null, DbType.Int32);
             parameters.Add("p_BoardId", boardId > 0 ? boardId : null, DbType.Int32);
             parameters.Add("p_CampusId", campusId > 0 ? campusId : null, DbType.Int32);
+            parameters.Add("p_AudienceFilter", string.IsNullOrWhiteSpace(audienceScope) ? null : audienceScope.Trim(), DbType.String);
+            parameters.Add("p_PublishedOnly", publishedOnly ? 1 : 0, DbType.Int32);
 
             using var multi = await conn.QueryMultipleAsync(
                 "sp_GetAcademicCalendarMetrics",
@@ -136,7 +151,13 @@ namespace CollegeManagement.API.Repositories.Implementations
             public int Count { get; set; }
         }
 
-        public async Task<List<AcademicCalendarEvent>> GetUpcomingEventsAsync(int? academicYearId, int? boardId, int? campusId, int count = 5)
+        public async Task<List<AcademicCalendarEvent>> GetUpcomingEventsAsync(
+            int? academicYearId,
+            int? boardId,
+            int? campusId,
+            int count = 5,
+            string? audienceScope = null,
+            bool publishedOnly = false)
         {
             var conn = await GetOpenConnectionAsync();
             var parameters = new DynamicParameters();
@@ -144,6 +165,8 @@ namespace CollegeManagement.API.Repositories.Implementations
             parameters.Add("p_BoardId", boardId > 0 ? boardId : null, DbType.Int32);
             parameters.Add("p_CampusId", campusId > 0 ? campusId : null, DbType.Int32);
             parameters.Add("p_Count", count > 0 ? count : 5, DbType.Int32);
+            parameters.Add("p_AudienceFilter", string.IsNullOrWhiteSpace(audienceScope) ? null : audienceScope.Trim(), DbType.String);
+            parameters.Add("p_PublishedOnly", publishedOnly ? 1 : 0, DbType.Int32);
 
             var rows = await conn.QueryAsync<AcademicCalendarDbRow>(
                 "sp_GetUpcomingAcademicCalendarEvents",
@@ -151,6 +174,15 @@ namespace CollegeManagement.API.Repositories.Implementations
                 commandType: CommandType.StoredProcedure);
 
             return rows.Select(r => r.ToEntity()).ToList();
+        }
+
+        public async Task<string?> GetUserCalendarAudienceScopeAsync(int userId)
+        {
+            var conn = await GetOpenConnectionAsync();
+            return await conn.ExecuteScalarAsync<string?>(
+                "sp_GetUserCalendarAudienceScope",
+                new { p_UserId = userId },
+                commandType: CommandType.StoredProcedure);
         }
 
         public async Task<AcademicCalendarEvent> CreateAsync(AcademicCalendarEvent entity)
@@ -174,6 +206,8 @@ namespace CollegeManagement.API.Repositories.Implementations
             parameters.Add("p_ProgramId", entity.ProgramId > 0 ? entity.ProgramId : null, DbType.Int32);
             parameters.Add("p_SectionId", entity.SectionId > 0 ? entity.SectionId : null, DbType.Int32);
             parameters.Add("p_Location", entity.Location, DbType.String);
+            parameters.Add("p_Audience", entity.Audience, DbType.String);
+            parameters.Add("p_StaffType", entity.StaffType, DbType.String);
             parameters.Add("p_IsPublished", entity.IsPublished ? 1 : 0, DbType.Int32);
             parameters.Add("p_PublishedAt", entity.PublishedAt, DbType.DateTime);
             parameters.Add("p_PublishedBy", entity.PublishedBy, DbType.Int32);
@@ -209,6 +243,8 @@ namespace CollegeManagement.API.Repositories.Implementations
             parameters.Add("p_ProgramId", entity.ProgramId > 0 ? entity.ProgramId : null, DbType.Int32);
             parameters.Add("p_SectionId", entity.SectionId > 0 ? entity.SectionId : null, DbType.Int32);
             parameters.Add("p_Location", entity.Location, DbType.String);
+            parameters.Add("p_Audience", entity.Audience, DbType.String);
+            parameters.Add("p_StaffType", entity.StaffType, DbType.String);
             parameters.Add("p_IsPublished", entity.IsPublished ? 1 : 0, DbType.Int32);
             parameters.Add("p_PublishedAt", entity.PublishedAt, DbType.DateTime);
             parameters.Add("p_PublishedBy", entity.PublishedBy, DbType.Int32);
@@ -279,6 +315,8 @@ namespace CollegeManagement.API.Repositories.Implementations
             public int? SectionId { get; set; }
             public string? SectionName { get; set; }
             public string? Location { get; set; }
+            public string? Audience { get; set; }
+            public string? StaffType { get; set; }
             public bool IsPublished { get; set; }
             public DateTime? PublishedAt { get; set; }
             public int? PublishedBy { get; set; }
@@ -309,6 +347,10 @@ namespace CollegeManagement.API.Repositories.Implementations
                     ProgramId = ProgramId,
                     SectionId = SectionId,
                     Location = Location,
+                    Audience = string.IsNullOrWhiteSpace(Audience) ? "Both" : Audience,
+                    StaffType = string.Equals(Audience, "Student", StringComparison.OrdinalIgnoreCase)
+                        ? null
+                        : (string.IsNullOrWhiteSpace(StaffType) ? "All Staff" : StaffType),
                     IsPublished = IsPublished,
                     PublishedAt = PublishedAt,
                     PublishedBy = PublishedBy,

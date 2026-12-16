@@ -533,31 +533,38 @@ export const StaffInventoryPage = () => {
     {
       key: 'serial',
       header: '#',
-      width: '45px',
+      width: '48px',
       align: 'center',
       render: (_, __, idx) => (requestPage - 1) * requestPageSize + idx + 1
     },
     {
       key: 'id',
       header: 'Request ID',
-      render: (val, req) => (
-        <code style={{
-          backgroundColor: 'var(--bg-muted)',
-          padding: '2px 6px',
-          borderRadius: '4px',
-          fontSize: '11.5px',
-          fontWeight: 700,
-          color: 'var(--color-primary)'
-        }}>
-          REQ-{val || req.requestId}
-        </code>
-      )
+      width: '145px',
+      render: (val, req) => {
+        const rawCode = String(val || req.requestId || '—').trim();
+        const displayCode = /^REQ-/i.test(rawCode) || rawCode === '—' ? rawCode : `REQ-${rawCode}`;
+        return (
+          <code style={{
+            display: 'inline-block',
+            whiteSpace: 'nowrap',
+            backgroundColor: 'var(--bg-muted)',
+            padding: '3px 8px',
+            borderRadius: '4px',
+            fontSize: '11.5px',
+            fontWeight: 700,
+            color: 'var(--color-primary)'
+          }}>
+            {displayCode}
+          </code>
+        );
+      }
     },
     {
       key: 'itemName',
       header: 'Ingredient Name',
       render: (val, req) => (
-        <div>
+        <div style={{ minWidth: '180px' }}>
           <strong style={{ display: 'block', color: 'var(--text-primary)' }}>{val || req.ingredientName}</strong>
           <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
             {req.category || 'Kitchen Supplies'}{req.notes ? ` • Note: ${req.notes}` : ''}
@@ -568,9 +575,10 @@ export const StaffInventoryPage = () => {
     {
       key: 'requestedQuantity',
       header: 'Requested Qty',
+      width: '125px',
       align: 'right',
       render: (val, req) => (
-        <div>
+        <div style={{ whiteSpace: 'nowrap' }}>
           <strong style={{ color: 'var(--color-primary)' }}>{val} {req.unit || 'kg'}</strong>
           {req.issuedQuantity && req.issuedQuantity !== val && (
             <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>
@@ -583,8 +591,9 @@ export const StaffInventoryPage = () => {
     {
       key: 'createdAt',
       header: 'Request Date',
+      width: '165px',
       render: (val, req) => (
-        <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+        <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
           <div>Sent: {val ? formatDate(val) : '—'}</div>
           {req.requiredByDate && (
             <div style={{ color: 'var(--text-muted)', fontSize: '10.5px', marginTop: '2px' }}>
@@ -597,14 +606,19 @@ export const StaffInventoryPage = () => {
     {
       key: 'urgency',
       header: 'Priority',
+      width: '96px',
       align: 'center',
       render: (val) => {
         const isUrgent = String(val).toLowerCase() === 'urgent' || String(val).toLowerCase() === 'emergency';
         return (
           <span style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            whiteSpace: 'nowrap',
             fontSize: '11px',
             fontWeight: 600,
-            padding: '2px 7px',
+            padding: '2px 8px',
             borderRadius: '4px',
             backgroundColor: isUrgent ? 'var(--color-danger-bg)' : 'var(--bg-muted)',
             color: isUrgent ? 'var(--color-danger-text)' : 'var(--text-secondary)',
@@ -618,12 +632,14 @@ export const StaffInventoryPage = () => {
     {
       key: 'status',
       header: 'Status',
+      width: '150px',
       align: 'center',
       render: (val) => <StatusBadge status={val || 'Pending'} size="sm" />
     },
     {
       key: 'actions',
       header: 'Actions',
+      width: '115px',
       align: 'center',
       render: (_, req) => {
         const s = String(req.status || 'Pending').toUpperCase();
@@ -637,7 +653,7 @@ export const StaffInventoryPage = () => {
               variant="primary"
               size="sm"
               onClick={() => setActiveTab('incoming')}
-              style={{ padding: '4px 10px', fontSize: '11.5px' }}
+              style={{ padding: '4px 10px', fontSize: '11.5px', whiteSpace: 'nowrap' }}
             >
               Inward Stock →
             </Button>
@@ -649,7 +665,7 @@ export const StaffInventoryPage = () => {
               variant="danger"
               size="sm"
               onClick={() => setRequestToDelete(req)}
-              style={{ padding: '4px 10px', fontSize: '11.5px' }}
+              style={{ padding: '4px 10px', fontSize: '11.5px', whiteSpace: 'nowrap' }}
             >
               Cancel
             </Button>
@@ -657,7 +673,7 @@ export const StaffInventoryPage = () => {
         }
         if (isReceived) {
           return (
-            <span style={{ fontSize: '11.5px', color: 'var(--color-success-text)', fontWeight: 600 }}>
+            <span style={{ fontSize: '11.5px', color: 'var(--color-success-text)', fontWeight: 600, whiteSpace: 'nowrap' }}>
               Completed ✓
             </span>
           );
@@ -671,9 +687,12 @@ export const StaffInventoryPage = () => {
     {
       key: 'id',
       header: 'Transfer ID',
+      width: '150px',
       render: (val, trf) => (
-        <div>
+        <div style={{ whiteSpace: 'nowrap' }}>
           <code style={{
+            display: 'inline-block',
+            whiteSpace: 'nowrap',
             backgroundColor: 'var(--bg-muted)',
             padding: '2px 6px',
             borderRadius: '4px',
@@ -702,9 +721,10 @@ export const StaffInventoryPage = () => {
     {
       key: 'dispatchedQuantity',
       header: 'Dispatched Qty',
+      width: '130px',
       align: 'right',
       render: (val, trf) => (
-        <div>
+        <div style={{ whiteSpace: 'nowrap' }}>
           <strong style={{ color: 'var(--color-primary)' }}>
             {val || trf.issuedQuantity || trf.approvedQuantity || trf.requestedQuantity} {trf.unit}
           </strong>
@@ -719,8 +739,9 @@ export const StaffInventoryPage = () => {
     {
       key: 'dispatchDate',
       header: 'Dispatch Date & Source',
+      width: '175px',
       render: (val, trf) => (
-        <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+        <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
           <div>{(val || trf.createdAt) ? formatDate(val || trf.createdAt) : '—'}</div>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
             {trf.dispatchedBy || 'Central Warehouse'}
@@ -731,12 +752,14 @@ export const StaffInventoryPage = () => {
     {
       key: 'status',
       header: 'Delivery Status',
+      width: '140px',
       align: 'center',
       render: (val) => <StatusBadge status={val || 'Dispatched'} size="sm" />
     },
     {
       key: 'actions',
       header: 'Action',
+      width: '155px',
       align: 'center',
       render: (_, trf) => {
         const s = String(trf.status || '').toLowerCase();
@@ -748,13 +771,14 @@ export const StaffInventoryPage = () => {
               size="sm"
               icon={CheckCircle2}
               onClick={() => setReceiptModal({ isOpen: true, transfer: trf })}
+              style={{ whiteSpace: 'nowrap' }}
             >
               Confirm Received
             </Button>
           );
         }
         return (
-          <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500 }}>
+          <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>
             Inwarded to Kitchen
           </span>
         );
@@ -766,6 +790,7 @@ export const StaffInventoryPage = () => {
     {
       key: 'dateTime',
       header: 'Date & Time',
+      width: '140px',
       render: (val) => (
         <span style={{ fontSize: '12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
           {val ? formatDate(val) : '—'}
@@ -775,8 +800,11 @@ export const StaffInventoryPage = () => {
     {
       key: 'reference',
       header: 'Reference',
+      width: '145px',
       render: (val) => (
         <code style={{
+          display: 'inline-block',
+          whiteSpace: 'nowrap',
           backgroundColor: 'var(--bg-muted)',
           padding: '2px 6px',
           borderRadius: '4px',
@@ -796,6 +824,7 @@ export const StaffInventoryPage = () => {
     {
       key: 'transactionType',
       header: 'Transaction Type',
+      width: '150px',
       align: 'center',
       render: (val) => {
         const upper = String(val || '').toUpperCase();
@@ -803,6 +832,10 @@ export const StaffInventoryPage = () => {
         const isWaste = upper.includes('WASTE') || upper.includes('WASTAGE');
         return (
           <span style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            whiteSpace: 'nowrap',
             padding: '2px 8px',
             borderRadius: '4px',
             fontSize: '11px',
@@ -819,13 +852,14 @@ export const StaffInventoryPage = () => {
     {
       key: 'quantity',
       header: 'Quantity',
+      width: '110px',
       align: 'right',
       render: (val, entry) => {
         const tx = String(entry.transactionType || '').toUpperCase();
         const isDeduction = tx.includes('OUT') || tx.includes('WAST') || tx.includes('DEDUCT') || Number(val) < 0;
         const absVal = Math.abs(Number(val) || 0);
         return (
-          <strong style={{ color: isDeduction ? 'var(--color-danger)' : 'var(--color-success)' }}>
+          <strong style={{ color: isDeduction ? 'var(--color-danger)' : 'var(--color-success)', whiteSpace: 'nowrap' }}>
             {isDeduction ? `-${absVal}` : `+${absVal}`} {entry.unit}
           </strong>
         );
@@ -834,14 +868,15 @@ export const StaffInventoryPage = () => {
     {
       key: 'newStock',
       header: 'Balance Change',
+      width: '140px',
       align: 'right',
       render: (val, entry) => (
         entry.previousStock !== null && entry.previousStock !== undefined && val !== null && val !== undefined ? (
-          <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+          <span style={{ fontSize: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
             {entry.previousStock} → <strong style={{ color: 'var(--text-primary)' }}>{val} {entry.unit}</strong>
           </span>
         ) : (
-          <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+          <span style={{ fontSize: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
             {entry.reference || '—'}
           </span>
         )
@@ -866,20 +901,6 @@ export const StaffInventoryPage = () => {
         description="Trace raw ingredient stocks, requisitions to central warehouse, incoming stock transfers, and kitchen ledger movements."
         actions={
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <Button
-              variant="secondary"
-              icon={Utensils}
-              onClick={() => setUsageModal({ isOpen: true, preselectedItem: null })}
-            >
-              Log Kitchen Usage
-            </Button>
-            <Button
-              variant="primary"
-              icon={Send}
-              onClick={() => setIsRequestModalOpen(true)}
-            >
-              Request Stock
-            </Button>
             <Button
               variant="secondary"
               icon={RefreshCw}

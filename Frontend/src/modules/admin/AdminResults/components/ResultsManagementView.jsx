@@ -4446,7 +4446,8 @@ function SectionStudentsView({
                     {subjects.map((sub) => {
                       const markObj = item.subjects?.find((s) => s.subjectId === sub.subjectId || s.shortName === sub.shortName);
                       const markVal = markObj ? markObj.obtainedMarks : "—";
-                      const isFail = markObj && Number(markObj.obtainedMarks) < 35;
+                      const passingThreshold = Number(markObj?.passingMarks ?? sub.passingMarks ?? 35);
+                      const isFail = Boolean(markObj && (markObj.isAbsent || Number(markObj.obtainedMarks) < passingThreshold));
                       return (
                         <td
                           className="cms-text-center"
@@ -4915,7 +4916,8 @@ function StudentMemoView({ student, onBack, onDownloadPdf, onRevaluation }) {
               {subjects.length ? (
                 subjects.map((sub) => {
                   const mark = sub.obtainedMarks;
-                  const isFail = mark < 35;
+                  const passingThreshold = Number(sub.passingMarks ?? 35);
+                  const isFail = Boolean(sub.isAbsent || Number(mark) < passingThreshold);
                   return (
                     <tr key={sub.subjectId}>
                       <td className="cms-font-semibold">{sub.subjectName}</td>

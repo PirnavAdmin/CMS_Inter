@@ -84,6 +84,13 @@ const ALPHA_FIELDS = new Set([
   "district",
   "prevSchool",
 ]);
+const TITLE_CASE_FIELDS = new Set(["firstName", "lastName", "religion", "fatherName", "fatherOccupation", "motherName", "motherOccupation", "guardianName"]);
+const formatPersonText = (value) => String(value ?? "")
+  .trim()
+  .replace(/\s+/g, " ")
+  .split(" ")
+  .map((word) => word ? `${word.charAt(0).toUpperCase()}${word.slice(1).toLowerCase()}` : "")
+  .join(" ");
 const ADMISSION_GENDER_OPTIONS = ["Male", "Female", "Other"];
 const DEFAULT_BLOOD_GROUP_OPTIONS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((group) => ({ value: group, label: group }));
 const newAdmissionValues = (values = {}) => {
@@ -889,8 +896,8 @@ const steps = [
   {
     title: "Student Details",
     fields: [
-      { name: "firstName", label: "First Name", required: true, gridColumn: "1 / span 1", gridRow: "1" },
-      { name: "lastName", label: "Last Name", required: true, gridColumn: "2 / span 1", gridRow: "1" },
+      { name: "firstName", label: "First Name", required: true, maxLength: 100, gridColumn: "1 / span 1", gridRow: "1" },
+      { name: "lastName", label: "Last Name", required: true, maxLength: 100, gridColumn: "2 / span 1", gridRow: "1" },
       { name: "gender", label: "Gender", type: "select", options: ADMISSION_GENDER_OPTIONS, required: true, gridColumn: "3 / span 1", gridRow: "1" },
       { name: "photo", label: "Student Photo", type: "file", gridColumn: "4 / span 1", gridRow: "1 / span 3" },
       { name: "dob", label: "Date of Birth", type: "date", max: yesterdayISO(), required: true, gridColumn: "1 / span 1", gridRow: "2" },
@@ -899,7 +906,7 @@ const steps = [
       { name: "studentMobileNumber", label: "Student Mobile", type: "tel", gridColumn: "1 / span 1", gridRow: "3" },
       { name: "email", label: "Email", type: "email", gridColumn: "2 / span 1", gridRow: "3" },
       { name: "admittedBy", label: "Admitted By", type: "staffSearch", gridColumn: "3 / span 1", gridRow: "3" },
-      { name: "religion", label: "Religion", gridColumn: "1 / span 1", gridRow: "4" },
+      { name: "religion", label: "Religion", maxLength: 100, gridColumn: "1 / span 1", gridRow: "4" },
       { name: "caste", label: "Caste Category", type: "select", options: ["General", "OBC", "SC", "ST", "EWS"], gridColumn: "2 / span 1", gridRow: "4" },
     ],
   },
@@ -934,7 +941,7 @@ const steps = [
       { name: "prevSchool", label: "Previous School Name", required: true, maxLength: 100 },
       { name: "prevBoard", label: "Previous Board", placeholder: "Enter Previous Board", maxLength: 80 },
       { name: "passYear", label: "Year of Passing", inputMode: "numeric", maxLength: 4, placeholder: "YYYY" },
-      { name: "prevMarks", label: "Marks / GPA Obtained" },
+      { name: "prevMarks", label: "Marks / GPA Obtained", type: "number", min: 0, step: 0.01 },
       { name: "hallTicket", label: "Hall Ticket Number" },
     ],
   },
@@ -1045,8 +1052,8 @@ const buildAdmissionFormData = (values, { includeFee = true } = {}) => {
   appendIfPresent(formData, "AdmissionDate", toDateTime(values.admissionDate));
   appendIfPresent(formData, "CampusId", values.campus);
   appendReferralFields(formData, values);
-  appendIfPresent(formData, "FirstName", values.firstName);
-  appendIfPresent(formData, "LastName", values.lastName);
+  appendIfPresent(formData, "FirstName", formatPersonText(values.firstName));
+  appendIfPresent(formData, "LastName", formatPersonText(values.lastName));
   appendIfPresent(formData, "Gender", values.gender);
   appendIfPresent(formData, "DateOfBirth", toDateTime(values.dob));
   appendIfPresent(formData, "BloodGroup", values.bloodGroup);
@@ -1058,17 +1065,17 @@ const buildAdmissionFormData = (values, { includeFee = true } = {}) => {
   appendIfPresent(formData, "HallTicketNumber", values.hallTicket);
   appendIfPresent(formData, "AadhaarNumber", values.aadhaar);
   appendIfPresent(formData, "Nationality", values.nationality);
-  appendIfPresent(formData, "Religion", values.religion);
+  appendIfPresent(formData, "Religion", formatPersonText(values.religion));
   appendIfPresent(formData, "Category", values.caste);
-  appendIfPresent(formData, "FatherName", values.fatherName);
-  appendIfPresent(formData, "FatherOccupation", values.fatherOccupation);
+  appendIfPresent(formData, "FatherName", formatPersonText(values.fatherName));
+  appendIfPresent(formData, "FatherOccupation", formatPersonText(values.fatherOccupation));
   appendIfPresent(formData, "FatherMobile", values.fatherMobile);
   appendIfPresent(formData, "FatherEmail", values.fatherEmail);
-  appendIfPresent(formData, "MotherName", values.motherName);
-  appendIfPresent(formData, "MotherOccupation", values.motherOccupation);
+  appendIfPresent(formData, "MotherName", formatPersonText(values.motherName));
+  appendIfPresent(formData, "MotherOccupation", formatPersonText(values.motherOccupation));
   appendIfPresent(formData, "MotherMobile", values.motherMobile);
   appendIfPresent(formData, "MotherEmail", values.motherEmail);
-  appendIfPresent(formData, "GuardianName", values.guardianName);
+  appendIfPresent(formData, "GuardianName", formatPersonText(values.guardianName));
   appendIfPresent(formData, "GuardianMobile", values.guardianMobile);
   appendIfPresent(formData, "ParentGuardianEmail", values.parentGuardianEmail);
   appendIfPresent(formData, "AnnualIncome", values.annualIncome);
@@ -1154,6 +1161,11 @@ const sanitizeValue = (field, value) => {
   if (field.name === "annualIncome") return text.replace(/[^\d.]/g, "");
   if (AMOUNT_FIELDS.has(field.name)) return text.replace(/[^\d.]/g, "");
   if (field.name === "passYear") return text.replace(/\D/g, "").slice(0, DIGIT_LIMITS.passYear);
+  if (field.name === "prevMarks") {
+    const cleaned = text.replace(/[^\d.]/g, "");
+    const [whole, ...fraction] = cleaned.split(".");
+    return fraction.length ? `${whole}.${fraction.join("").slice(0, 2)}` : whole;
+  }
   if (field.name === "prevSchool") return text.replace(/[^A-Za-z0-9 .&'()-]/g, "").replace(/\s{2,}/g, " ").slice(0, field.maxLength || 100);
   if (field.name === "prevBoard") return text.replace(/[^A-Za-z0-9 .&()-]/g, "").replace(/\s{2,}/g, " ").slice(0, field.maxLength || 80);
   if (ALPHA_FIELDS.has(field.name)) return text.replace(/[^A-Za-z ]/g, "").replace(/\s{2,}/g, " ").slice(0, field.maxLength || 100);
@@ -1828,8 +1840,8 @@ const normalizeAdmissionRow = (item) => {
       district,
       state,
       pincode,
-      prevSchool: readText(item, "previousSchool", "PreviousSchool", "prevSchool", "PrevSchool"),
-      prevBoard: readText(item, "previousBoard", "PreviousBoard", "prevBoard", "PrevBoard"),
+      prevSchool: formatAcademicInstitutionText(readText(item, "previousSchool", "PreviousSchool", "prevSchool", "PrevSchool")),
+      prevBoard: formatAcademicInstitutionText(readText(item, "previousBoard", "PreviousBoard", "prevBoard", "PrevBoard")),
       passYear: readText(item, "previousYearOfPassing", "PreviousYearOfPassing", "passYear", "PassYear"),
       prevMarks: readText(item, "previousPercentage", "PreviousPercentage", "prevMarks", "PrevMarks"),
       hallTicket: readText(item, "hallTicketNumber", "HallTicketNumber"),
@@ -2155,6 +2167,7 @@ const formatPreviewValue = (field, value) => {
   if (field.type === "checkbox") return value ? "Yes" : "No";
   if (field.type === "select") return optionLabel(field.options || [], value) || String(value);
   if (AMOUNT_FIELDS.has(field.name)) return formatAmount(value);
+  if (TITLE_CASE_FIELDS.has(field.name)) return formatPersonText(value);
   return String(value);
 };
 
@@ -2353,7 +2366,11 @@ function AdmissionField({ field, value, error, onChange, onBlur, onFileChange, o
           disabled={field.disabled}
           placeholder={field.placeholder || field.label}
           onChange={(event) => onChange(field.name, event.target.value)}
-          onBlur={() => onBlur?.(field.name)}
+          onBlur={() => {
+            onBlur?.(field.name);
+            const formatted = formatPersonText(guardianName);
+            if (formatted !== guardianName) onChange(field.name, formatted);
+          }}
         />
         <small className="cms-admission-char-count" aria-live="polite">{guardianName.length}/{maxLength} characters</small>
         {error ? <span className="cms-error">{error}</span> : null}
@@ -2691,7 +2708,9 @@ function AdmissionField({ field, value, error, onChange, onBlur, onFileChange, o
             onChange={(event) => onChange(field.name, event.target.value)}
             onBlur={(event) => {
               onBlur?.(field.name);
-              if (field.name === "prevSchool" || field.name === "prevBoard") {
+              if (TITLE_CASE_FIELDS.has(field.name)) {
+                onChange(field.name, formatPersonText(event.target.value));
+              } else if (field.name === "prevSchool" || field.name === "prevBoard") {
                 onChange(field.name, formatAcademicInstitutionText(event.target.value));
               }
             }}
@@ -2703,7 +2722,18 @@ function AdmissionField({ field, value, error, onChange, onBlur, onFileChange, o
   }
 
   if (field.type !== "file") {
-    return <Field field={field} value={value} error={error} onChange={onChange} onBlur={onBlur} />;
+    return (
+      <Field
+        field={field}
+        value={value}
+        error={error}
+        onChange={onChange}
+        onBlur={(name) => {
+          onBlur?.(name);
+          if (TITLE_CASE_FIELDS.has(name)) onChange(name, formatPersonText(value));
+        }}
+      />
+    );
   }
 
   const fileName = value?.name || "";
@@ -5170,6 +5200,12 @@ export default function AdmissionPage() {
         const currentYear = new Date().getFullYear();
         if (!/^\d{4}$/.test(yearText) || !Number.isInteger(yr) || yr < 1950 || yr > currentYear) {
           next[f.name] = `Year of Passing must be between 1950 and ${currentYear}`;
+        }
+      }
+      else if (f.name === "prevMarks" && String(val ?? "").trim()) {
+        const marksOrGpa = Number(val);
+        if (!/^(?:\d+)(?:\.\d{1,2})?$/.test(String(val).trim()) || !Number.isFinite(marksOrGpa) || marksOrGpa < 0) {
+          next[f.name] = "Enter a non-negative marks/GPA value with up to 2 decimal places.";
         }
       }
       else if (f.type === "number" && val && Number.isNaN(Number(val))) next[f.name] = "Enter a valid number";

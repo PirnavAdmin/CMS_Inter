@@ -411,6 +411,7 @@ export const StaffHolidaysPage = () => {
         isOpen={Boolean(selectedHoliday)}
         onClose={() => setSelectedHoliday(null)}
         title={selectedHoliday ? getHolidayName(selectedHoliday) : 'Holiday Details'}
+        respectNavbar
       >
         {selectedHoliday && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '13.5px' }}>

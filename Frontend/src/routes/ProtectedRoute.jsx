@@ -437,6 +437,17 @@ export function resolveHomePortalPath(role, user, permissionsOverride = null) {
   if (user?.roleType === "parent" || isParentRole(effectiveRole) || (user && isParentRole(user.role))) return "/parent-dashboard";
   if (user?.roleType === "student" || isStudentRole(effectiveRole) || (user && isStudentRole(user.role))) return "/student-dashboard";
 
+  // If staff/profile metadata couldn't load at login due to a network issue,
+  // inspect granted module keys so Canteen Staff never lands on /admin-dashboard/holidays.
+  if (Array.isArray(perms) && perms.length > 0 && !user?.isAdmin) {
+    const keys = perms.map((p) => String(p?.moduleKey || p?.module || p?.key || "").toLowerCase());
+    const hasCanteenStaffGrants = keys.some((k) => k === "canteen-inventory" || k === "canteen-kitchen");
+    const hasAdminDashOrManager = keys.some((k) => k === "dashboard" || k === "canteen-management");
+    if (hasCanteenStaffGrants && !hasAdminDashOrManager) {
+      return "/canteen-staff-dashboard";
+    }
+  }
+
   // Unmapped roles (e.g. ATTENDANT, UNASSIGNED, custom roles) resolve to /admin-dashboard so ProtectedRoute
   // can grant access when modules are assigned or cleanly render AccessDeniedView without bouncing.
   return "/admin-dashboard";
@@ -598,12 +609,21 @@ export default function ProtectedRoute({
     ? effectivePermissions
     : (effectivePermissions?.length ? effectivePermissions : (user?.permissions ?? user?.rolePermissions ?? []));
 
+  const needsStaffProfileHydration = Boolean(
+    !isSuperAdmin &&
+      !isAdmin &&
+      !isCanteenManager &&
+      !isCashier &&
+      !isCanteenStaff &&
+      (!user?.designation || !user?.department) &&
+      (user?.staffId || /staff|non.?teach/i.test(String(role || ""))),
+  );
+
   const isWaitingForInitialPermissions = Boolean(
     !isSuperAdmin &&
-    !isAdmin &&
-    permsLoading &&
-    !permsHasFetched &&
-    (!Array.isArray(livePermissions) || livePermissions.length === 0),
+      !isAdmin &&
+      !permsHasFetched &&
+      (needsStaffProfileHydration || (permsLoading && (!Array.isArray(livePermissions) || livePermissions.length === 0))),
   );
 
   const isExplicitlyAllowedModule = Boolean(requiredModule && can(requiredModule, requiredAction, livePermissions, user, requiredScreen));
@@ -612,8 +632,8 @@ export default function ProtectedRoute({
     requireAdmin && !isStudent && !isParent && (isAdmin || isPrincipal || isExplicitlyAllowedModule || hasGrantedDashboardAccess),
   );
 
-  // Wait for initial permission load before prematurely denying or redirecting on permission-dependent routes.
-  if (isWaitingForInitialPermissions && (requiredModule || (requireAdmin && !isAdmin && !isPrincipal && !isStudent && !isParent))) {
+  // Wait for initial permission/profile load before prematurely denying or routing to /admin-dashboard.
+  if (isWaitingForInitialPermissions && (needsStaffProfileHydration || requiredModule || (requireAdmin && !isAdmin && !isPrincipal && !isStudent && !isParent))) {
     return (
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "40vh", color: "#64748b", fontSize: "0.9rem" }}>
         Verifying permissions...
@@ -684,11 +704,11 @@ export default function ProtectedRoute({
     return <Navigate to="/cashier-dashboard" replace />;
   }
 
-  // Canteen Staff Kitchen check
+  // Canteen Staff Kitchen check (Canteen Staff always belong inside /canteen-staff-dashboard, never /admin-dashboard/*)
   if (requireCanteenStaff && !isCanteenStaff && !isAdmin) {
     return redirectToHomeOrDeny("canteen-kitchen");
   }
-  if (isCanteenStaff && !location.pathname.startsWith("/canteen-staff-dashboard") && !canAccessDashboardParentRoute && (requireAdmin || requireFaculty || requireStudent || requireParent || requireAccountant || requirePrincipal || requireExamCell || requireWarden || requireNonTeaching || requireTransportManager || requireDriver || requireInventory || requireCashier)) {
+  if (isCanteenStaff && !location.pathname.startsWith("/canteen-staff-dashboard") && (requireAdmin || requireFaculty || requireStudent || requireParent || requireAccountant || requirePrincipal || requireExamCell || requireWarden || requireNonTeaching || requireTransportManager || requireDriver || requireInventory || requireCashier)) {
     return <Navigate to="/canteen-staff-dashboard" replace />;
   }
 

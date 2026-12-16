@@ -642,6 +642,7 @@ export const StaffReimbursementPage = () => {
         isOpen={Boolean(detailClaim)}
         onClose={() => setDetailClaim(null)}
         title={`Claim Details • ${detailClaim?.claimNumber || detailClaim?.claimId || ''}`}
+        respectNavbar
       >
         {detailClaim && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '13.5px' }}>
