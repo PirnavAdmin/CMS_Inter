@@ -12,9 +12,9 @@ export const customerMenuService = {
   /**
    * Fetch all active menu items from live API (menuService.getAll)
    */
-  getAllFoodItems: async () => {
+  getAllFoodItems: async (params = {}) => {
     try {
-      const res = await menuService.getAll();
+      const res = await menuService.getAll(params);
       const items = Array.isArray(res) ? res : (res?.data || []);
       if (Array.isArray(items) && items.length > 0) {
         // Map and normalize each backend item to customer food structure
@@ -31,6 +31,17 @@ export const customerMenuService = {
               : parsedDaily;
             const isSoldOut = parsedRemaining <= 0 || item.availability === 'SoldOut' || item.Availability === 'SoldOut';
             const availability = isSoldOut ? 'SoldOut' : (item.availability || item.Availability || 'Available');
+            const basePrice = Number(item.price ?? item.Price ?? 0);
+            const rawDiscount = Number(
+              item.discountPercent ??
+              item.DiscountPercent ??
+              item.discountPercentage ??
+              item.DiscountPercentage ??
+              item.discount ??
+              item.Discount ??
+              0
+            );
+            const discountPercent = Number.isFinite(rawDiscount) && rawDiscount > 0 ? rawDiscount : 0;
 
             return {
               ...item,
@@ -38,7 +49,8 @@ export const customerMenuService = {
               code: item.code || `FMC-${String(numId).padStart(2, '0')}`,
               name: item.name,
               description: item.description || '',
-              price: Number(item.price || 0),
+              price: basePrice,
+              discountPercent,
               category: typeof item.category === 'object'
                 ? (item.category?.name || item.category?.id || 'General')
                 : (item.category || item.categoryName || 'General'),

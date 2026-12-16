@@ -193,7 +193,7 @@ function cleanLogoBackground(src) {
   });
 }
 
-function CampusLogoImage({ slot = "dashboardLogo", src, alt, configuration, ...props }) {
+export function CampusLogoImage({ slot = "dashboardLogo", src, alt, configuration, ...props }) {
   const saved = useCampusImages();
   const images = configuration ?? saved;
   const { theme } = useTheme();

@@ -1,7 +1,8 @@
-import CampusBrandImage from "@/shared/components/CampusBrandImage.jsx";
+import CampusBrandImage, { CampusLogoImage } from "@/shared/components/CampusBrandImage.jsx";
 import React, { useMemo, useState, useEffect } from "react";
 import holidayManagementIcon from "@/assets/sidebar-3d/holiday-management.svg";
 import pirnavCollegesLogo from "@/assets/pirnav-colleges-logo.png";
+import pirnavCollegeCrest from "@/assets/pirnav-college-crest.png";
 import dashboardIcon from "@/assets/sidebar-3d/dashboard.png";
 import staffIcon from "@/assets/dashboard-3d/teaching-staff.png";
 import timetableIcon from "@/assets/sidebar-3d/timetable.png";
@@ -139,6 +140,7 @@ export default function FacultySidebar() {
     <aside className={`cms-sidebar ${sidebarOpen ? "open is-open" : ""}`}>
       <div className="cms-brand">
         <CampusBrandImage className="cms-brand-logo" src={pirnavCollegesLogo} alt="Pirnav Colleges" />
+        <CampusLogoImage className="cms-brand-crest" slot="dashboardLogo" src={pirnavCollegeCrest} alt="Pirnav Colleges" />
       </div>
 
       <nav className="cms-nav">
