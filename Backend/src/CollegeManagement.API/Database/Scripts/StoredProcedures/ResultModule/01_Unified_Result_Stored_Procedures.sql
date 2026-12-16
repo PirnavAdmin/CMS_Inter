@@ -936,29 +936,47 @@ BEGIN
     SELECT 
         sec.SectionId AS Id,
         COALESCE(sec.SectionName, CONCAT('Section-', sec.SectionId)) AS Name,
-        COALESCE(sec.InchargeId, 1) AS InChargeId,
-        COALESCE(CONCAT(st.FirstName, ' ', st.LastName), CONCAT(fc.FirstName, ' ', fc.LastName), '—') AS InChargeName,
-        COUNT(DISTINCT m.StudentId) AS Count,
-        COUNT(DISTINCT CASE WHEN m.TotalMarks >= COALESCE(m.PassingMarks, 35) THEN m.StudentId END) AS Passed,
-        COUNT(DISTINCT CASE WHEN m.TotalMarks < COALESCE(m.PassingMarks, 35) OR m.IsAbsent = 1 THEN m.StudentId END) AS Failed,
+        sec.InchargeId AS InChargeId,
+        COALESCE(
+            NULLIF(TRIM(CONCAT_WS(' ', st.FirstName, st.LastName)), ''),
+            NULLIF(TRIM(CONCAT_WS(' ', fc.FirstName, fc.LastName)), ''),
+            '—'
+        ) AS InChargeName,
+        COUNT(*) AS Count,
+        SUM(CASE WHEN stu.StudentPassed = 1 THEN 1 ELSE 0 END) AS Passed,
+        SUM(CASE WHEN stu.StudentPassed = 0 THEN 1 ELSE 0 END) AS Failed,
         COALESCE(ROUND(
-            COUNT(DISTINCT CASE WHEN m.TotalMarks >= COALESCE(m.PassingMarks, 35) THEN m.StudentId END) * 100.0 /
-            NULLIF(COUNT(DISTINCT m.StudentId), 0), 2
+            SUM(CASE WHEN stu.StudentPassed = 1 THEN 1 ELSE 0 END) * 100.0 /
+            NULLIF(COUNT(*), 0), 2
         ), 0.00) AS PassRate,
-        COALESCE(ROUND(AVG(m.TotalMarks), 2), 0.00) AS Average,
-        CASE WHEN MIN(m.IsPublished) = 1 THEN 'PUBLISHED' ELSE 'GENERATED' END AS ResultStatus,
-        CASE WHEN MIN(m.IsPublished) = 1 THEN 1 ELSE 0 END AS IsPublished
-    FROM `Marks` m
-    INNER JOIN `Sections` sec ON sec.SectionId = m.SectionId
-    LEFT JOIN `Staffs` st ON st.Id = sec.InchargeId
-    LEFT JOIN `Faculties` fc ON fc.Id = sec.InchargeId
-    WHERE m.ExaminationId = p_ExamId
-      AND m.IsActive = 1
-      AND (p_CampusId IS NULL OR p_CampusId = 0 OR m.CampusId = p_CampusId OR sec.CampusId = p_CampusId)
-      AND (p_BoardId IS NULL OR p_BoardId = 0 OR m.BoardId = p_BoardId)
-      AND (p_AcademicYearId IS NULL OR p_AcademicYearId = 0 OR m.AcademicYearId = p_AcademicYearId)
-      AND (p_AcademicLevelId IS NULL OR p_AcademicLevelId = 0 OR m.AcademicLevelId = p_AcademicLevelId)
-      AND (p_GroupId IS NULL OR p_GroupId = 0 OR m.GroupId = p_GroupId)
+        COALESCE(ROUND(AVG(stu.StudentPct), 2), 0.00) AS Average,
+        CASE WHEN MIN(stu.StudentPublished) = 1 THEN 'PUBLISHED' ELSE 'GENERATED' END AS ResultStatus,
+        CASE WHEN MIN(stu.StudentPublished) = 1 THEN 1 ELSE 0 END AS IsPublished
+    FROM (
+        SELECT
+            m.SectionId,
+            m.StudentId,
+            MIN(CASE
+                WHEN COALESCE(m.IsAbsent, 0) = 1 OR m.TotalMarks < COALESCE(NULLIF(m.PassingMarks, 0), sub.PassingMarks, 35) THEN 0
+                ELSE 1
+            END) AS StudentPassed,
+            MIN(COALESCE(m.IsPublished, 0)) AS StudentPublished,
+            COALESCE(SUM(m.TotalMarks) * 100.0 / NULLIF(SUM(COALESCE(NULLIF(sub.TotalMarks, 0), 100.00)), 0), 0.00) AS StudentPct
+        FROM `Marks` m
+        INNER JOIN `Sections` sec2 ON sec2.SectionId = m.SectionId
+        LEFT JOIN `Subjects` sub ON sub.SubjectId = m.SubjectId
+        WHERE m.ExaminationId = p_ExamId
+          AND m.IsActive = 1
+          AND (p_CampusId IS NULL OR p_CampusId = 0 OR m.CampusId = p_CampusId OR sec2.CampusId = p_CampusId)
+          AND (p_BoardId IS NULL OR p_BoardId = 0 OR m.BoardId = p_BoardId)
+          AND (p_AcademicYearId IS NULL OR p_AcademicYearId = 0 OR m.AcademicYearId = p_AcademicYearId)
+          AND (p_AcademicLevelId IS NULL OR p_AcademicLevelId = 0 OR m.AcademicLevelId = p_AcademicLevelId)
+          AND (p_GroupId IS NULL OR p_GroupId = 0 OR m.GroupId = p_GroupId)
+        GROUP BY m.SectionId, m.StudentId
+    ) stu
+    INNER JOIN `Sections` sec ON sec.SectionId = stu.SectionId
+    LEFT JOIN `Staff` st ON st.Id = sec.InchargeId
+    LEFT JOIN `Staffs` fc ON fc.Id = sec.InchargeId
     GROUP BY sec.SectionId, sec.SectionName, sec.InchargeId, st.FirstName, st.LastName, fc.FirstName, fc.LastName
     ORDER BY sec.SectionName ASC;
 END //
@@ -980,8 +998,13 @@ BEGIN
         COALESCE(e.ExamId, p_ExamId) AS ExamId,
         COALESCE(e.ExamName, CONCAT('Exam #', p_ExamId)) AS ExamName,
         COALESCE(g.GroupName, 'MPC') AS GroupName,
+        CAST(COALESCE(e.ProgramId, 0) AS CHAR) AS ProgramId,
         COALESCE(p.ProgramName, 'Regular Academic') AS ProgramName,
-        COALESCE(CONCAT(st.FirstName, ' ', st.LastName), CONCAT(fc.FirstName, ' ', fc.LastName), '—') AS InChargeName,
+        COALESCE(
+            NULLIF(TRIM(CONCAT_WS(' ', st.FirstName, st.LastName)), ''),
+            NULLIF(TRIM(CONCAT_WS(' ', fc.FirstName, fc.LastName)), ''),
+            '—'
+        ) AS InChargeName,
         COUNT(DISTINCT m.StudentId) AS TotalStudents,
         CASE WHEN MIN(m.IsPublished) = 1 THEN 'PUBLISHED' ELSE 'GENERATED' END AS ResultStatus,
         CASE WHEN MIN(m.IsPublished) = 1 THEN 1 ELSE 0 END AS IsPublished
@@ -990,13 +1013,13 @@ BEGIN
     LEFT JOIN `Examinations` e ON e.ExamId = m.ExaminationId
     LEFT JOIN `Groups` g ON g.GroupId = m.GroupId
     LEFT JOIN `Programs` p ON p.ProgramId = e.ProgramId
-    LEFT JOIN `Staffs` st ON st.Id = sec.InchargeId
-    LEFT JOIN `Faculties` fc ON fc.Id = sec.InchargeId
+    LEFT JOIN `Staff` st ON st.Id = sec.InchargeId
+    LEFT JOIN `Staffs` fc ON fc.Id = sec.InchargeId
     WHERE m.SectionId = p_SectionId
       AND m.ExaminationId = p_ExamId
       AND m.IsActive = 1
       AND (p_CampusId IS NULL OR p_CampusId = 0 OR m.CampusId = p_CampusId)
-    GROUP BY sec.SectionId, sec.SectionName, e.ExamId, e.ExamName, g.GroupName, p.ProgramName, st.FirstName, st.LastName, fc.FirstName, fc.LastName;
+    GROUP BY sec.SectionId, sec.SectionName, e.ExamId, e.ExamName, g.GroupName, e.ProgramId, p.ProgramName, st.FirstName, st.LastName, fc.FirstName, fc.LastName;
 
     -- Result Set 2: Subject Definitions
     SELECT 
@@ -1005,14 +1028,15 @@ BEGIN
         COALESCE(sub.SubjectCode, CONCAT('SUB', LPAD(sub.SubjectId, 3, '0'))) AS SubjectCode,
         COALESCE(sub.SubjectCode, CONCAT('S', sub.SubjectId)) AS ShortName,
         CASE WHEN sub.Practical = 1 OR LOWER(COALESCE(sub.SubjectType, '')) = 'practical' THEN 1 ELSE 0 END AS IsPractical,
-        COALESCE(sub.TotalMarks, 100.00) AS MaxMarks
+        COALESCE(sub.TotalMarks, 100.00) AS MaxMarks,
+        COALESCE(sub.PassingMarks, 35.00) AS PassingMarks
     FROM `Marks` m
     INNER JOIN `Subjects` sub ON sub.SubjectId = m.SubjectId
     WHERE m.SectionId = p_SectionId
       AND m.ExaminationId = p_ExamId
       AND m.IsActive = 1
       AND (p_CampusId IS NULL OR p_CampusId = 0 OR m.CampusId = p_CampusId)
-    GROUP BY sub.SubjectId, sub.SubjectName, sub.SubjectCode, sub.Practical, sub.SubjectType, sub.TotalMarks
+    GROUP BY sub.SubjectId, sub.SubjectName, sub.SubjectCode, sub.Practical, sub.SubjectType, sub.TotalMarks, sub.PassingMarks
     ORDER BY SubjectName ASC;
 
     -- Result Set 3: Student Marks
@@ -1034,7 +1058,8 @@ BEGIN
         m.TheoryMarks,
         m.TotalMarks,
         COALESCE(sub.TotalMarks, 100.00) AS SubjectMaxMarks,
-        COALESCE(sub.PassingMarks, 35.00) AS PassingMarks,
+        COALESCE(NULLIF(m.PassingMarks, 0), sub.PassingMarks, 35.00) AS PassingMarks,
+        COALESCE(m.IsAbsent, 0) AS IsAbsent,
         m.IsPublished
     FROM `Marks` m
     LEFT JOIN `Students` s ON s.StudentId = m.StudentId
@@ -1056,77 +1081,111 @@ CREATE PROCEDURE `sp_GetPublishedResults`(
     IN p_GroupId INT,
     IN p_CampusId INT)
 BEGIN
-    -- Result Set 1: Exam Groups
+    -- Result Set 1: Exam Groups (aggregated per student first so Passed + Failed = TotalStudents)
     SELECT 
-        ((m.ExaminationId * 10000) + m.GroupId) AS PublishedId,
-        m.ExaminationId AS ExamId,
-        COALESCE(e.ExamName, CONCAT('Exam ', m.ExaminationId)) AS ExamName,
+        ((stu.ExaminationId * 10000) + stu.GroupId) AS PublishedId,
+        stu.ExaminationId AS ExamId,
+        COALESCE(e.ExamName, CONCAT('Exam ', stu.ExaminationId)) AS ExamName,
         COALESCE(e.ExamCode, '') AS ExamCode,
-        m.BoardId,
+        stu.BoardId,
         COALESCE(b.BoardName, '') AS BoardName,
-        m.AcademicYearId,
+        stu.AcademicYearId,
         COALESCE(ay.AcademicYearName, '') AS AcademicYear,
-        m.AcademicLevelId,
+        stu.AcademicLevelId,
         COALESCE(al.LevelName, '') AS AcademicLevel,
-        m.GroupId,
+        stu.GroupId,
         COALESCE(g.GroupName, '') AS GroupName,
         COALESCE(e.ProgramId, 1) AS ProgramId,
         COALESCE(p.ProgramName, 'Regular Academic') AS ProgramName,
-        COUNT(DISTINCT m.StudentId) AS TotalStudents,
-        COUNT(DISTINCT CASE WHEN m.TotalMarks >= COALESCE(m.PassingMarks, 35) THEN m.StudentId END) AS Passed,
-        COUNT(DISTINCT CASE WHEN m.TotalMarks < COALESCE(m.PassingMarks, 35) OR m.IsAbsent = 1 THEN m.StudentId END) AS Failed,
+        COUNT(*) AS TotalStudents,
+        SUM(CASE WHEN stu.StudentPassed = 1 THEN 1 ELSE 0 END) AS Passed,
+        SUM(CASE WHEN stu.StudentPassed = 0 THEN 1 ELSE 0 END) AS Failed,
         COALESCE(ROUND(
-            COUNT(DISTINCT CASE WHEN m.TotalMarks >= COALESCE(m.PassingMarks, 35) THEN m.StudentId END) * 100.0 /
-            NULLIF(COUNT(DISTINCT m.StudentId), 0), 2
+            SUM(CASE WHEN stu.StudentPassed = 1 THEN 1 ELSE 0 END) * 100.0 /
+            NULLIF(COUNT(*), 0), 2
         ), 0.00) AS PassRate,
         'PUBLISHED' AS ResultStatus,
-        MAX(m.PublishedAt) AS PublishedDate
-    FROM `Marks` m
-    LEFT JOIN `Examinations` e ON e.ExamId = m.ExaminationId
-    LEFT JOIN `Boards` b ON b.BoardId = m.BoardId
-    LEFT JOIN `AcademicYears` ay ON ay.AcademicYearId = m.AcademicYearId
-    LEFT JOIN `AcademicLevels` al ON al.AcademicLevelId = m.AcademicLevelId
-    LEFT JOIN `Groups` g ON g.GroupId = m.GroupId
+        MAX(stu.PublishedDate) AS PublishedDate
+    FROM (
+        SELECT
+            m.ExaminationId,
+            m.BoardId,
+            m.AcademicYearId,
+            m.AcademicLevelId,
+            m.GroupId,
+            m.StudentId,
+            MIN(CASE
+                WHEN COALESCE(m.IsAbsent, 0) = 1 OR m.TotalMarks < COALESCE(NULLIF(m.PassingMarks, 0), sub.PassingMarks, 35) THEN 0
+                ELSE 1
+            END) AS StudentPassed,
+            MAX(m.PublishedAt) AS PublishedDate
+        FROM `Marks` m
+        LEFT JOIN `Subjects` sub ON sub.SubjectId = m.SubjectId
+        WHERE m.IsActive = 1
+          AND m.IsPublished = 1
+          AND (p_CampusId IS NULL OR p_CampusId = 0 OR m.CampusId = p_CampusId)
+          AND (p_BoardId IS NULL OR p_BoardId = 0 OR m.BoardId = p_BoardId)
+          AND (p_AcademicYearId IS NULL OR p_AcademicYearId = 0 OR m.AcademicYearId = p_AcademicYearId)
+          AND (p_GroupId IS NULL OR p_GroupId = 0 OR m.GroupId = p_GroupId)
+        GROUP BY m.ExaminationId, m.BoardId, m.AcademicYearId, m.AcademicLevelId, m.GroupId, m.StudentId
+    ) stu
+    LEFT JOIN `Examinations` e ON e.ExamId = stu.ExaminationId
+    LEFT JOIN `Boards` b ON b.BoardId = stu.BoardId
+    LEFT JOIN `AcademicYears` ay ON ay.AcademicYearId = stu.AcademicYearId
+    LEFT JOIN `AcademicLevels` al ON al.AcademicLevelId = stu.AcademicLevelId
+    LEFT JOIN `Groups` g ON g.GroupId = stu.GroupId
     LEFT JOIN `Programs` p ON p.ProgramId = e.ProgramId
-    WHERE m.IsActive = 1
-      AND m.IsPublished = 1
-      AND (p_CampusId IS NULL OR p_CampusId = 0 OR m.CampusId = p_CampusId)
-      AND (p_BoardId IS NULL OR p_BoardId = 0 OR m.BoardId = p_BoardId)
-      AND (p_AcademicYearId IS NULL OR p_AcademicYearId = 0 OR m.AcademicYearId = p_AcademicYearId)
-      AND (p_GroupId IS NULL OR p_GroupId = 0 OR m.GroupId = p_GroupId)
-    GROUP BY m.ExaminationId, e.ExamName, e.ExamCode, m.BoardId, b.BoardName, m.AcademicYearId, ay.AcademicYearName,
-             m.AcademicLevelId, al.LevelName, m.GroupId, g.GroupName, e.ProgramId, p.ProgramName
-    ORDER BY MAX(m.PublishedAt) DESC, e.ExamName ASC;
+    GROUP BY stu.ExaminationId, e.ExamName, e.ExamCode, stu.BoardId, b.BoardName, stu.AcademicYearId, ay.AcademicYearName,
+             stu.AcademicLevelId, al.LevelName, stu.GroupId, g.GroupName, e.ProgramId, p.ProgramName
+    ORDER BY MAX(stu.PublishedDate) DESC, e.ExamName ASC;
 
     -- Result Set 2: Section Breakdown for published exams
     SELECT 
-        m.ExaminationId AS ExamId,
-        m.GroupId,
+        stu.ExaminationId AS ExamId,
+        stu.GroupId,
         sec.SectionId AS Id,
         COALESCE(sec.SectionName, CONCAT('Section-', sec.SectionId)) AS Name,
-        COALESCE(sec.InchargeId, 1) AS InChargeId,
-        COALESCE(CONCAT(st.FirstName, ' ', st.LastName), CONCAT(fc.FirstName, ' ', fc.LastName), '—') AS InChargeName,
-        COUNT(DISTINCT m.StudentId) AS Count,
-        COUNT(DISTINCT CASE WHEN m.TotalMarks >= COALESCE(m.PassingMarks, 35) THEN m.StudentId END) AS Passed,
-        COUNT(DISTINCT CASE WHEN m.TotalMarks < COALESCE(m.PassingMarks, 35) OR m.IsAbsent = 1 THEN m.StudentId END) AS Failed,
+        sec.InchargeId AS InChargeId,
+        COALESCE(
+            NULLIF(TRIM(CONCAT_WS(' ', st.FirstName, st.LastName)), ''),
+            NULLIF(TRIM(CONCAT_WS(' ', fc.FirstName, fc.LastName)), ''),
+            '—'
+        ) AS InChargeName,
+        COUNT(*) AS Count,
+        SUM(CASE WHEN stu.StudentPassed = 1 THEN 1 ELSE 0 END) AS Passed,
+        SUM(CASE WHEN stu.StudentPassed = 0 THEN 1 ELSE 0 END) AS Failed,
         COALESCE(ROUND(
-            COUNT(DISTINCT CASE WHEN m.TotalMarks >= COALESCE(m.PassingMarks, 35) THEN m.StudentId END) * 100.0 /
-            NULLIF(COUNT(DISTINCT m.StudentId), 0), 2
+            SUM(CASE WHEN stu.StudentPassed = 1 THEN 1 ELSE 0 END) * 100.0 /
+            NULLIF(COUNT(*), 0), 2
         ), 0.00) AS PassRate,
-        COALESCE(ROUND(AVG(m.TotalMarks), 2), 0.00) AS Average,
+        COALESCE(ROUND(AVG(stu.StudentPct), 2), 0.00) AS Average,
         'PUBLISHED' AS ResultStatus,
         1 AS IsPublished
-    FROM `Marks` m
-    INNER JOIN `Sections` sec ON sec.SectionId = m.SectionId
-    LEFT JOIN `Staffs` st ON st.Id = sec.InchargeId
-    LEFT JOIN `Faculties` fc ON fc.Id = sec.InchargeId
-    WHERE m.IsActive = 1
-      AND m.IsPublished = 1
-      AND (p_CampusId IS NULL OR p_CampusId = 0 OR m.CampusId = p_CampusId)
-      AND (p_BoardId IS NULL OR p_BoardId = 0 OR m.BoardId = p_BoardId)
-      AND (p_AcademicYearId IS NULL OR p_AcademicYearId = 0 OR m.AcademicYearId = p_AcademicYearId)
-      AND (p_GroupId IS NULL OR p_GroupId = 0 OR m.GroupId = p_GroupId)
-    GROUP BY m.ExaminationId, m.GroupId, sec.SectionId, sec.SectionName, sec.InchargeId, st.FirstName, st.LastName, fc.FirstName, fc.LastName
+    FROM (
+        SELECT
+            m.ExaminationId,
+            m.GroupId,
+            m.SectionId,
+            m.StudentId,
+            MIN(CASE
+                WHEN COALESCE(m.IsAbsent, 0) = 1 OR m.TotalMarks < COALESCE(NULLIF(m.PassingMarks, 0), sub.PassingMarks, 35) THEN 0
+                ELSE 1
+            END) AS StudentPassed,
+            COALESCE(SUM(m.TotalMarks) * 100.0 / NULLIF(SUM(COALESCE(NULLIF(sub.TotalMarks, 0), 100.00)), 0), 0.00) AS StudentPct
+        FROM `Marks` m
+        LEFT JOIN `Subjects` sub ON sub.SubjectId = m.SubjectId
+        WHERE m.IsActive = 1
+          AND m.IsPublished = 1
+          AND (p_CampusId IS NULL OR p_CampusId = 0 OR m.CampusId = p_CampusId)
+          AND (p_BoardId IS NULL OR p_BoardId = 0 OR m.BoardId = p_BoardId)
+          AND (p_AcademicYearId IS NULL OR p_AcademicYearId = 0 OR m.AcademicYearId = p_AcademicYearId)
+          AND (p_GroupId IS NULL OR p_GroupId = 0 OR m.GroupId = p_GroupId)
+        GROUP BY m.ExaminationId, m.GroupId, m.SectionId, m.StudentId
+    ) stu
+    INNER JOIN `Sections` sec ON sec.SectionId = stu.SectionId
+    LEFT JOIN `Staff` st ON st.Id = sec.InchargeId
+    LEFT JOIN `Staffs` fc ON fc.Id = sec.InchargeId
+    GROUP BY stu.ExaminationId, stu.GroupId, sec.SectionId, sec.SectionName, sec.InchargeId, st.FirstName, st.LastName, fc.FirstName, fc.LastName
     ORDER BY sec.SectionName ASC;
 END //
 
