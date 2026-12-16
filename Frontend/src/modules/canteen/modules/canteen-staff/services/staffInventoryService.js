@@ -178,8 +178,8 @@ export const normalizeLedgerEntry = (raw) => {
   const transactionType = raw.transactionType ?? raw.TransactionType ?? raw.movementType ?? raw.MovementType ?? 'STOCK ADJUSTMENT';
   const quantity = Number(raw.quantity ?? raw.Quantity ?? 0);
   const unit = raw.unit ?? raw.Unit ?? 'kg';
-  const previousStock = Number(raw.previousStock ?? raw.PreviousStock ?? 0);
-  const newStock = Number(raw.newStock ?? raw.NewStock ?? (previousStock + quantity));
+  const previousStock = raw.previousStock ?? raw.PreviousStock ?? null;
+  const newStock = raw.newStock ?? raw.NewStock ?? null;
   const batchNumber = raw.batchNumber ?? raw.BatchNumber ?? raw.batchNo ?? raw.BatchNo ?? null;
   const expiryDate =
     raw.expiryDate ??
@@ -451,12 +451,7 @@ export const staffInventoryService = {
     today.setHours(0, 0, 0, 0);
 
     const validOutletId = cleanOutletId(outletId);
-    const batches = await staffInventoryService.getInventoryBatches({
-      outletId: validOutletId
-    });
-    const candidates = (Array.isArray(batches) && batches.length > 0)
-      ? batches
-      : (preloadedItems || await staffInventoryService.getAllInventory(validOutletId));
+    const candidates = preloadedItems || await staffInventoryService.getAllInventory(validOutletId);
 
     return candidates
       .filter((item) => Boolean(item.expiryDate))
@@ -563,56 +558,31 @@ export const staffInventoryService = {
     const reqId = params.requestId || params.id;
     let requestResult = null;
     if (reqId) {
+      // Backend ReceiveStockRequestAsync atomically increments KitchenOutlet stock & logs Stock In movement
       requestResult = await staffInventoryService.markStockReceived(reqId);
-    }
+    } else {
+      const outletId = cleanOutletId(params.outletId);
+      const receivedQty = Number(params.receivedQuantity || params.quantity || 0);
+      const ingredientName = (params.ingredientName || params.itemName || '').trim();
 
-    const outletId = cleanOutletId(params.outletId);
-    const receivedQty = Number(params.receivedQuantity || params.quantity || 0);
-    const ingredientName = (params.ingredientName || params.itemName || '').trim();
+      if (receivedQty > 0 && ingredientName && outletId) {
+        const kitchenItems = await staffInventoryService.getAllInventory(outletId);
+        const targetItem = kitchenItems.find((i) =>
+          (params.ingredientId && String(i.id) === String(params.ingredientId)) ||
+          (params.itemId && String(i.id) === String(params.itemId)) ||
+          ((i.ingredientName || '').trim().toLowerCase() === ingredientName.toLowerCase())
+        );
 
-    if (receivedQty > 0 && ingredientName && outletId) {
-      const kitchenItems = await staffInventoryService.getAllInventory(outletId);
-      const targetItem = kitchenItems.find((i) =>
-        (params.ingredientId && String(i.id) === String(params.ingredientId)) ||
-        (params.itemId && String(i.id) === String(params.itemId)) ||
-        ((i.ingredientName || '').trim().toLowerCase() === ingredientName.toLowerCase())
-      );
-
-      let finalItemId;
-      if (targetItem) {
-        finalItemId = targetItem.id;
-        const currentQty = Number(targetItem.availableQuantity || 0);
-        const newQty = currentQty + receivedQty;
-        await staffInventoryService.updateItem(targetItem.id, {
-          availableQuantity: newQty,
-          status: newQty > 0 ? 'In Stock' : targetItem.status
-        });
-      } else {
-        const created = await staffInventoryService.addItem({
-          ingredientName,
-          category: params.category || 'General Kitchen Supplies',
-          availableQuantity: receivedQty,
-          unit: params.unit || 'kg',
-          reorderLevel: 5,
-          costPerUnit: 0,
-          outletId,
-          status: 'In Stock'
-        });
-        finalItemId = created?.data?.id ?? created?.id;
-      }
-
-      const movementItemId = finalItemId || params.itemId || params.ingredientId;
-      if (movementItemId) {
-        await staffInventoryService.recordMovement({
-          ingredientId: movementItemId,
-          movementType: 'Stock In',
-          quantity: receivedQty,
-          reference: params.reference || `REQ-${reqId || 'RCV'}`,
-          reason: targetItem
-            ? 'Received from Central Admin Warehouse'
-            : 'Initial receipt of new requested ingredient from Central Admin',
-          performedBy: params.receivedBy || 'Staff'
-        });
+        if (targetItem) {
+          await staffInventoryService.recordMovement({
+            ingredientId: targetItem.id,
+            movementType: 'Stock In',
+            quantity: receivedQty,
+            reference: params.reference || 'MANUAL-RCV',
+            reason: 'Received into kitchen stock',
+            performedBy: params.receivedBy || 'Staff'
+          });
+        }
       }
     }
 

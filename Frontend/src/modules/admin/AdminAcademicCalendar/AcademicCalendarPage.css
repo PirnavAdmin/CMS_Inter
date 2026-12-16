@@ -208,7 +208,7 @@
 
 /* Admin calendar presentation; shared portal chrome and print layouts stay independent. */
 .academic-calendar-page-heading { display:flex; align-items:center; gap:16px; min-width:0; }
-.academic-calendar-heading-icon { display:grid; place-items:center; flex:0 0 58px; width:58px; height:58px; border-radius:50%; background:var(--cms-primary-soft,#eef3dc); color:var(--cms-primary,#617c00); }
+.academic-calendar-heading-icon { display:grid; place-items:center; flex:0 0 auto; width:auto; height:auto; background:transparent; border:0; box-shadow:none; }
 .academic-calendar-page-heading h1 { margin:0 0 5px; font-size:28px; line-height:1.2; font-weight:700; letter-spacing:-.6px; }
 .academic-calendar-page-heading p { margin:0; color:var(--cms-muted); font-size:14px; line-height:1.5; }
 @media screen {
@@ -299,7 +299,7 @@
     .academic-calendar-page-heading { gap:12px; align-items:flex-start; }
     .academic-calendar-page-heading h1 { font-size:23px; }
     .academic-calendar-page-heading p { font-size:12px; }
-    .academic-calendar-heading-icon { width:46px; height:46px; flex-basis:46px; }
+    .academic-calendar-heading-icon { width:auto; height:auto; flex-basis:auto; }
     .academic-calendar-heading-icon svg { width:28px; }
     .academic-calendar .academic-planner-topline { align-items:stretch; flex-direction:column; gap:12px; }
     .academic-calendar .academic-planner-actions { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }

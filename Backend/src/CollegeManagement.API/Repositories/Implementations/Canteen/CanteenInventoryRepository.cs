@@ -87,6 +87,18 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                 var duplicates = ordered.Skip(1).ToList();
                 var dupIds = duplicates.Select(d => d.ItemId).ToList();
 
+                if (group.Key.Scope == "CENTRAL")
+                {
+                    primary.StoreType = "CentralWarehouse";
+                    primary.OutletId = null;
+                    primary.WarehouseId ??= ordered.FirstOrDefault(x => x.WarehouseId.HasValue)?.WarehouseId ?? 1;
+                }
+                else
+                {
+                    primary.StoreType = "KitchenOutlet";
+                    primary.WarehouseId = null;
+                }
+
                 primary.IngredientName = primary.IngredientName.Trim();
                 primary.AvailableQuantity += duplicates.Sum(d => d.AvailableQuantity);
                 primary.ReorderLevel = Math.Max(primary.ReorderLevel, duplicates.Max(d => d.ReorderLevel));
@@ -185,7 +197,11 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                     existing.BatchNumber = item.BatchNumber;
                     existing.ExpiryDate = item.ExpiryDate;
                     existing.Status = item.Status;
-                    if (item.OutletId > 0) existing.OutletId = item.OutletId;
+                    existing.StoreType = item.StoreType;
+                    existing.WarehouseId = item.WarehouseId;
+                    existing.OutletId = string.Equals(item.StoreType, "CentralWarehouse", StringComparison.OrdinalIgnoreCase)
+                        ? null
+                        : (item.OutletId > 0 ? item.OutletId : existing.OutletId);
                     existing.UpdatedAt = DateTime.UtcNow;
                     await _dbContext.SaveChangesAsync();
                     return existing;
@@ -220,22 +236,23 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
 
         public async Task<bool> DeleteItemAsync(int id, int campusId)
         {
-            try
-            {
-                var item = await _dbContext.CanteenInventoryItems.FirstOrDefaultAsync(i => i.ItemId == id && i.CampusId == campusId);
-                if (item == null) return false;
+            var item = await _dbContext.CanteenInventoryItems.FirstOrDefaultAsync(i => i.ItemId == id && i.CampusId == campusId);
+            if (item == null) return false;
 
-                var movements = _dbContext.CanteenStockMovements.Where(m => m.ItemId == id);
-                _dbContext.CanteenStockMovements.RemoveRange(movements);
-
-                _dbContext.CanteenInventoryItems.Remove(item);
-                await _dbContext.SaveChangesAsync();
-                return true;
-            }
-            catch
+            var requests = await _dbContext.CanteenStockRequests
+                .Where(r => r.ItemId == id)
+                .ToListAsync();
+            foreach (var req in requests)
             {
-                return false;
+                req.ItemId = null;
             }
+
+            var movements = _dbContext.CanteenStockMovements.Where(m => m.ItemId == id);
+            _dbContext.CanteenStockMovements.RemoveRange(movements);
+
+            _dbContext.CanteenInventoryItems.Remove(item);
+            await _dbContext.SaveChangesAsync();
+            return true;
         }
 
         public async Task<CanteenStockMovement> AddMovementAsync(CanteenStockMovement movement)
@@ -308,6 +325,10 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             {
                 query = query.Where(p => p.OutletId == outletId.Value);
             }
+            else if (!string.IsNullOrWhiteSpace(storeType) && storeType.Equals("KitchenOutlet", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(p => p.OutletId != null && p.WarehouseId == null);
+            }
 
             return await query.OrderByDescending(p => p.OrderDate).AsNoTracking().ToListAsync();
         }
@@ -322,59 +343,17 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
 
         public async Task<CanteenPurchaseOrder> CreatePurchaseOrderAsync(CanteenPurchaseOrder po)
         {
-            try
-            {
-                using var connection = _connectionFactory.CreateConnection();
-                var created = await connection.QueryFirstOrDefaultAsync<CanteenPurchaseOrder>(
-                    "sp_Canteen_CreatePurchaseOrder",
-                    new
-                    {
-                        p_CampusId = po.CampusId,
-                        p_OutletId = po.OutletId,
-                        p_PoNumber = po.PoNumber,
-                        p_SupplierId = po.SupplierId,
-                        p_SupplierName = po.SupplierName,
-                        p_OrderDate = po.OrderDate,
-                        p_ExpectedDelivery = po.ExpectedDelivery,
-                        p_TotalAmount = po.TotalAmount,
-                        p_Status = po.Status,
-                        p_ItemsJson = po.ItemsJson
-                    },
-                    commandType: CommandType.StoredProcedure);
-
-                return created ?? po;
-            }
-            catch
-            {
-                await _dbContext.CanteenPurchaseOrders.AddAsync(po);
-                await _dbContext.SaveChangesAsync();
-                return po;
-            }
+            await _dbContext.CanteenPurchaseOrders.AddAsync(po);
+            await _dbContext.SaveChangesAsync();
+            return po;
         }
 
         public async Task<CanteenPurchaseOrder> UpdatePurchaseOrderAsync(CanteenPurchaseOrder po)
         {
-            try
-            {
-                using var connection = _connectionFactory.CreateConnection();
-                var updated = await connection.QueryFirstOrDefaultAsync<CanteenPurchaseOrder>(
-                    "sp_Canteen_UpdatePurchaseOrderStatus",
-                    new
-                    {
-                        p_PurchaseOrderId = po.PurchaseOrderId,
-                        p_Status = po.Status
-                    },
-                    commandType: CommandType.StoredProcedure);
-
-                return updated ?? po;
-            }
-            catch
-            {
-                po.UpdatedAt = DateTime.UtcNow;
-                _dbContext.CanteenPurchaseOrders.Update(po);
-                await _dbContext.SaveChangesAsync();
-                return po;
-            }
+            po.UpdatedAt = DateTime.UtcNow;
+            _dbContext.CanteenPurchaseOrders.Update(po);
+            await _dbContext.SaveChangesAsync();
+            return po;
         }
 
         public async Task<IEnumerable<CanteenSupplier>> GetSuppliersAsync(int campusId)
@@ -416,78 +395,29 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
 
         public async Task<CanteenSupplier> CreateSupplierAsync(CanteenSupplier supplier)
         {
-            try
-            {
-                using var connection = _connectionFactory.CreateConnection();
-                var created = await connection.QueryFirstOrDefaultAsync<CanteenSupplier>(
-                    "sp_Canteen_CreateSupplier",
-                    new
-                    {
-                        p_CampusId = supplier.CampusId,
-                        p_Name = supplier.Name,
-                        p_ContactPerson = supplier.ContactPerson,
-                        p_Phone = supplier.Phone,
-                        p_Email = supplier.Email,
-                        p_Address = supplier.Address,
-                        p_SuppliedCategories = supplier.SuppliedCategories,
-                        p_Status = supplier.Status
-                    },
-                    commandType: CommandType.StoredProcedure);
-
-                return created ?? supplier;
-            }
-            catch
-            {
-                await _dbContext.CanteenSuppliers.AddAsync(supplier);
-                await _dbContext.SaveChangesAsync();
-                return supplier;
-            }
+            await _dbContext.CanteenSuppliers.AddAsync(supplier);
+            await _dbContext.SaveChangesAsync();
+            return supplier;
         }
 
         public async Task<CanteenSupplier?> UpdateSupplierAsync(CanteenSupplier supplier)
         {
-            try
-            {
-                using var connection = _connectionFactory.CreateConnection();
-                var updated = await connection.QueryFirstOrDefaultAsync<CanteenSupplier>(
-                    "sp_Canteen_UpdateSupplier",
-                    new
-                    {
-                        p_SupplierId = supplier.SupplierId,
-                        p_CampusId = supplier.CampusId,
-                        p_Name = supplier.Name,
-                        p_ContactPerson = supplier.ContactPerson,
-                        p_Phone = supplier.Phone,
-                        p_Email = supplier.Email,
-                        p_Address = supplier.Address,
-                        p_SuppliedCategories = supplier.SuppliedCategories,
-                        p_Gstin = supplier.Gstin,
-                        p_FssaiNumber = supplier.FssaiNumber,
-                        p_Status = supplier.Status
-                    },
-                    commandType: CommandType.StoredProcedure);
+            var existing = await _dbContext.CanteenSuppliers.FirstOrDefaultAsync(s => s.SupplierId == supplier.SupplierId && s.CampusId == supplier.CampusId);
+            if (existing == null) return null;
 
-                return updated ?? supplier;
-            }
-            catch
-            {
-                var existing = await _dbContext.CanteenSuppliers.FirstOrDefaultAsync(s => s.SupplierId == supplier.SupplierId && s.CampusId == supplier.CampusId);
-                if (existing == null) return null;
+            existing.Name = supplier.Name;
+            existing.ContactPerson = supplier.ContactPerson;
+            existing.Phone = supplier.Phone;
+            existing.Email = supplier.Email;
+            existing.Address = supplier.Address;
+            existing.SuppliedCategories = supplier.SuppliedCategories;
+            existing.Gstin = supplier.Gstin;
+            existing.FssaiNumber = supplier.FssaiNumber;
+            existing.Status = supplier.Status ?? existing.Status;
 
-                existing.Name = supplier.Name;
-                existing.ContactPerson = supplier.ContactPerson;
-                existing.Phone = supplier.Phone;
-                existing.Email = supplier.Email;
-                existing.Address = supplier.Address;
-                existing.SuppliedCategories = supplier.SuppliedCategories;
-                existing.Gstin = supplier.Gstin ?? existing.Gstin;
-                existing.FssaiNumber = supplier.FssaiNumber ?? existing.FssaiNumber;
-                existing.Status = supplier.Status ?? existing.Status;
-
-                _dbContext.CanteenSuppliers.Update(existing);
-                await _dbContext.SaveChangesAsync();
-                return existing;
-            }
+            _dbContext.CanteenSuppliers.Update(existing);
+            await _dbContext.SaveChangesAsync();
+            return existing;
         }
 
         public async Task<(bool success, string actionTaken, int linkedPoCount)> DeleteSupplierAsync(int id, int campusId)

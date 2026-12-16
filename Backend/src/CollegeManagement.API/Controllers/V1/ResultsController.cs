@@ -150,6 +150,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// <param name="sectionId">The Section ID to retrieve results for.</param>
         /// <param name="examId">The Examination ID.</param>
         /// <param name="examinationId">Optional alternate Examination ID query parameter.</param>
+        /// <param name="campusId">Optional Campus ID query parameter.</param>
         /// <response code="200">Returns student marks, total marks, percentages, grades, PASS/FAIL results, and section ranks.</response>
         /// <response code="400">Returned when sectionId or examId is invalid.</response>
         /// <response code="404">Returned when no results are found for the section.</response>
@@ -160,15 +161,19 @@ namespace CollegeManagement.API.Controllers.V1
         public async Task<IActionResult> GetSectionResultDetail(
             [FromRoute] int sectionId,
             [FromQuery] int examId = 0,
-            [FromQuery] int? examinationId = null)
+            [FromQuery] int? examinationId = null,
+            [FromQuery] int? campusId = null)
         {
             int targetExamId = examId > 0 ? examId : (examinationId ?? 0);
             if (sectionId <= 0 || targetExamId <= 0)
             {
                 return BadRequest(new { success = false, message = "Valid Section ID and Exam ID are required." });
             }
-            _logger.LogInformation("Retrieving section result detail for Section: {SectionId}, Exam: {ExamId}", sectionId, examId);
-            var detail = await _resultService.GetSectionResultDetailAsync(sectionId, targetExamId);
+            int? targetCampusId = (campusId.HasValue && campusId.Value > 0)
+                ? campusId.Value
+                : (Request.Headers.TryGetValue("X-Campus-Id", out var hVal) && int.TryParse(hVal, out var hCid) && hCid > 0 ? hCid : null);
+            _logger.LogInformation("Retrieving section result detail for Section: {SectionId}, Exam: {ExamId}, Campus: {CampusId}", sectionId, targetExamId, targetCampusId);
+            var detail = await _resultService.GetSectionResultDetailAsync(sectionId, targetExamId, targetCampusId);
             if (detail == null)
             {
                 return NotFound(new { success = false, message = "Section result detail not found." });

@@ -87,6 +87,7 @@ export const InventoryItemModal = ({
           setCategoryOptions((prev) => (prev.includes(initCat) ? prev : [...prev, initCat]));
         }
 
+        const isCentralInit = initialData.storeType === 'CentralWarehouse' || Boolean(initialData.warehouseId) || !initialData.outletId;
         setFormData({
           ingredientName: initName,
           category: initCat || 'Groceries',
@@ -94,7 +95,7 @@ export const InventoryItemModal = ({
           unit: initialData.unit || 'kg',
           reorderLevel: initialData.reorderLevel !== undefined ? String(initialData.reorderLevel) : '10',
           costPerUnit: initialData.costPerUnit !== undefined ? String(initialData.costPerUnit) : '',
-          outletId: centralWarehouseOutlet.id,
+          outletId: isCentralInit ? 'CENTRAL' : String(initialData.outletId),
           batchNumber: initialData.batchNumber || '',
           expiryDate: initialData.expiryDate ? initialData.expiryDate.split('T')[0] : '',
           status: initialData.status || 'In Stock'
@@ -107,7 +108,7 @@ export const InventoryItemModal = ({
           unit: 'kg',
           reorderLevel: '10',
           costPerUnit: '',
-          outletId: centralWarehouseOutlet.id,
+          outletId: defaultOutletId && defaultOutletId !== 'CENTRAL' ? String(defaultOutletId) : 'CENTRAL',
           batchNumber: '',
           expiryDate: '',
           status: 'In Stock'
@@ -115,7 +116,7 @@ export const InventoryItemModal = ({
       }
       setError('');
     }
-  }, [initialData, isOpen, centralWarehouseOutlet.id]);
+  }, [initialData, isOpen, defaultOutletId]);
 
   if (!isOpen) return null;
 
@@ -204,6 +205,7 @@ export const InventoryItemModal = ({
         return;
       }
     }
+    const isCentral = formData.outletId === 'CENTRAL' || !formData.outletId || Number(formData.outletId) <= 0;
     const payload = {
       ingredientName: finalIngredientName,
       category: finalCategory,
@@ -211,9 +213,9 @@ export const InventoryItemModal = ({
       unit: formData.unit,
       reorderLevel: reorder,
       costPerUnit: cost,
-      outletId: null,
-      warehouseId: 1,
-      storeType: 'CentralWarehouse',
+      outletId: isCentral ? null : Number(formData.outletId),
+      warehouseId: isCentral ? 1 : null,
+      storeType: isCentral ? 'CentralWarehouse' : 'KitchenOutlet',
       batchNumber: formData.batchNumber.trim() || null,
       expiryDate: formData.expiryDate ? new Date(formData.expiryDate).toISOString() : null,
       status: qty <= 0 ? 'Out of Stock' : (qty <= reorder ? 'Low Stock' : 'In Stock')
