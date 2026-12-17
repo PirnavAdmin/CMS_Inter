@@ -1,6 +1,7 @@
 using System;
 using System.Text.RegularExpressions;
 using CollegeManagement.API.DTOs.Staff;
+using CollegeManagement.API.Validators;
 using FluentValidation;
 
 namespace CollegeManagement.API.Validators.StaffModuleValidators
@@ -34,14 +35,14 @@ namespace CollegeManagement.API.Validators.StaffModuleValidators
                       string.Equals(x.StaffType, "Non Teaching", StringComparison.OrdinalIgnoreCase), () =>
             {
                 RuleFor(x => x.Email)
-                    .EmailAddress().When(x => !string.IsNullOrWhiteSpace(x.Email))
+                    .Must(StrictEmailAddressAttribute.IsValidFormat).When(x => !string.IsNullOrWhiteSpace(x.Email))
                     .WithMessage("A valid email address is required if specified.")
                     .MaximumLength(150).WithMessage("Email cannot exceed 150 characters.");
             }).Otherwise(() =>
             {
                 RuleFor(x => x.Email)
                     .NotEmpty().WithMessage("Email is required.")
-                    .EmailAddress().WithMessage("A valid email address is required.")
+                    .Must(StrictEmailAddressAttribute.IsValidFormat).WithMessage("A valid email address is required.")
                     .MaximumLength(150).WithMessage("Email cannot exceed 150 characters.");
             });
 
@@ -94,14 +95,14 @@ namespace CollegeManagement.API.Validators.StaffModuleValidators
                       string.Equals(x.StaffType, "Non Teaching", StringComparison.OrdinalIgnoreCase), () =>
             {
                 RuleFor(x => x.Email)
-                    .EmailAddress().When(x => !string.IsNullOrWhiteSpace(x.Email))
+                    .Must(StrictEmailAddressAttribute.IsValidFormat).When(x => !string.IsNullOrWhiteSpace(x.Email))
                     .WithMessage("A valid email address is required if specified.")
                     .MaximumLength(150).WithMessage("Email cannot exceed 150 characters.");
             }).Otherwise(() =>
             {
                 RuleFor(x => x.Email)
                     .NotEmpty().WithMessage("Email is required.")
-                    .EmailAddress().WithMessage("A valid email address is required.")
+                    .Must(StrictEmailAddressAttribute.IsValidFormat).WithMessage("A valid email address is required.")
                     .MaximumLength(150).WithMessage("Email cannot exceed 150 characters.");
             });
 

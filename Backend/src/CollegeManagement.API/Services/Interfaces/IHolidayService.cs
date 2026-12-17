@@ -14,5 +14,7 @@ namespace CollegeManagement.API.Services.Interfaces
         Task<bool> DeleteAsync(int id);
         Task<byte[]> GenerateImportTemplateAsync();
         Task<object> ImportHolidaysFromExcelAsync(byte[] fileBytes, bool validateOnly, int? currentUserId, int? campusId, int? academicYearId, int? boardId);
+        Task<IEnumerable<PublicHolidayPreviewDto>> FetchPublicHolidaysPreviewAsync(FetchPublicHolidaysRequest request);
+        Task<BulkImportPublicHolidaysResponse> ImportSelectedPublicHolidaysAsync(BulkImportPublicHolidaysRequest request);
     }
 }

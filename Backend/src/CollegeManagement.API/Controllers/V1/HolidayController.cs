@@ -366,5 +366,61 @@ namespace CollegeManagement.API.Controllers.V1
             if (!validateOnly) PublishCalendarChange("HolidaysImported", campusId);
             return Ok(result);
         }
+
+        // POST: api/v1/holidays/public-holidays/preview
+        [HttpPost("public-holidays/preview")]
+        [Authorize(Roles = "Admin,Super Admin,Principal")]
+        public async Task<IActionResult> PreviewPublicHolidays([FromBody] FetchPublicHolidaysRequest request)
+        {
+            try
+            {
+                var items = await _holidayService.FetchPublicHolidaysPreviewAsync(request ?? new FetchPublicHolidaysRequest());
+                return Ok(new
+                {
+                    success = true,
+                    message = "Public holidays retrieved successfully.",
+                    data = items
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error occurred while fetching public holidays.");
+                return StatusCode(500, new
+                {
+                    success = false,
+                    message = "Unable to fetch public holidays at this time. Please try again."
+                });
+            }
+        }
+
+        // POST: api/v1/holidays/public-holidays/import
+        [HttpPost("public-holidays/import")]
+        [Authorize(Roles = "Admin,Super Admin,Principal")]
+        public async Task<IActionResult> ImportPublicHolidays([FromBody] BulkImportPublicHolidaysRequest request)
+        {
+            try
+            {
+                var result = await _holidayService.ImportSelectedPublicHolidaysAsync(request ?? new BulkImportPublicHolidaysRequest());
+                if (result.ImportedCount > 0)
+                {
+                    PublishCalendarChange("HolidaysImported", request?.CampusId);
+                }
+                return Ok(new
+                {
+                    success = true,
+                    message = result.Message,
+                    data = result
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error occurred while importing public holidays.");
+                return StatusCode(500, new
+                {
+                    success = false,
+                    message = "An error occurred while importing selected holidays."
+                });
+            }
+        }
     }
 }

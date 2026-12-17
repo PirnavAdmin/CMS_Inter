@@ -146,9 +146,14 @@ export default function CampusConfigurationPage() {
   const [emailError, setEmailError] = useState("");
   const validatePhone = (value) => {
     const phone = value.trim();
-    return phone && !/^[0-9]{10}$/.test(phone)
-      ? "Contact phone must contain exactly 10 digits."
-      : "";
+    if (!phone) return "";
+    if (!/^[0-9]{10}$/.test(phone)) {
+      return "Contact phone must contain exactly 10 digits.";
+    }
+    if (/^0+$/.test(phone)) {
+      return "Contact phone cannot be all zeros.";
+    }
+    return "";
   };
   const validateEmail = (value) => {
     const email = normalizeEmailAddress(value);
