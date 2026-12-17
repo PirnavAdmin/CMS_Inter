@@ -13,7 +13,6 @@ import {
   Layers,
 } from "lucide-react";
 import { useParentPortal } from "../context/ParentPortalContext.jsx";
-import { getStoredFeeRecords } from "../parentData.js";
 import { Toast } from "@/shared/components/Ui.jsx";
 import ParentCollectPaymentModal from "../components/ParentCollectPaymentModal.jsx";
 import "../ParentDashboard.css";
@@ -42,23 +41,18 @@ export default function ParentPayFeeScreen({ onBack }) {
     return availableChildren.find((c) => String(c.id || c.studentId) === selectedChildId) || currentChild || availableChildren[0] || null;
   }, [availableChildren, selectedChildId, currentChild]);
 
-  // Compute fees for the selected child
-  const feeRecords = useMemo(() => getStoredFeeRecords(), []);
-  const feeKey = dataKey || selectedChild?.id;
-
+  // Compute fees for the selected child from backend context only
   const rawFee = contextChildFee && contextChildFee.total !== undefined && String(activeChildId) === String(selectedChild?.id)
     ? contextChildFee
-    : (selectedChild
-        ? (feeRecords[feeKey] || feeRecords[selectedChild?.id] || selectedChild?.fees) || {
-            total: 70000,
-            paid: 0,
-            pending: 70000,
-            status: "Due",
-            dueDate: "15 Dec 2026",
-            breakdown: [],
-            receipts: [],
-          }
-        : { total: 0, paid: 0, pending: 0, status: "—", dueDate: "—", breakdown: [], receipts: [] });
+    : (selectedChild?.fees || {
+        total: 0,
+        paid: 0,
+        pending: 0,
+        status: "—",
+        dueDate: "—",
+        breakdown: [],
+        receipts: [],
+      });
 
   const receiptsList = rawFee.receipts || [];
   const approvedReceiptsTotal = receiptsList
@@ -66,7 +60,7 @@ export default function ParentPayFeeScreen({ onBack }) {
     .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
 
   const paidAmount = Math.max(Number(rawFee.paid || 0), approvedReceiptsTotal);
-  const totalAmount = Math.max(Number(rawFee.total || 70000), paidAmount);
+  const totalAmount = Math.max(Number(rawFee.total || 0), paidAmount);
   const pendingAmount = Math.max(0, totalAmount - paidAmount);
   const feeStatus = pendingAmount === 0 && totalAmount > 0 ? "Paid" : paidAmount > 0 ? "Partial" : "Due";
   const dueDateStr = pendingAmount === 0 ? "All Dues Cleared" : (rawFee.dueDate || "13 Dec 2026");

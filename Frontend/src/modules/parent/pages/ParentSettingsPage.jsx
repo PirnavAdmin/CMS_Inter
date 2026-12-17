@@ -15,7 +15,6 @@ import generalSettingsIcon from "@/assets/sidebar-3d/general-settings.svg";
 import ThemeSettingsCard from "@/shared/components/ThemeSettingsCard.jsx";
 import ParentLayout from "../components/ParentLayout.jsx";
 import { useParentPortal } from "../context/ParentPortalContext.jsx";
-import { getStoredParentProfile } from "../parentData.js";
 import { Toast } from "@/shared/components/Ui.jsx";
 import { getApiErrorMessage } from "@/api/axios.js";
 import { changeParentPassword } from "@/api/parentApi.js";
@@ -25,7 +24,7 @@ import "../ParentDashboard.css";
 export default function ParentSettingsPage() {
   const navigate = useNavigate();
   const { parentUser, availableChildren = [] } = useParentPortal() || {};
-  const parentProfile = parentUser || getStoredParentProfile(parentUser?.id) || {};
+  const parentProfile = parentUser || {};
 
   const [modalOpen, setModalOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("password"); // "password" | "profile"
