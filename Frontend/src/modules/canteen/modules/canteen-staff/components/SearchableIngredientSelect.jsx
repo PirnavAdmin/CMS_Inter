@@ -10,7 +10,11 @@ export const SearchableIngredientSelect = ({
   onSelect,
   kitchenStock = [],
   disabled = false,
-  placeholder = 'Search kitchen ingredient...'
+  loading = false,
+  error = null,
+  sourceLabel = 'Central Warehouse Items',
+  onOpenDropdown,
+  placeholder = 'Search ingredient from Central Warehouse...'
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -125,12 +129,20 @@ export const SearchableIngredientSelect = ({
     setIsOpen(true);
   };
 
+  const handleOpen = () => {
+    if (disabled) return;
+    if (!isOpen && typeof onOpenDropdown === 'function') {
+      onOpenDropdown();
+    }
+    setIsOpen(true);
+  };
+
   return (
     <div ref={wrapperRef} style={{ position: 'relative', width: '100%' }}>
       <div
         onClick={() => {
           if (!disabled) {
-            setIsOpen(true);
+            handleOpen();
             inputRef.current?.focus();
           }
         }}
@@ -156,10 +168,10 @@ export const SearchableIngredientSelect = ({
           value={searchTerm}
           disabled={disabled}
           placeholder={placeholder}
-          onFocus={() => setIsOpen(true)}
+          onFocus={handleOpen}
           onChange={(e) => {
             setSearchTerm(e.target.value);
-            if (!isOpen) setIsOpen(true);
+            if (!isOpen) handleOpen();
           }}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
@@ -246,7 +258,7 @@ export const SearchableIngredientSelect = ({
               justifyContent: 'space-between'
             }}
           >
-            <span>Kitchen Inventory Items ({filteredList.length})</span>
+            <span>{sourceLabel} ({filteredList.length})</span>
             {searchTerm && <span>Search: "{searchTerm}"</span>}
           </div>
 
@@ -331,6 +343,28 @@ export const SearchableIngredientSelect = ({
             </div>
           )}
 
+          {error && (
+            <div style={{ padding: '12px 14px', color: 'var(--color-danger-text)', backgroundColor: 'var(--color-danger-bg)', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <AlertCircle size={15} style={{ flexShrink: 0 }} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {loading && filteredList.length === 0 && !error && (
+            <div style={{ padding: '14px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '12.5px' }}>
+              Loading Central Warehouse inventory items...
+            </div>
+          )}
+
+          {filteredList.length === 0 && !loading && !error && (
+            <div style={{ padding: '14px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '12.5px' }}>
+              <AlertCircle size={18} style={{ margin: '0 auto 6px', display: 'block', opacity: 0.7 }} />
+              {searchTerm.trim()
+                ? `No matching ingredient found for "${searchTerm.trim()}".`
+                : 'No items available in Central Warehouse inventory.'}
+            </div>
+          )}
+
           {searchTerm.trim() && !hasExactMatch && (
             <div
               onClick={() => handleSelectCustom(searchTerm)}
@@ -341,7 +375,7 @@ export const SearchableIngredientSelect = ({
                 gap: '10px',
                 cursor: 'pointer',
                 backgroundColor: 'var(--color-primary-light)',
-                borderTop: filteredList.length > 0 ? '1px dashed var(--border-color)' : 'none'
+                borderTop: filteredList.length > 0 ? '1px dashed var(--color-primary-border)' : 'none'
               }}
             >
               <PlusCircle size={18} style={{ color: 'var(--color-primary)', flexShrink: 0 }} />
@@ -350,16 +384,9 @@ export const SearchableIngredientSelect = ({
                   Request New Item: {searchTerm.trim()}
                 </span>
                 <span style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                  Not in your kitchen inventory yet. Central Admin will review, source, and dispatch it.
+                  Not in Central Warehouse yet. Admin will review, source, and dispatch it.
                 </span>
               </div>
-            </div>
-          )}
-
-          {filteredList.length === 0 && !searchTerm.trim() && (
-            <div style={{ padding: '16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '12.5px' }}>
-              <AlertCircle size={18} style={{ margin: '0 auto 6px', display: 'block', opacity: 0.7 }} />
-              No items in kitchen inventory. Type an ingredient name to request a new item from Admin.
             </div>
           )}
         </div>

@@ -60,6 +60,7 @@ export const useStaffInventory = (outletOverride = null) => {
   }, [user, outletId]);
 
   const [kitchenStock, setKitchenStock] = useState([]);
+  const [kitchenBatches, setKitchenBatches] = useState([]);
   const [kitchenLedger, setKitchenLedger] = useState([]);
   const [incomingTransfers, setIncomingTransfers] = useState([]);
   const [stockRequests, setStockRequests] = useState([]);
@@ -77,6 +78,7 @@ export const useStaffInventory = (outletOverride = null) => {
     }
     if (!outletId) {
       setKitchenStock([]);
+      setKitchenBatches([]);
       setKitchenLedger([]);
       setStockRequests([]);
       setIncomingTransfers([]);
@@ -92,6 +94,7 @@ export const useStaffInventory = (outletOverride = null) => {
     }
     if (!canViewInventory || forbiddenInventorySessions.has(sessionKey)) {
       setKitchenStock([]);
+      setKitchenBatches([]);
       setKitchenLedger([]);
       setStockRequests([]);
       setIncomingTransfers([]);
@@ -108,9 +111,10 @@ export const useStaffInventory = (outletOverride = null) => {
 
       // Probe inventory items first so a 403 role boundary does not fan out 3 failing calls.
       const itemsData = await staffInventoryService.getAllInventory(outletId, {}, { skipErrorLog: true });
-      const [ledgerRes, requestsRes] = await Promise.allSettled([
+      const [ledgerRes, requestsRes, batchesRes] = await Promise.allSettled([
         staffInventoryService.getInventoryLedger({ outletId }, { skipErrorLog: true }),
-        staffInventoryService.getStockRequests(outletId, {}, { skipErrorLog: true })
+        staffInventoryService.getStockRequests(outletId, {}, { skipErrorLog: true }),
+        staffInventoryService.getInventoryBatches({ outletId }, { skipErrorLog: true })
       ]);
 
       const safeItems = Array.isArray(itemsData) ? itemsData : [];
@@ -118,8 +122,13 @@ export const useStaffInventory = (outletOverride = null) => {
         ledgerRes.status === 'fulfilled' && Array.isArray(ledgerRes.value) ? ledgerRes.value : [];
       const safeRequests =
         requestsRes.status === 'fulfilled' && Array.isArray(requestsRes.value) ? requestsRes.value : [];
+      const safeBatches =
+        batchesRes.status === 'fulfilled' && Array.isArray(batchesRes.value)
+          ? batchesRes.value.filter((b) => !b.outletId || Number(b.outletId) === Number(outletId))
+          : [];
 
       setKitchenStock(safeItems);
+      setKitchenBatches(safeBatches);
       setKitchenLedger(safeLedger);
       setStockRequests(safeRequests);
 
@@ -130,6 +139,7 @@ export const useStaffInventory = (outletOverride = null) => {
       setIncomingTransfers(inTransit);
     } catch (err) {
       setKitchenStock([]);
+      setKitchenBatches([]);
       setKitchenLedger([]);
       setStockRequests([]);
       setIncomingTransfers([]);
@@ -248,8 +258,8 @@ export const useStaffInventory = (outletOverride = null) => {
   }, [kitchenStock]);
 
   const trackedExpiryItems = useMemo(() => {
-    return buildTrackedExpiryBatches(kitchenStock, kitchenLedger);
-  }, [kitchenStock, kitchenLedger]);
+    return buildTrackedExpiryBatches(kitchenStock, kitchenLedger, kitchenBatches);
+  }, [kitchenStock, kitchenLedger, kitchenBatches]);
 
   const expiringItems = useMemo(() => {
     return trackedExpiryItems.filter((i) => i.daysToExpiry <= 7);

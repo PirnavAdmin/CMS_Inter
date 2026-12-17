@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   Clock,
@@ -18,24 +17,30 @@ import { StatCard } from '../../../components/common/StatCard';
 import { DataTable } from '../../../components/tables/DataTable';
 import { EmptyState } from '../../../components/common/EmptyState';
 import { Modal } from '../../../components/modals/Modal';
+import { StaffRequestStockModal } from '../components/StaffRequestStockModal';
 import { formatDate } from '../../../utils/formatters';
 import styles from '../styles/staff.module.css';
 
 export const StaffExpiryTrackingPage = () => {
   const { success, error: toastError } = useToast();
   const {
+    outletId,
+    activeOutletName,
+    kitchenStock = [],
     trackedExpiryItems = [],
     expiringItems = [],
     loading,
     error,
     inventoryRestricted,
     recordWaste,
+    createRequest,
     refreshInventory
   } = useStaffInventory();
   const [selectedBatchForWaste, setSelectedBatchForWaste] = useState(null);
   const [wasteQty, setWasteQty] = useState('');
   const [disposalLoading, setDisposalLoading] = useState(false);
   const [expiryFilter, setExpiryFilter] = useState('ALL');
+  const [reorderModal, setReorderModal] = useState({ isOpen: false, item: null });
 
   const expiredList = trackedExpiryItems.filter((i) => i.urgencyTag === 'expired');
   const todayList = trackedExpiryItems.filter((i) => i.urgencyTag === 'today');
@@ -182,31 +187,23 @@ export const StaffExpiryTrackingPage = () => {
             variant="danger"
             size="sm"
             icon={Trash2}
+            title={`Discard ${item.ingredientName}`}
+            aria-label={`Discard ${item.ingredientName}`}
+            style={{ padding: '6px 9px' }}
             onClick={() => {
               setSelectedBatchForWaste(item);
               setWasteQty(String(item.availableQuantity));
             }}
-          >
-            Discard
-          </Button>
-          <Link
-            to={`/canteen-staff-dashboard/stock-requests?item=${encodeURIComponent(item.ingredientName)}&unit=${item.unit}`}
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '5px',
-              padding: '6px 12px',
-              borderRadius: 'var(--border-radius-md)',
-              backgroundColor: 'var(--color-primary)',
-              color: '#ffffff',
-              textDecoration: 'none',
-              fontSize: '12.5px',
-              fontWeight: 500
-            }}
-          >
-            <Send size={13} />
-            <span>Reorder</span>
-          </Link>
+          />
+          <Button
+            variant="primary"
+            size="sm"
+            icon={Send}
+            title={`Reorder ${item.ingredientName}`}
+            aria-label={`Reorder ${item.ingredientName}`}
+            style={{ padding: '6px 9px' }}
+            onClick={() => setReorderModal({ isOpen: true, item })}
+          />
         </div>
       )
     }
@@ -381,6 +378,17 @@ export const StaffExpiryTrackingPage = () => {
           </div>
         </form>
       </Modal>
+
+      {/* Reorder / Request Stock Modal */}
+      <StaffRequestStockModal
+        isOpen={reorderModal.isOpen}
+        onClose={() => setReorderModal({ isOpen: false, item: null })}
+        kitchenStock={kitchenStock}
+        preselectedItem={reorderModal.item}
+        outletId={outletId}
+        outletName={activeOutletName}
+        onCreateRequest={createRequest}
+      />
     </div>
   );
 };
