@@ -220,9 +220,9 @@ const toExpiryDayTimestamp = (dateVal) => {
 };
 
 /**
- * Builds deduplicated expiry-tracked batches from live inventory items (and nested batches or Stock-In ledger records).
+ * Builds deduplicated expiry-tracked batches from live batches, inventory items, and Stock-In ledger records.
  */
-export const buildTrackedExpiryBatches = (items = [], ledger = [], referenceNowMs = getServerNowMs()) => {
+export const buildTrackedExpiryBatches = (items = [], ledger = [], batches = [], referenceNowMs = getServerNowMs()) => {
   const now = new Date(referenceNowMs);
   const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 
@@ -264,7 +264,8 @@ export const buildTrackedExpiryBatches = (items = [], ledger = [], referenceNowM
 
     const ingKey = String(record.ingredientId ?? record.id ?? record.ingredientName ?? '').trim().toLowerCase();
     const batchKey = String(record.batchNumber || '').trim().toLowerCase();
-    const dateKey = new Date(expMs).toISOString().slice(0, 10);
+    const expDateObj = new Date(expMs);
+    const dateKey = `${expDateObj.getFullYear()}-${String(expDateObj.getMonth() + 1).padStart(2, '0')}-${String(expDateObj.getDate()).padStart(2, '0')}`;
     const dedupeKey = `${ingKey}::${batchKey}::${dateKey}`;
 
     if (!mergedByKey.has(dedupeKey)) {
@@ -276,9 +277,28 @@ export const buildTrackedExpiryBatches = (items = [], ledger = [], referenceNowM
     }
   };
 
+  // 1. Dedicated batch lot records from /canteen-inventory/batches
+  (Array.isArray(batches) ? batches : []).forEach((b) => {
+    const matchedItem =
+      (b.ingredientId ? itemById.get(String(b.ingredientId)) : null) ||
+      itemByName.get(String(b.ingredientName || '').trim().toLowerCase()) ||
+      null;
+    addRecord({
+      ...b,
+      ingredientId: b.ingredientId || matchedItem?.id || b.id,
+      ingredientName: b.ingredientName !== 'Ingredient' ? b.ingredientName : (matchedItem?.ingredientName || b.ingredientName),
+      itemCode: b.itemCode && b.itemCode !== '—' ? b.itemCode : (matchedItem?.itemCode || '—'),
+      unit: b.unit || matchedItem?.unit || 'kg'
+    });
+  });
+
+  // 2. Live inventory items (and any nested batch arrays) from /canteen-inventory/items
   (Array.isArray(items) ? items : []).forEach((item) => {
-    if (Array.isArray(item?.batches) && item.batches.length > 0) {
-      item.batches.forEach((b) => {
+    const nestedBatches = Array.isArray(item?.batches)
+      ? item.batches
+      : (Array.isArray(item?.batchLots) ? item.batchLots : []);
+    if (nestedBatches.length > 0) {
+      nestedBatches.forEach((b) => {
         const normalized = normalizeBatch({
           ...b,
           ingredientId: b.ingredientId ?? item.id,
@@ -298,7 +318,7 @@ export const buildTrackedExpiryBatches = (items = [], ledger = [], referenceNowM
     }
   });
 
-  // Also include Stock In / Opening ledger movements carrying expiry dates when parent item still has stock
+  // 3. Inbound ledger movements carrying expiry dates when parent item still has stock
   (Array.isArray(ledger) ? ledger : []).forEach((entry) => {
     if (!isValidOrderTimestamp(entry?.expiryDate)) return;
     const typeUpper = String(entry?.transactionType || '').toUpperCase();
@@ -312,6 +332,11 @@ export const buildTrackedExpiryBatches = (items = [], ledger = [], referenceNowM
 
     if (!matchedItem || Number(matchedItem.availableQuantity || 0) <= 0) return;
 
+    const entryQty = Number(entry.quantity || 0);
+    const availableQty = entryQty > 0
+      ? Math.min(entryQty, Number(matchedItem.availableQuantity || 0))
+      : Number(matchedItem.availableQuantity || 0);
+
     addRecord({
       id: matchedItem.id,
       ingredientId: matchedItem.id,
@@ -319,7 +344,7 @@ export const buildTrackedExpiryBatches = (items = [], ledger = [], referenceNowM
       ingredientName: matchedItem.ingredientName || entry.ingredientName,
       batchNumber: entry.batchNumber || matchedItem.batchNumber || '—',
       expiryDate: entry.expiryDate,
-      availableQuantity: Math.min(Number(entry.quantity || 0), Number(matchedItem.availableQuantity || 0)),
+      availableQuantity: availableQty,
       unit: matchedItem.unit || entry.unit || 'kg',
       status: matchedItem.status,
       outletId: matchedItem.outletId ?? entry.outletId
@@ -348,6 +373,60 @@ export const staffInventoryService = {
       ? raw
       : (Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw?.data) ? raw.data : []));
     return list.map(normalizeInventoryItem);
+  },
+
+  /**
+   * GET /api/v1/canteen-inventory/items
+   * Retrieve all live Admin Central Warehouse & master inventory items (deduped, prioritizing Central Warehouse).
+   */
+  getCentralWarehouseItems: async (warehouseOutletId = 4, config = {}) => {
+    const resolvedWhId = cleanOutletId(warehouseOutletId) || 4;
+    const extractList = (response) => {
+      const raw = response?.data ?? response;
+      const list = Array.isArray(raw)
+        ? raw
+        : (Array.isArray(raw?.items) ? raw.items : (Array.isArray(raw?.data) ? raw.data : []));
+      return list.map(normalizeInventoryItem);
+    };
+
+    const isWarehouseRecord = (item) => {
+      const st = String(item?.storeType ?? item?.StoreType ?? '').toLowerCase();
+      const oName = String(item?.outletName ?? item?.OutletName ?? item?.warehouseName ?? '').toLowerCase();
+      const oid = cleanOutletId(item?.outletId ?? item?.OutletId);
+      return st === 'centralwarehouse' || Boolean(item?.warehouseId) || oid === resolvedWhId || oName.includes('warehouse');
+    };
+
+    const [cwRes, whOutletRes, allRes] = await Promise.allSettled([
+      apiClient.get(API_ENDPOINTS.INVENTORY.ITEMS, { storeType: 'CentralWarehouse' }, config),
+      apiClient.get(API_ENDPOINTS.INVENTORY.ITEMS, { outletId: resolvedWhId }, config),
+      apiClient.get(API_ENDPOINTS.INVENTORY.ITEMS, {}, config)
+    ]);
+
+    const allItems = allRes.status === 'fulfilled' ? extractList(allRes.value) : [];
+    const combined = [
+      ...(cwRes.status === 'fulfilled' ? extractList(cwRes.value) : []),
+      ...(whOutletRes.status === 'fulfilled' ? extractList(whOutletRes.value) : []),
+      ...allItems.filter(isWarehouseRecord),
+      ...allItems.filter((item) => !isWarehouseRecord(item))
+    ];
+
+    if (combined.length === 0 && cwRes.status === 'rejected' && allRes.status === 'rejected') {
+      throw cwRes.reason || allRes.reason;
+    }
+
+    const byName = new Map();
+    combined.forEach((item) => {
+      const name = String(item?.ingredientName || '').trim();
+      if (!name) return;
+      const key = name.toLowerCase();
+      if (!byName.has(key)) {
+        byName.set(key, item);
+      }
+    });
+
+    return Array.from(byName.values()).sort((a, b) =>
+      String(a.ingredientName || '').localeCompare(String(b.ingredientName || ''))
+    );
   },
 
   /**
