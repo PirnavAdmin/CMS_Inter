@@ -34,7 +34,7 @@ export const ApproveKitchenRequestModal = ({
     if (request) {
       // Default to requested quantity, capped by available stock if matched item exists
       const initial = matchedItem
-        ? Math.min(requestedQty, availableStock > 0 ? requestedQty : 0)
+        ? Math.min(requestedQty, availableStock > 0 ? availableStock : 0)
         : requestedQty;
       setSendQty(initial > 0 ? String(initial) : (availableStock > 0 ? String(availableStock) : String(requestedQty || '')));
       setError('');

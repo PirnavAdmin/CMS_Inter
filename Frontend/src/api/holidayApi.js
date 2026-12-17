@@ -101,6 +101,20 @@ export const holidayApi = {
     }
     return response.data;
   },
+
+  previewPublicHolidays: async (payload) => {
+    const response = await apiClient.post(apiEndpoints.holidays.publicHolidaysPreview, payload);
+    return response?.data?.data ?? [];
+  },
+
+  importPublicHolidays: async (payload) => {
+    clearHolidayCache();
+    const response = await apiClient.post(apiEndpoints.holidays.publicHolidaysImport, payload);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("cms-holidays-changed"));
+    }
+    return response?.data?.data ?? response?.data;
+  },
 };
 
 export default holidayApi;

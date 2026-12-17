@@ -34,8 +34,109 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             {
                 query = query.Where(i => i.OutletId == outletId.Value && i.StoreType != "CentralWarehouse");
             }
+            else if (!string.IsNullOrWhiteSpace(storeType) && storeType.Equals("KitchenOutlet", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(i => i.StoreType != "CentralWarehouse" && i.OutletId != null);
+            }
 
-            return await query.OrderBy(i => i.IngredientName).AsNoTracking().ToListAsync();
+            var result = await query.OrderBy(i => i.IngredientName).AsNoTracking().ToListAsync();
+
+            var hasDuplicates = result
+                .GroupBy(i => new
+                {
+                    Scope = (i.WarehouseId != null || i.StoreType == "CentralWarehouse" || i.OutletId == null)
+                        ? "CENTRAL"
+                        : $"OUTLET_{i.OutletId}",
+                    Name = (i.IngredientName ?? string.Empty).Trim().ToLowerInvariant()
+                })
+                .Any(g => g.Count() > 1);
+
+            if (hasDuplicates)
+            {
+                await MergeDuplicateItemsAsync(campusId);
+                result = await query.OrderBy(i => i.IngredientName).AsNoTracking().ToListAsync();
+            }
+
+            return result;
+        }
+
+        private async Task MergeDuplicateItemsAsync(int campusId)
+        {
+            var allCampusItems = await _dbContext.CanteenInventoryItems
+                .Where(i => i.CampusId == campusId)
+                .OrderBy(i => i.ItemId)
+                .ToListAsync();
+
+            var duplicateGroups = allCampusItems
+                .GroupBy(i => new
+                {
+                    Scope = (i.WarehouseId != null || i.StoreType == "CentralWarehouse" || i.OutletId == null)
+                        ? "CENTRAL"
+                        : $"OUTLET_{i.OutletId}",
+                    Name = (i.IngredientName ?? string.Empty).Trim().ToLowerInvariant()
+                })
+                .Where(g => g.Count() > 1)
+                .ToList();
+
+            if (duplicateGroups.Count == 0) return;
+
+            foreach (var group in duplicateGroups)
+            {
+                var ordered = group.OrderBy(i => i.ItemId).ToList();
+                var primary = ordered[0];
+                var duplicates = ordered.Skip(1).ToList();
+                var dupIds = duplicates.Select(d => d.ItemId).ToList();
+
+                if (group.Key.Scope == "CENTRAL")
+                {
+                    primary.StoreType = "CentralWarehouse";
+                    primary.OutletId = null;
+                    primary.WarehouseId ??= ordered.FirstOrDefault(x => x.WarehouseId.HasValue)?.WarehouseId ?? 1;
+                }
+                else
+                {
+                    primary.StoreType = "KitchenOutlet";
+                    primary.WarehouseId = null;
+                }
+
+                primary.IngredientName = primary.IngredientName.Trim();
+                primary.AvailableQuantity += duplicates.Sum(d => d.AvailableQuantity);
+                primary.ReorderLevel = Math.Max(primary.ReorderLevel, duplicates.Max(d => d.ReorderLevel));
+
+                var latestCost = ordered.LastOrDefault(d => d.CostPerUnit > 0)?.CostPerUnit;
+                if (latestCost.HasValue) primary.CostPerUnit = latestCost.Value;
+
+                var latestBatch = ordered.LastOrDefault(d => !string.IsNullOrWhiteSpace(d.BatchNumber))?.BatchNumber;
+                if (!string.IsNullOrWhiteSpace(latestBatch)) primary.BatchNumber = latestBatch;
+
+                var latestExpiry = ordered.LastOrDefault(d => d.ExpiryDate.HasValue)?.ExpiryDate;
+                if (latestExpiry.HasValue) primary.ExpiryDate = latestExpiry;
+
+                primary.Status = primary.AvailableQuantity <= 0
+                    ? "Out of Stock"
+                    : (primary.AvailableQuantity <= primary.ReorderLevel ? "Low Stock" : "In Stock");
+                primary.UpdatedAt = DateTime.UtcNow;
+
+                var movements = await _dbContext.CanteenStockMovements
+                    .Where(m => dupIds.Contains(m.ItemId))
+                    .ToListAsync();
+                foreach (var mov in movements)
+                {
+                    mov.ItemId = primary.ItemId;
+                }
+
+                var requests = await _dbContext.CanteenStockRequests
+                    .Where(r => r.ItemId.HasValue && dupIds.Contains(r.ItemId.Value))
+                    .ToListAsync();
+                foreach (var req in requests)
+                {
+                    req.ItemId = primary.ItemId;
+                }
+
+                _dbContext.CanteenInventoryItems.RemoveRange(duplicates);
+            }
+
+            await _dbContext.SaveChangesAsync();
         }
 
         public async Task<CanteenInventoryItem?> GetItemByIdAsync(int id, int campusId)
@@ -96,7 +197,11 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                     existing.BatchNumber = item.BatchNumber;
                     existing.ExpiryDate = item.ExpiryDate;
                     existing.Status = item.Status;
-                    if (item.OutletId > 0) existing.OutletId = item.OutletId;
+                    existing.StoreType = item.StoreType;
+                    existing.WarehouseId = item.WarehouseId;
+                    existing.OutletId = string.Equals(item.StoreType, "CentralWarehouse", StringComparison.OrdinalIgnoreCase)
+                        ? null
+                        : (item.OutletId > 0 ? item.OutletId : existing.OutletId);
                     existing.UpdatedAt = DateTime.UtcNow;
                     await _dbContext.SaveChangesAsync();
                     return existing;
@@ -131,22 +236,23 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
 
         public async Task<bool> DeleteItemAsync(int id, int campusId)
         {
-            try
-            {
-                var item = await _dbContext.CanteenInventoryItems.FirstOrDefaultAsync(i => i.ItemId == id && i.CampusId == campusId);
-                if (item == null) return false;
+            var item = await _dbContext.CanteenInventoryItems.FirstOrDefaultAsync(i => i.ItemId == id && i.CampusId == campusId);
+            if (item == null) return false;
 
-                var movements = _dbContext.CanteenStockMovements.Where(m => m.ItemId == id);
-                _dbContext.CanteenStockMovements.RemoveRange(movements);
-
-                _dbContext.CanteenInventoryItems.Remove(item);
-                await _dbContext.SaveChangesAsync();
-                return true;
-            }
-            catch
+            var requests = await _dbContext.CanteenStockRequests
+                .Where(r => r.ItemId == id)
+                .ToListAsync();
+            foreach (var req in requests)
             {
-                return false;
+                req.ItemId = null;
             }
+
+            var movements = _dbContext.CanteenStockMovements.Where(m => m.ItemId == id);
+            _dbContext.CanteenStockMovements.RemoveRange(movements);
+
+            _dbContext.CanteenInventoryItems.Remove(item);
+            await _dbContext.SaveChangesAsync();
+            return true;
         }
 
         public async Task<CanteenStockMovement> AddMovementAsync(CanteenStockMovement movement)
@@ -196,6 +302,10 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             {
                 query = query.Where(m => m.Item!.OutletId == outletId.Value && m.Item.StoreType != "CentralWarehouse");
             }
+            else if (!string.IsNullOrWhiteSpace(storeType) && storeType.Equals("KitchenOutlet", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(m => m.Item!.StoreType != "CentralWarehouse" && m.Item.OutletId != null);
+            }
 
             return await query.OrderByDescending(m => m.DateTime).AsNoTracking().ToListAsync();
         }
@@ -215,6 +325,10 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             {
                 query = query.Where(p => p.OutletId == outletId.Value);
             }
+            else if (!string.IsNullOrWhiteSpace(storeType) && storeType.Equals("KitchenOutlet", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(p => p.OutletId != null && p.WarehouseId == null);
+            }
 
             return await query.OrderByDescending(p => p.OrderDate).AsNoTracking().ToListAsync();
         }
@@ -229,59 +343,17 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
 
         public async Task<CanteenPurchaseOrder> CreatePurchaseOrderAsync(CanteenPurchaseOrder po)
         {
-            try
-            {
-                using var connection = _connectionFactory.CreateConnection();
-                var created = await connection.QueryFirstOrDefaultAsync<CanteenPurchaseOrder>(
-                    "sp_Canteen_CreatePurchaseOrder",
-                    new
-                    {
-                        p_CampusId = po.CampusId,
-                        p_OutletId = po.OutletId,
-                        p_PoNumber = po.PoNumber,
-                        p_SupplierId = po.SupplierId,
-                        p_SupplierName = po.SupplierName,
-                        p_OrderDate = po.OrderDate,
-                        p_ExpectedDelivery = po.ExpectedDelivery,
-                        p_TotalAmount = po.TotalAmount,
-                        p_Status = po.Status,
-                        p_ItemsJson = po.ItemsJson
-                    },
-                    commandType: CommandType.StoredProcedure);
-
-                return created ?? po;
-            }
-            catch
-            {
-                await _dbContext.CanteenPurchaseOrders.AddAsync(po);
-                await _dbContext.SaveChangesAsync();
-                return po;
-            }
+            await _dbContext.CanteenPurchaseOrders.AddAsync(po);
+            await _dbContext.SaveChangesAsync();
+            return po;
         }
 
         public async Task<CanteenPurchaseOrder> UpdatePurchaseOrderAsync(CanteenPurchaseOrder po)
         {
-            try
-            {
-                using var connection = _connectionFactory.CreateConnection();
-                var updated = await connection.QueryFirstOrDefaultAsync<CanteenPurchaseOrder>(
-                    "sp_Canteen_UpdatePurchaseOrderStatus",
-                    new
-                    {
-                        p_PurchaseOrderId = po.PurchaseOrderId,
-                        p_Status = po.Status
-                    },
-                    commandType: CommandType.StoredProcedure);
-
-                return updated ?? po;
-            }
-            catch
-            {
-                po.UpdatedAt = DateTime.UtcNow;
-                _dbContext.CanteenPurchaseOrders.Update(po);
-                await _dbContext.SaveChangesAsync();
-                return po;
-            }
+            po.UpdatedAt = DateTime.UtcNow;
+            _dbContext.CanteenPurchaseOrders.Update(po);
+            await _dbContext.SaveChangesAsync();
+            return po;
         }
 
         public async Task<IEnumerable<CanteenSupplier>> GetSuppliersAsync(int campusId)
@@ -323,78 +395,29 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
 
         public async Task<CanteenSupplier> CreateSupplierAsync(CanteenSupplier supplier)
         {
-            try
-            {
-                using var connection = _connectionFactory.CreateConnection();
-                var created = await connection.QueryFirstOrDefaultAsync<CanteenSupplier>(
-                    "sp_Canteen_CreateSupplier",
-                    new
-                    {
-                        p_CampusId = supplier.CampusId,
-                        p_Name = supplier.Name,
-                        p_ContactPerson = supplier.ContactPerson,
-                        p_Phone = supplier.Phone,
-                        p_Email = supplier.Email,
-                        p_Address = supplier.Address,
-                        p_SuppliedCategories = supplier.SuppliedCategories,
-                        p_Status = supplier.Status
-                    },
-                    commandType: CommandType.StoredProcedure);
-
-                return created ?? supplier;
-            }
-            catch
-            {
-                await _dbContext.CanteenSuppliers.AddAsync(supplier);
-                await _dbContext.SaveChangesAsync();
-                return supplier;
-            }
+            await _dbContext.CanteenSuppliers.AddAsync(supplier);
+            await _dbContext.SaveChangesAsync();
+            return supplier;
         }
 
         public async Task<CanteenSupplier?> UpdateSupplierAsync(CanteenSupplier supplier)
         {
-            try
-            {
-                using var connection = _connectionFactory.CreateConnection();
-                var updated = await connection.QueryFirstOrDefaultAsync<CanteenSupplier>(
-                    "sp_Canteen_UpdateSupplier",
-                    new
-                    {
-                        p_SupplierId = supplier.SupplierId,
-                        p_CampusId = supplier.CampusId,
-                        p_Name = supplier.Name,
-                        p_ContactPerson = supplier.ContactPerson,
-                        p_Phone = supplier.Phone,
-                        p_Email = supplier.Email,
-                        p_Address = supplier.Address,
-                        p_SuppliedCategories = supplier.SuppliedCategories,
-                        p_Gstin = supplier.Gstin,
-                        p_FssaiNumber = supplier.FssaiNumber,
-                        p_Status = supplier.Status
-                    },
-                    commandType: CommandType.StoredProcedure);
+            var existing = await _dbContext.CanteenSuppliers.FirstOrDefaultAsync(s => s.SupplierId == supplier.SupplierId && s.CampusId == supplier.CampusId);
+            if (existing == null) return null;
 
-                return updated ?? supplier;
-            }
-            catch
-            {
-                var existing = await _dbContext.CanteenSuppliers.FirstOrDefaultAsync(s => s.SupplierId == supplier.SupplierId && s.CampusId == supplier.CampusId);
-                if (existing == null) return null;
+            existing.Name = supplier.Name;
+            existing.ContactPerson = supplier.ContactPerson;
+            existing.Phone = supplier.Phone;
+            existing.Email = supplier.Email;
+            existing.Address = supplier.Address;
+            existing.SuppliedCategories = supplier.SuppliedCategories;
+            existing.Gstin = supplier.Gstin;
+            existing.FssaiNumber = supplier.FssaiNumber;
+            existing.Status = supplier.Status ?? existing.Status;
 
-                existing.Name = supplier.Name;
-                existing.ContactPerson = supplier.ContactPerson;
-                existing.Phone = supplier.Phone;
-                existing.Email = supplier.Email;
-                existing.Address = supplier.Address;
-                existing.SuppliedCategories = supplier.SuppliedCategories;
-                existing.Gstin = supplier.Gstin ?? existing.Gstin;
-                existing.FssaiNumber = supplier.FssaiNumber ?? existing.FssaiNumber;
-                existing.Status = supplier.Status ?? existing.Status;
-
-                _dbContext.CanteenSuppliers.Update(existing);
-                await _dbContext.SaveChangesAsync();
-                return existing;
-            }
+            _dbContext.CanteenSuppliers.Update(existing);
+            await _dbContext.SaveChangesAsync();
+            return existing;
         }
 
         public async Task<(bool success, string actionTaken, int linkedPoCount)> DeleteSupplierAsync(int id, int campusId)

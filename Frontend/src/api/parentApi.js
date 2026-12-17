@@ -13,6 +13,19 @@ import { getTenantKey } from "@/modules/auth/authStorage.js";
  * 6. GET /api/v1/students/me/results/{examinationId}/memo?studentId={studentId}
  */
 
+const PLACEHOLDER_STUDENT_PHOTOS = [
+  "4675fbcbaa014725ac946bad5121f55b.png",
+  "student_photo_944_1795775567229.jpg",
+];
+
+// Check whether a student photo path is missing or a known default placeholder image
+export const isPlaceholderStudentPhoto = (photoPath) => {
+  if (!photoPath) return true;
+  const text = String(photoPath).trim();
+  if (!text) return true;
+  return PLACEHOLDER_STUDENT_PHOTOS.some((name) => text.includes(name));
+};
+
 // Helper to resolve student photo URLs correctly
 export const resolveStudentPhotoUrl = (photoPath) => {
   if (!photoPath) return "";

@@ -13,7 +13,6 @@ import {
   XCircle,
   Utensils,
   History,
-  Sparkles,
   RefreshCw,
   AlertCircle
 } from 'lucide-react';
@@ -32,22 +31,8 @@ import { ConfirmationModal } from '../../../components/common/ConfirmationModal'
 import { formatDate, formatNumber, isSameIstDate, isWithinDaysIST } from '../../../utils/formatters';
 import { ConfirmReceiptModal } from '../components/ConfirmReceiptModal';
 import { LogKitchenUsageModal } from '../components/LogKitchenUsageModal';
-import { SearchableIngredientSelect } from '../components/SearchableIngredientSelect';
+import { StaffRequestStockModal } from '../components/StaffRequestStockModal';
 import styles from '../styles/staff.module.css';
-
-const INGREDIENT_CATEGORIES = [
-  'Vegetables',
-  'Groceries',
-  'Dairy',
-  'Spices',
-  'Beverages',
-  'Grains',
-  'Fruits',
-  'Oils',
-  'Bakery',
-  'Packaging',
-  'General Kitchen Supplies'
-];
 
 export const StaffInventoryPage = () => {
   const [searchParams] = useSearchParams();
@@ -89,7 +74,7 @@ export const StaffInventoryPage = () => {
   }, [searchParams, activeTab]);
 
   // Modals state
-  const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
+  const [requestModalState, setRequestModalState] = useState({ isOpen: false, preselectedItem: null });
   const [receiptModal, setReceiptModal] = useState({ isOpen: false, transfer: null });
   const [usageModal, setUsageModal] = useState({ isOpen: false, preselectedItem: null });
   const [requestToDelete, setRequestToDelete] = useState(null);
@@ -161,121 +146,25 @@ export const StaffInventoryPage = () => {
   const [requestPage, setRequestPage] = useState(1);
   const [requestPageSize, setRequestPageSize] = useState(8);
 
-  const [requestItemName, setRequestItemName] = useState(() => searchParams.get('item') || '');
-  const [requestCategory, setRequestCategory] = useState('General Kitchen Supplies');
-  const [requestIsCustom, setRequestIsCustom] = useState(false);
-  const [requestQuantity, setRequestQuantity] = useState('');
-  const [requestUnit, setRequestUnit] = useState(() => searchParams.get('unit') || 'kg');
-  const [requestPriority, setRequestPriority] = useState('Normal');
-  const [requestNeededBy, setRequestNeededBy] = useState(() => {
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    return tomorrow.toISOString().split('T')[0];
-  });
-  const [requestReason, setRequestReason] = useState('Kitchen stock is running low.');
-  const [isSubmittingRequest, setIsSubmittingRequest] = useState(false);
-
   useEffect(() => {
     const queryItem = searchParams.get('item');
     const queryUnit = searchParams.get('unit');
     if (queryItem) {
-      setRequestItemName(queryItem);
-      if (queryUnit) setRequestUnit(queryUnit);
-      setIsRequestModalOpen(true);
+      setRequestModalState({
+        isOpen: true,
+        preselectedItem: {
+          ingredientName: queryItem,
+          unit: queryUnit || 'kg'
+        }
+      });
     }
   }, [searchParams]);
 
-  const selectedStockItemObj = useMemo(() => {
-    if (!requestItemName || requestIsCustom) return null;
-    return kitchenStock.find(
-      (i) => i.ingredientName.trim().toLowerCase() === requestItemName.trim().toLowerCase()
-    );
-  }, [kitchenStock, requestItemName, requestIsCustom]);
-
-  const handleSelectIngredient = (selection) => {
-    if (!selection || !selection.itemName) {
-      setRequestItemName('');
-      setRequestCategory('General Kitchen Supplies');
-      setRequestIsCustom(false);
-      return;
-    }
-
-    setRequestItemName(selection.itemName);
-    setRequestCategory(selection.category || 'General Kitchen Supplies');
-    setRequestUnit(selection.unit || 'kg');
-    setRequestIsCustom(Boolean(selection.isCustom));
-
-    if (selection.isCustom) {
-      setRequestPriority('Normal');
-      setRequestReason('Required for kitchen operations.');
-    } else if (Number(selection.availableQuantity) <= Number(selection.reorderLevel)) {
-      setRequestPriority('Urgent');
-      setRequestReason(`Kitchen stock low (${selection.availableQuantity} ${selection.unit || 'kg'} remaining). Reorder required.`);
-    } else {
-      setRequestPriority('Normal');
-      setRequestReason('Kitchen stock replenishment.');
-    }
-  };
-
   const handleQuickRequestFromStock = (item) => {
-    setRequestItemName(item.ingredientName);
-    setRequestCategory(item.category || 'General Kitchen Supplies');
-    setRequestUnit(item.unit || 'kg');
-    setRequestQuantity(String(item.reorderLevel || 10));
-    setRequestPriority(Number(item.availableQuantity) <= Number(item.reorderLevel) ? 'Urgent' : 'Normal');
-    setRequestIsCustom(false);
-    setRequestReason(`Kitchen stock low (${item.availableQuantity} ${item.unit} remaining). Reorder required.`);
-    setIsRequestModalOpen(true);
-  };
-
-  const handleSubmitStockRequest = async (e) => {
-    e.preventDefault();
-    if (!requestItemName.trim()) {
-      toastError('Validation Error', 'Please choose or enter an ingredient name.');
-      return;
-    }
-    const q = Number(requestQuantity);
-    if (!requestQuantity || q <= 0) {
-      toastError('Validation Error', 'Please enter a valid requested quantity greater than zero.');
-      return;
-    }
-
-    try {
-      setIsSubmittingRequest(true);
-      const matched = kitchenStock.find(
-        (i) => i.ingredientName.trim().toLowerCase() === requestItemName.trim().toLowerCase()
-      );
-
-      const created = await createRequest({
-        ingredientId: (!requestIsCustom && matched?.id) ? matched.id : null,
-        itemId: (!requestIsCustom && matched?.id) ? matched.id : null,
-        itemName: requestItemName.trim(),
-        itemCode: matched?.itemCode || (requestIsCustom ? 'ING-NEW-REQ' : 'ING-REQ'),
-        category: requestCategory || matched?.category || 'General Kitchen Supplies',
-        requestedQuantity: q,
-        unit: requestUnit || matched?.unit || 'kg',
-        urgency: requestPriority,
-        requiredByDate: requestNeededBy,
-        notes: requestReason.trim(),
-        outletId: selectedOutlet,
-        outletName: activeOutletName
-      });
-
-      success(
-        'Requisition Submitted',
-        `REQ-${created.id} for "${requestItemName.trim()}" submitted to Central Warehouse.`
-      );
-      setIsRequestModalOpen(false);
-      setRequestItemName('');
-      setRequestCategory('General Kitchen Supplies');
-      setRequestIsCustom(false);
-      setRequestQuantity('');
-      setRequestReason('Kitchen stock replenishment.');
-    } catch (err) {
-      toastError('Submission Failed', err.message || 'Failed to submit stock requisition.');
-    } finally {
-      setIsSubmittingRequest(false);
-    }
+    setRequestModalState({
+      isOpen: true,
+      preselectedItem: item
+    });
   };
 
   const handleConfirmDeleteRequest = async () => {
@@ -533,31 +422,38 @@ export const StaffInventoryPage = () => {
     {
       key: 'serial',
       header: '#',
-      width: '45px',
+      width: '48px',
       align: 'center',
       render: (_, __, idx) => (requestPage - 1) * requestPageSize + idx + 1
     },
     {
       key: 'id',
       header: 'Request ID',
-      render: (val, req) => (
-        <code style={{
-          backgroundColor: 'var(--bg-muted)',
-          padding: '2px 6px',
-          borderRadius: '4px',
-          fontSize: '11.5px',
-          fontWeight: 700,
-          color: 'var(--color-primary)'
-        }}>
-          REQ-{val || req.requestId}
-        </code>
-      )
+      width: '145px',
+      render: (val, req) => {
+        const rawCode = String(val || req.requestId || '—').trim();
+        const displayCode = /^REQ-/i.test(rawCode) || rawCode === '—' ? rawCode : `REQ-${rawCode}`;
+        return (
+          <code style={{
+            display: 'inline-block',
+            whiteSpace: 'nowrap',
+            backgroundColor: 'var(--bg-muted)',
+            padding: '3px 8px',
+            borderRadius: '4px',
+            fontSize: '11.5px',
+            fontWeight: 700,
+            color: 'var(--color-primary)'
+          }}>
+            {displayCode}
+          </code>
+        );
+      }
     },
     {
       key: 'itemName',
       header: 'Ingredient Name',
       render: (val, req) => (
-        <div>
+        <div style={{ minWidth: '180px' }}>
           <strong style={{ display: 'block', color: 'var(--text-primary)' }}>{val || req.ingredientName}</strong>
           <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
             {req.category || 'Kitchen Supplies'}{req.notes ? ` • Note: ${req.notes}` : ''}
@@ -568,9 +464,10 @@ export const StaffInventoryPage = () => {
     {
       key: 'requestedQuantity',
       header: 'Requested Qty',
+      width: '125px',
       align: 'right',
       render: (val, req) => (
-        <div>
+        <div style={{ whiteSpace: 'nowrap' }}>
           <strong style={{ color: 'var(--color-primary)' }}>{val} {req.unit || 'kg'}</strong>
           {req.issuedQuantity && req.issuedQuantity !== val && (
             <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>
@@ -583,8 +480,9 @@ export const StaffInventoryPage = () => {
     {
       key: 'createdAt',
       header: 'Request Date',
+      width: '165px',
       render: (val, req) => (
-        <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+        <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
           <div>Sent: {val ? formatDate(val) : '—'}</div>
           {req.requiredByDate && (
             <div style={{ color: 'var(--text-muted)', fontSize: '10.5px', marginTop: '2px' }}>
@@ -597,14 +495,19 @@ export const StaffInventoryPage = () => {
     {
       key: 'urgency',
       header: 'Priority',
+      width: '96px',
       align: 'center',
       render: (val) => {
         const isUrgent = String(val).toLowerCase() === 'urgent' || String(val).toLowerCase() === 'emergency';
         return (
           <span style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            whiteSpace: 'nowrap',
             fontSize: '11px',
             fontWeight: 600,
-            padding: '2px 7px',
+            padding: '2px 8px',
             borderRadius: '4px',
             backgroundColor: isUrgent ? 'var(--color-danger-bg)' : 'var(--bg-muted)',
             color: isUrgent ? 'var(--color-danger-text)' : 'var(--text-secondary)',
@@ -618,12 +521,14 @@ export const StaffInventoryPage = () => {
     {
       key: 'status',
       header: 'Status',
+      width: '150px',
       align: 'center',
       render: (val) => <StatusBadge status={val || 'Pending'} size="sm" />
     },
     {
       key: 'actions',
       header: 'Actions',
+      width: '115px',
       align: 'center',
       render: (_, req) => {
         const s = String(req.status || 'Pending').toUpperCase();
@@ -637,7 +542,7 @@ export const StaffInventoryPage = () => {
               variant="primary"
               size="sm"
               onClick={() => setActiveTab('incoming')}
-              style={{ padding: '4px 10px', fontSize: '11.5px' }}
+              style={{ padding: '4px 10px', fontSize: '11.5px', whiteSpace: 'nowrap' }}
             >
               Inward Stock →
             </Button>
@@ -649,7 +554,7 @@ export const StaffInventoryPage = () => {
               variant="danger"
               size="sm"
               onClick={() => setRequestToDelete(req)}
-              style={{ padding: '4px 10px', fontSize: '11.5px' }}
+              style={{ padding: '4px 10px', fontSize: '11.5px', whiteSpace: 'nowrap' }}
             >
               Cancel
             </Button>
@@ -657,7 +562,7 @@ export const StaffInventoryPage = () => {
         }
         if (isReceived) {
           return (
-            <span style={{ fontSize: '11.5px', color: 'var(--color-success-text)', fontWeight: 600 }}>
+            <span style={{ fontSize: '11.5px', color: 'var(--color-success-text)', fontWeight: 600, whiteSpace: 'nowrap' }}>
               Completed ✓
             </span>
           );
@@ -671,9 +576,12 @@ export const StaffInventoryPage = () => {
     {
       key: 'id',
       header: 'Transfer ID',
+      width: '150px',
       render: (val, trf) => (
-        <div>
+        <div style={{ whiteSpace: 'nowrap' }}>
           <code style={{
+            display: 'inline-block',
+            whiteSpace: 'nowrap',
             backgroundColor: 'var(--bg-muted)',
             padding: '2px 6px',
             borderRadius: '4px',
@@ -702,9 +610,10 @@ export const StaffInventoryPage = () => {
     {
       key: 'dispatchedQuantity',
       header: 'Dispatched Qty',
+      width: '130px',
       align: 'right',
       render: (val, trf) => (
-        <div>
+        <div style={{ whiteSpace: 'nowrap' }}>
           <strong style={{ color: 'var(--color-primary)' }}>
             {val || trf.issuedQuantity || trf.approvedQuantity || trf.requestedQuantity} {trf.unit}
           </strong>
@@ -719,8 +628,9 @@ export const StaffInventoryPage = () => {
     {
       key: 'dispatchDate',
       header: 'Dispatch Date & Source',
+      width: '175px',
       render: (val, trf) => (
-        <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+        <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
           <div>{(val || trf.createdAt) ? formatDate(val || trf.createdAt) : '—'}</div>
           <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
             {trf.dispatchedBy || 'Central Warehouse'}
@@ -731,12 +641,14 @@ export const StaffInventoryPage = () => {
     {
       key: 'status',
       header: 'Delivery Status',
+      width: '140px',
       align: 'center',
       render: (val) => <StatusBadge status={val || 'Dispatched'} size="sm" />
     },
     {
       key: 'actions',
       header: 'Action',
+      width: '155px',
       align: 'center',
       render: (_, trf) => {
         const s = String(trf.status || '').toLowerCase();
@@ -748,13 +660,14 @@ export const StaffInventoryPage = () => {
               size="sm"
               icon={CheckCircle2}
               onClick={() => setReceiptModal({ isOpen: true, transfer: trf })}
+              style={{ whiteSpace: 'nowrap' }}
             >
               Confirm Received
             </Button>
           );
         }
         return (
-          <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500 }}>
+          <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500, whiteSpace: 'nowrap' }}>
             Inwarded to Kitchen
           </span>
         );
@@ -766,6 +679,7 @@ export const StaffInventoryPage = () => {
     {
       key: 'dateTime',
       header: 'Date & Time',
+      width: '140px',
       render: (val) => (
         <span style={{ fontSize: '12px', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
           {val ? formatDate(val) : '—'}
@@ -775,8 +689,11 @@ export const StaffInventoryPage = () => {
     {
       key: 'reference',
       header: 'Reference',
+      width: '145px',
       render: (val) => (
         <code style={{
+          display: 'inline-block',
+          whiteSpace: 'nowrap',
           backgroundColor: 'var(--bg-muted)',
           padding: '2px 6px',
           borderRadius: '4px',
@@ -796,6 +713,7 @@ export const StaffInventoryPage = () => {
     {
       key: 'transactionType',
       header: 'Transaction Type',
+      width: '150px',
       align: 'center',
       render: (val) => {
         const upper = String(val || '').toUpperCase();
@@ -803,6 +721,10 @@ export const StaffInventoryPage = () => {
         const isWaste = upper.includes('WASTE') || upper.includes('WASTAGE');
         return (
           <span style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            whiteSpace: 'nowrap',
             padding: '2px 8px',
             borderRadius: '4px',
             fontSize: '11px',
@@ -819,12 +741,15 @@ export const StaffInventoryPage = () => {
     {
       key: 'quantity',
       header: 'Quantity',
+      width: '110px',
       align: 'right',
       render: (val, entry) => {
-        const isPositive = Number(val) > 0;
+        const tx = String(entry.transactionType || '').toUpperCase();
+        const isDeduction = tx.includes('OUT') || tx.includes('WAST') || tx.includes('DEDUCT') || Number(val) < 0;
+        const absVal = Math.abs(Number(val) || 0);
         return (
-          <strong style={{ color: isPositive ? 'var(--color-success)' : 'var(--color-danger)' }}>
-            {isPositive ? `+${val}` : val} {entry.unit}
+          <strong style={{ color: isDeduction ? 'var(--color-danger)' : 'var(--color-success)', whiteSpace: 'nowrap' }}>
+            {isDeduction ? `-${absVal}` : `+${absVal}`} {entry.unit}
           </strong>
         );
       }
@@ -832,11 +757,18 @@ export const StaffInventoryPage = () => {
     {
       key: 'newStock',
       header: 'Balance Change',
+      width: '140px',
       align: 'right',
       render: (val, entry) => (
-        <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-          {entry.previousStock} → <strong style={{ color: 'var(--text-primary)' }}>{val} {entry.unit}</strong>
-        </span>
+        entry.previousStock !== null && entry.previousStock !== undefined && val !== null && val !== undefined ? (
+          <span style={{ fontSize: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+            {entry.previousStock} → <strong style={{ color: 'var(--text-primary)' }}>{val} {entry.unit}</strong>
+          </span>
+        ) : (
+          <span style={{ fontSize: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+            {entry.reference || '—'}
+          </span>
+        )
       )
     },
     {
@@ -858,20 +790,6 @@ export const StaffInventoryPage = () => {
         description="Trace raw ingredient stocks, requisitions to central warehouse, incoming stock transfers, and kitchen ledger movements."
         actions={
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <Button
-              variant="secondary"
-              icon={Utensils}
-              onClick={() => setUsageModal({ isOpen: true, preselectedItem: null })}
-            >
-              Log Kitchen Usage
-            </Button>
-            <Button
-              variant="primary"
-              icon={Send}
-              onClick={() => setIsRequestModalOpen(true)}
-            >
-              Request Stock
-            </Button>
             <Button
               variant="secondary"
               icon={RefreshCw}
@@ -1171,7 +1089,7 @@ export const StaffInventoryPage = () => {
               variant="primary"
               size="sm"
               icon={PlusCircle}
-              onClick={() => setIsRequestModalOpen(true)}
+              onClick={() => setRequestModalState({ isOpen: true, preselectedItem: null })}
             >
               New Request
             </Button>
@@ -1374,232 +1292,15 @@ export const StaffInventoryPage = () => {
       )}
 
       {/* Requisition Modal */}
-      <Modal
-        isOpen={isRequestModalOpen}
-        onClose={() => !isSubmittingRequest && setIsRequestModalOpen(false)}
-        title="Request Stock from Central Admin"
-        subtitle={activeOutletName ? `${activeOutletName} • Requisition will be reviewed and dispatched by Admin` : undefined}
-        maxWidth="560px"
-        respectNavbar
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setIsRequestModalOpen(false)} disabled={isSubmittingRequest}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              form="staff-stock-request-form"
-              variant="primary"
-              icon={Send}
-              loading={isSubmittingRequest}
-              disabled={!requestItemName}
-            >
-              Submit Request to Admin
-            </Button>
-          </>
-        }
-      >
-        <form id="staff-stock-request-form" onSubmit={handleSubmitStockRequest} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-              <label style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                Ingredient Name <span style={{ color: 'var(--color-danger)' }}>*</span>
-              </label>
-              {requestIsCustom && (
-                <span style={{
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  color: 'var(--color-primary)',
-                  backgroundColor: 'var(--color-primary-light)',
-                  padding: '2px 7px',
-                  borderRadius: '4px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px'
-                }}>
-                  <Sparkles size={11} /> New Custom Ingredient
-                </span>
-              )}
-            </div>
-            <SearchableIngredientSelect
-              value={requestItemName}
-              onSelect={handleSelectIngredient}
-              kitchenStock={kitchenStock}
-              disabled={isSubmittingRequest}
-              placeholder="Search kitchen ingredient (e.g. Rice, Sugar, Oil)..."
-            />
-          </div>
-
-          {requestIsCustom ? (
-            <div style={{
-              padding: '12px 14px',
-              borderRadius: 'var(--border-radius-md)',
-              backgroundColor: 'var(--color-primary-light)',
-              border: '1px solid var(--color-primary-border)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '10px'
-            }}>
-              <div style={{ fontSize: '12.5px', color: 'var(--text-primary)' }}>
-                <strong>Special Requisition: &ldquo;{requestItemName}&rdquo;</strong>
-                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                  Central Admin will review, source, and dispatch this item to your kitchen.
-                </div>
-              </div>
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '5px' }}>
-                  Ingredient Category <span style={{ color: 'var(--color-danger)' }}>*</span>
-                </label>
-                <select
-                  value={requestCategory}
-                  onChange={(e) => setRequestCategory(e.target.value)}
-                  className={styles.formInput}
-                >
-                  {INGREDIENT_CATEGORIES.map((cat) => (
-                    <option key={cat} value={cat}>{cat}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          ) : selectedStockItemObj ? (
-            <div style={{
-              padding: '12px 14px',
-              borderRadius: 'var(--border-radius-md)',
-              backgroundColor: 'var(--bg-muted)',
-              border: '1px solid var(--border-color)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              fontSize: '12px'
-            }}>
-              <div>
-                <div style={{ color: 'var(--text-muted)', fontSize: '11px', textTransform: 'uppercase' }}>
-                  Current Kitchen Balance
-                </div>
-                <div style={{ fontSize: '14.5px', fontWeight: 700, color: 'var(--text-primary)', marginTop: '2px' }}>
-                  {selectedStockItemObj.availableQuantity} {selectedStockItemObj.unit}
-                  <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-muted)', marginLeft: '6px' }}>
-                    (Min: {selectedStockItemObj.reorderLevel} {selectedStockItemObj.unit})
-                  </span>
-                </div>
-              </div>
-              <StatusBadge
-                status={Number(selectedStockItemObj.availableQuantity) <= Number(selectedStockItemObj.reorderLevel) ? 'Low Stock' : 'In Stock'}
-                size="sm"
-              />
-            </div>
-          ) : null}
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
-                Requested Quantity <span style={{ color: 'var(--color-danger)' }}>*</span>
-              </label>
-              <input
-                type="number"
-                step="any"
-                min="0.1"
-                required
-                placeholder="e.g. 25"
-                value={requestQuantity}
-                onChange={(e) => setRequestQuantity(e.target.value)}
-                className={styles.formInput}
-              />
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
-                Unit <span style={{ color: 'var(--color-danger)' }}>*</span>
-              </label>
-              <select
-                value={requestUnit}
-                onChange={(e) => setRequestUnit(e.target.value)}
-                className={styles.formInput}
-              >
-                <option value="kg">kg (Kilograms)</option>
-                <option value="g">g (Grams)</option>
-                <option value="litre">litre (Litres)</option>
-                <option value="ml">ml (Millilitres)</option>
-                <option value="pieces">pieces (Pcs)</option>
-                <option value="packets">packets</option>
-                <option value="boxes">boxes</option>
-                <option value="bags">bags</option>
-                <option value="cans">cans</option>
-              </select>
-            </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '12px' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
-                Priority Level
-              </label>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button
-                  type="button"
-                  onClick={() => setRequestPriority('Normal')}
-                  style={{
-                    flex: 1,
-                    padding: '8px 10px',
-                    borderRadius: 'var(--border-radius-md)',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    border: requestPriority === 'Normal' ? '1.5px solid var(--color-primary)' : '1px solid var(--border-color)',
-                    backgroundColor: requestPriority === 'Normal' ? 'var(--color-primary-light)' : 'var(--bg-app)',
-                    color: requestPriority === 'Normal' ? 'var(--color-primary)' : 'var(--text-secondary)'
-                  }}
-                >
-                  Normal
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRequestPriority('Urgent')}
-                  style={{
-                    flex: 1,
-                    padding: '8px 10px',
-                    borderRadius: 'var(--border-radius-md)',
-                    fontSize: '12px',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    border: requestPriority === 'Urgent' ? '1.5px solid var(--color-danger)' : '1px solid var(--border-color)',
-                    backgroundColor: requestPriority === 'Urgent' ? 'var(--color-danger-bg)' : 'var(--bg-app)',
-                    color: requestPriority === 'Urgent' ? 'var(--color-danger-text)' : 'var(--text-secondary)'
-                  }}
-                >
-                  Urgent
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
-                Required Date
-              </label>
-              <input
-                type="date"
-                value={requestNeededBy}
-                onChange={(e) => setRequestNeededBy(e.target.value)}
-                min={new Date().toISOString().split('T')[0]}
-                className={styles.formInput}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
-              Requisition Reason / Operational Notes
-            </label>
-            <textarea
-              rows={3}
-              placeholder="Provide details about expected usage or reason for request..."
-              value={requestReason}
-              onChange={(e) => setRequestReason(e.target.value)}
-              className={styles.formTextarea}
-            />
-          </div>
-        </form>
-      </Modal>
+      <StaffRequestStockModal
+        isOpen={requestModalState.isOpen}
+        onClose={() => setRequestModalState({ isOpen: false, preselectedItem: null })}
+        kitchenStock={kitchenStock}
+        preselectedItem={requestModalState.preselectedItem}
+        outletId={selectedOutlet}
+        outletName={activeOutletName}
+        onCreateRequest={createRequest}
+      />
 
       {/* Confirm Delete / Cancel Requisition Modal */}
       <ConfirmationModal

@@ -1,5 +1,4 @@
 import NotificationBell from '@/components/common/NotificationBell.jsx';
-import WalletBalanceBadge from '@/modules/canteen/components/common/WalletBalanceBadge.jsx';
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChevronDown, User, LogOut, CheckCircle2, Building2, Lock, Palette } from "lucide-react";
@@ -708,10 +707,10 @@ export default function FacultyNavbar() {
         </div>
 
         {/* RESPONSIVE SELECTOR (< 1120px): Compact button that hides details under a single menu */}
-        <div className="cms-academic-responsive-wrapper" ref={responsiveRef}>
+        <div className="cms-context-compact-wrap" ref={responsiveRef}>
           <button
             type="button"
-            className={`cms-academic-btn cms-academic-responsive-trigger ${responsiveOpen ? "is-open" : ""}`}
+            className={`cms-academic-btn cms-context-compact-btn ${responsiveOpen ? "is-open" : ""}`}
             onClick={() => {
               setResponsiveOpen((v) => !v);
               setCampusOpen(false);
@@ -723,103 +722,105 @@ export default function FacultyNavbar() {
             title="Campus, Board & Academic Year"
           >
             <div className="cms-academic-btn-icon">
-              <Building2 size={16} color="var(--cms-primary)" />
+              <Building2 size={15} color="var(--cms-primary)" />
             </div>
             <div className="cms-academic-btn-text">
-              <span className="cms-academic-btn-label">Academic Context</span>
+              <span className="cms-academic-btn-label">Campus &amp; Year</span>
               <span className="cms-academic-btn-value">
-                {activeCampus?.code || "Campus"} · {activeBoard?.code || "Board"} · {activeAcademicYear?.name || "Year"}
+                {activeCampus?.code || "Campus"} · {activeAcademicYear?.name || "Year"}
               </span>
             </div>
             <ChevronDown size={12} className="cms-academic-btn-arrow" />
           </button>
 
           {responsiveOpen && (
-            <div className="cms-academic-dropdown-panel cms-academic-responsive-panel">
-              {/* Campus Selector */}
-              <div className="cms-academic-responsive-section">
-                <div className="cms-academic-responsive-sec-title">
-                  <Building2 size={13} color="var(--cms-primary)" />
-                  <span>{availableCampuses.length > 1 ? "Switch Campus" : "Assigned Campus"}</span>
+            <div className="cms-academic-dropdown-panel cms-context-modal" role="dialog" aria-label="Academic Context Selector">
+              <div className="cms-context-modal-sections">
+                {/* Campus Selector */}
+                <div className="cms-context-modal-section">
+                  <div className="cms-academic-panel-header">
+                    {availableCampuses.length > 1 ? "Select Campus Branch" : "Assigned Campus"}
+                  </div>
+                  <div className="cms-academic-panel-list">
+                    {availableCampuses.map((c) => {
+                      const isSelected =
+                        String(activeCampus?.id ?? activeCampus?.campusId) === String(c.id ?? c.campusId) ||
+                        (c.code && activeCampus?.code === c.code);
+                      return (
+                        <button
+                          key={c.id || c.campusId}
+                          type="button"
+                          className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
+                          onClick={() => handleCampusSelect(c)}
+                        >
+                          <div style={{ display: "flex", flexDirection: "column", gap: "1px", textAlign: "left" }}>
+                            <span className="cms-academic-item-name" title={c.name || c.campusName}>
+                              {c.name || c.campusName}
+                            </span>
+                            {c.code && <span style={{ fontSize: "10.5px", color: "var(--cms-muted)" }}>{c.code}</span>}
+                          </div>
+                          {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="cms-academic-panel-list">
-                  {availableCampuses.map((c) => {
-                    const isSelected =
-                      String(activeCampus?.id ?? activeCampus?.campusId) === String(c.id ?? c.campusId) ||
-                      (c.code && activeCampus?.code === c.code);
-                    return (
-                      <button
-                        key={c.id || c.campusId}
-                        type="button"
-                        className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
-                        onClick={() => handleCampusSelect(c)}
-                      >
-                        <span className="cms-academic-item-name" title={c.name || c.campusName}>
-                          {c.name || c.campusName}
-                        </span>
-                        {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
 
-              {/* Board Selector */}
-              <div className="cms-academic-responsive-section">
-                <div className="cms-academic-responsive-sec-title">
-                  <NavbarIcon src={navbarBoardIcon} />
-                  <span>{availableBoards.length > 1 ? "Switch Board" : "Assigned Board"}</span>
+                {/* Board Selector */}
+                <div className="cms-context-modal-section">
+                  <div className="cms-academic-panel-header">
+                    {availableBoards.length > 1 ? "Select Board" : "Assigned Board"}
+                  </div>
+                  <div className="cms-academic-panel-list">
+                    {availableBoards.map((b) => {
+                      const isSelected =
+                        String(activeBoard?.id ?? activeBoard?.boardId) === String(b.id ?? b.boardId) ||
+                        activeBoard?.code === b.code ||
+                        activeBoard?.name === b.name ||
+                        activeBoard?.boardName === b.boardName;
+                      return (
+                        <button
+                          key={b.id || b.boardId || b.code}
+                          type="button"
+                          className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
+                          onClick={() => handleBoardSelect(b)}
+                        >
+                          <span className="cms-academic-item-name" title={b.name || b.boardName || b.code}>
+                            {b.name || b.boardName || b.code}
+                          </span>
+                          {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="cms-academic-panel-list">
-                  {availableBoards.map((b) => {
-                    const isSelected =
-                      String(activeBoard?.id ?? activeBoard?.boardId) === String(b.id ?? b.boardId) ||
-                      activeBoard?.code === b.code ||
-                      activeBoard?.name === b.name ||
-                      activeBoard?.boardName === b.boardName;
-                    return (
-                      <button
-                        key={b.id || b.boardId || b.code}
-                        type="button"
-                        className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
-                        onClick={() => handleBoardSelect(b)}
-                      >
-                        <span className="cms-academic-item-name" title={b.name || b.boardName || b.code}>
-                          {b.name || b.boardName || b.code}
-                        </span>
-                        {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
 
-              {/* Academic Year Selector */}
-              <div className="cms-academic-responsive-section">
-                <div className="cms-academic-responsive-sec-title">
-                  <NavbarIcon src={navbarAcademicYearIcon} />
-                  <span>{availableAcademicYears.length > 1 ? "Switch Academic Year" : "Assigned Academic Year"}</span>
-                </div>
-                <div className="cms-academic-panel-list">
-                  {availableAcademicYears.map((y) => {
-                    const normalize = (s) => String(s || "").trim().replace(/[–—]/g, "-").replace(/\s+/g, "");
-                    const isSelected =
-                      String(activeAcademicYear?.id ?? activeAcademicYear?.academicYearId) === String(y.id ?? y.academicYearId) ||
-                      normalize(activeAcademicYear?.code) === normalize(y.code) ||
-                      normalize(activeAcademicYear?.name) === normalize(y.name) ||
-                      normalize(activeAcademicYear?.label) === normalize(y.label);
-                    return (
-                      <button
-                        key={y.id || y.academicYearId || y.code}
-                        type="button"
-                        className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
-                        onClick={() => handleYearSelect(y)}
-                      >
-                        <span className="cms-academic-item-name">{y.name || y.label || y.code}</span>
-                        {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
-                      </button>
-                    );
-                  })}
+                {/* Academic Year Selector */}
+                <div className="cms-context-modal-section">
+                  <div className="cms-academic-panel-header">
+                    {availableAcademicYears.length > 1 ? "Select Academic Year" : "Assigned Academic Year"}
+                  </div>
+                  <div className="cms-academic-panel-list">
+                    {availableAcademicYears.map((y) => {
+                      const normalize = (s) => String(s || "").trim().replace(/[–—]/g, "-").replace(/\s+/g, "");
+                      const isSelected =
+                        String(activeAcademicYear?.id ?? activeAcademicYear?.academicYearId) === String(y.id ?? y.academicYearId) ||
+                        normalize(activeAcademicYear?.code) === normalize(y.code) ||
+                        normalize(activeAcademicYear?.name) === normalize(y.name) ||
+                        normalize(activeAcademicYear?.label) === normalize(y.label);
+                      return (
+                        <button
+                          key={y.id || y.academicYearId || y.code}
+                          type="button"
+                          className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
+                          onClick={() => handleYearSelect(y)}
+                        >
+                          <span className="cms-academic-item-name">{y.name || y.label || y.code}</span>
+                          {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>
@@ -829,15 +830,32 @@ export default function FacultyNavbar() {
         {/* Theme Toggle */}
         <ThemeToggle variant="dashboard" />
 
-        {/* Campus Wallet Balance Pill */}
-        <WalletBalanceBadge to="/faculty-dashboard/canteen/wallet" compact />
-
         {/* Universal Notification Bell active */}
         <NotificationBell />
 
         {/* Profile Avatar & Dropdown */}
         <div style={{ position: "relative" }} ref={profileDropRef}>
-          <button type="button" className="cms-profile-btn" onClick={() => setProfileDropOpen((p) => !p)} aria-label="Profile menu">
+          <button
+            type="button"
+            className="cms-profile-btn"
+            onClick={() => setProfileDropOpen((p) => !p)}
+            aria-label="Profile menu"
+            title={
+              profileData.fullName ||
+              `${profileData.firstName || ""} ${profileData.lastName || ""}`.trim() ||
+              "Staff Member"
+            }
+            style={{
+              width: "36px",
+              height: "36px",
+              padding: 0,
+              borderRadius: "50%",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              overflow: "hidden"
+            }}
+          >
             {activePhoto && !navPhotoError ? (
               <img 
                 src={activePhoto} 
@@ -849,16 +867,6 @@ export default function FacultyNavbar() {
             ) : (
               <TransparentAvatar size={32} className="cms-avatar" />
             )}
-
-            <div className="cms-profile-meta">
-              <strong>
-                {profileData.fullName ||
-                  `${profileData.firstName || ""} ${profileData.lastName || ""}`.trim() ||
-                  "Staff Member"}
-              </strong>
-              <span>{profileData.designation || profileData.role || "Staff"}</span>
-            </div>
-            <ChevronDown size={14} />
           </button>
 
           {profileDropOpen && (
@@ -1010,20 +1018,20 @@ export default function FacultyNavbar() {
           text-overflow: ellipsis !important;
         }
 
-        /* Default: Wide Desktop (≥ 1361px viewport) */
-        .cms-academic-responsive-wrapper { display: none !important; }
+        /* Default: Wide Desktop (> 1240px viewport) */
+        .cms-context-compact-wrap { display: none !important; }
         .cms-academic-selectors-desktop { display: flex !important; }
 
-        /* Media Query Baseline: Switch to compact selector below 1360px */
-        @media (max-width: 1360px) {
+        /* Media Query Baseline: Switch to compact selector at <= 1240px */
+        @media (max-width: 1240px) {
           .cms-academic-selectors-desktop { display: none !important; }
-          .cms-academic-responsive-wrapper { display: block !important; position: relative; }
+          .cms-context-compact-wrap { display: block !important; position: relative; }
         }
 
-        /* Container Query: Switch when actual topbar width is < 1120px (e.g. sidebar or DevTools open) */
-        @container topbar (max-width: 1120px) {
+        /* Container Query: Switch when actual topbar width is <= 1000px */
+        @container topbar (max-width: 1000px) {
           .cms-academic-selectors-desktop { display: none !important; }
-          .cms-academic-responsive-wrapper { display: block !important; position: relative; }
+          .cms-context-compact-wrap { display: block !important; position: relative; }
         }
 
         /* Medium width: Hide text in user profile pill to save 120px */

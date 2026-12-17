@@ -29,6 +29,7 @@ const FacultyMyAttendance = lazy(() => import('@/modules/faculty/pages/FacultyMy
 const FacultyLeave = lazy(() => import('@/modules/faculty/pages/FacultyLeave.jsx'));
 const FacultyReimbursement = lazy(() => import('@/modules/faculty/pages/FacultyReimbursement.jsx'));
 const FacultyHolidays = lazy(() => import('@/modules/faculty/pages/FacultyHolidays.jsx'));
+const StaffPortalAcademicCalendar = lazy(() => import('@/shared/components/ReadOnlyAcademicCalendar/StaffPortalAcademicCalendar.jsx'));
 const FacultyProfile = lazy(() => import('@/modules/faculty/pages/FacultyProfile.jsx'));
 const StaffManagementPage = lazy(() => import('@/modules/admin/AdminFaculty/StaffManagementPage.jsx'));
 
@@ -37,6 +38,7 @@ const buildRouteHeaders = (basePath) => [
   { prefix: `${basePath}/leave`, title: 'Staff Leave', subtitle: 'Apply for leave, check balances and track approvals' },
   { prefix: `${basePath}/reimbursements`, title: 'Reimbursements', subtitle: 'Submit expense claims and track reimbursement payouts' },
   { prefix: `${basePath}/holidays`, title: 'Holidays', subtitle: 'View published academic and institutional holidays' },
+  { prefix: `${basePath}/academic-calendar`, title: 'Academic Calendar', subtitle: 'View published campus events, staff schedules, and holidays' },
   { prefix: `${basePath}/profile`, title: 'My Profile', subtitle: 'View and manage your staff profile and documents' },
 ];
 
@@ -151,6 +153,10 @@ export default function AdminCanteenRoutes({ managerPortal = false }) {
                     <FacultyHolidays />
                   </FacultyProvider>
                 }
+              />
+              <Route
+                path="academic-calendar"
+                element={<StaffPortalAcademicCalendar />}
               />
               <Route
                 path="profile"

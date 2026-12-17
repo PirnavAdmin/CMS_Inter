@@ -13,6 +13,7 @@ import TransportManagerPayslips from "./pages/TransportManagerPayslips.jsx";
 import TransportManagerReimbursements from "./pages/TransportManagerReimbursements.jsx";
 import TransportManagerLeave from "./pages/TransportManagerLeave.jsx";
 import TransportManagerHolidays from "./pages/TransportManagerHolidays.jsx";
+import StaffPortalAcademicCalendar from "@/shared/components/ReadOnlyAcademicCalendar/StaffPortalAcademicCalendar.jsx";
 import TransportManagerMyAttendance from "./pages/TransportManagerMyAttendance.jsx";
 import TransportManagerProfile from "./pages/TransportManagerProfile.jsx";
 import TransportManagerSettings from "./pages/TransportManagerSettings.jsx";
@@ -45,6 +46,7 @@ export function TransportManagerContent() {
           <Route path="reimbursements" element={<ProtectedRoute requiredModule="reimbursement"><TransportManagerReimbursements /></ProtectedRoute>} />
           <Route path="leave" element={<ProtectedRoute requiredModule="staff-leave-management"><TransportManagerLeave /></ProtectedRoute>} />
           <Route path="holidays" element={<ProtectedRoute requiredModule="holiday-management"><TransportManagerHolidays /></ProtectedRoute>} />
+          <Route path="academic-calendar" element={<StaffPortalAcademicCalendar />} />
           <Route path="profile" element={<ProtectedRoute requiredModule="profile"><TransportManagerProfile /></ProtectedRoute>} />
           <Route path="settings" element={<ProtectedRoute requiredModule="settings"><TransportManagerSettings /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="overview" replace />} />

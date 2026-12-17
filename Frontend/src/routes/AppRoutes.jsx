@@ -6,6 +6,7 @@ import { PublicRouteFallback, PublicWebsitePage } from "@/modules/landing/Public
 import ExamCellPortalRoutes from "@/modules/exam-cell/ExamCellPortalRoutes.jsx";
 import DashboardPage from "@/modules/admin/AdminDashboard/DashboardPage.jsx";
 import PrincipalDashboard from "@/modules/principal/PrincipalDashboard.jsx";
+import PrincipalAcademicCalendarPage from "@/modules/principal/pages/PrincipalAcademicCalendarPage.jsx";
 import ListPage from "@/modules/admin/AdminCommon/ListPage.jsx";
 import FormPage from "@/modules/admin/AdminCommon/FormPage.jsx";
 import BoardManagementPage, { pageConfig as boardManagementConfig } from "@/modules/admin/AdminBoards/BoardManagementPage.jsx";
@@ -84,6 +85,7 @@ import ParentSyllabusPage from "@/modules/parent/pages/ParentSyllabusPage.jsx";
 import ParentExaminationsPage from "@/modules/parent/pages/ParentExaminationsPage.jsx";
 import ParentFeesPage from "@/modules/parent/pages/ParentFeesPage.jsx";
 import ParentTimetablePage from "@/modules/parent/pages/ParentTimetablePage.jsx";
+import ParentAcademicCalendarPage from "@/modules/parent/pages/ParentAcademicCalendarPage.jsx";
 import ParentCommunicationPage from "@/modules/parent/pages/ParentCommunicationPage.jsx";
 import ParentAnnouncementsPage from "@/modules/parent/pages/ParentAnnouncementsPage.jsx";
 import ParentDocumentsPage from "@/modules/parent/pages/ParentDocumentsPage.jsx";
@@ -212,6 +214,7 @@ export default function AppRoutes() {
         <Route element={<ProtectedRoute requiredModule="holiday-management" />}>
           <Route path="/warden-dashboard/holidays" element={<Suspense fallback={<SettingsFallback />}><WardenWorkspacePage page="holidays" /></Suspense>} />
         </Route>
+        <Route path="/warden-dashboard/academic-calendar" element={<Suspense fallback={<SettingsFallback />}><WardenWorkspacePage page="academic-calendar" /></Suspense>} />
         <Route element={<ProtectedRoute requiredModule="reimbursement" />}>
           <Route path="/warden-dashboard/expenses" element={<Suspense fallback={<SettingsFallback />}><WardenWorkspacePage page="expenses" /></Suspense>} />
         </Route>
@@ -238,6 +241,7 @@ export default function AppRoutes() {
 
       <Route element={<ProtectedRoute requirePrincipal />}>
         <Route path="/principal-dashboard" element={<PrincipalDashboard />} />
+        <Route path="/principal-dashboard/academic-calendar" element={<PrincipalAcademicCalendarPage />} />
         <Route path="/principal-dashboard/enquiry-management" element={<Navigate to="/principal-dashboard" replace />} />
         <Route path="/principal-dashboard/enquiries" element={<Navigate to="/principal-dashboard" replace />} />
       </Route>
@@ -624,6 +628,7 @@ export default function AppRoutes() {
           <Route path="/parent-dashboard/fees" element={<ProtectedRoute requiredModule="fee-management"><ParentFeesPage /></ProtectedRoute>} />
           <Route path="/parent-dashboard/pay-fee" element={<ProtectedRoute requiredModule="fee-management"><ParentFeesPage initialView="pay" /></ProtectedRoute>} />
           <Route path="/parent-dashboard/timetable" element={<ProtectedRoute requiredModule="timetable"><ParentTimetablePage /></ProtectedRoute>} />
+          <Route path="/parent-dashboard/academic-calendar" element={<ParentAcademicCalendarPage />} />
           <Route path="/parent-dashboard/leave" element={<Navigate to="/parent-dashboard" replace />} />
           <Route path="/parent-dashboard/communication" element={<ProtectedRoute requiredModule="reports-analytics"><ParentCommunicationPage /></ProtectedRoute>} />
           <Route path="/parent-dashboard/announcements" element={<ProtectedRoute requiredModule="reports-analytics"><ParentAnnouncementsPage /></ProtectedRoute>} />

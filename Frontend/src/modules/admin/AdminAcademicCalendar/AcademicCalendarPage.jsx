@@ -2,8 +2,9 @@ import { useLiveModuleSync } from "@/hooks/useLiveModuleSync.js";
 import { SkeletonPage } from "@/shared/components/Skeleton.jsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Plus, Printer, Download, Eye, Pencil, Trash2, RotateCcw, CalendarDays, Clock3, FileText, Sun, Layers } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Printer, Download, Eye, Pencil, Trash2, RotateCcw, CalendarDays, Clock3, FileText, Sun, Layers, GraduationCap, Briefcase, Users, Check, CheckCircle2 } from 'lucide-react';
 import DashboardLayout from '@/shared/layouts/DashboardLayout/DashboardLayout.jsx';
+import ThreeDIcon from '@/components/common/ThreeDIcon.jsx';
 import PdfBrandingHeader from '@/components/common/PdfBrandingHeader.jsx';
 import { Modal, ConfirmDialog, Toast, Skeleton, SkeletonCard, SkeletonTable } from '@/shared/components/Ui.jsx';
 import apiClient, { getApiErrorMessage } from '@/api/axios.js';
@@ -158,7 +159,7 @@ export function validateCalendarEvent(payload, eventTypes = EVENT_TYPES, masters
   return errors;
 }
 
-const CUSTOM_TYPE_COLOR = '#64748b';
+export const CUSTOM_TYPE_COLOR = '#64748b';
 const unpackCalendar = (response) => {
   const data = response?.data ?? response;
   if (data?.success === false) throw new Error(data.message || 'Calendar request failed.');
@@ -273,6 +274,9 @@ export async function loadCalendarMasters(scope, signal) {
 
 function AcademicCalendarEventForm({ event, defaults, onClose, onSave, eventTypes, masters: baseMasters }) {
   const [values, setValues] = useState(() => event || { title: '', type: '', description: '', start: todayKey(), end: todayKey(), startTime: '09:00', endTime: '10:00', allDay: true, boardId: '', academicYearId: '', academicLevelId: '', groupId: '', programId: '', sectionId: '', location: '', status: 'Draft', ...defaults });
+  // UI-only audience preview state (not persisted until Backend API adds Audience/StaffType support).
+  const [applicableTo, setApplicableTo] = useState('Staff');
+  const [staffType, setStaffType] = useState('All Staff');
   const [lookups, setLookups] = useState({ levels: [], groups: [], programs: [], sections: [] });
   const [years, setYears] = useState([]);
   const [lookupLoading, setLookupLoading] = useState(true);
@@ -332,6 +336,25 @@ function AcademicCalendarEventForm({ event, defaults, onClose, onSave, eventType
     catch (error) { setErrors(error.fieldErrors || { form: error.message }); }
     finally { pending.current = false; setSaving(false); }
   };
+  const visibleRecipients = useMemo(() => {
+    const list = [];
+    if (applicableTo === 'Student' || applicableTo === 'Both') {
+      list.push('Students', 'Parents');
+    }
+    if (applicableTo === 'Staff' || applicableTo === 'Both') {
+      if (staffType === 'All Staff' || staffType === 'Teaching Staff') list.push('Teaching Staff');
+      if (staffType === 'All Staff' || staffType === 'Non-Teaching Staff') list.push('Non-Teaching Staff');
+    }
+    return list;
+  }, [applicableTo, staffType]);
+  const handleApplicableToChange = (nextAudience) => {
+    setApplicableTo(nextAudience);
+    if (nextAudience === 'Student') {
+      setStaffType('All Staff');
+    } else if (!staffType) {
+      setStaffType('All Staff');
+    }
+  };
   const field = (key, label, type = 'text', required = false) => <label className={`cms-field${['title', 'location'].includes(key) ? ' is-wide' : ''}`}><span>{label}{required ? ' *' : ''}</span><input name={key} type={type} value={values[key]} required={required} aria-invalid={Boolean(errors[key])} aria-describedby={errors[key] ? `event-error-${key}` : undefined} onChange={(e) => change(key, e.target.value)} /><small className="cms-error" id={`event-error-${key}`}>{errors[key]}</small></label>;
   const select = (key, label, options, disabled = false, placeholder = 'All') => <label className="cms-field"><span>{label}</span><select name={key} value={values[key]} disabled={disabled} aria-invalid={Boolean(errors[key])} aria-describedby={errors[key] ? `event-error-${key}` : undefined} onChange={(e) => change(key, e.target.value)}><option value="">{placeholder}</option>{options.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select><small className="cms-error" id={`event-error-${key}`}>{errors[key]}</small></label>;
   return <Modal className="academic-calendar-modal" title={event ? 'Edit Event' : 'Add Event'} onClose={saving ? () => {} : onClose} closeOnOverlay={!saving} footer={<>
@@ -350,6 +373,64 @@ function AcademicCalendarEventForm({ event, defaults, onClose, onSave, eventType
       {field('start', 'Start Date', 'date', true)}{field('end', 'End Date', 'date', true)}
       <label className="academic-calendar-checkbox is-wide"><input type="checkbox" checked={values.allDay} onChange={(e) => change('allDay', e.target.checked)} />All day</label>
       {!values.allDay && <>{field('startTime', 'Start Time', 'time', true)}{field('endTime', 'End Time', 'time', true)}</>}
+      <div className="is-wide academic-audience-section" role="group" aria-labelledby="applicable-to-label">
+        <div className="academic-audience-head">
+          <span id="applicable-to-label" className="academic-audience-label">Applicable To <b>*</b></span>
+          <span className="academic-audience-pending-note">UI preview only — pending API integration</span>
+        </div>
+        <div className="academic-audience-cards">
+          {[
+            { id: 'Student', label: 'Student', Icon: GraduationCap },
+            { id: 'Staff', label: 'Staff', Icon: Briefcase },
+            { id: 'Both', label: 'Both', Icon: Users },
+          ].map(({ id, label, Icon }) => {
+            const active = applicableTo === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`academic-audience-card${active ? ' is-selected' : ''}`}
+                aria-pressed={active}
+                onClick={() => handleApplicableToChange(id)}
+              >
+                {active ? <span className="academic-audience-check" aria-hidden="true"><Check size={11} strokeWidth={3} /></span> : null}
+                <Icon size={20} aria-hidden="true" />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+        {applicableTo === 'Staff' || applicableTo === 'Both' ? (
+          <div className="academic-staff-type-group" role="radiogroup" aria-label="Staff Type">
+            <span className="academic-audience-label">Staff Type <b>*</b></span>
+            <div className="academic-staff-type-options">
+              {['All Staff', 'Teaching Staff', 'Non-Teaching Staff'].map((option) => (
+                <label key={option} className="academic-staff-type-radio">
+                  <input
+                    type="radio"
+                    name="academic-calendar-staff-type"
+                    value={option}
+                    checked={staffType === option}
+                    onChange={() => setStaffType(option)}
+                  />
+                  <span>{option}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        <div className="academic-visibility-preview" aria-live="polite">
+          <span className="academic-visibility-title">Event visible to:</span>
+          <div className="academic-visibility-items">
+            {visibleRecipients.map((recipient) => (
+              <span key={recipient} className="academic-visibility-chip">
+                <CheckCircle2 size={14} aria-hidden="true" />
+                <span>{recipient}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
       {select('boardId', 'Board *', masters.boards, false, 'Select board')}
       {select('academicYearId', 'Academic Year *', masters.years, yearsLoading || !values.boardId, 'Select academic year')}
       {select('academicLevelId', 'Academic Level', masters.levels.filter((r) => !r.boardId || r.boardId === values.boardId), lookupLoading || !values.boardId || !values.academicYearId)}
@@ -381,7 +462,7 @@ export function calendarPrintDocument({ events, title, subtitle, brandHeaderHtml
     '</style></head><body>' + headerMarkup + '<table><thead><tr>' + ['Event', 'Type', 'Dates', 'Time', 'Academic Level', 'Group', 'Programme', 'Section', 'Status'].map((label) => '<th>' + label + '</th>').join('') + '</tr></thead><tbody>' + (rows || '<tr><td colspan="9">No events scheduled for this period.</td></tr>') + '</tbody></table></body></html>';
 }
 
-function CalendarLoadingSkeleton({ view }) {
+export function CalendarLoadingSkeleton({ view }) {
   if (view === 'list') return <SkeletonTable columns={8} rows={5} />;
   return <div className="academic-month-grid" role="status" aria-label="Loading calendar">
     {Array.from({ length: 7 }, (_, index) => <div className="academic-month-weekday" key={'heading-' + index}><Skeleton style={{ width: '50%', margin: '0 auto' }} /></div>)}
@@ -413,7 +494,7 @@ export function monthCells(anchor, events) {
   return plannerDays(events, { start, end: shiftDay(start, count - 1) }, true).map((day) => ({ ...day, outside: day.date < range.start || day.date > range.end }));
 }
 
-export function PlannerTimeline({ timeline, view, eventButton, openEditor, anchor, events, selectedDate, onSelectDate, onEvent, eventTypes = EVENT_TYPES, actions }) {
+export function PlannerTimeline({ timeline, view, eventButton, openEditor, anchor, events, selectedDate, onSelectDate, onEvent, eventTypes = EVENT_TYPES, actions, readOnly = false }) {
   if (view === 'month') {
     const selectedEvents = events.filter((event) => event.start <= selectedDate && event.end >= selectedDate);
     return <>
@@ -425,7 +506,7 @@ export function PlannerTimeline({ timeline, view, eventButton, openEditor, ancho
           {entries.length > 2 && <button className="academic-month-more" onClick={() => onSelectDate(date)}>+{entries.length - 2} more</button>}
         </div>)}
       </div>
-      <section className="academic-selected-events" aria-live="polite"><div className="academic-selected-heading"><DateBadge date={selectedDate} /><h3>Events on {dayDate(selectedDate, { day: 'numeric', month: 'long', year: 'numeric' })}</h3><button className="academic-planner-add-date" aria-label={`Add event on ${selectedDate}`} onClick={() => openEditor(null, selectedDate)}><Plus size={16} /></button></div><div className="academic-selected-cards">{selectedEvents.length ? selectedEvents.map((event) => <div key={event.id} className="academic-selected-card">{eventButton(event)}{actions?.(event)}</div>) : <p className="academic-planner-empty-day">No academic events scheduled for this date.</p>}</div></section>
+      <section className="academic-selected-events" aria-live="polite"><div className="academic-selected-heading"><DateBadge date={selectedDate} /><h3>Events on {dayDate(selectedDate, { day: 'numeric', month: 'long', year: 'numeric' })}</h3>{!readOnly && openEditor ? <button className="academic-planner-add-date" aria-label={`Add event on ${selectedDate}`} onClick={() => openEditor(null, selectedDate)}><Plus size={16} /></button> : null}</div><div className="academic-selected-cards">{selectedEvents.length ? selectedEvents.map((event) => <div key={event.id} className="academic-selected-card">{eventButton(event)}{actions?.(event)}</div>) : <p className="academic-planner-empty-day">No academic events scheduled for this date.</p>}</div></section>
     </>;
   }
   const selectedEvents = events.filter((event) => event.start <= selectedDate && event.end >= selectedDate);
@@ -436,7 +517,7 @@ export function PlannerTimeline({ timeline, view, eventButton, openEditor, ancho
         <span className="academic-week-indicators">{entries.slice(0, 3).map((event) => <i key={event.id} style={{ background: eventTypes[event.type].color }} />)}{entries.length > 3 && <small>+{entries.length - 3}</small>}</span>
       </button>)}
     </div>
-    <section className="academic-selected-events academic-week-selected" aria-live="polite"><div className="academic-selected-heading"><DateBadge date={selectedDate} /><h3>Events on {dayDate(selectedDate, { day: "numeric", month: "long", year: "numeric" })}</h3><button className="academic-planner-add-date" aria-label={`Add event on ${selectedDate}`} onClick={() => openEditor(null, selectedDate)}><Plus size={16} /></button></div><div className="academic-week-event-rows">{selectedEvents.length ? selectedEvents.map((event) => <div className="academic-selected-card" key={event.id}>{eventButton(event)}{actions?.(event)}</div>) : <p className="academic-planner-empty-day">No academic events scheduled for this date.</p>}</div></section>
+    <section className="academic-selected-events academic-week-selected" aria-live="polite"><div className="academic-selected-heading"><DateBadge date={selectedDate} /><h3>Events on {dayDate(selectedDate, { day: "numeric", month: "long", year: "numeric" })}</h3>{!readOnly && openEditor ? <button className="academic-planner-add-date" aria-label={`Add event on ${selectedDate}`} onClick={() => openEditor(null, selectedDate)}><Plus size={16} /></button> : null}</div><div className="academic-week-event-rows">{selectedEvents.length ? selectedEvents.map((event) => <div className="academic-selected-card" key={event.id}>{eventButton(event)}{actions?.(event)}</div>) : <p className="academic-planner-empty-day">No academic events scheduled for this date.</p>}</div></section>
   </div>;
 }
 
@@ -455,7 +536,7 @@ export function PlannerAside({ filtered, upcoming, loading, busy, setDetail, vie
 const DEFAULT_FILTERS = { boardId: '', academicYearId: '', academicLevelId: '', groupId: '', programId: '', sectionId: '', type: '', status: '', search: '', from: '', to: '' };
 const PAGE_SIZE = 5;
 const PAGE_SIZE_OPTIONS = [5, 10, 15, 25];
-function AcademicCalendarPagination({ page, totalRows, pageSize, onPageChange, onPageSizeChange }) {
+export function AcademicCalendarPagination({ page, totalRows, pageSize, onPageChange, onPageSizeChange }) {
   const [customMode, setCustomMode] = useState(!PAGE_SIZE_OPTIONS.includes(pageSize));
   const [customSize, setCustomSize] = useState(String(pageSize));
   const pages = Math.max(1, Math.ceil(totalRows / pageSize));
@@ -475,9 +556,9 @@ function AcademicCalendarPagination({ page, totalRows, pageSize, onPageChange, o
     <button type="button" disabled={current >= pages} style={{ ...controlStyle, minWidth: 76, padding: "0 12px", opacity: current >= pages ? 0.48 : 1 }} onClick={() => onPageChange(current + 1)}>Next</button>
   </nav>;
 }
-const displayDate = (key) => new Date(`${key}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+export const displayDate = (key) => new Date(`${key}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 
-function StatusBadge({ status }) { return <span className={`academic-calendar-status is-${status.toLowerCase()}`}>{status}</span>; }
+export function StatusBadge({ status }) { return <span className={`academic-calendar-status is-${status.toLowerCase()}`}>{status}</span>; }
 const validNavigationDate = (date) => /^\d{4}-\d{2}-\d{2}$/.test(date || '') && !Number.isNaN(Date.parse(date)) ? date : todayKey();
 
 export default function AcademicCalendarPage() {
@@ -736,7 +817,7 @@ export default function AcademicCalendarPage() {
 
   return <DashboardLayout title="Academic Calendar" subtitle="Manage academic schedules, examinations, holidays, and college events." hidePageHeader>
     <div className="academic-calendar">
-      <header className="academic-calendar-page-heading"><span className="academic-calendar-heading-icon"><CalendarDays size={34} aria-hidden="true" /></span><div><h1>Academic Calendar</h1><p>Manage academic schedules, examinations, holidays, and college events.</p></div></header>
+      <header className="academic-calendar-page-heading"><span className="academic-calendar-heading-icon"><ThreeDIcon name="academic-calendar" size={40} /></span><div><h1>Academic Calendar</h1><p>Manage academic schedules, examinations, holidays, and college events.</p></div></header>
       <PlannerHeader filtered={filtered} upcoming={upcoming} loading={loading} busy={busy} exporting={exporting} visible={visible} yearName={yearName} selectedDate={selectedDate} metrics={null} onPrint={printCalendar} openEditor={openEditor} exportFile={exportFile} />
       <div className="academic-planner-layout">
       <section className="academic-planner-main" aria-label="Academic event planner">

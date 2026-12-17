@@ -522,7 +522,8 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                     where a.UserId == userId
                        && a.IsActive
                        && o.Code != "WH-01"
-                    orderby (o.CampusId == campusId ? 0 : 1), (a.UpdatedAt ?? a.AssignedAt) descending
+                       && (campusId <= 0 || o.CampusId == campusId)
+                    orderby (a.UpdatedAt ?? a.AssignedAt) descending
                     select o
                 ).FirstOrDefaultAsync();
 

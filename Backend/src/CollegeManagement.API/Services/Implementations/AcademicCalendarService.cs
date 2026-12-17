@@ -66,6 +66,10 @@ namespace CollegeManagement.API.Services.Implementations
                 SectionName = e.Section?.SectionName,
 
                 Location = e.Location,
+                Audience = string.IsNullOrWhiteSpace(e.Audience) ? "Both" : e.Audience,
+                StaffType = string.Equals(e.Audience, "Student", StringComparison.OrdinalIgnoreCase)
+                    ? null
+                    : (string.IsNullOrWhiteSpace(e.StaffType) ? "All Staff" : e.StaffType),
                 IsPublished = e.IsPublished,
                 PublishedAt = e.PublishedAt,
                 PublishedBy = e.PublishedBy,
@@ -86,6 +90,65 @@ namespace CollegeManagement.API.Services.Implementations
             return (dtos, totalCount, totalPages);
         }
 
+        private static (string Audience, string? StaffType) NormalizeAudienceTargeting(string? rawAudience, string? rawStaffType)
+        {
+            var audienceToken = (rawAudience ?? string.Empty).Trim().ToLowerInvariant();
+            string normalizedAudience = audienceToken switch
+            {
+                "" or "both" or "all" or "everyone" or "all students & staff" => "Both",
+                "student" or "students" or "parent" or "parents" or "student & parents" or "students & parents" => "Student",
+                "staff" or "faculty" or "employee" or "employees" => "Staff",
+                _ => throw new ArgumentException($"Invalid Audience '{rawAudience}'. Allowed values are Student, Staff, or Both.")
+            };
+
+            if (normalizedAudience == "Student")
+            {
+                return ("Student", null);
+            }
+
+            var staffToken = (rawStaffType ?? string.Empty).Trim().ToLowerInvariant();
+            string normalizedStaffType = staffToken switch
+            {
+                "" or "all" or "all staff" => "All Staff",
+                "teaching" or "teaching staff" => "Teaching Staff",
+                "non-teaching" or "nonteaching" or "non-teaching staff" or "nonteaching staff" => "Non-Teaching Staff",
+                _ => throw new ArgumentException($"Invalid StaffType '{rawStaffType}'. Allowed values are All Staff, Teaching Staff, or Non-Teaching Staff.")
+            };
+
+            return (normalizedAudience, normalizedStaffType);
+        }
+
+        public static bool IsVisibleForAudienceScope(string? eventAudience, string? eventStaffType, string? callerScope)
+        {
+            if (string.IsNullOrWhiteSpace(callerScope)) return true;
+
+            var audience = (eventAudience ?? "Both").Trim().ToLowerInvariant();
+            var scope = callerScope.Trim().ToLowerInvariant();
+
+            if (scope == "student")
+            {
+                return audience is "student" or "both" or "";
+            }
+
+            if (audience is not ("staff" or "both" or ""))
+            {
+                return false;
+            }
+
+            var staffType = (eventStaffType ?? "All Staff").Trim().ToLowerInvariant();
+            if (scope == "teaching")
+            {
+                return staffType is "" or "all staff" or "teaching staff" or "teaching";
+            }
+
+            if (scope is "non-teaching" or "nonteaching")
+            {
+                return staffType is "" or "all staff" or "non-teaching staff" or "non-teaching" or "nonteaching";
+            }
+
+            return true;
+        }
+
         public async Task<List<AcademicCalendarEventResponseDto>> GetEventsByRangeAsync(
             DateTime startDate,
             DateTime endDate,
@@ -93,9 +156,11 @@ namespace CollegeManagement.API.Services.Implementations
             int? academicYearId = null,
             int? campusId = null,
             int? academicLevelId = null,
-            int? groupId = null)
+            int? groupId = null,
+            string? audienceScope = null,
+            bool publishedOnly = false)
         {
-            var items = await _repository.GetEventsByRangeAsync(startDate, endDate, boardId, academicYearId, campusId, academicLevelId, groupId);
+            var items = await _repository.GetEventsByRangeAsync(startDate, endDate, boardId, academicYearId, campusId, academicLevelId, groupId, audienceScope, publishedOnly);
             return items.Select(MapToDto).ToList();
         }
 
@@ -105,20 +170,37 @@ namespace CollegeManagement.API.Services.Implementations
             return entity == null ? null : MapToDto(entity);
         }
 
-        public async Task<AcademicCalendarMetricsDto> GetMetricsAsync(int? academicYearId, int? boardId, int? campusId)
+        public async Task<AcademicCalendarMetricsDto> GetMetricsAsync(
+            int? academicYearId,
+            int? boardId,
+            int? campusId,
+            string? audienceScope = null,
+            bool publishedOnly = false)
         {
-            return await _repository.GetMetricsAsync(academicYearId, boardId, campusId);
+            return await _repository.GetMetricsAsync(academicYearId, boardId, campusId, audienceScope, publishedOnly);
         }
 
-        public async Task<List<AcademicCalendarEventResponseDto>> GetUpcomingEventsAsync(int? academicYearId, int? boardId, int? campusId, int count = 5)
+        public async Task<List<AcademicCalendarEventResponseDto>> GetUpcomingEventsAsync(
+            int? academicYearId,
+            int? boardId,
+            int? campusId,
+            int count = 5,
+            string? audienceScope = null,
+            bool publishedOnly = false)
         {
-            var items = await _repository.GetUpcomingEventsAsync(academicYearId, boardId, campusId, count);
+            var items = await _repository.GetUpcomingEventsAsync(academicYearId, boardId, campusId, count, audienceScope, publishedOnly);
             return items.Select(MapToDto).ToList();
+        }
+
+        public async Task<string?> GetUserCalendarAudienceScopeAsync(int userId)
+        {
+            return await _repository.GetUserCalendarAudienceScopeAsync(userId);
         }
 
         public async Task<AcademicCalendarEventResponseDto> CreateEventAsync(CreateAcademicCalendarEventDto dto, int? userId = null)
         {
             bool isPublished = dto.Status.Equals("Published", StringComparison.OrdinalIgnoreCase);
+            var (audience, staffType) = NormalizeAudienceTargeting(dto.EffectiveAudience, dto.StaffType);
 
             var entity = new AcademicCalendarEvent
             {
@@ -139,6 +221,8 @@ namespace CollegeManagement.API.Services.Implementations
                 ProgramId = dto.ProgramId > 0 ? dto.ProgramId : null,
                 SectionId = dto.SectionId > 0 ? dto.SectionId : null,
                 Location = dto.Location?.Trim(),
+                Audience = audience,
+                StaffType = staffType,
                 IsPublished = isPublished,
                 PublishedAt = isPublished ? DateTime.UtcNow : null,
                 PublishedBy = isPublished ? userId : null,
@@ -164,6 +248,9 @@ namespace CollegeManagement.API.Services.Implementations
 
             bool wasPublished = existing.IsPublished;
             bool isNowPublished = dto.Status.Equals("Published", StringComparison.OrdinalIgnoreCase);
+            var (audience, staffType) = NormalizeAudienceTargeting(
+                dto.EffectiveAudience ?? existing.Audience,
+                dto.EffectiveAudience == null && dto.StaffType == null ? existing.StaffType : dto.StaffType);
 
             existing.Title = dto.Title.Trim();
             existing.EventType = dto.EventType.Trim();
@@ -182,6 +269,8 @@ namespace CollegeManagement.API.Services.Implementations
             existing.ProgramId = dto.ProgramId > 0 ? dto.ProgramId : null;
             existing.SectionId = dto.SectionId > 0 ? dto.SectionId : null;
             existing.Location = dto.Location?.Trim();
+            existing.Audience = audience;
+            existing.StaffType = staffType;
             existing.UpdatedBy = userId;
             existing.UpdatedAt = DateTime.UtcNow;
 
@@ -225,11 +314,11 @@ namespace CollegeManagement.API.Services.Implementations
             var (items, _) = await _repository.GetPagedEventsAsync(filter);
 
             var sb = new StringBuilder();
-            sb.AppendLine("EventId,Title,EventType,StartDate,EndDate,IsAllDay,StartTime,EndTime,Status,Board,AcademicYear,Campus,AcademicLevel,Group,Location");
+            sb.AppendLine("EventId,Title,EventType,StartDate,EndDate,IsAllDay,StartTime,EndTime,Status,Board,AcademicYear,Campus,AcademicLevel,Group,Location,Audience,StaffType");
 
             foreach (var e in items)
             {
-                sb.AppendLine(string.Format("\"{0}\",\"{1}\",\"{2}\",\"{3:yyyy-MM-dd}\",\"{4:yyyy-MM-dd}\",\"{5}\",\"{6}\",\"{7}\",\"{8}\",\"{9}\",\"{10}\",\"{11}\",\"{12}\",\"{13}\",\"{14}\"",
+                sb.AppendLine(string.Format("\"{0}\",\"{1}\",\"{2}\",\"{3:yyyy-MM-dd}\",\"{4:yyyy-MM-dd}\",\"{5}\",\"{6}\",\"{7}\",\"{8}\",\"{9}\",\"{10}\",\"{11}\",\"{12}\",\"{13}\",\"{14}\",\"{15}\",\"{16}\"",
                     e.EventId,
                     e.Title.Replace("\"", "\"\""),
                     e.EventType.Replace("\"", "\"\""),
@@ -244,7 +333,9 @@ namespace CollegeManagement.API.Services.Implementations
                     (e.Campus?.CampusName ?? "").Replace("\"", "\"\""),
                     (e.AcademicLevel?.LevelName ?? "").Replace("\"", "\"\""),
                     (e.Group?.GroupName ?? "").Replace("\"", "\"\""),
-                    (e.Location ?? "").Replace("\"", "\"\"")
+                    (e.Location ?? "").Replace("\"", "\"\""),
+                    (e.Audience ?? "Both").Replace("\"", "\"\""),
+                    (e.StaffType ?? "").Replace("\"", "\"\"")
                 ));
             }
 

@@ -2245,6 +2245,33 @@ html[data-theme="dark"][data-theme-palette="plum"],
   flex-direction: column;
   gap: 8px;
   z-index: 1060 !important;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.cms-context-modal::-webkit-scrollbar,
+.cms-context-modal .cms-academic-panel-list::-webkit-scrollbar {
+  display: none;
+}
+
+.cms-context-modal .cms-academic-panel-list {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.cms-context-scroll-hint {
+  position: sticky;
+  bottom: -8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 4px 0 2px;
+  margin-top: -4px;
+  background: linear-gradient(to bottom, transparent, var(--cms-surface, #ffffff) 45%);
+  color: var(--cms-primary);
+  border: none;
+  cursor: pointer;
 }
 
 .cms-context-modal-sections {

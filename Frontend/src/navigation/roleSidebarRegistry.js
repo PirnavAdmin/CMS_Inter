@@ -51,6 +51,7 @@ export const PARENT_SIDEBAR_NAVIGATION = Object.freeze([
   { id: "parent-examinations", permissionKey: "examination", label: "Examinations", route: "/parent-dashboard/examinations", section: "Student & Academics", legacyPermissionKeys: ["examination"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "parent-fees-payments", permissionKey: "fee-management", label: "Fees & Payments", route: "/parent-dashboard/fees", section: "Student & Academics", legacyPermissionKeys: ["fee-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "parent-timetable", permissionKey: "timetable", label: "Timetable", route: "/parent-dashboard/timetable", section: "Student & Academics", legacyPermissionKeys: ["timetable"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
+  { id: "parent-academic-calendar", permissionKey: "academic-calendar", label: "Academic Calendar", route: "/parent-dashboard/academic-calendar", section: "Student & Academics", availableActions: [ACTIONS.VIEW] },
   { id: "parent-communication", permissionKey: "reports-analytics", label: "Communication", route: "/parent-dashboard/communication", section: "Student & Academics", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "parent-announcements-events", permissionKey: "reports-analytics", label: "Announcements & Events", route: "/parent-dashboard/announcements", section: "Student & Academics", legacyPermissionKeys: ["reports-analytics"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "parent-documents", permissionKey: "certificates", label: "Documents", route: "/parent-dashboard/documents", section: "Student & Academics", legacyPermissionKeys: ["certificates"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
@@ -153,6 +154,7 @@ export const HOSTEL_WARDEN_NAVIGATION = Object.freeze([
   { id: "warden-my-attendance", permissionKey: "staff-attendance", label: "My Attendance", route: "/warden-dashboard/my-attendance", section: "My Workspace", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "warden-staff-leave", permissionKey: "staff-leave-management", label: "Staff Leave Management", route: "/warden-dashboard/my-leaves", section: "My Workspace", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
   { id: "warden-holidays", permissionKey: "holiday-management", label: "Holidays", route: "/warden-dashboard/holidays", section: "My Workspace", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
+  { id: "warden-academic-calendar", permissionKey: "academic-calendar", label: "Academic Calendar", route: "/warden-dashboard/academic-calendar", section: "My Workspace", availableActions: [ACTIONS.VIEW] },
   { id: "warden-reimbursements", permissionKey: "reimbursement", label: "Reimbursements", route: "/warden-dashboard/expenses", section: "My Workspace", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE] },
   { id: "warden-profile", permissionKey: "profile", label: "Profile", route: "/warden-dashboard/profile", section: "Account", legacyPermissionKeys: ["my-profile"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "warden-settings", permissionKey: "settings", label: "Settings", route: "/warden-dashboard/settings", section: "Account", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
@@ -175,6 +177,7 @@ export const ACCOUNTANT_SIDEBAR_NAVIGATION = Object.freeze([
   { id: "accountant-my-attendance", permissionKey: "staff-attendance", label: "My Attendance", route: "/accountant-dashboard/my-attendance", section: "Account", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "accountant-staff-leave", permissionKey: "staff-leave-management", label: "Staff Leave", route: "/accountant-dashboard/leave", section: "Account", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
   { id: "accountant-holidays", permissionKey: "holiday-management", label: "Holidays", route: "/accountant-dashboard/holidays", section: "Account", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
+  { id: "accountant-academic-calendar", permissionKey: "academic-calendar", label: "Academic Calendar", route: "/accountant-dashboard/academic-calendar", section: "Account", availableActions: [ACTIONS.VIEW] },
   { id: "accountant-profile", permissionKey: "profile", label: "My Profile", route: "/accountant-dashboard/profile", section: "Account", legacyPermissionKeys: ["my-profile"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "accountant-settings", permissionKey: "settings", label: "Settings", route: "/accountant-dashboard/settings", section: "Account", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
 ]);
@@ -192,6 +195,7 @@ export const EXAMINATION_CELL_SIDEBAR_NAVIGATION = Object.freeze([
   { id: "exam-cell-certificates", permissionKey: "certificates", label: "Certificates", route: "/exam-cell-dashboard/certificates", section: "Student Operations", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
   { id: "exam-cell-promotions", permissionKey: "promotion", label: "Promotions", route: "/exam-cell-dashboard/promotions", section: "Student Operations", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
   { id: "exam-cell-holiday-management", permissionKey: "holiday-management", label: "Holiday Management", route: "/exam-cell-dashboard/holidays", section: "Student Operations", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
+  { id: "exam-cell-academic-calendar", permissionKey: "academic-calendar", label: "Academic Calendar", route: "/exam-cell-dashboard/academic-calendar", section: "Student Operations", availableActions: [ACTIONS.VIEW] },
   { id: "exam-cell-profile", permissionKey: "profile", label: "My Profile", route: "/exam-cell-dashboard/profile", section: "Reports & Account", legacyPermissionKeys: ["my-profile"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "exam-cell-settings", permissionKey: "settings", label: "Settings", route: "/exam-cell-dashboard/settings", section: "Reports & Account", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
 ]);
@@ -210,6 +214,7 @@ export const DRIVER_SIDEBAR_NAVIGATION = Object.freeze([
   { id: "driver-my-payslips", permissionKey: "payroll", label: "My Payslips", section: "My Workspace", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "driver-trip-reports", permissionKey: "reports-analytics", label: "Trip Reports", section: "My Workspace", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "driver-holidays", permissionKey: "holiday-management", label: "Holidays", section: "My Workspace", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
+  { id: "driver-academic-calendar", permissionKey: "academic-calendar", label: "Academic Calendar", section: "My Workspace", availableActions: [ACTIONS.VIEW] },
   { id: "driver-profile", permissionKey: "profile", label: "Driver Profile", section: "Account", legacyPermissionKeys: ["my-profile"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "driver-settings", permissionKey: "settings", label: "Settings", section: "Account", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
 ]);
@@ -229,6 +234,7 @@ export const INVENTORY_MANAGER_SIDEBAR_NAVIGATION = Object.freeze([
   { id: "inventory-reports", permissionKey: "inventory-management", label: "Reports", section: "Inventory Portal", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "inventory-leave-management", permissionKey: "staff-leave-management", label: "Leave Management", section: "Inventory Portal", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "inventory-my-payslips", permissionKey: "payroll", label: "My Payslips", section: "Inventory Portal", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
+  { id: "inventory-academic-calendar", permissionKey: "academic-calendar", label: "Academic Calendar", route: "/inventory-dashboard/academic-calendar", section: "Inventory Portal", availableActions: [ACTIONS.VIEW] },
   { id: "inventory-notifications", permissionKey: "dashboard", label: "Notifications", section: "Inventory Portal", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "inventory-profile", permissionKey: "profile", label: "Profile", section: "Inventory Portal", legacyPermissionKeys: ["my-profile"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "inventory-settings", permissionKey: "settings", label: "Settings", section: "Inventory Portal", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
@@ -242,6 +248,7 @@ export const RECEPTIONIST_SIDEBAR_NAVIGATION = Object.freeze([
   { id: "receptionist-leave-management", permissionKey: "staff-leave-management", screenKey: "staff-leave", label: "Leave Management", route: "/non-teaching-dashboard/leave", section: "My Workplace", legacyPermissionKeys: ["staff-leave-management"], availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] },
   { id: "receptionist-my-tasks", permissionKey: "dashboard", label: "My Tasks", route: "/non-teaching-dashboard/tasks", section: "My Workplace", legacyPermissionKeys: ["dashboard"], availableActions: [ACTIONS.VIEW, ACTIONS.EDIT] },
   { id: "receptionist-payslips", permissionKey: "payroll", label: "Salary & Payslips", route: "/non-teaching-dashboard/payslip", section: "My Workplace", legacyPermissionKeys: ["payroll"], availableActions: [ACTIONS.VIEW] },
+  { id: "receptionist-academic-calendar", permissionKey: "academic-calendar", label: "Academic Calendar", route: "/non-teaching-dashboard/academic-calendar", section: "My Workplace", availableActions: [ACTIONS.VIEW] },
   { id: "receptionist-announcements", permissionKey: "reports-analytics", label: "Announcements", route: "/non-teaching-dashboard/announcements", section: "My Workplace", legacyPermissionKeys: ["reports-analytics"], availableActions: [ACTIONS.VIEW] },
   { id: "receptionist-department-portal", permissionKey: "department-designation", label: "Department Portal", route: "/non-teaching-dashboard/department", section: "Operations & Help", legacyPermissionKeys: ["department-designation"], availableActions: [ACTIONS.VIEW] },
   { id: "receptionist-help-support", permissionKey: "settings", label: "Help & Support", route: "/non-teaching-dashboard/support", section: "Operations & Help", legacyPermissionKeys: ["settings"], availableActions: [ACTIONS.VIEW] },
@@ -264,6 +271,7 @@ export const CANTEEN_MANAGER_SIDEBAR_NAVIGATION = Object.freeze([
   { id: "canteen-manager-leave", permissionKey: "staff-leave-management", label: "Staff Leave", route: "/canteen-manager/leave", section: "HR & Self Service", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
   { id: "canteen-manager-reimbursements", permissionKey: "reimbursement", label: "Reimbursements", route: "/canteen-manager/reimbursements", section: "HR & Self Service", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE] },
   { id: "canteen-manager-holidays", permissionKey: "holiday-management", label: "Holidays", route: "/canteen-manager/holidays", section: "HR & Self Service", availableActions: [ACTIONS.VIEW] },
+  { id: "canteen-manager-academic-calendar", permissionKey: "academic-calendar", label: "Academic Calendar", route: "/canteen-manager/academic-calendar", section: "HR & Self Service", availableActions: [ACTIONS.VIEW] },
 ]);
 
 export const CANTEEN_ADMIN_SIDEBAR_NAVIGATION = CANTEEN_MANAGER_SIDEBAR_NAVIGATION;
@@ -278,6 +286,7 @@ export const CASHIER_SIDEBAR_NAVIGATION = Object.freeze([
   { id: "cashier-leave", permissionKey: "staff-leave-management", label: "Staff Leave", route: "/cashier-dashboard/leave", section: "HR & Self Service", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
   { id: "cashier-reimbursements", permissionKey: "reimbursement", label: "Reimbursements", route: "/cashier-dashboard/reimbursements", section: "HR & Self Service", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE] },
   { id: "cashier-holidays", permissionKey: "holiday-management", label: "Holidays", route: "/cashier-dashboard/holidays", section: "HR & Self Service", availableActions: [ACTIONS.VIEW] },
+  { id: "cashier-academic-calendar", permissionKey: "academic-calendar", label: "Academic Calendar", route: "/cashier-dashboard/academic-calendar", section: "HR & Self Service", availableActions: [ACTIONS.VIEW] },
   { id: "cashier-settings", permissionKey: "settings", label: "Settings", route: "/cashier-dashboard/settings", section: "Administration", availableActions: [ACTIONS.VIEW, ACTIONS.EDIT] },
 ]);
 
@@ -292,6 +301,7 @@ export const CANTEEN_STAFF_SIDEBAR_NAVIGATION = Object.freeze([
   { id: "canteen-staff-leave", permissionKey: "staff-leave-management", label: "Leave Management", route: "/canteen-staff-dashboard/leave", section: "Workplace & HR", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT] },
   { id: "canteen-staff-reimbursement", permissionKey: "reimbursement", label: "Reimbursement", route: "/canteen-staff-dashboard/reimbursement", section: "Workplace & HR", availableActions: [ACTIONS.VIEW, ACTIONS.CREATE] },
   { id: "canteen-staff-holidays", permissionKey: "holiday-management", label: "Holidays", route: "/canteen-staff-dashboard/holidays", section: "Workplace & HR", availableActions: [ACTIONS.VIEW] },
+  { id: "canteen-staff-academic-calendar", permissionKey: "academic-calendar", label: "Academic Calendar", route: "/canteen-staff-dashboard/academic-calendar", section: "Workplace & HR", availableActions: [ACTIONS.VIEW] },
   { id: "canteen-staff-profile", permissionKey: "profile", label: "My Profile", route: "/canteen-staff-dashboard/profile", section: "Account", legacyPermissionKeys: ["my-profile"], availableActions: [ACTIONS.VIEW, ACTIONS.EDIT] },
   { id: "canteen-staff-settings", permissionKey: "settings", label: "Settings", route: "/canteen-staff-dashboard/settings", section: "Account", availableActions: [ACTIONS.VIEW, ACTIONS.EDIT] },
 ]);

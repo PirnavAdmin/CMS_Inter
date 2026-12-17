@@ -16,6 +16,7 @@ const FacultyMyAttendance = lazy(() => import('@/modules/faculty/pages/FacultyMy
 const FacultyLeave = lazy(() => import('@/modules/faculty/pages/FacultyLeave.jsx'));
 const FacultyReimbursement = lazy(() => import('@/modules/faculty/pages/FacultyReimbursement.jsx'));
 const FacultyHolidays = lazy(() => import('@/modules/faculty/pages/FacultyHolidays.jsx'));
+const StaffPortalAcademicCalendar = lazy(() => import('@/shared/components/ReadOnlyAcademicCalendar/StaffPortalAcademicCalendar.jsx'));
 const FacultySettings = lazy(() => import('@/modules/faculty/pages/FacultySettings.jsx'));
 
 const ROUTE_HEADERS = [
@@ -26,6 +27,7 @@ const ROUTE_HEADERS = [
   { prefix: '/cashier-dashboard/leave', title: 'Staff Leave', subtitle: 'Apply for leave, check balances and track approvals' },
   { prefix: '/cashier-dashboard/reimbursements', title: 'Reimbursements', subtitle: 'Submit expense claims and track reimbursement payouts' },
   { prefix: '/cashier-dashboard/holidays', title: 'Holidays', subtitle: 'View published academic and institutional holidays' },
+  { prefix: '/cashier-dashboard/academic-calendar', title: 'Academic Calendar', subtitle: 'View published campus events, staff schedules, and holidays' },
   { prefix: '/cashier-dashboard/profile', title: 'My Profile', subtitle: 'View and manage your staff profile and documents' },
   { prefix: '/cashier-dashboard/settings', title: 'Settings', subtitle: 'Manage your account, profile settings, and password.' },
 ];
@@ -131,6 +133,10 @@ export default function CashierPortalRoutes() {
                     <FacultyHolidays />
                   </FacultyProvider>
                 }
+              />
+              <Route
+                path="academic-calendar"
+                element={<StaffPortalAcademicCalendar />}
               />
               <Route
                 path="settings"

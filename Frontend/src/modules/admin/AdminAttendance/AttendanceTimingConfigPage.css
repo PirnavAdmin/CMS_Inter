@@ -549,6 +549,143 @@
   .attendance-module .att-student-tabs-row .attendance-view-tabs { height: auto; flex-wrap: wrap; }
   .attendance-module .att-student-tabs-row .attendance-view-tabs button { flex: 1 1 auto; }
 }
+.attendance-module .att-student-monthly-filter-card .att-month-picker,
+.attendance-module .att-staff-monthly-filter-card .att-month-picker {
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 12px;
+  color: var(--cms-text);
+}
+.attendance-module .att-student-monthly-filter-card .att-student-attendance-actions,
+.attendance-module .att-staff-monthly-filter-card .att-student-attendance-actions {
+  grid-template-columns: minmax(180px, 1fr) max-content;
+}
+.attendance-module .att-student-monthly-filter-card .att-monthly-export-btn,
+.attendance-module .att-staff-attendance-filter-card .att-staff-soft-btn {
+  background: color-mix(in srgb, var(--cms-primary) 52%, var(--cms-surface));
+  border-color: color-mix(in srgb, var(--cms-primary) 52%, var(--cms-surface));
+  color: #ffffff;
+}
+.attendance-module .att-student-monthly-filter-card .att-monthly-export-btn:hover:not(:disabled),
+.attendance-module .att-staff-attendance-filter-card .att-staff-soft-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cms-primary) 68%, var(--cms-surface));
+  border-color: color-mix(in srgb, var(--cms-primary) 68%, var(--cms-surface));
+}
+.attendance-module .att-student-defaulters-filter-card .att-student-attendance-actions {
+  grid-template-columns: 1fr;
+}
+.attendance-module .att-staff-attendance-filter-card .att-student-attendance-filter-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.attendance-module .att-staff-attendance-filter-card .att-staff-relocated-filters {
+  display: contents;
+}
+@media (max-width: 960px) {
+  .attendance-module .att-staff-attendance-filter-card .att-student-attendance-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.att-staff-tabs.att-staff-header-tabs {
+  margin-bottom: 0;
+  padding: 4px;
+  border-radius: 999px;
+  gap: 4px;
+}
+.att-staff-tabs.att-staff-header-tabs .att-staff-tab {
+  border-radius: 999px;
+  padding: 8px 16px;
+}
+.attendance-module .att-staff-unified-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--cms-border);
+  min-width: 0;
+}
+.attendance-module .att-staff-unified-card.is-regularize-only .att-staff-unified-nav {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.attendance-module .att-staff-unified-nav .attendance-view-section {
+  min-width: 0;
+}
+.attendance-module .att-staff-unified-nav .attendance-view-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 24px;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.attendance-module .att-staff-unified-nav .attendance-view-tabs button {
+  padding: 8px 2px 10px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--cms-muted);
+  font-weight: 600;
+  box-shadow: none;
+  transition: color 0.18s ease, border-color 0.18s ease;
+}
+.attendance-module .att-staff-unified-nav .attendance-view-tabs button:hover:not(.active) {
+  color: var(--cms-text);
+  background: transparent;
+}
+.attendance-module .att-staff-unified-nav .attendance-view-tabs button:focus-visible {
+  outline: 2px solid var(--cms-primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.attendance-module .att-staff-unified-nav .attendance-view-tabs button.active {
+  color: var(--cms-primary);
+  border-bottom-color: var(--cms-primary);
+  background: transparent;
+  box-shadow: none;
+}
+.attendance-module .att-staff-unified-nav .attendance-import-trigger {
+  flex: 0 0 auto;
+  min-height: 40px;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .attendance-module .att-staff-unified-nav {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .attendance-module .att-staff-unified-nav .attendance-view-tabs {
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .attendance-module .att-staff-unified-nav .attendance-import-trigger {
+    margin-left: auto;
+  }
+}
+@media (max-width: 760px) {
+  .attendance-module .att-student-monthly-filter-card .att-student-attendance-actions,
+  .attendance-module .att-staff-monthly-filter-card .att-student-attendance-actions {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+  .attendance-module .att-student-monthly-filter-card .att-student-attendance-actions .att-student-top-search,
+  .attendance-module .att-staff-monthly-filter-card .att-student-attendance-actions .att-student-top-search,
+  .attendance-module .att-student-defaulters-filter-card .att-student-attendance-actions .att-student-top-search {
+    grid-column: auto;
+  }
+  .attendance-module .att-student-defaulters-filter-card .att-student-attendance-actions {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 520px) {
+  .attendance-module .att-student-monthly-filter-card .att-student-attendance-actions,
+  .attendance-module .att-staff-monthly-filter-card .att-student-attendance-actions {
+    grid-template-columns: 1fr;
+  }
+}
 
 /* Compact Student Monthly Attendance header without a search divider. */
 .attendance-module .att-month-card:has(.att-month-hd) {

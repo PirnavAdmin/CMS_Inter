@@ -37,25 +37,9 @@ export default function ParentDocumentsPage() {
   const initialModalOpen = searchParams.get("action") === "request";
   const [requestModalOpen, setRequestModalOpen] = useState(initialModalOpen);
 
-  const getInitialDocDraft = () => {
-    if (typeof window === "undefined") return { docType: "", docPurpose: "" };
-    try {
-      const stored = window.sessionStorage.getItem("cms-parent-doc-draft");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        return {
-          docType: parsed.docType || "",
-          docPurpose: parsed.docPurpose || "",
-        };
-      }
-    } catch {}
-    return { docType: "", docPurpose: "" };
-  };
-
-  const initialDraft = getInitialDocDraft();
   const [availableTemplateTypes, setAvailableTemplateTypes] = useState([]);
-  const [docType, setDocType] = useState(initialDraft.docType);
-  const [docPurpose, setDocPurpose] = useState(initialDraft.docPurpose);
+  const [docType, setDocType] = useState("");
+  const [docPurpose, setDocPurpose] = useState("");
   const [toastMessage, setToastMessage] = useState("");
 
   const handleOpenRequestModal = () => {
@@ -80,15 +64,6 @@ export default function ParentDocumentsPage() {
     const isRequest = searchParams.get("action") === "request";
     setRequestModalOpen(isRequest);
   }, [searchParams]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      if (requestModalOpen) {
-        window.sessionStorage.setItem("cms-parent-doc-draft", JSON.stringify({ docType, docPurpose }));
-      }
-    } catch {}
-  }, [requestModalOpen, docType, docPurpose]);
 
   const handleSelectChild = (id) => {
     setActiveChildId(id);
@@ -247,9 +222,6 @@ export default function ParentDocumentsPage() {
       setToastMessage(`Request for ${docType} submitted successfully to Administration/Examination Cell!`);
       handleCloseRequestModal();
       setDocPurpose("");
-      try {
-        window.sessionStorage.removeItem("cms-parent-doc-draft");
-      } catch {}
       await loadDocuments(false);
     } catch (err) {
       const msg = err?.response?.data?.message || err?.message || "Failed to submit request.";

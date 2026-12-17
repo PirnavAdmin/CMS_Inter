@@ -41,11 +41,14 @@ export const reportService = {
   },
 
   exportReport: async (reportType, format = 'csv', filters = {}) => {
-    const response = await apiClient.get(API_ENDPOINTS.REPORTS.EXPORT, {
+    const params = {
       ...filters,
       reportType,
-      format
-    });
+      format,
+      outletId: filters.outlet && filters.outlet !== 'ALL' ? Number(filters.outlet) : undefined
+    };
+    delete params.outlet;
+    const response = await apiClient.get(API_ENDPOINTS.REPORTS.EXPORT, params);
     return normalizeReportPayload(response?.data ?? response);
   }
 };

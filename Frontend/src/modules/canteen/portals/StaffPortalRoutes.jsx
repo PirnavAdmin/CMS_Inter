@@ -22,6 +22,7 @@ import {
   StaffSettingsPage,
 } from '../modules/canteen-staff';
 
+import StaffPortalAcademicCalendar from '@/shared/components/ReadOnlyAcademicCalendar/StaffPortalAcademicCalendar.jsx';
 const MenuListPage = lazy(() => import('../modules/admin/menu/pages/MenuListPage'));
 
 export default function StaffPortalRoutes() {
@@ -50,6 +51,7 @@ export default function StaffPortalRoutes() {
           <Route path="leave" element={<StaffLeavePage />} />
           <Route path="reimbursement" element={<StaffReimbursementPage />} />
           <Route path="holidays" element={<StaffHolidaysPage />} />
+          <Route path="academic-calendar" element={<StaffPortalAcademicCalendar />} />
           <Route path="profile" element={<StaffProfilePage />} />
           <Route path="settings" element={<StaffSettingsPage />} />
           <Route path="*" element={<Navigate to="/canteen-staff-dashboard" replace />} />

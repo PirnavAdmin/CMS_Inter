@@ -11,6 +11,7 @@ import { StockMovementModal } from '../components/StockMovementModal';
 import { StockLedgerTable } from '../components/StockLedgerTable';
 import { PurchaseOrdersTable } from '../components/PurchaseOrdersTable';
 import { PurchaseOrderModal } from '../components/PurchaseOrderModal';
+import { ReceivePurchaseOrderModal } from '../components/ReceivePurchaseOrderModal';
 import { SuppliersTable } from '../components/SuppliersTable';
 import { SupplierModal } from '../components/SupplierModal';
 import { InventoryItemModal } from '../components/InventoryItemModal';
@@ -88,6 +89,7 @@ export const InventoryPage = () => {
     recordMovement,
     createPO,
     updatePOStatus,
+    receivePO,
     createSupplier,
     updateSupplier,
     deleteSupplier,
@@ -247,19 +249,12 @@ export const InventoryPage = () => {
   }, [suppliers, searchTerm]);
 
   const filteredKitchenRequests = useMemo(() => {
-    // Only show requests which are NOT accepted or issued (exclude issued, dispatched, approved, accepted, received, completed)
-    const base = (kitchenRequests || []).filter(r => {
-      const s = String(r.status || 'Pending Review').toLowerCase();
-      const isIssued = s.includes('issued') || s.includes('dispatch') || s.includes('approved') || s.includes('accept');
-      const isReceived = s.includes('received') || s.includes('fulfilled') || s.includes('completed');
-      return !isIssued && !isReceived;
-    });
-
+    const base = kitchenRequests || [];
     if (!searchTerm || !searchTerm.trim()) return base;
     const q = searchTerm.trim().toLowerCase();
     return base.filter(r =>
       (r.itemName || r.ingredientName || '').toLowerCase().includes(q) ||
-      (r.requestId || r.id || '').toLowerCase().includes(q) ||
+      String(r.requestId || r.id || '').toLowerCase().includes(q) ||
       (r.outletName || '').toLowerCase().includes(q)
     );
   }, [kitchenRequests, searchTerm]);
@@ -302,6 +297,7 @@ export const InventoryPage = () => {
   const [approveModal, setApproveModal] = useState({ isOpen: false, request: null });
   const [rejectModal, setRejectModal] = useState({ isOpen: false, request: null });
   const [isPOModalOpen, setIsPOModalOpen] = useState(false);
+  const [receivingPO, setReceivingPO] = useState(null);
   const [isSupplierModalOpen, setIsSupplierModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState(null);
   const [supplierToDelete, setSupplierToDelete] = useState(null);
@@ -826,6 +822,7 @@ export const InventoryPage = () => {
           loading={loading}
           actionLoadingId={actionLoadingId}
           onUpdateStatus={handleUpdatePOStatus}
+          onOpenReceive={(po) => setReceivingPO(po)}
           footer={
             <Pagination
               currentPage={posPage}
@@ -937,6 +934,21 @@ export const InventoryPage = () => {
         defaultOutletId={isWarehouseView ? 'CENTRAL' : (Number(inventoryScope) || (outlets[0]?.outletId || outlets[0]?.id || 1))}
         loading={modalLoading}
         onCreatePO={handleCreatePO}
+      />
+
+      <ReceivePurchaseOrderModal
+        isOpen={Boolean(receivingPO)}
+        onClose={() => !modalLoading && setReceivingPO(null)}
+        purchaseOrder={receivingPO}
+        loading={modalLoading}
+        onConfirmReceive={async (id, payload) => {
+          try {
+            setModalLoading(true);
+            await receivePO(id, payload);
+          } finally {
+            setModalLoading(false);
+          }
+        }}
       />
 
       <SupplierModal

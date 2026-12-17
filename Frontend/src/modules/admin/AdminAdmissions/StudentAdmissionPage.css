@@ -350,6 +350,23 @@
   font-weight: 650;
 }
 
+.cms-preview-item-guardian strong {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.cms-admission-char-count {
+  display: block;
+  margin-top: 4px;
+  color: var(--cms-muted);
+  font-size: 11px;
+  text-align: right;
+}
+
 .cms-preview-item.is-missing strong,
 .cms-preview-item small {
   color: var(--cms-red);

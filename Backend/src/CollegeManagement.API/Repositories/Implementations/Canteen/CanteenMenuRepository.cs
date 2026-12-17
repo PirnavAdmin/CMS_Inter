@@ -300,14 +300,23 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                 item.ExtraCapacityToday = 0;
                 if (item.Availability == "SoldOut") item.Availability = "Available";
                 item.LastResetDate = todayIst;
+                await _dbContext.SaveChangesAsync();
             }
 
-            item.RemainingCapacity = Math.Max(0, item.RemainingCapacity - quantity);
-            item.HistoricalOrderCount += quantity;
-            if (item.RemainingCapacity <= 0) item.Availability = "SoldOut";
-            item.UpdatedAt = DateTime.UtcNow;
+            var rows = await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $@"UPDATE CanteenMenuItems
+                   SET RemainingCapacity = RemainingCapacity - {quantity},
+                       HistoricalOrderCount = HistoricalOrderCount + {quantity},
+                       Availability = CASE WHEN RemainingCapacity - {quantity} <= 0 THEN 'SoldOut' ELSE Availability END,
+                       UpdatedAt = {DateTime.UtcNow}
+                   WHERE MenuItemId = {menuItemId} AND RemainingCapacity >= {quantity}");
 
-            await _dbContext.SaveChangesAsync();
+            if (rows <= 0)
+            {
+                throw new InvalidOperationException($"Insufficient remaining capacity for '{item.Name}'.");
+            }
+
+            await _dbContext.Entry(item).ReloadAsync();
             return true;
         }
 
@@ -346,6 +355,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             }
 
             var items = await query.ToListAsync();
+            if (items.Count == 0) return 0;
             foreach (var item in items)
             {
                 item.RemainingCapacity = item.DailyCapacity;

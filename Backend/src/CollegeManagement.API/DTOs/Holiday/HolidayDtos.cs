@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 
 namespace CollegeManagement.API.DTOs.Holiday
@@ -87,5 +88,58 @@ namespace CollegeManagement.API.DTOs.Holiday
         public string? Status { get; set; } // "All", "Active", "Completed", "Inactive"
         public int Page { get; set; } = 1;
         public int PageSize { get; set; } = 10;
+    }
+
+    public class FetchPublicHolidaysRequest
+    {
+        public string CountryCode { get; set; } = "IN";
+        public string? State { get; set; }
+        public int? Year { get; set; }
+        public DateOnly? StartDate { get; set; }
+        public DateOnly? EndDate { get; set; }
+        public int? CampusId { get; set; }
+        public int? AcademicYearId { get; set; }
+        public int? BoardId { get; set; }
+    }
+
+    public class PublicHolidayPreviewDto
+    {
+        public string HolidayName { get; set; } = string.Empty;
+        public string HolidayType { get; set; } = "National Holiday";
+        public DateOnly StartDate { get; set; }
+        public string? Description { get; set; }
+        public bool IsDuplicate { get; set; }
+        public string Source { get; set; } = "Google Calendar";
+        public string CountryCode { get; set; } = "IN";
+        public string? State { get; set; }
+    }
+
+    public class PublicHolidayImportItemDto
+    {
+        [Required]
+        [MaxLength(150)]
+        public string HolidayName { get; set; } = string.Empty;
+        [MaxLength(50)]
+        public string HolidayType { get; set; } = "National Holiday";
+        [Required]
+        public DateOnly StartDate { get; set; }
+        [MaxLength(500)]
+        public string? Description { get; set; }
+    }
+
+    public class BulkImportPublicHolidaysRequest
+    {
+        public int? CampusId { get; set; }
+        public int? AcademicYearId { get; set; }
+        public int? BoardId { get; set; }
+        public string AppliesTo { get; set; } = "All Students & Staff";
+        public List<PublicHolidayImportItemDto> Holidays { get; set; } = new();
+    }
+
+    public class BulkImportPublicHolidaysResponse
+    {
+        public int ImportedCount { get; set; }
+        public int SkippedDuplicatesCount { get; set; }
+        public string Message { get; set; } = string.Empty;
     }
 }

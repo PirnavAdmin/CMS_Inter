@@ -207,15 +207,15 @@ namespace CollegeManagement.API.Services.Implementations
 
         #region Section Results & Details
 
-        public async Task<SectionResultDetailDto?> GetSectionResultDetailAsync(int sectionId, int examId)
+        public async Task<SectionResultDetailDto?> GetSectionResultDetailAsync(int sectionId, int examId, int? campusId = null)
         {
-            var cacheKey = $"results_sec_{sectionId}_{examId}";
+            var cacheKey = $"results_sec_{sectionId}_{examId}_{campusId ?? 0}";
             if (_cache.TryGetValue(cacheKey, out SectionResultDetailDto? cachedDetail) && cachedDetail != null)
             {
                 return cachedDetail;
             }
 
-            var detail = await _resultRepository.GetSectionResultDetailAsync(sectionId, examId);
+            var detail = await _resultRepository.GetSectionResultDetailAsync(sectionId, examId, campusId);
             if (detail != null)
             {
                 SetCache(cacheKey, detail, TimeSpan.FromMinutes(10));

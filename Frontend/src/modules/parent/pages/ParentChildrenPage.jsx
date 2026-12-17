@@ -5,6 +5,7 @@ import { Users, GraduationCap, Calendar, CheckCircle2, ChevronRight, Award, Book
 import ParentLayout from "../components/ParentLayout.jsx";
 import { useParentPortal } from "../context/ParentPortalContext.jsx";
 import { Modal } from "@/shared/components/Ui.jsx";
+import { isPlaceholderStudentPhoto } from "@/api/parentApi.js";
 import "../ParentDashboard.css";
 
 export const getStudentInitials = (name) => {
@@ -38,7 +39,7 @@ export const resolveChildAvatar = (childObj) => {
   const color = getStudentAvatarColor(childObj.id || childObj.studentId, name);
   const dataUrl = generateAvatarDataUrl(initials, color);
   const raw = childObj.avatar || childObj.photoUrl || childObj.photo;
-  if (!raw || String(raw).includes("4675fbcbaa014725ac946bad5121f55b.png") || String(raw).includes("ui-avatars.com")) {
+  if (isPlaceholderStudentPhoto(raw) || String(raw).includes("ui-avatars.com")) {
     return dataUrl;
   }
   return raw;

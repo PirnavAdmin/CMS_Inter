@@ -223,13 +223,15 @@ namespace CollegeManagement.API.Repositories.Implementations
                         TheoryMarks = (decimal)(m.TheoryMarks ?? 0m),
                         TotalMarks = (decimal)(m.TotalMarks ?? 0m),
                         ObtainedMarks = (decimal)(m.TotalMarks ?? 0m),
-                        MaxMarks = (decimal)(m.SubjectMaxMarks ?? 100m)
+                        MaxMarks = (decimal)(m.SubjectMaxMarks ?? 100m),
+                        PassingMarks = (decimal)(m.PassingMarks ?? 35m),
+                        IsAbsent = Convert.ToBoolean(m.IsAbsent ?? 0)
                     }).ToList();
 
                     decimal grandTotal = subjects.Sum(s => s.TotalMarks ?? 0m);
                     decimal maxPossible = subjects.Sum(s => s.MaxMarks);
                     decimal percentage = maxPossible > 0 ? Math.Round((grandTotal / maxPossible) * 100m, 2) : 0m;
-                    bool hasFail = subjects.Any(s => (s.TotalMarks ?? 0m) < 35m);
+                    bool hasFail = subjects.Any(s => s.IsAbsent || (s.TotalMarks ?? 0m) < s.PassingMarks);
 
                     return new SectionStudentResultDto
                     {
@@ -241,7 +243,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                         LevelId = (int)(first.LevelId ?? 1),
                         GroupId = (int)(first.GroupId ?? 1),
                         GroupName = header.GroupName,
-                        ProgramId = header.ProgramName,
+                        ProgramId = !string.IsNullOrWhiteSpace(header.ProgramId) && header.ProgramId != "0" ? header.ProgramId : header.ProgramName,
                         ProgramName = header.ProgramName,
                         SectionId = sectionId,
                         SectionName = header.SectionName,
@@ -305,7 +307,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                     {
                         Id = (int)s.Id,
                         Name = (string)(s.Name ?? string.Empty),
-                        InChargeId = (int)(s.InChargeId ?? 1),
+                        InChargeId = s.InChargeId != null ? (int?)Convert.ToInt32(s.InChargeId) : null,
                         InChargeName = (string)(s.InChargeName ?? "—"),
                         Count = (int)(s.Count ?? 0),
                         Passed = (int)(s.Passed ?? 0),

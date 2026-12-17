@@ -217,7 +217,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
         private readonly ILogger<CanteenMediaStorageService> _logger;
         private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
-            ".jpg", ".jpeg", ".png", ".webp", ".jfif", ".avif", ".svg"
+            ".jpg", ".jpeg", ".png", ".webp", ".jfif", ".avif"
         };
         private const long MaxFileSizeInBytes = 10 * 1024 * 1024; // 10 MB
 

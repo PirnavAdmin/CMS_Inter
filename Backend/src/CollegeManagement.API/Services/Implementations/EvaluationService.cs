@@ -412,8 +412,9 @@ namespace CollegeManagement.API.Services.Implementations
                 };
             }).ToList();
 
+            var resolvedCampusId = (dto.CampusId.HasValue && dto.CampusId.Value > 0) ? dto.CampusId.Value : (int?)null;
             var json = System.Text.Json.JsonSerializer.Serialize(itemsToUpsert);
-            var count = await _evaluationRepository.BulkUpsertMarksAsync(json, dto.FacultyId, null);
+            var count = await _evaluationRepository.BulkUpsertMarksAsync(json, dto.FacultyId, resolvedCampusId);
             return count >= 0;
         }
 

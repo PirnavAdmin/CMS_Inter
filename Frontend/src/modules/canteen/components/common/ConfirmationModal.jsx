@@ -20,7 +20,7 @@ export const ConfirmationModal = ({
   let iconBg = variant === 'danger' ? 'var(--color-danger-bg)' : variant === 'warning' ? 'var(--color-warning-bg)' : 'var(--color-primary-light)';
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={title} maxWidth="480px">
+    <Modal isOpen={isOpen} onClose={onClose} title={title} maxWidth="480px" respectNavbar>
       <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-start', marginBottom: '24px' }}>
         <div style={{
           width: '42px',

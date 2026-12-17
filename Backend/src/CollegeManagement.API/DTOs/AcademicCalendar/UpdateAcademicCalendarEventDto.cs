@@ -47,5 +47,18 @@ namespace CollegeManagement.API.DTOs.AcademicCalendar
 
         [StringLength(200)]
         public string? Location { get; set; }
+
+        [StringLength(20)]
+        public string? Audience { get; set; } // 'Student', 'Staff', 'Both'
+
+        [StringLength(20)]
+        public string? ApplicableTo { get; set; } // Optional frontend alias for Audience
+
+        [StringLength(30)]
+        public string? StaffType { get; set; } // 'All Staff', 'Teaching Staff', 'Non-Teaching Staff'
+
+        public string? EffectiveAudience => !string.IsNullOrWhiteSpace(Audience)
+            ? Audience
+            : (!string.IsNullOrWhiteSpace(ApplicableTo) ? ApplicableTo : null);
     }
 }

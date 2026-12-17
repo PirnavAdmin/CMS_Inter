@@ -100,6 +100,10 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 {
                     throw new KeyNotFoundException($"Menu item {itemDto.MenuItemId} not found.");
                 }
+                if (menuItem.OutletId != dto.OutletId)
+                {
+                    throw new InvalidOperationException($"Menu item '{menuItem.Name}' does not belong to the selected outlet.");
+                }
 
                 if (menuItem.Outlet != null && !string.IsNullOrWhiteSpace(menuItem.Outlet.Name))
                 {
@@ -158,6 +162,10 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 decimal configuredFee = settings?.OrderRules?.PackagingFee ?? 5.0m;
                 if (dto.PackagingFee.HasValue)
                 {
+                    if (dto.PackagingFee.Value < 0)
+                    {
+                        throw new InvalidOperationException("Packaging fee cannot be negative.");
+                    }
                     packagingFee = dto.PackagingFee.Value;
                 }
                 else
@@ -190,8 +198,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
 
             bool isCashierOrAdmin = string.Equals(dto.CustomerRole, "Admin", StringComparison.OrdinalIgnoreCase) ||
                                     string.Equals(dto.CustomerRole, "Cashier", StringComparison.OrdinalIgnoreCase) ||
-                                    string.Equals(dto.CustomerRole, "Staff", StringComparison.OrdinalIgnoreCase) ||
-                                    string.Equals(dto.Status, "Accepted", StringComparison.OrdinalIgnoreCase);
+                                    string.Equals(dto.CustomerRole, "Canteen Manager", StringComparison.OrdinalIgnoreCase);
 
             bool isCash = !string.IsNullOrWhiteSpace(dto.PaymentMethod) &&
                           (dto.PaymentMethod.Contains("Cash", StringComparison.OrdinalIgnoreCase) ||
@@ -200,18 +207,13 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             bool isUpiPendingVerification = !isCashierOrAdmin &&
                                             !string.IsNullOrWhiteSpace(dto.PaymentMethod) &&
                                             (dto.PaymentMethod.Contains("UPI", StringComparison.OrdinalIgnoreCase) ||
-                                             dto.PaymentMethod.Contains("QR", StringComparison.OrdinalIgnoreCase)) &&
-                                            (string.Equals(dto.PaymentStatus, "Pending Verification", StringComparison.OrdinalIgnoreCase) ||
-                                             string.Equals(dto.PaymentStatus, "Pending", StringComparison.OrdinalIgnoreCase) ||
-                                             dto.PaymentMethod.Contains("Pending", StringComparison.OrdinalIgnoreCase) ||
-                                             !string.IsNullOrWhiteSpace(dto.PaymentReference) ||
-                                             !string.IsNullOrWhiteSpace(dto.PaymentScreenshot));
+                                             dto.PaymentMethod.Contains("QR", StringComparison.OrdinalIgnoreCase));
 
-            string initialOrderStatus = isCashierOrAdmin ? "Accepted" : (dto.Status ?? "Placed");
+            string initialOrderStatus = isCashierOrAdmin ? "Accepted" : "Placed";
 
             string initialPaymentStatus;
             DateTime? paidAt;
-            if (isCashierOrAdmin)
+            if (isCashierOrAdmin || isWalletPayment)
             {
                 initialPaymentStatus = "Paid";
                 paidAt = now;
@@ -228,8 +230,8 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             }
             else
             {
-                initialPaymentStatus = dto.PaymentStatus ?? "Paid";
-                paidAt = now;
+                initialPaymentStatus = "Pending";
+                paidAt = null;
             }
 
             string uniqueTokenPart = $"{token}-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpper()}";

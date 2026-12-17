@@ -31,6 +31,8 @@ namespace CollegeManagement.API.DTOs.AcademicCalendar
         public int? SectionId { get; set; }
         public string? SectionName { get; set; }
         public string? Location { get; set; }
+        public string Audience { get; set; } = "Both";
+        public string? StaffType { get; set; }
 
         // Publishing & Audit
         public bool IsPublished { get; set; }

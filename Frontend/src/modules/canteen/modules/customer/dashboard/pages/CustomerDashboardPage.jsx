@@ -924,9 +924,38 @@ export const CustomerDashboardPage = () => {
                         <div style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                           Price
                         </div>
-                        <div style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-primary)' }}>
-                          ₹{Number(item.price || 0).toFixed(2)}
-                        </div>
+                        {(() => {
+                          const basePrice = Number(item.price || 0);
+                          const discount = Number(item.discountPercent || 0);
+                          if (discount > 0) {
+                            const discountedPrice = Math.round(basePrice * (1 - discount / 100) * 100) / 100;
+                            return (
+                              <div style={{ display: 'flex', alignItems: 'baseline', gap: '5px', flexWrap: 'wrap' }}>
+                                <span style={{ fontSize: '16px', fontWeight: 800, color: '#16a34a' }}>
+                                  ₹{discountedPrice.toFixed(2)}
+                                </span>
+                                <span style={{ fontSize: '11.5px', textDecoration: 'line-through', color: 'var(--text-muted)' }}>
+                                  ₹{basePrice.toFixed(2)}
+                                </span>
+                                <span style={{
+                                  fontSize: '9.5px',
+                                  fontWeight: 700,
+                                  color: '#dc2626',
+                                  backgroundColor: '#fee2e2',
+                                  padding: '1px 4px',
+                                  borderRadius: '3px'
+                                }}>
+                                  -{discount}%
+                                </span>
+                              </div>
+                            );
+                          }
+                          return (
+                            <div style={{ fontSize: '16px', fontWeight: 800, color: 'var(--text-primary)' }}>
+                              ₹{basePrice.toFixed(2)}
+                            </div>
+                          );
+                        })()}
                       </div>
 
                       {/* Action Buttons: Compact +Cart & Buy OR Out of Stock indicator */}

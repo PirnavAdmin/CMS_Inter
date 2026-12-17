@@ -1,3 +1,4 @@
+import React from 'react';
 import NotificationBell from '@/components/common/NotificationBell.jsx';
 import WalletBalanceBadge from '@/modules/canteen/components/common/WalletBalanceBadge.jsx';
 import CampusBrandImage from "@/shared/components/CampusBrandImage.jsx";
@@ -299,6 +300,7 @@ export const parentMenu = [
       { to: "/parent-dashboard/examinations", label: "Examinations", icon: examinationIcon, moduleKey: getParentNavigationItem("/parent-dashboard/examinations")?.permissionKey || getParentNavigationItem("/parent-dashboard/examinations")?.id },
       { to: "/parent-dashboard/fees", label: "Fees & Payments", icon: feeManagementIcon, moduleKey: getParentNavigationItem("/parent-dashboard/fees")?.permissionKey || getParentNavigationItem("/parent-dashboard/fees")?.id },
       { to: "/parent-dashboard/timetable", label: "Timetable", icon: timetableIcon, moduleKey: getParentNavigationItem("/parent-dashboard/timetable")?.permissionKey || getParentNavigationItem("/parent-dashboard/timetable")?.id },
+      { to: "/parent-dashboard/academic-calendar", label: "Academic Calendar", icon: timetableIcon },
       { to: "/parent-dashboard/communication", label: "Communication", icon: marksEvaluationIcon, moduleKey: getParentNavigationItem("/parent-dashboard/communication")?.permissionKey || getParentNavigationItem("/parent-dashboard/communication")?.id },
       { to: "/parent-dashboard/announcements", label: "Announcements & Events", icon: reportsAnalyticsIcon, moduleKey: getParentNavigationItem("/parent-dashboard/announcements")?.permissionKey || getParentNavigationItem("/parent-dashboard/announcements")?.id },
       { to: "/parent-dashboard/documents", label: "Documents", icon: certificatesIcon, moduleKey: getParentNavigationItem("/parent-dashboard/documents")?.permissionKey || getParentNavigationItem("/parent-dashboard/documents")?.id },
@@ -337,6 +339,7 @@ export const wardenMenu = [
       { to: "/warden-dashboard/my-attendance", label: "My Attendance", icon: attendanceIcon, moduleKey: getHostelWardenNavigationItem("/warden-dashboard/my-attendance")?.permissionKey || getHostelWardenNavigationItem("/warden-dashboard/my-attendance")?.id },
       { to: "/warden-dashboard/my-leaves", label: "Staff Leave Management", icon: generatedSidebarIcons.staffLeave, moduleKey: getHostelWardenNavigationItem("/warden-dashboard/my-leaves")?.permissionKey || getHostelWardenNavigationItem("/warden-dashboard/my-leaves")?.id },
       { to: "/warden-dashboard/holidays", label: "Holidays", icon: holidayManagementIcon, moduleKey: getHostelWardenNavigationItem("/warden-dashboard/holidays")?.permissionKey || getHostelWardenNavigationItem("/warden-dashboard/holidays")?.id },
+      { to: "/warden-dashboard/academic-calendar", label: "Academic Calendar", icon: timetableIcon },
       { to: "/warden-dashboard/expenses", label: "Reimbursements", icon: reimbursementIcon, moduleKey: getHostelWardenNavigationItem("/warden-dashboard/expenses")?.permissionKey || getHostelWardenNavigationItem("/warden-dashboard/expenses")?.id },
     ],
   },
@@ -349,11 +352,22 @@ export const wardenMenu = [
   },
 ];
 
-export const principalMenu = menu.map((group) => (
-  group.section === "Overview"
-    ? { ...group, items: [{ ...group.items[0], to: "/principal-dashboard" }] }
-    : group
-));
+export const principalMenu = menu.map((group) => {
+  if (group.section === "Overview") {
+    return { ...group, items: [{ ...group.items[0], to: "/principal-dashboard" }] };
+  }
+  if (group.section === "Academic") {
+    return {
+      ...group,
+      items: group.items.map((item) =>
+        item.to === "/admin-dashboard/academic-calendar"
+          ? { ...item, to: "/principal-dashboard/academic-calendar" }
+          : item,
+      ),
+    };
+  }
+  return group;
+});
 
 export const examCellMenu = [
   {
@@ -384,6 +398,7 @@ export const examCellMenu = [
       { to: "/exam-cell-dashboard/certificates", label: "Certificates", icon: certificatesIcon, moduleKey: "certificates" },
       { to: "/exam-cell-dashboard/promotions", label: "Promotions", icon: promotionIcon, moduleKey: "promotion" },
       { to: "/exam-cell-dashboard/holidays", label: "Holiday Management", icon: holidayManagementIcon, moduleKey: "holiday-management" },
+      { to: "/exam-cell-dashboard/academic-calendar", label: "Academic Calendar", icon: timetableIcon },
     ],
   },
   {
@@ -471,6 +486,7 @@ const canteenManagerMenu = [
       { to: "/canteen-manager/leave", label: "Staff Leave", icon: generatedSidebarIcons.staffLeave, moduleKey: "staff-leave-management" },
       { to: "/canteen-manager/reimbursements", label: "Reimbursements", icon: reimbursementIcon, moduleKey: "reimbursement" },
       { to: "/canteen-manager/holidays", label: "Holidays", icon: holidayManagementIcon, moduleKey: "holiday-management" },
+      { to: "/canteen-manager/academic-calendar", label: "Academic Calendar", icon: timetableIcon },
     ],
   },
 ];
@@ -493,6 +509,7 @@ const cashierMenu = [
       { to: "/cashier-dashboard/leave", label: "Staff Leave", icon: generatedSidebarIcons.staffLeave },
       { to: "/cashier-dashboard/reimbursements", label: "Reimbursements", icon: reimbursementIcon },
       { to: "/cashier-dashboard/holidays", label: "Holidays", icon: holidayManagementIcon },
+      { to: "/cashier-dashboard/academic-calendar", label: "Academic Calendar", icon: timetableIcon },
     ],
   },
   {
@@ -754,6 +771,26 @@ export default function DashboardLayout({
   const [boardOpen, setBoardOpen] = useState(false);
   const [yearOpen, setYearOpen] = useState(false);
   const [contextModalOpen, setContextModalOpen] = useState(false);
+  const [contextModalCanScrollDown, setContextModalCanScrollDown] = useState(false);
+  const contextModalPanelRef = useRef(null);
+
+  const updateContextModalScrollHint = React.useCallback(() => {
+    const el = contextModalPanelRef.current;
+    if (!el) {
+      setContextModalCanScrollDown(false);
+      return;
+    }
+    setContextModalCanScrollDown(el.scrollHeight - el.scrollTop - el.clientHeight > 6);
+  }, []);
+
+  useEffect(() => {
+    if (!contextModalOpen) {
+      setContextModalCanScrollDown(false);
+      return;
+    }
+    const raf = requestAnimationFrame(updateContextModalScrollHint);
+    return () => cancelAnimationFrame(raf);
+  }, [contextModalOpen, updateContextModalScrollHint]);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const actionsRef = useRef(null);
@@ -1336,6 +1373,8 @@ export default function DashboardLayout({
 
                   {contextModalOpen && (
                     <div
+                      ref={contextModalPanelRef}
+                      onScroll={updateContextModalScrollHint}
                       className="cms-academic-dropdown-panel cms-context-modal"
                       role="dialog"
                       aria-label="Select Campus, Board and Academic Year"
@@ -1388,55 +1427,55 @@ export default function DashboardLayout({
 
                         {/* Board Section */}
                         {showBoardSelector && (
-                        <div className="cms-context-modal-section">
-                          <div className="cms-academic-panel-header">Select Board</div>
-                          <div className="cms-academic-panel-list">
-                            {boardsLoading ? (
-                              <div className="cms-academic-panel-empty">Loading boards...</div>
-                            ) : !boards?.length ? (
-                              <div className="cms-academic-panel-empty">{boardsError ? "Failed to load boards" : "No boards available"}</div>
-                            ) : (
-                              boards.map((b) => {
-                                const normalize = (val) => String(val ?? "").trim().toLowerCase();
-                                const selectedBoardId = selectedBoard?.boardId ?? selectedBoard?.BoardId ?? selectedBoard?.id;
-                                const optionBoardId = b.boardId ?? b.BoardId ?? b.id;
-                                const isSelected =
-                                  selectedBoardId != null && optionBoardId != null ? String(selectedBoardId) === String(optionBoardId) :
-                                    normalize(selectedBoard?.code) === normalize(b.code) ||
-                                    normalize(selectedBoard?.name) === normalize(b.name) ||
-                                    normalize(selectedBoard?.boardName) === normalize(b.boardName);
-                                return (
-                                  <button
-                                    key={b.id || b.code}
-                                    type="button"
-                                    disabled={isParent || isWarden}
-                                    className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
-                                    onClick={() => setSelectedBoard(b)}
-                                  >
-                                    <span className="cms-academic-item-name cms-board-option-name" title={b.name || b.boardName || b.label || b.code}>
-                                      {b.name || b.boardName || b.label || b.code}
-                                    </span>
-                                    {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
-                                  </button>
-                                );
-                              })
+                          <div className="cms-context-modal-section">
+                            <div className="cms-academic-panel-header">Select Board</div>
+                            <div className="cms-academic-panel-list">
+                              {boardsLoading ? (
+                                <div className="cms-academic-panel-empty">Loading boards...</div>
+                              ) : !boards?.length ? (
+                                <div className="cms-academic-panel-empty">{boardsError ? "Failed to load boards" : "No boards available"}</div>
+                              ) : (
+                                boards.map((b) => {
+                                  const normalize = (val) => String(val ?? "").trim().toLowerCase();
+                                  const selectedBoardId = selectedBoard?.boardId ?? selectedBoard?.BoardId ?? selectedBoard?.id;
+                                  const optionBoardId = b.boardId ?? b.BoardId ?? b.id;
+                                  const isSelected =
+                                    selectedBoardId != null && optionBoardId != null ? String(selectedBoardId) === String(optionBoardId) :
+                                      normalize(selectedBoard?.code) === normalize(b.code) ||
+                                      normalize(selectedBoard?.name) === normalize(b.name) ||
+                                      normalize(selectedBoard?.boardName) === normalize(b.boardName);
+                                  return (
+                                    <button
+                                      key={b.id || b.code}
+                                      type="button"
+                                      disabled={isParent || isWarden}
+                                      className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
+                                      onClick={() => setSelectedBoard(b)}
+                                    >
+                                      <span className="cms-academic-item-name cms-board-option-name" title={b.name || b.boardName || b.label || b.code}>
+                                        {b.name || b.boardName || b.label || b.code}
+                                      </span>
+                                      {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                            {canManageAcademicContext && (
+                              <div className="cms-academic-panel-footer">
+                                <button
+                                  type="button"
+                                  className="cms-academic-manage-btn"
+                                  onClick={() => {
+                                    setContextModalOpen(false);
+                                    navigate("/admin-dashboard/board-academic-year?tab=boards");
+                                  }}
+                                >
+                                  <Settings size={13} /> Manage Boards
+                                </button>
+                              </div>
                             )}
                           </div>
-                          {canManageAcademicContext && (
-                            <div className="cms-academic-panel-footer">
-                              <button
-                                type="button"
-                                className="cms-academic-manage-btn"
-                                onClick={() => {
-                                  setContextModalOpen(false);
-                                  navigate("/admin-dashboard/board-academic-year?tab=boards");
-                                }}
-                              >
-                                <Settings size={13} /> Manage Boards
-                              </button>
-                            </div>
-                          )}
-                        </div>
                         )}
 
                         {/* Academic Year Section */}
@@ -1488,6 +1527,18 @@ export default function DashboardLayout({
                           )}
                         </div>
                       </div>
+                      {contextModalCanScrollDown && (
+                        <button
+                          type="button"
+                          className="cms-context-scroll-hint"
+                          aria-label="Scroll down for more options"
+                          onClick={() => {
+                            contextModalPanelRef.current?.scrollBy({ top: 120, behavior: "smooth" });
+                          }}
+                        >
+                          <ChevronDown size={14} />
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -1570,95 +1621,95 @@ export default function DashboardLayout({
 
                   {/* Board Selector */}
                   {showBoardSelector && (
-                  <div className="cms-academic-dropdown-wrap" ref={boardRef}>
-                    {isParent || isWarden ? (
-                      <div
-                        className="cms-academic-btn cms-board-selector-btn"
-                        style={{ cursor: "default", userSelect: "none" }}
-                        aria-label="Board"
-                        title={selectedBoardName}
-                      >
-                        <div className="cms-academic-btn-icon">
-                          <NavbarIcon src={navbarBoardIcon} />
+                    <div className="cms-academic-dropdown-wrap" ref={boardRef}>
+                      {isParent || isWarden ? (
+                        <div
+                          className="cms-academic-btn cms-board-selector-btn"
+                          style={{ cursor: "default", userSelect: "none" }}
+                          aria-label="Board"
+                          title={selectedBoardName}
+                        >
+                          <div className="cms-academic-btn-icon">
+                            <NavbarIcon src={navbarBoardIcon} />
+                          </div>
+                          <div className="cms-academic-btn-text">
+                            <span className="cms-academic-btn-label">Board</span>
+                            <span
+                              className="cms-academic-btn-value"
+                              title={selectedBoardName}
+                            >
+                              {selectedBoardName}
+                            </span>
+                          </div>
                         </div>
-                        <div className="cms-academic-btn-text">
-                          <span className="cms-academic-btn-label">Board</span>
-                          <span
-                            className="cms-academic-btn-value"
-                            title={selectedBoardName}
-                          >
-                            {selectedBoardName}
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className={`cms-academic-btn cms-board-selector-btn ${boardOpen ? "is-open" : ""}`}
-                        onClick={() => {
-                          setBoardOpen((v) => !v);
-                          setYearOpen(false);
-                          setNotifOpen(false);
-                          setProfileOpen(false);
-                        }}
-                        disabled={boardsLoading || !boards.length}
-                        aria-label="Select Board"
-                        aria-expanded={boardOpen}
-                        title={selectedBoardName}
-                      >
-                        <div className="cms-academic-btn-icon">
-                          <NavbarIcon src={navbarBoardIcon} />
-                        </div>
-                        <div className="cms-academic-btn-text">
-                          <span className="cms-academic-btn-label">Board</span>
-                          <span className="cms-academic-btn-value" title={selectedBoardName}>
-                            {selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.label || selectedBoard?.code || (boardsLoading ? "Loading boards..." : boardsError ? "Unable to load boards" : "No Board")}
-                          </span>
-                        </div>
-                        <ChevronDown size={12} className="cms-academic-btn-arrow" />
-                      </button>
-                    )}
+                      ) : (
+                        <button
+                          type="button"
+                          className={`cms-academic-btn cms-board-selector-btn ${boardOpen ? "is-open" : ""}`}
+                          onClick={() => {
+                            setBoardOpen((v) => !v);
+                            setYearOpen(false);
+                            setNotifOpen(false);
+                            setProfileOpen(false);
+                          }}
+                          disabled={boardsLoading || !boards.length}
+                          aria-label="Select Board"
+                          aria-expanded={boardOpen}
+                          title={selectedBoardName}
+                        >
+                          <div className="cms-academic-btn-icon">
+                            <NavbarIcon src={navbarBoardIcon} />
+                          </div>
+                          <div className="cms-academic-btn-text">
+                            <span className="cms-academic-btn-label">Board</span>
+                            <span className="cms-academic-btn-value" title={selectedBoardName}>
+                              {selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.label || selectedBoard?.code || (boardsLoading ? "Loading boards..." : boardsError ? "Unable to load boards" : "No Board")}
+                            </span>
+                          </div>
+                          <ChevronDown size={12} className="cms-academic-btn-arrow" />
+                        </button>
+                      )}
 
-                    {!isParent && !isWarden && boardOpen && (
-                      <div className="cms-academic-dropdown-panel">
-                        <div className="cms-academic-panel-header">Select Board</div>
-                        <div className="cms-academic-panel-list">
-                          {boardsLoading ? <div className="cms-academic-panel-empty">Loading boards...</div> : !boards.length ? <div className="cms-academic-panel-empty">{boardsError || "No active boards available"}</div> : boards.map((b) => {
-                            const isSelected =
-                              selectedBoard?.code === b.code || selectedBoard?.id === b.id || selectedBoard?.name === b.name || selectedBoard?.boardName === b.boardName;
-                            return (
-                              <button
-                                key={b.id || b.code}
-                                type="button"
-                                className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
-                                onClick={() => {
-                                  setSelectedBoard(b);
-                                  setBoardOpen(false);
-                                }}
-                              >
-                                <span className="cms-academic-item-name cms-board-option-name" title={b.name || b.boardName || b.label || b.code}>
-                                  {b.name || b.boardName || b.label || b.code}
-                                </span>
-                                {isSelected && <CheckCircle2 size={16} className="cms-academic-check" />}
-                              </button>
-                            );
-                          })}
+                      {!isParent && !isWarden && boardOpen && (
+                        <div className="cms-academic-dropdown-panel">
+                          <div className="cms-academic-panel-header">Select Board</div>
+                          <div className="cms-academic-panel-list">
+                            {boardsLoading ? <div className="cms-academic-panel-empty">Loading boards...</div> : !boards.length ? <div className="cms-academic-panel-empty">{boardsError || "No active boards available"}</div> : boards.map((b) => {
+                              const isSelected =
+                                selectedBoard?.code === b.code || selectedBoard?.id === b.id || selectedBoard?.name === b.name || selectedBoard?.boardName === b.boardName;
+                              return (
+                                <button
+                                  key={b.id || b.code}
+                                  type="button"
+                                  className={`cms-academic-panel-item ${isSelected ? "is-selected" : ""}`}
+                                  onClick={() => {
+                                    setSelectedBoard(b);
+                                    setBoardOpen(false);
+                                  }}
+                                >
+                                  <span className="cms-academic-item-name cms-board-option-name" title={b.name || b.boardName || b.label || b.code}>
+                                    {b.name || b.boardName || b.label || b.code}
+                                  </span>
+                                  {isSelected && <CheckCircle2 size={16} className="cms-academic-check" />}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          {canManageAcademicContext ? <div className="cms-academic-panel-footer">
+                            <button
+                              type="button"
+                              className="cms-academic-manage-btn"
+                              onClick={() => {
+                                setBoardOpen(false);
+                                navigate("/admin-dashboard/board-academic-year?tab=boards");
+                              }}
+                            >
+                              <Settings size={14} /> Manage Boards
+                            </button>
+                          </div> : null}
                         </div>
-                        {canManageAcademicContext ? <div className="cms-academic-panel-footer">
-                          <button
-                            type="button"
-                            className="cms-academic-manage-btn"
-                            onClick={() => {
-                              setBoardOpen(false);
-                              navigate("/admin-dashboard/board-academic-year?tab=boards");
-                            }}
-                          >
-                            <Settings size={14} /> Manage Boards
-                          </button>
-                        </div> : null}
-                      </div>
-                    )}
-                  </div>
+                      )}
+                    </div>
                   )}
 
                   {/* Academic Year Selector */}

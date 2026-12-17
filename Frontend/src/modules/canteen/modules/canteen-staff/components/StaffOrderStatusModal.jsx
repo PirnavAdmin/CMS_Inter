@@ -56,6 +56,7 @@ export const StaffOrderStatusModal = ({
       title="Update Order Status"
       subtitle={`Order ${order.token || order.id}${order.customer?.name ? ` • ${order.customer.name}` : ''}`}
       maxWidth="460px"
+      respectNavbar
     >
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
         {error && (

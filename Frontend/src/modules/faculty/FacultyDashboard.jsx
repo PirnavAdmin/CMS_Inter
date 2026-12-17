@@ -8,6 +8,7 @@ import { isStaffPortalUnlocked } from "./profileCompletion.js";
 import FacultyDashboardHome from "./pages/FacultyDashboardHome.jsx";
 import FacultyProfile from "./pages/FacultyProfile.jsx";
 import FacultyTimetable from "./pages/FacultyTimetable.jsx";
+import FacultyAcademicCalendar from "./pages/FacultyAcademicCalendar.jsx";
 import FacultyClasses from "./pages/FacultyClasses.jsx";
 import FacultyStudentAttendance from "./pages/FacultyStudentAttendance.jsx";
 import FacultyMarks from "./pages/FacultyMarks.jsx";
@@ -24,6 +25,7 @@ const modulePageMap = {
   dashboard: FacultyDashboardHome,
   profile: FacultyProfile,
   timetable: FacultyTimetable,
+  "academic-calendar": FacultyAcademicCalendar,
   classes: FacultyClasses,
   attendance: FacultyStudentAttendance,
   marks: FacultyMarks,

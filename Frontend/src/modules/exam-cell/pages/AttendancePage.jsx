@@ -689,70 +689,40 @@ function Screen({ say }) {
         } else if (currentView === "Defaulters") {
           try {
             const threshold = attendanceThreshold === "" ? 75 : Number(attendanceThreshold);
-            const r = await apiClient.get(apiEndpoints.attendance.studentDefaulters, {
-              params: { ...monthParams(), threshold },
-              silent: true,
-              skipErrorLog: true,
+            const r = await apiClient.get(apiEndpoints.attendance.studentMonthlyReport, {
+              params: monthParams(),
             });
-            const dList = dedupeStudents(asList(body(r)));
-            if (dList.length > 0) {
-              setRows(dList);
-            } else {
-              // Derive defaulters from admin daily attendance or enrolled students
-              const studentsRes = await apiClient.get(apiEndpoints.attendance.studentAdminDaily, {
-                params: {
-                  date: f.date,
-                  attendanceDate: f.date,
-                  ...(navbarCampusId ? { campusId: num(navbarCampusId) } : {}),
-                  ...(navbarBoardId ? { boardId: num(navbarBoardId) } : {}),
-                  ...(navbarAcademicYearId ? { academicYearId: num(navbarAcademicYearId) } : {}),
-                  ...(f.level ? { academicLevelId: num(f.level) } : {}),
-                  ...(f.group ? { groupId: num(f.group) } : {}),
-                  ...(f.section ? { sectionId: num(f.section) } : {}),
-                  ...(f.program ? { programId: num(f.program) } : {}),
-                },
-                silent: true,
-                skipErrorLog: true,
-              }).catch(() =>
-                apiClient.get(apiEndpoints.attendance.students, {
-                  params: {
-                    ...(navbarCampusId ? { campusId: num(navbarCampusId) } : {}),
-                    ...(navbarBoardId ? { boardId: num(navbarBoardId) } : {}),
-                    ...(navbarAcademicYearId ? { academicYearId: num(navbarAcademicYearId) } : {}),
-                    ...(f.level ? { academicLevelId: num(f.level) } : {}),
-                    ...(f.group ? { groupId: num(f.group) } : {}),
-                    ...(f.section ? { sectionId: num(f.section) } : {}),
-                    ...(f.program ? { programId: num(f.program) } : {}),
-                  },
-                  silent: true,
-                  skipErrorLog: true,
-                })
-              );
+            const monthlyReport = body(r);
+            const studentRowsKey = monthlyReport?.studentRows ? "studentRows" : "rows";
+            const studentList = dedupeStudents(asList(monthlyReport?.[studentRowsKey] || monthlyReport));
+            const defaulters = studentList
+              .map((st) => {
+                const ds = st.dailyStatus ?? st.statuses ?? [];
+                const p = st.present ?? st.presentCount ?? ds.filter((x) => x === "P").length;
+                const hd = st.halfDays ?? st.halfDayCount ?? ds.filter((x) => x === "HD").length;
+                const work = st.workingDays ?? ds.filter((x) => !["-", "H"].includes(x)).length;
+                const computedPct = work ? Math.round(((p + 0.5 * hd) * 100) / work) : 0;
+                const rawPct = get(st, "attendancePercentage", "AttendancePercentage", "percentage", "Percentage") ?? computedPct;
+                const pct = Number.parseFloat(String(rawPct).replace("%", ""));
+                const validPct = Number.isFinite(pct) ? pct : 0;
+                return {
+                  ...st,
+                  studentId: get(st, "studentId", "StudentId", "id", "Id"),
+                  studentName: get(st, "studentName", "StudentName", "name", "Name"),
+                  rollNo: get(st, "rollNo", "RollNo", "rollNumber", "RollNumber") || "—",
+                  admissionNo: get(st, "admissionNo", "AdmissionNo", "admissionNumber", "AdmissionNumber") || "—",
+                  groupName: get(st, "groupName", "GroupName", "group", "Group") || (studentOptions.groups.find((g) => String(g.id || g.groupId) === String(f.group))?.name) || "—",
+                  sectionName: get(st, "sectionName", "SectionName", "section", "Section") || (studentOptions.sections.find((s) => String(s.id || s.sectionId) === String(f.section))?.name) || "—",
+                  attendancePercentage: validPct,
+                  shortagePercentage: Math.max(0, threshold - validPct),
+                };
+              })
+              .filter((st) => st.attendancePercentage < threshold);
 
-              const studentList = dedupeStudents(asList(body(studentsRes)));
-              const defaulters = studentList
-                .map((st) => {
-                  const rawPct = st.attendancePercentage ?? st.percentage ?? (st.isAttendanceMarked && st.status === "Present" ? 100 : 0);
-                  const pct = Number.parseFloat(String(rawPct).replace("%", ""));
-                  const validPct = Number.isFinite(pct) ? pct : 0;
-                  return {
-                    ...st,
-                    studentId: get(st, "studentId", "StudentId", "id", "Id"),
-                    studentName: get(st, "studentName", "StudentName", "name", "Name"),
-                    rollNo: get(st, "rollNo", "RollNo", "rollNumber", "RollNumber") || "—",
-                    admissionNo: get(st, "admissionNo", "AdmissionNo", "admissionNumber", "AdmissionNumber") || "—",
-                    groupName: get(st, "groupName", "GroupName", "group", "Group") || (o.groups.find((g) => String(g.id || g.groupId) === String(f.group))?.name) || "—",
-                    sectionName: get(st, "sectionName", "SectionName", "section", "Section") || (o.sections.find((s) => String(s.id || s.sectionId) === String(f.section))?.name) || "—",
-                    attendancePercentage: validPct,
-                    shortagePercentage: Math.max(0, threshold - validPct),
-                  };
-                })
-                .filter((st) => st.attendancePercentage < threshold);
-
-              setRows(defaulters);
-            }
-          } catch {
+            setRows(defaulters);
+          } catch (err) {
             setRows([]);
+            say(err?.response?.data?.message || err?.message || "Unable to load attendance defaulters.", "error");
           }
         } else {
           let rowsData = [];

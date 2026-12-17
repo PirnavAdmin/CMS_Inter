@@ -183,8 +183,9 @@ namespace CollegeManagement.API.Repositories.Implementations
                 status = (int)m.Status
             }).ToList();
 
+            var resolvedCampusId = marks.Where(m => m.CampusId > 0).Select(m => (int?)m.CampusId).FirstOrDefault();
             var json = System.Text.Json.JsonSerializer.Serialize(items);
-            await BulkUpsertMarksAsync(json, 0, null);
+            await BulkUpsertMarksAsync(json, 0, resolvedCampusId);
         }
 
         public async Task<int> BulkUpsertMarksAsync(string marksJson, int userId, int? campusId)

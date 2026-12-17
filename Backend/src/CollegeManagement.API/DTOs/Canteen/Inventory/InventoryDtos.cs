@@ -36,6 +36,7 @@ namespace CollegeManagement.API.DTOs.Canteen.Inventory
         [Required]
         public decimal Quantity { get; set; }
 
+        public int? ToOutletId { get; set; }
         public string? BatchNumber { get; set; }
         public DateTime? ExpiryDate { get; set; }
         public string? Reference { get; set; }
@@ -70,9 +71,29 @@ namespace CollegeManagement.API.DTOs.Canteen.Inventory
     {
         public string IngredientName { get; set; } = string.Empty;
         public decimal Qty { get; set; } = 1;
+        public decimal? ReceivedQty { get; set; }
         public string Unit { get; set; } = "kg";
         public decimal UnitPrice { get; set; }
         public decimal Total { get; set; }
+        public string? BatchNumber { get; set; }
+        public DateTime? ExpiryDate { get; set; }
+    }
+
+    public class ReceivePurchaseOrderItemDto
+    {
+        public string IngredientName { get; set; } = string.Empty;
+        public decimal ReceivedQty { get; set; }
+        public decimal? UnitPrice { get; set; }
+        public string? BatchNumber { get; set; }
+        public DateTime? ExpiryDate { get; set; }
+        public bool IsMissing { get; set; }
+    }
+
+    public class ReceivePurchaseOrderDto
+    {
+        public List<ReceivePurchaseOrderItemDto> Items { get; set; } = new();
+        public bool CloseAsComplete { get; set; }
+        public string? Notes { get; set; }
     }
 
     public class PurchaseOrderDto
@@ -277,6 +298,7 @@ namespace CollegeManagement.API.DTOs.Canteen.Inventory
         public string? Category { get; set; } = "Groceries";
 
         [Required]
+        [Range(0.001, double.MaxValue, ErrorMessage = "Requested quantity must be greater than zero.")]
         public decimal RequestedQuantity { get; set; }
 
         [MaxLength(20)]
@@ -295,6 +317,7 @@ namespace CollegeManagement.API.DTOs.Canteen.Inventory
     public class DispatchStockRequestDto
     {
         [Required]
+        [Range(0.001, double.MaxValue, ErrorMessage = "Issued quantity must be greater than zero.")]
         public decimal IssuedQuantity { get; set; }
 
         public string? AdminNotes { get; set; }

@@ -110,7 +110,8 @@ namespace CollegeManagement.API.Helpers.Canteen
             }
             return role.Contains("Cashier", StringComparison.OrdinalIgnoreCase)
                 || role.Contains("Chef", StringComparison.OrdinalIgnoreCase)
-                || role.Contains("Canteen Staff", StringComparison.OrdinalIgnoreCase);
+                || role.Contains("Canteen Staff", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(role.Trim(), "Staff", StringComparison.OrdinalIgnoreCase);
         }
 
         public static async Task<int?> ResolveLiveAssignedOutletIdAsync(
@@ -124,8 +125,8 @@ namespace CollegeManagement.API.Helpers.Canteen
                 var assignedOutletId = await (
                     from a in dbContext.CanteenStaffAssignments.AsNoTracking()
                     join o in dbContext.CanteenOutlets.AsNoTracking() on a.OutletId equals o.OutletId
-                    where a.UserId == userId && a.IsActive && o.Code != "WH-01"
-                    orderby (o.CampusId == campusId ? 0 : 1), (a.UpdatedAt ?? a.AssignedAt) descending
+                    where a.UserId == userId && a.IsActive && o.Code != "WH-01" && (campusId <= 0 || o.CampusId == campusId)
+                    orderby (a.UpdatedAt ?? a.AssignedAt) descending
                     select (int?)o.OutletId
                 ).FirstOrDefaultAsync();
 

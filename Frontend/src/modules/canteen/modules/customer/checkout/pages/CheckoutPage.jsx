@@ -134,9 +134,9 @@ export const CheckoutPage = () => {
   const rawRole = user?.role || user?.roleCode || user?.userType || 'Student';
   const isFaculty = String(rawRole).toUpperCase().includes('FACULTY');
   const role = isFaculty ? 'Faculty' : 'Student';
-  const rollNo = user?.rollNo || user?.facultyId || user?.studentId || (isFaculty ? 'FAC-BIO-012' : '2023-CSE-042');
-  const department = user?.department || (isFaculty ? 'Biotechnology & Bioengineering' : 'Computer Science & Engineering');
-  const email = user?.email || (isFaculty ? 'sunita.rao@faculty.apexinstitute.edu' : 'aarav.mehta@students.apexinstitute.edu');
+  const rollNo = user?.rollNo || user?.facultyId || user?.studentId || '';
+  const department = user?.department || '';
+  const email = user?.email || '';
 
   const handleProceedToPayment = (e) => {
     e.preventDefault();
@@ -145,8 +145,12 @@ export const CheckoutPage = () => {
       return;
     }
 
-    const safeOutletId = Number(designatedOutlet.outletId || designatedOutlet.id) || 1;
-    const safeOutletName = designatedOutlet.name || 'Main Canteen';
+    const safeOutletId = Number(designatedOutlet?.outletId || designatedOutlet?.id);
+    if (!safeOutletId || isNaN(safeOutletId)) {
+      setOrderError('Unable to determine the target canteen outlet. Please re-select your outlet and try again.');
+      return;
+    }
+    const safeOutletName = designatedOutlet.name || `Outlet #${safeOutletId}`;
 
     // Prepare draft order payload in session
     const draftOrder = {
@@ -162,7 +166,7 @@ export const CheckoutPage = () => {
       outletName: safeOutletName,
       items: safeCartItems.map(item => ({
         id: item.id,
-        menuItemId: Number(item.id || item.menuItemId || 1),
+        menuItemId: Number(item.id || item.menuItemId),
         name: item.name,
         price: item.price,
         imageUrl: item.imageUrl,

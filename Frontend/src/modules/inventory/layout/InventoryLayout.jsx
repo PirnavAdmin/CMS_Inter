@@ -22,6 +22,7 @@ const menu = [
   ["reports", "Reports", "reports-analytics", "inventory-management"],
   ["leave", "Leave Management", "staff-leave", "staff-leave-management"],
   ["payslips", "My Payslips", "payroll", "payroll"],
+  ["academic-calendar", "Academic Calendar", "timetable"],
   ["notifications", "Notifications", "notifications", "dashboard"],
   ["profile", "Profile", "staff", "profile"],
   ["settings", "Settings", "settings", "settings"],
