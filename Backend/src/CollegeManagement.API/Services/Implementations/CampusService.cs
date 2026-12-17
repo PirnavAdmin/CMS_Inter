@@ -97,6 +97,7 @@ namespace CollegeManagement.API.Services.Implementations
                 throw new ConflictException($"A campus branch with code '{dto.CampusCode.Trim().ToUpper()}' already exists.");
 
             dto.Email = StrictEmailAddressAttribute.NormalizeAndValidate(dto.Email);
+            ValidateContactPhoneOrThrow(dto.ContactPhone);
 
             _logger.LogInformation("Creating new campus branch {CampusName} ({CampusCode})", dto.CampusName, dto.CampusCode);
             var result = await _repository.CreateCampusAsync(dto, cancellationToken);
@@ -129,6 +130,7 @@ namespace CollegeManagement.API.Services.Implementations
                 throw new ConflictException($"Another campus branch with code '{dto.CampusCode.Trim().ToUpper()}' already exists.");
 
             dto.Email = StrictEmailAddressAttribute.NormalizeAndValidate(dto.Email);
+            ValidateContactPhoneOrThrow(dto.ContactPhone);
 
             _logger.LogInformation("Updating campus branch {CampusId} - {CampusName}", dto.CampusId, dto.CampusName);
             var updated = await _repository.UpdateCampusAsync(dto, cancellationToken);
@@ -184,6 +186,16 @@ namespace CollegeManagement.API.Services.Implementations
         {
             var col = _httpContextAccessor?.HttpContext?.User?.FindFirst("CollegeId")?.Value ?? _httpContextAccessor?.HttpContext?.User?.FindFirst("collegeId")?.Value ?? "0";
             return await _cache.GetOrCreateAsync($"lookup:campuses:header:c{col}", () => _repository.GetActiveHeaderCampusesAsync(cancellationToken));
+        }
+
+        private static void ValidateContactPhoneOrThrow(string? contactPhone)
+        {
+            if (string.IsNullOrWhiteSpace(contactPhone)) return;
+            var digits = new string(contactPhone.Where(char.IsDigit).ToArray());
+            if (digits.Length > 0 && digits.All(c => c == '0'))
+            {
+                throw new ValidationException("Contact phone cannot be all zeros.");
+            }
         }
 
         public async Task<CampusStatsDto> GetCampusStatsAsync(int? selectedCampusId = null, CancellationToken cancellationToken = default)

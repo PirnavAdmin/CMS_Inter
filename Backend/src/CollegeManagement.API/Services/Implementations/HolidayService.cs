@@ -4,6 +4,9 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using CollegeManagement.API.DTOs.Holiday;
 using CollegeManagement.API.Models.Holiday;
@@ -16,11 +19,13 @@ namespace CollegeManagement.API.Services.Implementations
     {
         private readonly IHolidayRepository _holidayRepository;
         private readonly ILookupCacheService _cache;
+        private readonly IHttpClientFactory? _httpClientFactory;
 
-        public HolidayService(IHolidayRepository holidayRepository, ILookupCacheService cache)
+        public HolidayService(IHolidayRepository holidayRepository, ILookupCacheService cache, IHttpClientFactory? httpClientFactory = null)
         {
             _holidayRepository = holidayRepository;
             _cache = cache;
+            _httpClientFactory = httpClientFactory;
         }
 
         public async Task<HolidaySummaryResponse> GetSummaryAsync(int? campusId, int? academicYearId, int? boardId)
@@ -61,12 +66,13 @@ namespace CollegeManagement.API.Services.Implementations
         {
             ValidateHolidayRequest(request);
 
+            var normalizedName = NormalizeHolidayName(request.HolidayName);
             var effectiveEndDate = request.DateType == "Date Range" && request.EndDate.HasValue
                 ? request.EndDate.Value
                 : request.StartDate;
 
             var isDuplicate = await _holidayRepository.ExistsDuplicateAsync(
-                request.HolidayName,
+                normalizedName,
                 request.StartDate,
                 effectiveEndDate,
                 null,
@@ -80,7 +86,7 @@ namespace CollegeManagement.API.Services.Implementations
 
             var entity = new Holiday
             {
-                HolidayName = request.HolidayName.Trim(),
+                HolidayName = normalizedName,
                 HolidayType = request.HolidayType.Trim(),
                 AppliesTo = request.AppliesTo.Trim(),
                 DateType = request.DateType.Trim(),
@@ -105,12 +111,13 @@ namespace CollegeManagement.API.Services.Implementations
             var existing = await _holidayRepository.GetByIdAsync(id);
             if (existing == null) return null;
 
+            var normalizedName = NormalizeHolidayName(request.HolidayName);
             var effectiveEndDate = request.DateType == "Date Range" && request.EndDate.HasValue
                 ? request.EndDate.Value
                 : request.StartDate;
 
             var isDuplicate = await _holidayRepository.ExistsDuplicateAsync(
-                request.HolidayName,
+                normalizedName,
                 request.StartDate,
                 effectiveEndDate,
                 id,
@@ -122,7 +129,7 @@ namespace CollegeManagement.API.Services.Implementations
                 throw new ValidationException("A holiday with the same name and date already exists.");
             }
 
-            existing.HolidayName = request.HolidayName.Trim();
+            existing.HolidayName = normalizedName;
             existing.HolidayType = request.HolidayType.Trim();
             existing.AppliesTo = request.AppliesTo.Trim();
             existing.DateType = request.DateType.Trim();
@@ -144,6 +151,26 @@ namespace CollegeManagement.API.Services.Implementations
             var res = await _holidayRepository.DeleteAsync(id);
             if (res) _cache.RemoveByPrefix("lookup:holidays");
             return res;
+        }
+
+        private static string NormalizeHolidayName(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+                return string.Empty;
+
+            var collapsed = Regex.Replace(name.Trim(), @"\s+", " ");
+            return Regex.Replace(collapsed, @"[A-Za-z0-9]+", match =>
+            {
+                var token = match.Value;
+                if (char.IsDigit(token[0]))
+                    return token.ToLowerInvariant();
+
+                // Preserve short all-uppercase acronyms like NCC, NSS, BIEAP, II
+                if (token.Length >= 2 && token.Length <= 5 && token.All(char.IsUpper))
+                    return token;
+
+                return char.ToUpperInvariant(token[0]) + token.Substring(1).ToLowerInvariant();
+            });
         }
 
         private static void ValidateHolidayRequest(CreateHolidayRequest request)
@@ -283,7 +310,7 @@ namespace CollegeManagement.API.Services.Implementations
                 {
                     holidays.Add(new Holiday
                     {
-                        HolidayName = row["HolidayName"].ToString() ?? "",
+                        HolidayName = NormalizeHolidayName(row["HolidayName"]?.ToString()),
                         HolidayType = row.ContainsKey("HolidayType") ? row["HolidayType"]?.ToString() : "Festival Holiday",
                         DateType = row.ContainsKey("DateType") ? row["DateType"]?.ToString() ?? "Single Date" : "Single Date",
                         StartDate = start,
@@ -315,6 +342,334 @@ namespace CollegeManagement.API.Services.Implementations
                 { "invalidRows", invalidCount },
                 { "errors", errors }
             };
+        }
+
+        private static readonly Dictionary<string, string> GoogleHolidayCalendars = new(StringComparer.OrdinalIgnoreCase)
+        {
+            { "IN", "en.indian#holiday@group.v.calendar.google.com" },
+            { "US", "en.usa#holiday@group.v.calendar.google.com" },
+            { "GB", "en.uk#holiday@group.v.calendar.google.com" },
+            { "AU", "en.australian#holiday@group.v.calendar.google.com" },
+            { "CA", "en.canadian#holiday@group.v.calendar.google.com" },
+            { "SG", "en.singapore#holiday@group.v.calendar.google.com" },
+            { "AE", "en.ae#holiday@group.v.calendar.google.com" }
+        };
+
+        private static readonly HashSet<string> NationalHolidayKeywords = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "republic day", "independence day", "gandhi jayanti", "mahatma gandhi", "new year", "christmas",
+            "labour day", "may day", "ambedkar", "christmas day", "thanksgiving", "memorial day", "veterans day",
+            "canada day", "anzac day", "australia day", "national day", "boxing day", "good friday"
+        };
+
+        public async Task<IEnumerable<PublicHolidayPreviewDto>> FetchPublicHolidaysPreviewAsync(FetchPublicHolidaysRequest request)
+        {
+            var countryCode = string.IsNullOrWhiteSpace(request.CountryCode) ? "IN" : request.CountryCode.Trim().ToUpperInvariant();
+            var targetYear = request.Year ?? request.StartDate?.Year ?? DateTime.UtcNow.Year;
+            var rangeStart = request.StartDate ?? new DateOnly(targetYear, 1, 1);
+            var rangeEnd = request.EndDate ?? new DateOnly(targetYear, 12, 31);
+            if (rangeEnd < rangeStart) (rangeStart, rangeEnd) = (rangeEnd, rangeStart);
+
+            var yearsToQuery = new HashSet<int> { rangeStart.Year, rangeEnd.Year };
+            var client = _httpClientFactory?.CreateClient() ?? new HttpClient();
+            client.Timeout = TimeSpan.FromSeconds(15);
+
+            var fetched = new List<PublicHolidayPreviewDto>();
+
+            // 1. Primary source: Google Calendar Public Holidays (.ics)
+            if (GoogleHolidayCalendars.TryGetValue(countryCode, out var calendarId))
+            {
+                try
+                {
+                    var icsUrl = $"https://calendar.google.com/calendar/ical/{Uri.EscapeDataString(calendarId)}/public/basic.ics";
+                    var icsText = await client.GetStringAsync(icsUrl);
+                    fetched.AddRange(ParseGoogleIcsHolidays(icsText, countryCode, request.State, rangeStart, rangeEnd));
+                }
+                catch
+                {
+                    // Fallback to Nager.Date below
+                }
+            }
+
+            // 2. Fallback source: Nager.Date Public Holidays API
+            if (fetched.Count == 0)
+            {
+                foreach (var yr in yearsToQuery)
+                {
+                    try
+                    {
+                        var nagerUrl = $"https://date.nager.at/api/v3/PublicHolidays/{yr}/{countryCode}";
+                        var json = await client.GetStringAsync(nagerUrl);
+                        using var doc = JsonDocument.Parse(json);
+                        if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                        {
+                            foreach (var el in doc.RootElement.EnumerateArray())
+                            {
+                                var dateStr = el.TryGetProperty("date", out var dProp) ? dProp.GetString() : null;
+                                if (!DateOnly.TryParse(dateStr, out var date) || date < rangeStart || date > rangeEnd)
+                                    continue;
+
+                                if (!string.IsNullOrWhiteSpace(request.State) &&
+                                    el.TryGetProperty("counties", out var countiesProp) &&
+                                    countiesProp.ValueKind == JsonValueKind.Array &&
+                                    countiesProp.GetArrayLength() > 0)
+                                {
+                                    var stateTrim = request.State.Trim();
+                                    bool matchesState = false;
+                                    foreach (var c in countiesProp.EnumerateArray())
+                                    {
+                                        var cv = c.GetString() ?? "";
+                                        if (cv.Contains(stateTrim, StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            matchesState = true;
+                                            break;
+                                        }
+                                    }
+                                    if (!matchesState) continue;
+                                }
+
+                                var rawName = el.TryGetProperty("name", out var nProp) ? nProp.GetString() : null;
+                                var localName = el.TryGetProperty("localName", out var lProp) ? lProp.GetString() : null;
+                                var name = NormalizeHolidayName(!string.IsNullOrWhiteSpace(rawName) ? rawName : localName);
+                                if (string.IsNullOrWhiteSpace(name)) continue;
+
+                                fetched.Add(new PublicHolidayPreviewDto
+                                {
+                                    HolidayName = name,
+                                    HolidayType = InferHolidayType(name, null),
+                                    StartDate = date,
+                                    Description = $"{countryCode} Public Holiday (Nager.Date)",
+                                    Source = "Nager.Date",
+                                    CountryCode = countryCode,
+                                    State = request.State
+                                });
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore single-year fetch error
+                    }
+                }
+            }
+
+            // Deduplicate fetched list by (date, normalizedName)
+            var distinct = fetched
+                .GroupBy(h => (h.StartDate, h.HolidayName.ToLowerInvariant()))
+                .Select(g => g.First())
+                .OrderBy(h => h.StartDate)
+                .ThenBy(h => h.HolidayName)
+                .ToList();
+
+            // Check against existing DB holidays for duplicate detection
+            var (existingItems, _) = await _holidayRepository.GetPagedHolidaysAsync(new HolidayFilterRequest
+            {
+                CampusId = request.CampusId,
+                AcademicYearId = request.AcademicYearId,
+                Page = 1,
+                PageSize = 500
+            });
+            var existingList = existingItems.ToList();
+
+            foreach (var item in distinct)
+            {
+                var itemStart = item.StartDate.ToDateTime(TimeOnly.MinValue);
+                item.IsDuplicate = existingList.Any(e =>
+                    string.Equals(e.HolidayName?.Trim(), item.HolidayName, StringComparison.OrdinalIgnoreCase) &&
+                    itemStart >= e.StartDate.Date &&
+                    itemStart <= e.EndDate.Date);
+            }
+
+            return distinct;
+        }
+
+        public async Task<BulkImportPublicHolidaysResponse> ImportSelectedPublicHolidaysAsync(BulkImportPublicHolidaysRequest request)
+        {
+            if (request.Holidays == null || request.Holidays.Count == 0)
+            {
+                return new BulkImportPublicHolidaysResponse
+                {
+                    ImportedCount = 0,
+                    SkippedDuplicatesCount = 0,
+                    Message = "No holidays were selected for import."
+                };
+            }
+
+            var appliesTo = string.IsNullOrWhiteSpace(request.AppliesTo) ? "All Students & Staff" : request.AppliesTo.Trim();
+            var toCreate = new List<Holiday>();
+            int skipped = 0;
+
+            foreach (var item in request.Holidays)
+            {
+                var normalizedName = NormalizeHolidayName(item.HolidayName);
+                if (string.IsNullOrWhiteSpace(normalizedName)) continue;
+
+                var exists = await _holidayRepository.ExistsDuplicateAsync(
+                    normalizedName,
+                    item.StartDate,
+                    item.StartDate,
+                    null,
+                    request.AcademicYearId,
+                    request.CampusId);
+
+                if (exists || toCreate.Any(x =>
+                    string.Equals(x.HolidayName, normalizedName, StringComparison.OrdinalIgnoreCase) &&
+                    DateOnly.FromDateTime(x.StartDate) == item.StartDate))
+                {
+                    skipped++;
+                    continue;
+                }
+
+                toCreate.Add(new Holiday
+                {
+                    HolidayName = normalizedName,
+                    HolidayType = string.IsNullOrWhiteSpace(item.HolidayType) ? "National Holiday" : item.HolidayType.Trim(),
+                    AppliesTo = appliesTo,
+                    DateType = "Single Day",
+                    StartDate = item.StartDate.ToDateTime(TimeOnly.MinValue),
+                    EndDate = item.StartDate.ToDateTime(TimeOnly.MinValue),
+                    Status = "Active",
+                    Description = string.IsNullOrWhiteSpace(item.Description) ? null : item.Description.Trim(),
+                    CampusId = request.CampusId ?? 0,
+                    AcademicYearId = request.AcademicYearId,
+                    BoardId = request.BoardId,
+                    CreatedAt = DateTime.UtcNow,
+                    UpdatedAt = DateTime.UtcNow
+                });
+            }
+
+            if (toCreate.Count > 0)
+            {
+                await _holidayRepository.CreateRangeAsync(toCreate);
+                _cache.RemoveByPrefix("lookup:holidays");
+            }
+
+            return new BulkImportPublicHolidaysResponse
+            {
+                ImportedCount = toCreate.Count,
+                SkippedDuplicatesCount = skipped,
+                Message = toCreate.Count > 0
+                    ? $"Imported {toCreate.Count} holiday(s){(skipped > 0 ? $" ({skipped} duplicate(s) skipped)" : "")}."
+                    : $"All {skipped} selected holiday(s) already exist."
+            };
+        }
+
+        private static List<PublicHolidayPreviewDto> ParseGoogleIcsHolidays(
+            string icsContent,
+            string countryCode,
+            string? state,
+            DateOnly rangeStart,
+            DateOnly rangeEnd)
+        {
+            var results = new List<PublicHolidayPreviewDto>();
+            if (string.IsNullOrWhiteSpace(icsContent)) return results;
+
+            // Unfold ICS continuation lines
+            var unfolded = Regex.Replace(icsContent, @"\r?\n[ \t]", "");
+            var lines = unfolded.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
+
+            bool inEvent = false;
+            string? summary = null;
+            string? description = null;
+            DateOnly? startDate = null;
+
+            foreach (var rawLine in lines)
+            {
+                var line = rawLine.Trim();
+                if (line == "BEGIN:VEVENT")
+                {
+                    inEvent = true;
+                    summary = null;
+                    description = null;
+                    startDate = null;
+                    continue;
+                }
+
+                if (line == "END:VEVENT")
+                {
+                    if (inEvent && startDate.HasValue && !string.IsNullOrWhiteSpace(summary) &&
+                        startDate.Value >= rangeStart && startDate.Value <= rangeEnd)
+                    {
+                        var cleanName = NormalizeHolidayName(UnescapeIcsText(summary));
+                        var cleanDesc = UnescapeIcsText(description ?? string.Empty);
+
+                        // If a specific Indian state is chosen and description notes regional observability, keep national + matching state
+                        bool include = true;
+                        if (!string.IsNullOrWhiteSpace(state) && !string.Equals(state.Trim(), "All", StringComparison.OrdinalIgnoreCase))
+                        {
+                            var isNational = cleanDesc.Contains("Public holiday", StringComparison.OrdinalIgnoreCase) ||
+                                             NationalHolidayKeywords.Any(k => cleanName.Contains(k, StringComparison.OrdinalIgnoreCase));
+                            var isObservanceOnly = cleanDesc.Contains("Observance", StringComparison.OrdinalIgnoreCase);
+                            if (isObservanceOnly && !isNational && !cleanDesc.Contains(state.Trim(), StringComparison.OrdinalIgnoreCase))
+                            {
+                                // Keep major pan-India festivals unless explicitly scoped to another state
+                                if (cleanDesc.Contains("Regional", StringComparison.OrdinalIgnoreCase) &&
+                                    !cleanDesc.Contains(state.Trim(), StringComparison.OrdinalIgnoreCase))
+                                {
+                                    include = false;
+                                }
+                            }
+                        }
+
+                        if (include && !string.IsNullOrWhiteSpace(cleanName))
+                        {
+                            results.Add(new PublicHolidayPreviewDto
+                            {
+                                HolidayName = cleanName,
+                                HolidayType = InferHolidayType(cleanName, cleanDesc),
+                                StartDate = startDate.Value,
+                                Description = string.IsNullOrWhiteSpace(cleanDesc) ? $"{countryCode} Public Holiday" : cleanDesc,
+                                Source = "Google Calendar",
+                                CountryCode = countryCode,
+                                State = state
+                            });
+                        }
+                    }
+
+                    inEvent = false;
+                    continue;
+                }
+
+                if (!inEvent) continue;
+
+                if (line.StartsWith("DTSTART", StringComparison.OrdinalIgnoreCase))
+                {
+                    var colonIdx = line.IndexOf(':');
+                    if (colonIdx >= 0)
+                    {
+                        var val = line.Substring(colonIdx + 1).Trim();
+                        if (val.Length >= 8 && DateOnly.TryParseExact(val.Substring(0, 8), "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+                        {
+                            startDate = parsed;
+                        }
+                    }
+                }
+                else if (line.StartsWith("SUMMARY:", StringComparison.OrdinalIgnoreCase))
+                {
+                    summary = line.Substring("SUMMARY:".Length).Trim();
+                }
+                else if (line.StartsWith("DESCRIPTION:", StringComparison.OrdinalIgnoreCase))
+                {
+                    description = line.Substring("DESCRIPTION:".Length).Trim();
+                }
+            }
+
+            return results;
+        }
+
+        private static string UnescapeIcsText(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return string.Empty;
+            return text.Replace("\\n", " ").Replace("\\,", ",").Replace("\\;", ";").Replace("\\\\", "\\").Trim();
+        }
+
+        private static string InferHolidayType(string holidayName, string? description)
+        {
+            if (NationalHolidayKeywords.Any(k => holidayName.Contains(k, StringComparison.OrdinalIgnoreCase)))
+                return "National Holiday";
+            if (!string.IsNullOrWhiteSpace(description) && description.Contains("Public holiday", StringComparison.OrdinalIgnoreCase))
+                return "National Holiday";
+            return "Festival Holiday";
         }
     }
 }

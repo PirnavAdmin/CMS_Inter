@@ -656,8 +656,24 @@ namespace CollegeManagement.API.Services.Implementations
             return await _staffRepository.GetDashboardStatsAsync(boardId, campusId);
         }
 
+        private static string NormalizePersonName(string? name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return string.Empty;
+            var collapsed = Regex.Replace(name.Trim(), @"\s+", " ");
+            return Regex.Replace(collapsed, @"[A-Za-z0-9]+", match =>
+            {
+                var token = match.Value;
+                if (char.IsDigit(token[0])) return token.ToLowerInvariant();
+                if (token.Length >= 2 && token.Length <= 4 && token.All(char.IsUpper)) return token;
+                return char.ToUpperInvariant(token[0]) + token.Substring(1).ToLowerInvariant();
+            });
+        }
+
         public async Task<StaffResponseDto> CreateStaffAsync(CreateStaffDto dto)
         {
+            if (!string.IsNullOrWhiteSpace(dto.FirstName)) dto.FirstName = NormalizePersonName(dto.FirstName);
+            if (!string.IsNullOrWhiteSpace(dto.MiddleName)) dto.MiddleName = NormalizePersonName(dto.MiddleName);
+            if (!string.IsNullOrWhiteSpace(dto.LastName)) dto.LastName = NormalizePersonName(dto.LastName);
             var callerCollegeId = ResolveCallerCollegeId();
             if (!dto.CampusId.HasValue || dto.CampusId.Value <= 0)
             {
@@ -1161,6 +1177,9 @@ namespace CollegeManagement.API.Services.Implementations
 
         public async Task<StaffResponseDto> UpdateStaffAsync(int id, UpdateStaffDto dto)
         {
+            if (!string.IsNullOrWhiteSpace(dto.FirstName)) dto.FirstName = NormalizePersonName(dto.FirstName);
+            if (!string.IsNullOrWhiteSpace(dto.MiddleName)) dto.MiddleName = NormalizePersonName(dto.MiddleName);
+            if (!string.IsNullOrWhiteSpace(dto.LastName)) dto.LastName = NormalizePersonName(dto.LastName);
             var existingStaff = await _staffRepository.GetByIdAsync(id);
             if (existingStaff == null)
                 throw new NotFoundException($"Staff record with ID {id} not found.");

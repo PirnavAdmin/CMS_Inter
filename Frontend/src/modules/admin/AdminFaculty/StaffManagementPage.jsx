@@ -48,6 +48,7 @@ import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.js
 import Search3DIcon from "@/shared/components/Search3DIcon.jsx";
 import { ConfirmDialog, Modal, Skeleton, SkeletonAvatar, SkeletonButton, SkeletonCard, SkeletonPage, SkeletonRow, SkeletonText, StatusBadge, Toast } from "@/shared/components/Ui.jsx";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
+import { isValidEmailAddress, normalizeEmailAddress } from "@/modules/super-admin/superAdminValidation.js";
 import { useCampusContext } from "@/context/CampusContext.jsx";
 import apiClient, { getApiErrorMessage } from "@/api/axios.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
@@ -10569,6 +10570,23 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
         const strVal = val === null || val === undefined || String(val).trim() === "—" ? "" : String(val).trim();
         const isFile = fType === "file" || typeof val === "object" || (typeof val === "string" && /\.(pdf|jpe?g|png|webp|doc|docx)$/i.test(val));
 
+        // Full Name validation (CI-064)
+        if (k === "fullName" && !strVal) {
+          errors[k] = "Full Name is required.";
+        }
+
+        // Email validation (CI-065)
+        if (k === "email" || fType === "email") {
+          const isNonTeaching = String(formData.staffType || record.staffType || "").toLowerCase().includes("non");
+          if (!strVal) {
+            if (!isNonTeaching) {
+              errors[k] = "Email address is required.";
+            }
+          } else if (!isValidEmailAddress(strVal)) {
+            errors[k] = "Please enter a valid email address (e.g. name@example.com).";
+          }
+        }
+
         // Aadhaar validation: exactly 12 digits (numeric ID fields only)
         if ((k === "aadhaar" || k === "aadhaarNumber") && strVal && !isFile) {
           const cleanAadhaar = strVal.replace(/\D/g, "");
@@ -10634,8 +10652,33 @@ function Summary({ record, groups: suppliedGroups, onEdit, onPrint, onSave }) {
     }
 
     setCardErrors({});
+    const normalizedPayload = { ...record, ...formData };
+    const normalizePersonName = (val) => {
+      const collapsed = String(val || "").trim().replace(/\s+/g, " ");
+      if (!collapsed) return "";
+      return collapsed.replace(/[A-Za-z0-9]+/g, (token) => {
+        if (/^\d/.test(token)) return token.toLowerCase();
+        if (token.length >= 2 && token.length <= 4 && token === token.toUpperCase()) return token;
+        return token.charAt(0).toUpperCase() + token.slice(1).toLowerCase();
+      });
+    };
+    if (typeof normalizedPayload.fullName === "string" && normalizedPayload.fullName.trim()) {
+      normalizedPayload.fullName = normalizePersonName(normalizedPayload.fullName);
+    }
+    if (typeof normalizedPayload.firstName === "string" && normalizedPayload.firstName.trim()) {
+      normalizedPayload.firstName = normalizePersonName(normalizedPayload.firstName);
+    }
+    if (typeof normalizedPayload.middleName === "string" && normalizedPayload.middleName.trim()) {
+      normalizedPayload.middleName = normalizePersonName(normalizedPayload.middleName);
+    }
+    if (typeof normalizedPayload.lastName === "string" && normalizedPayload.lastName.trim()) {
+      normalizedPayload.lastName = normalizePersonName(normalizedPayload.lastName);
+    }
+    if (typeof normalizedPayload.email === "string" && normalizedPayload.email.trim()) {
+      normalizedPayload.email = normalizeEmailAddress(normalizedPayload.email);
+    }
     if (onSave) {
-      onSave({ ...record, ...formData });
+      onSave(normalizedPayload);
     }
     setEditingGroup(null);
   };

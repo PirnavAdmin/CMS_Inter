@@ -2,7 +2,7 @@ import { useLiveModuleSync } from "@/hooks/useLiveModuleSync.js";
 import { SkeletonPage } from "@/shared/components/Skeleton.jsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { CalendarDays, CheckCircle2, Clock3, Edit3, Eye, Flag, PartyPopper, Plus, Search, Trash2, FileUp } from "lucide-react";
+import { CalendarDays, CheckCircle2, Clock3, Edit3, Eye, Flag, Globe, PartyPopper, Plus, Search, Trash2, FileUp } from "lucide-react";
 import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
 import { ConfirmDialog, SkeletonTable, Modal, Toast } from "@/shared/components/Ui.jsx";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
@@ -83,6 +83,17 @@ function parseHolidayDate(val) {
   const d = new Date(str);
   if (!isNaN(d.getTime())) return d;
   return null;
+}
+
+function normalizeHolidayName(value) {
+  const collapsed = String(value || "").trim().replace(/\s+/g, " ");
+  if (!collapsed) return "";
+  return collapsed.replace(/[A-Za-z0-9]+/g, (token) => {
+    if (/^\d/.test(token)) return token.toLowerCase();
+    // Preserve short all-uppercase acronyms like NCC, NSS, BIEAP, II
+    if (token.length >= 2 && token.length <= 5 && token === token.toUpperCase()) return token;
+    return token.charAt(0).toUpperCase() + token.slice(1).toLowerCase();
+  });
 }
 
 function isSundayHoliday(holiday) {
@@ -196,8 +207,9 @@ function HolidayForm({ holiday, onClose, onSave, saving }) {
     setErrors((current) => ({ ...current, [name]: undefined }));
   };
   const submit = () => {
+    const normalizedHolidayName = normalizeHolidayName(values.holidayName);
     const nextErrors = {};
-    if (!values.holidayName.trim()) nextErrors.holidayName = "Holiday name is required.";
+    if (!normalizedHolidayName) nextErrors.holidayName = "Holiday name is required.";
     if (!values.startDate) nextErrors.startDate = "Date is required.";
     if (values.dateType === "Date Range" && !values.endDate) nextErrors.endDate = "End date is required.";
     if (values.dateType === "Date Range" && values.startDate && values.endDate && values.endDate < values.startDate) nextErrors.endDate = "End date must be on or after the start date.";
@@ -205,7 +217,7 @@ function HolidayForm({ holiday, onClose, onSave, saving }) {
       setErrors(nextErrors);
       return;
     }
-    onSave({ ...values, holidayName: values.holidayName.trim(), description: (values.description || "").trim() });
+    onSave({ ...values, holidayName: normalizedHolidayName, description: (values.description || "").trim() });
   };
   const fieldClass = (name) => `cms-field ${errors[name] ? "has-error" : ""}`;
   return (
@@ -225,7 +237,13 @@ function HolidayForm({ holiday, onClose, onSave, saving }) {
       <div className="holiday-form-grid">
         <div className={`${fieldClass("holidayName")} full`}>
           <label htmlFor="holiday-name">Holiday Name <span className="req">*</span></label>
-          <input id="holiday-name" value={values.holidayName} onChange={(event) => setValue("holidayName", event.target.value)} placeholder="Enter holiday name" />
+          <input
+            id="holiday-name"
+            value={values.holidayName}
+            onChange={(event) => setValue("holidayName", event.target.value)}
+            onBlur={() => setValue("holidayName", normalizeHolidayName(values.holidayName))}
+            placeholder="Enter holiday name"
+          />
           {errors.holidayName ? <span className="cms-error">{errors.holidayName}</span> : null}
         </div>
         <div className={fieldClass("holidayType")}>
@@ -331,6 +349,7 @@ export default function HolidayManagementPage() {
   const setViewHoliday = (holiday) => navigateHoliday(holiday ? "details" : null, holiday);
   const setDeleteHoliday = (holiday) => navigateHoliday(holiday ? "delete" : null, holiday);
   const [toast, setToast] = useState({ message: "", type: "success" });
+  const [fetchHolidaysOpen, setFetchHolidaysOpen] = useState(false);
 
   useEffect(() => {
     if (!["edit", "details", "delete"].includes(holidayView)) return;
@@ -594,7 +613,10 @@ export default function HolidayManagementPage() {
       subtitle="Manage holidays for the selected academic year."
       breadcrumb={["Academic"]}
       actions={
-        <div style={{ display: "flex", gap: "12px" }}>
+        <div style={{ display: "flex", gap: "12px", flexWrap: "wrap" }}>
+          <button type="button" className="cms-btn cms-btn-ghost" onClick={() => setFetchHolidaysOpen(true)}>
+            <Globe size={16} /> Fetch National Holidays
+          </button>
           <button type="button" className="cms-btn cms-btn-ghost" onClick={() => setImportModal(true)}>
             <FileUp size={16} /> Import Holidays
           </button>
@@ -722,6 +744,21 @@ export default function HolidayManagementPage() {
         <HolidayForm key={holidayView + holidayId} holiday={formHoliday} saving={saving} onClose={() => setFormHoliday(undefined)} onSave={saveHoliday} />
       ) : null}
 
+      {fetchHolidaysOpen ? (
+        <FetchNationalHolidaysModal
+          campusId={selectedCampusId}
+          academicYearId={selectedAcademicYearId}
+          boardId={selectedBoardId}
+          onClose={() => setFetchHolidaysOpen(false)}
+          onImported={async (res) => {
+            setFetchHolidaysOpen(false);
+            setToast({ message: res?.message || "Holidays imported successfully.", type: "success" });
+            await loadData();
+          }}
+          onError={(msg) => setToast({ message: msg, type: "error" })}
+        />
+      ) : null}
+
       {viewHoliday ? (
         <Modal title="Holiday Details" onClose={() => setViewHoliday(null)} size="sm" footer={<button type="button" className="cms-btn cms-btn-primary" onClick={() => setViewHoliday(null)}>Close</button>}>
           <div className="holiday-detail-grid">
@@ -837,6 +874,251 @@ function ImportValidation({ result }) {
         </div>
       ) : null}
     </div>
+  );
+}
+
+const HOLIDAY_COUNTRIES = [
+  { code: "IN", name: "India" },
+  { code: "US", name: "United States" },
+  { code: "GB", name: "United Kingdom" },
+  { code: "AU", name: "Australia" },
+  { code: "CA", name: "Canada" },
+  { code: "SG", name: "Singapore" },
+  { code: "AE", name: "United Arab Emirates" },
+];
+
+const INDIA_STATES = [
+  "All",
+  "Andhra Pradesh",
+  "Telangana",
+  "Karnataka",
+  "Tamil Nadu",
+  "Maharashtra",
+  "Kerala",
+  "Delhi",
+  "Gujarat",
+  "West Bengal",
+  "Uttar Pradesh",
+  "Rajasthan",
+];
+
+function FetchNationalHolidaysModal({ campusId, academicYearId, boardId, onClose, onImported, onError }) {
+  const { academicYears, selectedAcademicYear } = useAcademicContext();
+  const [countryCode, setCountryCode] = useState("IN");
+  const [state, setState] = useState("All");
+  const defaultYear = useMemo(() => {
+    const label = String(selectedAcademicYear?.name || selectedAcademicYear?.academicYear || "");
+    const match = label.match(/\b(20\d{2})\b/);
+    return match ? Number(match[1]) : new Date().getFullYear();
+  }, [selectedAcademicYear]);
+  const [year, setYear] = useState(defaultYear);
+  const [fetching, setFetching] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [holidays, setHolidays] = useState([]);
+  const [hasFetched, setHasFetched] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState(new Set());
+
+  const yearOptions = useMemo(() => {
+    const curr = new Date().getFullYear();
+    return [curr - 1, curr, curr + 1, curr + 2];
+  }, []);
+
+  const rowKey = (h) => `${h.startDate}__${h.holidayName}`;
+
+  const handleFetch = async () => {
+    setFetching(true);
+    try {
+      const ayObj = (academicYears || []).find((a) => Number(a.academicYearId ?? a.id) === Number(academicYearId));
+      const payload = {
+        countryCode,
+        state: countryCode === "IN" && state !== "All" ? state : null,
+        year: Number(year),
+        startDate: ayObj?.startDate ? String(ayObj.startDate).slice(0, 10) : null,
+        endDate: ayObj?.endDate ? String(ayObj.endDate).slice(0, 10) : null,
+        campusId: campusId || null,
+        academicYearId: academicYearId || null,
+        boardId: boardId || null,
+      };
+      const items = await holidayApi.previewPublicHolidays(payload);
+      const list = Array.isArray(items) ? items : [];
+      setHolidays(list);
+      setHasFetched(true);
+      setSelectedKeys(new Set(list.filter((h) => !h.isDuplicate).map(rowKey)));
+    } catch (err) {
+      onError?.(err?.response?.data?.message || err?.message || "Failed to fetch public holidays.");
+    } finally {
+      setFetching(false);
+    }
+  };
+
+  const toggleKey = (key) => {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const selectableHolidays = holidays.filter((h) => !h.isDuplicate);
+  const allSelected = selectableHolidays.length > 0 && selectableHolidays.every((h) => selectedKeys.has(rowKey(h)));
+
+  const toggleAll = () => {
+    if (allSelected) {
+      setSelectedKeys(new Set());
+    } else {
+      setSelectedKeys(new Set(selectableHolidays.map(rowKey)));
+    }
+  };
+
+  const handleImport = async () => {
+    const selected = holidays.filter((h) => !h.isDuplicate && selectedKeys.has(rowKey(h)));
+    if (!selected.length) return;
+    setImporting(true);
+    try {
+      const res = await holidayApi.importPublicHolidays({
+        campusId: campusId || null,
+        academicYearId: academicYearId || null,
+        boardId: boardId || null,
+        appliesTo: "All Students & Staff",
+        holidays: selected.map((h) => ({
+          holidayName: h.holidayName,
+          holidayType: h.holidayType,
+          startDate: h.startDate,
+          description: h.description,
+        })),
+      });
+      await onImported?.(res);
+    } catch (err) {
+      onError?.(err?.response?.data?.message || err?.message || "Failed to import selected holidays.");
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  return (
+    <Modal
+      title="Fetch National & State Holidays"
+      onClose={onClose}
+      className="holiday-modal holiday-fetch-modal"
+      footer={
+        <>
+          <button type="button" className="cms-btn cms-btn-ghost" disabled={fetching || importing} onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="cms-btn cms-btn-primary"
+            disabled={fetching || importing || selectedKeys.size === 0}
+            onClick={handleImport}
+          >
+            {importing ? "Importing..." : `Add / Import Selected (${selectedKeys.size})`}
+          </button>
+        </>
+      }
+    >
+      <div className="holiday-form-grid" style={{ marginBottom: 14 }}>
+        <div className="cms-field">
+          <label htmlFor="fetch-country">Country</label>
+          <select id="fetch-country" value={countryCode} onChange={(e) => setCountryCode(e.target.value)}>
+            {HOLIDAY_COUNTRIES.map((c) => (
+              <option key={c.code} value={c.code}>{c.name} ({c.code})</option>
+            ))}
+          </select>
+        </div>
+        <div className="cms-field">
+          <label htmlFor="fetch-state">State / Region</label>
+          {countryCode === "IN" ? (
+            <select id="fetch-state" value={state} onChange={(e) => setState(e.target.value)}>
+              {INDIA_STATES.map((s) => (
+                <option key={s} value={s}>{s === "All" ? "All States (National)" : s}</option>
+              ))}
+            </select>
+          ) : (
+            <input id="fetch-state" value={state === "All" ? "" : state} onChange={(e) => setState(e.target.value || "All")} placeholder="Optional state/region code" />
+          )}
+        </div>
+        <div className="cms-field">
+          <label htmlFor="fetch-year">Calendar Year</label>
+          <select id="fetch-year" value={year} onChange={(e) => setYear(Number(e.target.value))}>
+            {yearOptions.map((y) => (
+              <option key={y} value={y}>{y}</option>
+            ))}
+          </select>
+        </div>
+        <div className="cms-field" style={{ display: "flex", alignItems: "flex-end" }}>
+          <button type="button" className="cms-btn cms-btn-primary" disabled={fetching || importing} onClick={handleFetch} style={{ width: "100%" }}>
+            {fetching ? "Fetching..." : "Fetch Holidays"}
+          </button>
+        </div>
+      </div>
+
+      {hasFetched ? (
+        holidays.length === 0 ? (
+          <div style={{ padding: "18px 12px", textAlign: "center", color: "#64748b", background: "#f8fafc", borderRadius: 10 }}>
+            No public holidays were returned for the selected country, state, and year.
+          </div>
+        ) : (
+          <div className="cms-table-wrap" style={{ maxHeight: 340, overflowY: "auto" }}>
+            <table className="cms-table">
+              <thead>
+                <tr>
+                  <th style={{ width: 42 }}>
+                    <input
+                      type="checkbox"
+                      aria-label="Select all non-duplicate holidays"
+                      checked={allSelected}
+                      onChange={toggleAll}
+                      disabled={selectableHolidays.length === 0}
+                    />
+                  </th>
+                  <th>Date</th>
+                  <th>Holiday Name</th>
+                  <th>Type</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {holidays.map((h) => {
+                  const key = rowKey(h);
+                  const checked = selectedKeys.has(key);
+                  return (
+                    <tr key={key} style={h.isDuplicate ? { opacity: 0.65 } : undefined}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={h.isDuplicate}
+                          onChange={() => toggleKey(key)}
+                        />
+                      </td>
+                      <td>{h.startDate}</td>
+                      <td><strong>{h.holidayName}</strong></td>
+                      <td>{h.holidayType}</td>
+                      <td>
+                        {h.isDuplicate ? (
+                          <span className="cms-badge" style={{ background: "#fef3c7", color: "#92400e", padding: "2px 8px", borderRadius: 999, fontSize: 12 }}>
+                            Already Exists
+                          </span>
+                        ) : (
+                          <span className="cms-badge" style={{ background: "#dcfce7", color: "#166534", padding: "2px 8px", borderRadius: 999, fontSize: 12 }}>
+                            New
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )
+      ) : (
+        <div style={{ padding: "18px 12px", textAlign: "center", color: "#64748b", background: "#f8fafc", borderRadius: 10 }}>
+          Select country, state, and year, then click <strong>Fetch Holidays</strong> to preview and import holidays.
+        </div>
+      )}
+    </Modal>
   );
 }
 

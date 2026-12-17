@@ -726,6 +726,8 @@ export const apiEndpoints = {
     create: "/api/v1/holidays",
     update: (id) => `/api/v1/holidays/${id}`,
     delete: (id) => `/api/v1/holidays/${id}`,
+    publicHolidaysPreview: "/api/v1/holidays/public-holidays/preview",
+    publicHolidaysImport: "/api/v1/holidays/public-holidays/import",
   },
 
   transport: {

@@ -1,6 +1,7 @@
 using System;
 using System.Text.RegularExpressions;
 using CollegeManagement.API.DTOs.Staff;
+using CollegeManagement.API.Validators;
 using FluentValidation;
 
 namespace CollegeManagement.API.Validators.StaffValidators
@@ -30,14 +31,14 @@ namespace CollegeManagement.API.Validators.StaffValidators
                       string.Equals(x.StaffType, "Non Teaching", StringComparison.OrdinalIgnoreCase), () =>
             {
                 RuleFor(x => x.Email)
-                    .EmailAddress().When(x => !string.IsNullOrWhiteSpace(x.Email))
+                    .Must(StrictEmailAddressAttribute.IsValidFormat).When(x => !string.IsNullOrWhiteSpace(x.Email))
                     .WithMessage("Please provide a valid email address if specified.")
                     .MaximumLength(150);
             }).Otherwise(() =>
             {
                 RuleFor(x => x.Email)
                     .NotEmpty().WithMessage("Email address is required.")
-                    .EmailAddress().WithMessage("Please provide a valid email address.")
+                    .Must(StrictEmailAddressAttribute.IsValidFormat).WithMessage("Please provide a valid email address.")
                     .MaximumLength(150);
             });
 
