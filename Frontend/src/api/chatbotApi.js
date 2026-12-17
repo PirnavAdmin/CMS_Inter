@@ -61,14 +61,22 @@ const LOCAL_ROLE_FALLBACKS = {
     welcomeMessage:
       "Hello! I'm **Faculty Co-Pilot**. Ask me about your teaching timetable, today's classes, exam duties, attendance, leave balance, payslips, syllabus topics, or attach a file anytime.",
     routes: {
+      profile: { route: "/faculty-dashboard/profile", label: "My Profile" },
+      review: { route: "/faculty-dashboard/profile?step=6", label: "My Profile — Review & Submit" },
+      "my attendance": { route: "/faculty-dashboard/my-attendance", label: "My Attendance" },
       timetable: { route: "/faculty-dashboard/timetable", label: "Teaching Timetable" },
       class: { route: "/faculty-dashboard/classes", label: "My Classes" },
       syllabus: { route: "/faculty-dashboard/syllabus", label: "Syllabus Management" },
       attendance: { route: "/faculty-dashboard/attendance", label: "Student Attendance" },
       mark: { route: "/faculty-dashboard/marks", label: "Marks Entry" },
       duty: { route: "/faculty-dashboard/exam-duties", label: "Exam Duties" },
+      "question paper": { route: "/faculty-dashboard/question-papers", label: "Question Papers" },
       leave: { route: "/faculty-dashboard/leave", label: "Staff Leave" },
       payslip: { route: "/faculty-dashboard/payslips", label: "Salary & Payslips" },
+      reimbursement: { route: "/faculty-dashboard/reimbursements", label: "Reimbursements" },
+      holiday: { route: "/faculty-dashboard/holidays", label: "Holidays" },
+      setting: { route: "/faculty-dashboard/settings", label: "Settings" },
+      canteen: { route: "/faculty-dashboard/canteen", label: "Campus Canteen" },
     },
   },
   student: {
@@ -146,6 +154,7 @@ const LOCAL_ROLE_FALLBACKS = {
       allocation: { route: "/warden-dashboard/allocations", label: "Bed Allocations" },
       leave: { route: "/warden-dashboard/leave-requests", label: "Student Leave Requests" },
       attendance: { route: "/warden-dashboard/attendance", label: "Hostel Attendance" },
+      profile: { route: "/warden-dashboard/profile", label: "My Profile" },
     },
   },
   driver: {
@@ -155,6 +164,7 @@ const LOCAL_ROLE_FALLBACKS = {
       "Hello! I'm **Route Companion** (`CampusAI`). Ask for today's punch status, leave balance, payslips, or college holidays.",
     routes: {
       home: { route: "/driver", label: "Driver Home" },
+      profile: { route: "/driver/profile", label: "My Profile" },
     },
   },
   transport: {
@@ -167,6 +177,7 @@ const LOCAL_ROLE_FALLBACKS = {
       driver: { route: "/transport-manager/drivers", label: "Drivers Directory" },
       assignment: { route: "/transport-manager/assignments", label: "Route Assignments" },
       maintenance: { route: "/transport-manager/maintenance", label: "Vehicle Maintenance" },
+      profile: { route: "/transport-manager/profile", label: "My Profile" },
     },
   },
   canteen_manager: {
@@ -203,7 +214,10 @@ const LOCAL_ROLE_FALLBACKS = {
       "Hello! I'm **Staff Companion** (`CampusAI`). Ask about your attendance, leave balance, payslips, upcoming exams and holidays, or CMS Central modules.",
     routes: {
       dashboard: { route: "/non-teaching-dashboard", label: "Staff Dashboard" },
+      profile: { route: "/non-teaching-dashboard/profile", label: "My Profile" },
       leave: { route: "/non-teaching-dashboard/leave", label: "Staff Leave" },
+      payslip: { route: "/non-teaching-dashboard/payslips", label: "Payslips" },
+      holiday: { route: "/non-teaching-dashboard/holidays", label: "Holidays" },
     },
   },
 };
@@ -266,6 +280,7 @@ function buildOfflineReply(message, role) {
   const profile = LOCAL_ROLE_FALLBACKS[key] || LOCAL_ROLE_FALLBACKS.general;
   const lower = String(message || "")
     .toLowerCase()
+    .replace(/\btime[\s-]+table\b/g, "timetable")
     .replace(/\battendence\b/g, "attendance")
     .replace(/\bexaminaton\b/g, "examination");
 
@@ -273,6 +288,7 @@ function buildOfflineReply(message, role) {
     if (lower.includes(keyword)) {
       return {
         sessionId: "offline-session",
+        isSyntheticSession: true,
         resolvedRole: profile.role,
         usedAiModel: false,
         reply: `Opening **${target.label}** (\`${target.route}\`) for you.`,
@@ -284,6 +300,7 @@ function buildOfflineReply(message, role) {
 
   return {
     sessionId: "offline-session",
+    isSyntheticSession: true,
     resolvedRole: profile.role,
     usedAiModel: false,
     reply:
@@ -395,21 +412,48 @@ export async function fetchChatHistory(sessionId) {
   }
 }
 
-export async function sendChatbotMessage(payload, fallbackRole = "") {
+export async function sendChatbotMessage(payload, fallbackRole = "", signal = null) {
+  if (signal?.aborted) {
+    return {
+      sessionId: payload?.sessionId || "cancelled",
+      isSyntheticSession: !payload?.sessionId,
+      resolvedRole: fallbackRole || "User",
+      usedAiModel: false,
+      aborted: true,
+      reply: "",
+      actions: [],
+      suggestions: [],
+    };
+  }
+
   try {
     const response = await apiClient.post(apiEndpoints.chatbot.message, payload, {
       timeout: 45000,
       skipGlobalLoader: true,
       silentAuth: true,
+      signal: signal || undefined,
     });
     const data = response.data?.data ?? response.data?.Data ?? response.data;
     if (data?.reply !== undefined || data?.Reply !== undefined) {
       return normalizeMessageResponse(data, payload, fallbackRole);
     }
   } catch (err) {
+    if (signal?.aborted || err?.name === "CanceledError" || err?.code === "ERR_CANCELED") {
+      return {
+        sessionId: payload?.sessionId || "cancelled",
+        isSyntheticSession: !payload?.sessionId,
+        resolvedRole: fallbackRole || "User",
+        usedAiModel: false,
+        aborted: true,
+        reply: "",
+        actions: [],
+        suggestions: [],
+      };
+    }
     if (err?.response?.status === 429) {
       return {
         sessionId: payload.sessionId || "rate-limited",
+        isSyntheticSession: !payload.sessionId,
         resolvedRole: fallbackRole || "User",
         usedAiModel: false,
         rateLimited: true,
@@ -425,11 +469,82 @@ export async function sendChatbotMessage(payload, fallbackRole = "") {
   return buildOfflineReply(payload.message, fallbackRole);
 }
 
+let sharedChatbotHub = {
+  connection: null,
+  token: "",
+  hubUrl: "",
+  startPromise: null,
+};
+
+async function acquireSharedChatbotHub(hubUrl, token) {
+  const existing = sharedChatbotHub.connection;
+  if (
+    existing &&
+    sharedChatbotHub.token === token &&
+    sharedChatbotHub.hubUrl === hubUrl
+  ) {
+    if (existing.state === signalR.HubConnectionState.Connected) {
+      return existing;
+    }
+    if (sharedChatbotHub.startPromise) {
+      await sharedChatbotHub.startPromise;
+      if (existing.state === signalR.HubConnectionState.Connected) {
+        return existing;
+      }
+    }
+  }
+
+  if (existing) {
+    await existing.stop().catch(() => {});
+  }
+
+  const connection = new signalR.HubConnectionBuilder()
+    .withUrl(hubUrl, {
+      accessTokenFactory: () => token,
+    })
+    .withAutomaticReconnect([0, 2000, 5000])
+    .configureLogging(signalR.LogLevel.None)
+    .build();
+
+  connection.onclose(() => {
+    if (sharedChatbotHub.connection === connection) {
+      sharedChatbotHub.connection = null;
+      sharedChatbotHub.startPromise = null;
+    }
+  });
+
+  const startPromise = connection.start();
+  sharedChatbotHub = { connection, token, hubUrl, startPromise };
+  try {
+    await startPromise;
+    return connection;
+  } catch (err) {
+    if (sharedChatbotHub.connection === connection) {
+      sharedChatbotHub.connection = null;
+      sharedChatbotHub.startPromise = null;
+    }
+    throw err;
+  }
+}
+
 /**
- * Streams chatbot reply chunks over SignalR (/hubs/chatbot) when available,
+ * Streams chatbot reply chunks over a reusable SignalR connection (/hubs/chatbot),
  * seamlessly falling back to POST /api/v1/chatbot/message only on transport errors.
  */
-export async function sendChatbotMessageStreaming(payload, fallbackRole = "", onChunk = null) {
+export async function sendChatbotMessageStreaming(payload, fallbackRole = "", onChunk = null, signal = null) {
+  if (signal?.aborted) {
+    return {
+      sessionId: payload?.sessionId || "cancelled",
+      isSyntheticSession: !payload?.sessionId,
+      resolvedRole: fallbackRole || "User",
+      usedAiModel: false,
+      aborted: true,
+      reply: "",
+      actions: [],
+      suggestions: [],
+    };
+  }
+
   // Always ensure a deterministic client-side sessionId before streaming/fallback so retries never spawn duplicate sessions
   const effectivePayload = payload?.sessionId
     ? payload
@@ -437,60 +552,95 @@ export async function sendChatbotMessageStreaming(payload, fallbackRole = "", on
 
   const token = String(getAuthToken() || "").replace(/^Bearer\s+/i, "").trim();
   if (!token || typeof onChunk !== "function") {
-    return sendChatbotMessage(effectivePayload, fallbackRole);
+    return sendChatbotMessage(effectivePayload, fallbackRole, signal);
   }
 
   const hubUrl = env.useDevProxy
     ? "/hubs/chatbot"
     : `${String(env.apiBaseUrl || "").replace(/\/$/, "")}/hubs/chatbot`;
 
-  const connection = new signalR.HubConnectionBuilder()
-    .withUrl(hubUrl, {
-      accessTokenFactory: () => token,
-    })
-    .configureLogging(signalR.LogLevel.None)
-    .build();
-
+  let connection = null;
   let serverValidationOrRateLimit = null;
   let streamedText = "";
+  let abortHandler = null;
+  let onReceiveChunk = null;
+  let onStreamCompleted = null;
+  let onStreamError = null;
 
   try {
+    connection = await acquireSharedChatbotHub(hubUrl, token);
+    if (signal?.aborted) {
+      throw new Error("Request aborted by user");
+    }
+
     const completedPromise = new Promise((resolve, reject) => {
       const timeoutId = setTimeout(() => {
         reject(new Error("SignalR stream timed out"));
       }, 60000);
 
-      connection.on("ReceiveChunk", (_sessionKey, chunk) => {
+      if (signal) {
+        abortHandler = () => {
+          clearTimeout(timeoutId);
+          connection.stop().catch(() => {});
+          if (sharedChatbotHub.connection === connection) {
+            sharedChatbotHub.connection = null;
+            sharedChatbotHub.startPromise = null;
+          }
+          reject(new Error("Request aborted by user"));
+        };
+        signal.addEventListener("abort", abortHandler, { once: true });
+      }
+
+      onReceiveChunk = (targetSessionKey, chunk) => {
+        if (signal?.aborted) return;
+        if (targetSessionKey && targetSessionKey !== effectivePayload.sessionId) return;
         streamedText += chunk || "";
         onChunk(streamedText);
-      });
+      };
 
-      connection.on("StreamCompleted", (rawResult) => {
+      onStreamCompleted = (rawResult) => {
+        const resSid = rawResult?.sessionId ?? rawResult?.SessionId;
+        if (resSid && resSid !== effectivePayload.sessionId) return;
         clearTimeout(timeoutId);
         resolve(normalizeMessageResponse(rawResult || {}, effectivePayload, fallbackRole));
-      });
+      };
 
-      connection.on("StreamError", (msg) => {
+      onStreamError = (msg) => {
         clearTimeout(timeoutId);
         serverValidationOrRateLimit = String(msg || "Request rejected.");
         reject(new Error(serverValidationOrRateLimit));
-      });
+      };
+
+      connection.on("ReceiveChunk", onReceiveChunk);
+      connection.on("StreamCompleted", onStreamCompleted);
+      connection.on("StreamError", onStreamError);
     });
 
-    await connection.start();
     await connection.invoke("StreamMessage", effectivePayload);
     const result = await completedPromise;
-    await connection.stop().catch(() => {});
     return result;
   } catch {
-    await connection.stop().catch(() => {});
+    if (signal?.aborted) {
+      return {
+        sessionId: effectivePayload.sessionId,
+        isSyntheticSession: !payload?.sessionId,
+        resolvedRole: fallbackRole || "User",
+        usedAiModel: false,
+        aborted: true,
+        reply: streamedText || "",
+        actions: [],
+        suggestions: [],
+      };
+    }
     if (serverValidationOrRateLimit) {
       const isRateLimited = serverValidationOrRateLimit.toLowerCase().includes("too many");
       return {
         sessionId: effectivePayload.sessionId || "rejected",
+        isSyntheticSession: !payload?.sessionId,
         resolvedRole: fallbackRole || "User",
         usedAiModel: false,
         rateLimited: isRateLimited,
+        rejected: !isRateLimited,
         reply: serverValidationOrRateLimit,
         actions: [],
         suggestions: [],
@@ -506,7 +656,16 @@ export async function sendChatbotMessageStreaming(payload, fallbackRole = "", on
         suggestions: [],
       };
     }
-    return sendChatbotMessage(effectivePayload, fallbackRole);
+    return sendChatbotMessage(effectivePayload, fallbackRole, signal);
+  } finally {
+    if (connection) {
+      if (onReceiveChunk) connection.off("ReceiveChunk", onReceiveChunk);
+      if (onStreamCompleted) connection.off("StreamCompleted", onStreamCompleted);
+      if (onStreamError) connection.off("StreamError", onStreamError);
+    }
+    if (signal && abortHandler) {
+      signal.removeEventListener("abort", abortHandler);
+    }
   }
 }
 

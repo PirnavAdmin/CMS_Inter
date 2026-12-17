@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
@@ -17,6 +18,7 @@ using CollegeManagement.API.DTOs.Hostel;
 using CollegeManagement.API.DTOs.Inventory;
 using CollegeManagement.API.DTOs.Payroll;
 using CollegeManagement.API.DTOs.StaffAttendance.Responses;
+using CollegeManagement.API.DTOs.SuperAdmin;
 using CollegeManagement.API.DTOs.Syllabus;
 using CollegeManagement.API.DTOs.Timetable;
 using CollegeManagement.API.Dtos.Transport.Dashboard;
@@ -28,6 +30,7 @@ using CollegeManagement.API.Services.Interfaces.Inventory;
 using CollegeManagement.API.Services.Interfaces.Payroll;
 using CollegeManagement.API.Settings;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -49,6 +52,7 @@ public class ChatbotService : IChatbotService
     private const int MaxAttachmentBase64Length = 1_800_000;
 
     private static readonly ConcurrentDictionary<string, byte> VerifiedSchemaDatabases = new(StringComparer.OrdinalIgnoreCase);
+    private static volatile string? _cachedWorkingGeminiModel;
     private static readonly Regex SafeSessionKeyRegex = new("^[A-Za-z0-9_-]{1,64}$", RegexOptions.Compiled);
     private static readonly HashSet<string> AllowedImageMimeTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -69,6 +73,7 @@ public class ChatbotService : IChatbotService
     private readonly IWebSearchService _webSearchService;
     private readonly IChatModerationService _moderationService;
     private readonly IChatbotNlpService _nlpService;
+    private readonly IMemoryCache _memoryCache;
     private readonly ChatbotSettings _settings;
     private readonly ILogger<ChatbotService> _logger;
 
@@ -78,6 +83,15 @@ public class ChatbotService : IChatbotService
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> SessionCreateLocks = new(StringComparer.Ordinal);
+    private static readonly HashSet<string> SyntheticSessionKeys = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "offline-session",
+        "rate-limited",
+        "rejected",
+        "cancelled"
+    };
+
     public ChatbotService(
         IHttpClientFactory httpClientFactory,
         IJwtTokenHelper jwtTokenHelper,
@@ -85,6 +99,7 @@ public class ChatbotService : IChatbotService
         IWebSearchService webSearchService,
         IChatModerationService moderationService,
         IChatbotNlpService nlpService,
+        IMemoryCache memoryCache,
         IOptions<ChatbotSettings> settings,
         ILogger<ChatbotService> logger)
     {
@@ -94,8 +109,20 @@ public class ChatbotService : IChatbotService
         _webSearchService = webSearchService;
         _moderationService = moderationService;
         _nlpService = nlpService;
+        _memoryCache = memoryCache;
         _settings = settings.Value;
         _logger = logger;
+    }
+
+    private static string BuildSessionCacheKey(int? userId, string sessionKey) =>
+        $"cms:chat:active:{userId ?? 0}:{sessionKey}";
+
+    private void InvalidateSessionCache(int? userId, string sessionKey)
+    {
+        if (!string.IsNullOrWhiteSpace(sessionKey))
+        {
+            _memoryCache.Remove(BuildSessionCacheKey(userId, sessionKey));
+        }
     }
 
     public ChatCapabilitiesResponseDto GetCapabilitiesForUser(ClaimsPrincipal user)
@@ -258,35 +285,69 @@ public class ChatbotService : IChatbotService
             return;
         }
 
+        bool hasImageTable = false;
+        int pinColumnsCount = 0;
         try
         {
-            await db.Database.ExecuteSqlRawAsync(
-                @"CREATE TABLE IF NOT EXISTS ChatImageUsages (
-                    Id BIGINT AUTO_INCREMENT PRIMARY KEY,
-                    UserId INT NOT NULL,
-                    UsageDate DATE NOT NULL,
-                    Count INT NOT NULL DEFAULT 0,
-                    UpdatedAt DATETIME(6) NOT NULL,
-                    UNIQUE KEY UX_ChatImageUsages_UserDate (UserId, UsageDate)
-                );", cancellationToken);
+            var conn = db.Database.GetDbConnection();
+            var shouldClose = conn.State != System.Data.ConnectionState.Open;
+            if (shouldClose) await conn.OpenAsync(cancellationToken);
+            try
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.CommandText = @"
+                    SELECT
+                        (SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ChatImageUsages'),
+                        (SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'ChatSessions' AND COLUMN_NAME IN ('IsPinned','PinnedAt'));";
+                await using var reader = await cmd.ExecuteReaderAsync(cancellationToken);
+                if (await reader.ReadAsync(cancellationToken))
+                {
+                    hasImageTable = !reader.IsDBNull(0) && Convert.ToInt32(reader.GetValue(0)) > 0;
+                    pinColumnsCount = !reader.IsDBNull(1) ? Convert.ToInt32(reader.GetValue(1)) : 0;
+                }
+            }
+            finally
+            {
+                if (shouldClose) await conn.CloseAsync();
+            }
         }
-        catch { /* ignore if already exists */ }
+        catch { /* fallback to idempotent DDL below */ }
 
-        try
+        if (!hasImageTable)
         {
-            await db.Database.ExecuteSqlRawAsync(
-                "ALTER TABLE ChatSessions ADD COLUMN IsPinned TINYINT(1) NOT NULL DEFAULT 0;",
-                cancellationToken);
+            try
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    @"CREATE TABLE IF NOT EXISTS ChatImageUsages (
+                        Id BIGINT AUTO_INCREMENT PRIMARY KEY,
+                        UserId INT NOT NULL,
+                        UsageDate DATE NOT NULL,
+                        Count INT NOT NULL DEFAULT 0,
+                        UpdatedAt DATETIME(6) NOT NULL,
+                        UNIQUE KEY UX_ChatImageUsages_UserDate (UserId, UsageDate)
+                    );", cancellationToken);
+            }
+            catch { /* ignore if already exists */ }
         }
-        catch { /* ignore if column exists */ }
 
-        try
+        if (pinColumnsCount < 2)
         {
-            await db.Database.ExecuteSqlRawAsync(
-                "ALTER TABLE ChatSessions ADD COLUMN PinnedAt DATETIME(6) NULL;",
-                cancellationToken);
+            try
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE ChatSessions ADD COLUMN IsPinned TINYINT(1) NOT NULL DEFAULT 0;",
+                    cancellationToken);
+            }
+            catch { /* ignore if column exists */ }
+
+            try
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    "ALTER TABLE ChatSessions ADD COLUMN PinnedAt DATETIME(6) NULL;",
+                    cancellationToken);
+            }
+            catch { /* ignore if column exists */ }
         }
-        catch { /* ignore if column exists */ }
 
         VerifiedSchemaDatabases.TryAdd(dbKey, 1);
     }
@@ -319,6 +380,7 @@ public class ChatbotService : IChatbotService
         session.IsPinned = isPinned;
         session.PinnedAt = isPinned ? DateTime.UtcNow : null;
         await db.SaveChangesAsync(cancellationToken);
+        InvalidateSessionCache(userId, key);
         return true;
     }
 
@@ -353,6 +415,7 @@ public class ChatbotService : IChatbotService
 
         session.Title = cleanTitle;
         await db.SaveChangesAsync(cancellationToken);
+        InvalidateSessionCache(userId, key);
         return cleanTitle;
     }
 
@@ -380,6 +443,7 @@ public class ChatbotService : IChatbotService
         session.IsPinned = false;
         session.PinnedAt = null;
         await db.SaveChangesAsync(cancellationToken);
+        InvalidateSessionCache(userId, key);
         return true;
     }
 
@@ -426,6 +490,7 @@ public class ChatbotService : IChatbotService
 
         session.LastMessageAt = latestCreatedAt ?? session.CreatedAt;
         await db.SaveChangesAsync(cancellationToken);
+        InvalidateSessionCache(userId, key);
         return true;
     }
 
@@ -667,6 +732,7 @@ public class ChatbotService : IChatbotService
         CancellationToken cancellationToken = default,
         Func<string, Task>? onChunk = null)
     {
+        var totalSw = Stopwatch.StartNew();
         var userContext = ExtractUserContext(user, request.PageContext);
         var profile = GetRoleProfile(userContext.RoleKey);
 
@@ -679,7 +745,9 @@ public class ChatbotService : IChatbotService
         var attachments = SanitizeAttachments(request.Attachments);
 
         var rawSession = request.SessionId?.Trim() ?? string.Empty;
-        var sessionKey = !string.IsNullOrWhiteSpace(rawSession) && SafeSessionKeyRegex.IsMatch(rawSession)
+        var sessionKey = !string.IsNullOrWhiteSpace(rawSession)
+                         && !SyntheticSessionKeys.Contains(rawSession)
+                         && SafeSessionKeyRegex.IsMatch(rawSession)
             ? rawSession
             : Guid.NewGuid().ToString("N");
 
@@ -687,22 +755,83 @@ public class ChatbotService : IChatbotService
             ? cleanedMessage
             : attachments.Count > 0 ? $"File: {attachments[0].Name}" : $"{profile.PersonaTitle} Chat";
 
-        var session = await EnsureSessionAsync(sessionKey, titleSeed, userContext, profile, cancellationToken);
-        sessionKey = session?.SessionKey ?? sessionKey;
+        var dbSw = Stopwatch.StartNew();
+        var cacheKey = BuildSessionCacheKey(userContext.UserId, sessionKey);
+        ChatSession? session = null;
+        bool isNewSession = false;
+        CachedChatSessionState? cachedState = null;
 
-        if (session != null)
+        if (userContext.UserId is > 0 &&
+            request.EditUserTurnIndex == null &&
+            _memoryCache.TryGetValue(cacheKey, out CachedChatSessionState? hit) &&
+            hit != null &&
+            (!userContext.CollegeId.HasValue || hit.CollegeId == null || hit.CollegeId == userContext.CollegeId.Value))
         {
-            if (request.EditUserTurnIndex is int editIdx && editIdx >= 0)
+            cachedState = hit;
+            session = new ChatSession
             {
-                await TruncateSessionFromUserTurnAsync(session.ChatSessionId, editIdx, cancellationToken);
+                ChatSessionId = hit.ChatSessionId,
+                SessionKey = hit.SessionKey,
+                UserId = hit.UserId,
+                CollegeId = hit.CollegeId,
+                ResolvedRole = hit.ResolvedRole,
+                IsActive = true
+            };
+            lock (hit.SyncRoot)
+            {
+                request.History = hit.RecentTurns.Count > 0
+                    ? hit.RecentTurns.ToList()
+                    : SanitizeClientHistory(request.History);
             }
-            var dbHistory = await LoadRecentHistoryAsync(session.ChatSessionId, cancellationToken);
-            request.History = dbHistory.Count > 0 ? dbHistory : SanitizeClientHistory(request.History);
         }
         else
         {
-            request.History = SanitizeClientHistory(request.History);
+            if (request.EditUserTurnIndex is int)
+            {
+                InvalidateSessionCache(userContext.UserId, sessionKey);
+            }
+
+            (session, isNewSession) = await EnsureSessionAsync(sessionKey, titleSeed, userContext, profile, cancellationToken);
+            sessionKey = session?.SessionKey ?? sessionKey;
+
+            if (session != null)
+            {
+                if (request.EditUserTurnIndex is int editIdx && editIdx >= 0)
+                {
+                    await TruncateSessionFromUserTurnAsync(session.ChatSessionId, editIdx, cancellationToken);
+                    var dbHistory = await LoadRecentHistoryAsync(session.ChatSessionId, cancellationToken);
+                    request.History = dbHistory.Count > 0 ? dbHistory : SanitizeClientHistory(request.History);
+                }
+                else if (!isNewSession)
+                {
+                    var dbHistory = await LoadRecentHistoryAsync(session.ChatSessionId, cancellationToken);
+                    request.History = dbHistory.Count > 0 ? dbHistory : SanitizeClientHistory(request.History);
+                }
+                else
+                {
+                    request.History = new List<ChatTurnDto>();
+                }
+
+                cachedState = new CachedChatSessionState(
+                    session.ChatSessionId,
+                    session.SessionKey,
+                    session.UserId,
+                    session.CollegeId,
+                    session.ResolvedRole,
+                    request.History.ToList());
+                _memoryCache.Set(
+                    BuildSessionCacheKey(userContext.UserId, sessionKey),
+                    cachedState,
+                    new MemoryCacheEntryOptions { SlidingExpiration = TimeSpan.FromMinutes(15) });
+            }
+            else
+            {
+                request.History = SanitizeClientHistory(request.History);
+            }
         }
+        dbSw.Stop();
+
+        var inferenceSw = Stopwatch.StartNew();
 
         ChatMessageResponseDto result;
         if (!_settings.Enabled)
@@ -776,7 +905,7 @@ public class ChatbotService : IChatbotService
             }
             else if (!IsAiConfigured())
             {
-                result = await BuildLiveAssistantResponseAsync(nlp.NormalizedQuery, attachments, sessionKey, userContext, profile, pageContext: request.PageContext, webSearchRequested: request.WebSearch, cancellationToken: cancellationToken);
+                result = await BuildLiveAssistantResponseAsync(nlp.NormalizedQuery, attachments, sessionKey, userContext, profile, pageContext: request.PageContext, webSearchRequested: request.WebSearch, history: request.History, cancellationToken: cancellationToken);
             }
             else
             {
@@ -787,10 +916,11 @@ public class ChatbotService : IChatbotService
                 catch (Exception ex)
                 {
                     _logger.LogWarning(ex, "Gemini API call failed for role {Role}; falling back to live CMS handler.", profile.DisplayName);
-                    result = await BuildLiveAssistantResponseAsync(nlp.NormalizedQuery, attachments, sessionKey, userContext, profile, pageContext: request.PageContext, aiErrorOccurred: true, webSearchRequested: request.WebSearch, cancellationToken: cancellationToken);
+                    result = await BuildLiveAssistantResponseAsync(nlp.NormalizedQuery, attachments, sessionKey, userContext, profile, pageContext: request.PageContext, aiErrorOccurred: true, webSearchRequested: request.WebSearch, history: request.History, cancellationToken: cancellationToken);
                 }
             }
         }
+        inferenceSw.Stop();
 
         // Output moderation check before persisting or returning
         if (!string.IsNullOrWhiteSpace(result.Reply) && !await _moderationService.IsSafeAsync(result.Reply, cancellationToken))
@@ -806,12 +936,28 @@ public class ChatbotService : IChatbotService
                 : $"{cleanedMessage}\n\n[Attached: {string.Join(", ", attachments.Select(a => a.Name))}]")
             : cleanedMessage;
 
-        await PersistExchangeAsync(session, storedUserText, result, cancellationToken);
+        var persistSw = Stopwatch.StartNew();
+        await PersistExchangeAsync(session, isNewSession, cachedState, storedUserText, result, cancellationToken);
+        persistSw.Stop();
 
+        var streamSw = Stopwatch.StartNew();
         if (onChunk != null && !string.IsNullOrEmpty(result.Reply))
         {
             await StreamReplyChunksAsync(result.Reply, onChunk, cancellationToken);
         }
+        streamSw.Stop();
+        totalSw.Stop();
+
+        _logger.LogInformation(
+            "CampusAI timing | Role={Role} | TotalMs={TotalMs} | DbSetupMs={DbMs} | InferenceMs={InferenceMs} | PersistMs={PersistMs} | StreamMs={StreamMs} | UsedAi={UsedAi} | UsedWeb={UsedWeb}",
+            profile.DisplayName,
+            totalSw.ElapsedMilliseconds,
+            dbSw.ElapsedMilliseconds,
+            inferenceSw.ElapsedMilliseconds,
+            persistSw.ElapsedMilliseconds,
+            streamSw.ElapsedMilliseconds,
+            result.UsedAiModel,
+            result.UsedWebSearch);
 
         return result;
     }
@@ -879,7 +1025,7 @@ public class ChatbotService : IChatbotService
             .ToList();
     }
 
-    private async Task<ChatSession?> EnsureSessionAsync(
+    private async Task<(ChatSession? Session, bool IsNewSession)> EnsureSessionAsync(
         string requestedKey,
         string firstTitle,
         VerifiedUserContext userContext,
@@ -888,15 +1034,22 @@ public class ChatbotService : IChatbotService
     {
         if (!userContext.UserId.HasValue || userContext.UserId.Value <= 0)
         {
-            return null;
+            return (null, true);
         }
 
         var db = _serviceProvider.GetService<AppDbContext>();
         if (db == null)
         {
-            return null;
+            return (null, true);
         }
 
+        if (string.IsNullOrWhiteSpace(requestedKey) || SyntheticSessionKeys.Contains(requestedKey))
+        {
+            requestedKey = Guid.NewGuid().ToString("N");
+        }
+
+        var userLock = SessionCreateLocks.GetOrAdd($"user:{userContext.UserId.Value}", _ => new SemaphoreSlim(1, 1));
+        await userLock.WaitAsync(cancellationToken);
         try
         {
             await EnsureChatSchemaExtensionsAsync(db, cancellationToken);
@@ -912,7 +1065,7 @@ public class ChatbotService : IChatbotService
 
                 if (existing.UserId == userContext.UserId.Value && existing.IsActive && sameCollege)
                 {
-                    return existing;
+                    return (existing, false);
                 }
 
                 requestedKey = Guid.NewGuid().ToString("N");
@@ -923,9 +1076,29 @@ public class ChatbotService : IChatbotService
             {
                 cleanTitle = cleanTitle[..69] + "...";
             }
+            var fallbackTitle = $"{profile.PersonaTitle} Chat";
             if (string.IsNullOrWhiteSpace(cleanTitle))
             {
-                cleanTitle = $"{profile.PersonaTitle} Chat";
+                cleanTitle = fallbackTitle;
+            }
+
+            // Deduplicate rapid accidental double-submit / concurrent new-chat creation within 15s for the same user
+            if (!string.Equals(cleanTitle, fallbackTitle, StringComparison.Ordinal))
+            {
+                var dedupeCutoff = DateTime.UtcNow.AddSeconds(-15);
+                var recentDuplicate = await db.ChatSessions
+                    .Where(s => s.UserId == userContext.UserId.Value
+                                && s.IsActive
+                                && (!userContext.CollegeId.HasValue || s.CollegeId == null || s.CollegeId == userContext.CollegeId.Value)
+                                && s.Title == cleanTitle
+                                && s.CreatedAt >= dedupeCutoff)
+                    .OrderByDescending(s => s.ChatSessionId)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (recentDuplicate != null)
+                {
+                    return (recentDuplicate, false);
+                }
             }
 
             var safeKey = requestedKey.Length > 64 ? requestedKey[..64] : requestedKey;
@@ -945,7 +1118,7 @@ public class ChatbotService : IChatbotService
             {
                 db.ChatSessions.Add(created);
                 await db.SaveChangesAsync(cancellationToken);
-                return created;
+                return (created, true);
             }
             catch (DbUpdateException)
             {
@@ -954,7 +1127,7 @@ public class ChatbotService : IChatbotService
                     .FirstOrDefaultAsync(s => s.SessionKey == safeKey && s.UserId == userContext.UserId.Value && s.IsActive, cancellationToken);
                 if (concurrent != null)
                 {
-                    return concurrent;
+                    return (concurrent, false);
                 }
                 throw;
             }
@@ -962,7 +1135,11 @@ public class ChatbotService : IChatbotService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Could not persist ChatSession; continuing without DB history.");
-            return null;
+            return (null, true);
+        }
+        finally
+        {
+            userLock.Release();
         }
     }
 
@@ -1038,40 +1215,74 @@ public class ChatbotService : IChatbotService
 
     private async Task PersistExchangeAsync(
         ChatSession? session,
+        bool isNewSession,
+        CachedChatSessionState? cachedState,
         string userMessage,
         ChatMessageResponseDto response,
         CancellationToken cancellationToken)
     {
-        if (session == null) return;
+        var fallbackUtc = DateTime.UtcNow;
+        if (session == null)
+        {
+            response.UserCreatedAt ??= fallbackUtc;
+            response.AssistantCreatedAt ??= fallbackUtc.AddMilliseconds(1);
+            return;
+        }
 
         var db = _serviceProvider.GetService<AppDbContext>();
-        if (db == null) return;
+        if (db == null)
+        {
+            response.UserCreatedAt ??= fallbackUtc;
+            response.AssistantCreatedAt ??= fallbackUtc.AddMilliseconds(1);
+            return;
+        }
 
         try
         {
             var now = DateTime.UtcNow;
             var normalizedUserMsg = userMessage ?? string.Empty;
 
-            // Guard against SignalR -> REST fallback race creating duplicate turns for the same session
-            var recentTurns = await db.ChatMessages
-                .AsNoTracking()
-                .Where(m => m.ChatSessionId == session.ChatSessionId)
-                .OrderByDescending(m => m.CreatedAt)
-                .ThenByDescending(m => m.ChatMessageId)
-                .Take(2)
-                .ToListAsync(cancellationToken);
-
-            if (recentTurns.Count == 2
-                && string.Equals(recentTurns[0].Role, "assistant", StringComparison.OrdinalIgnoreCase)
-                && string.Equals(recentTurns[1].Role, "user", StringComparison.OrdinalIgnoreCase)
-                && string.Equals(recentTurns[1].Content, normalizedUserMsg, StringComparison.Ordinal)
-                && EnsureUtc(recentTurns[1].CreatedAt) >= now.AddSeconds(-25))
+            if (!isNewSession && cachedState == null)
             {
-                response.UserMessageId = recentTurns[1].ChatMessageId;
-                response.AssistantMessageId = recentTurns[0].ChatMessageId;
-                response.UserCreatedAt = EnsureUtc(recentTurns[1].CreatedAt);
-                response.AssistantCreatedAt = EnsureUtc(recentTurns[0].CreatedAt);
-                return;
+                // Guard against SignalR -> REST fallback race creating duplicate turns for uncached sessions
+                var recentTurns = await db.ChatMessages
+                    .AsNoTracking()
+                    .Where(m => m.ChatSessionId == session.ChatSessionId)
+                    .OrderByDescending(m => m.CreatedAt)
+                    .ThenByDescending(m => m.ChatMessageId)
+                    .Take(2)
+                    .ToListAsync(cancellationToken);
+
+                if (recentTurns.Count == 2
+                    && string.Equals(recentTurns[0].Role, "assistant", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(recentTurns[1].Role, "user", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(recentTurns[1].Content, normalizedUserMsg, StringComparison.Ordinal)
+                    && EnsureUtc(recentTurns[1].CreatedAt) >= now.AddSeconds(-25))
+                {
+                    response.UserMessageId = recentTurns[1].ChatMessageId;
+                    response.AssistantMessageId = recentTurns[0].ChatMessageId;
+                    response.UserCreatedAt = EnsureUtc(recentTurns[1].CreatedAt);
+                    response.AssistantCreatedAt = EnsureUtc(recentTurns[0].CreatedAt);
+                    return;
+                }
+            }
+
+            if (cachedState != null)
+            {
+                lock (cachedState.SyncRoot)
+                {
+                    if (cachedState.LastSavedUserText == normalizedUserMsg &&
+                        cachedState.LastSavedUtc >= now.AddSeconds(-25) &&
+                        cachedState.LastUserMessageId.HasValue &&
+                        cachedState.LastAssistantMessageId.HasValue)
+                    {
+                        response.UserMessageId = cachedState.LastUserMessageId;
+                        response.AssistantMessageId = cachedState.LastAssistantMessageId;
+                        response.UserCreatedAt = cachedState.LastSavedUtc;
+                        response.AssistantCreatedAt = cachedState.LastSavedUtc.AddMilliseconds(1);
+                        return;
+                    }
+                }
             }
 
             var userEntity = new ChatMessage
@@ -1097,29 +1308,63 @@ public class ChatbotService : IChatbotService
             db.ChatMessages.Add(userEntity);
             db.ChatMessages.Add(assistantEntity);
 
+            if (db.Entry(session).State == EntityState.Detached)
+            {
+                db.ChatSessions.Attach(session);
+            }
             session.LastMessageAt = assistantEntity.CreatedAt;
+            db.Entry(session).Property(s => s.LastMessageAt).IsModified = true;
             await db.SaveChangesAsync(cancellationToken);
 
             response.UserMessageId = userEntity.ChatMessageId;
             response.AssistantMessageId = assistantEntity.ChatMessageId;
             response.UserCreatedAt = EnsureUtc(userEntity.CreatedAt);
             response.AssistantCreatedAt = EnsureUtc(assistantEntity.CreatedAt);
+
+            if (cachedState != null)
+            {
+                var maxHistory = Math.Clamp(_settings.MaxHistoryMessages, 2, 20);
+                lock (cachedState.SyncRoot)
+                {
+                    cachedState.LastSavedUserText = normalizedUserMsg;
+                    cachedState.LastSavedUtc = EnsureUtc(userEntity.CreatedAt);
+                    cachedState.LastUserMessageId = userEntity.ChatMessageId;
+                    cachedState.LastAssistantMessageId = assistantEntity.ChatMessageId;
+                    cachedState.RecentTurns.Add(new ChatTurnDto { Role = "user", Content = normalizedUserMsg });
+                    cachedState.RecentTurns.Add(new ChatTurnDto { Role = "assistant", Content = assistantEntity.Content });
+                    while (cachedState.RecentTurns.Count > maxHistory)
+                    {
+                        cachedState.RecentTurns.RemoveAt(0);
+                    }
+                }
+            }
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Could not save chat messages for session {SessionId}.", session.SessionKey);
+            response.UserCreatedAt ??= fallbackUtc;
+            response.AssistantCreatedAt ??= fallbackUtc.AddMilliseconds(1);
         }
     }
 
     private static async Task StreamReplyChunksAsync(string reply, Func<string, Task> onChunk, CancellationToken cancellationToken)
     {
-        const int chunkSize = 48;
+        if (reply.Length <= 240)
+        {
+            await onChunk(reply);
+            return;
+        }
+
+        const int chunkSize = 240;
         for (int i = 0; i < reply.Length; i += chunkSize)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var len = Math.Min(chunkSize, reply.Length - i);
             await onChunk(reply.Substring(i, len));
-            await Task.Delay(10, cancellationToken);
+            if (i + len < reply.Length)
+            {
+                await Task.Delay(2, cancellationToken);
+            }
         }
     }
 
@@ -1197,8 +1442,9 @@ public class ChatbotService : IChatbotService
         var finalTextParts = new List<string>();
 
         var client = _httpClientFactory.CreateClient("GeminiChatbot");
-        var activeModel = string.IsNullOrWhiteSpace(_settings.GeminiModel) ? "gemini-3.5-flash-lite" : _settings.GeminiModel.Trim();
-        var fallbackModels = new[] { "gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.0-flash" };
+        var activeModel = _cachedWorkingGeminiModel
+            ?? (string.IsNullOrWhiteSpace(_settings.GeminiModel) ? "gemini-2.5-flash-lite" : _settings.GeminiModel.Trim());
+        var fallbackModels = new[] { "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash" };
         var fallbackIndex = 0;
 
         const int maxToolRounds = 3;
@@ -1247,6 +1493,7 @@ public class ChatbotService : IChatbotService
                     throw new HttpRequestException($"Gemini API error {(int)response.StatusCode}");
                 }
 
+                _cachedWorkingGeminiModel = activeModel;
                 var json = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: cancellationToken);
                 if (!json.TryGetProperty("candidates", out var candidates) || candidates.GetArrayLength() == 0)
                 {
@@ -1622,11 +1869,14 @@ public class ChatbotService : IChatbotService
 
                 case "get_syllabus_topics":
                 {
+                    if (!userContext.CollegeId.HasValue || userContext.CollegeId.Value <= 0)
+                        return new { status = "unavailable", message = "No verified college context is linked to your session." };
+
                     var syllabusService = _serviceProvider.GetService<ISyllabusService>();
                     if (syllabusService == null)
                         return new { status = "unavailable", message = "Syllabus service is unavailable." };
 
-                    var collegeId = userContext.CollegeId ?? 1;
+                    var collegeId = userContext.CollegeId.Value;
                     var lookups = await syllabusService.GetLookupsAsync(collegeId, new SyllabusLookupFilterDto());
                     var subjectFilter = ReadStringArg(args, "subject");
 
@@ -1694,11 +1944,21 @@ public class ChatbotService : IChatbotService
                     if (staffAttService == null)
                         return new { status = "unavailable", message = "Staff attendance service is unavailable." };
 
+                    var targetYear = Math.Clamp(ReadIntArg(args, "year") ?? DateTime.Today.Year, 2000, 2100);
+                    var targetMonth = Math.Clamp(ReadIntArg(args, "month") ?? DateTime.Today.Month, 1, 12);
+                    var targetMonthDate = new DateTime(targetYear, targetMonth, 1);
+
                     var today = await staffAttService.GetMyTodayStatusAsync(userContext.StaffId.Value, DateTime.Today);
                     var monthly = await staffAttService.GetMyAttendanceHistoryAsync(
-                        userContext.StaffId.Value, "month", DateTime.Today, DateTime.Today.Year, DateTime.Today.Month);
+                        userContext.StaffId.Value, "month", targetMonthDate, targetYear, targetMonth);
                     dataSourcesUsed.Add("Staff Self Attendance");
-                    return new { status = "ok", today, monthly };
+                    return new
+                    {
+                        status = "ok",
+                        today,
+                        monthly,
+                        requestedMonth = targetMonthDate.ToString("MMMM yyyy")
+                    };
                 }
 
                 case "get_my_payslip_summary":
@@ -1776,7 +2036,7 @@ public class ChatbotService : IChatbotService
                     if (dashboardService == null)
                         return new { status = "unavailable", message = "Dashboard service is unavailable." };
 
-                    var data = (await dashboardService.GetUpcomingHolidaysAsync(userContext.AcademicYearId, null, 10, userContext.CampusId, cancellationToken)).ToList();
+                    var data = (await dashboardService.GetUpcomingHolidaysAsync(userContext.AcademicYearId, userContext.BoardId, 10, userContext.CampusId, cancellationToken)).ToList();
                     dataSourcesUsed.Add("Holidays");
                     return new { status = "ok", holidays = data };
                 }
@@ -1787,8 +2047,8 @@ public class ChatbotService : IChatbotService
                     if (calService == null)
                         return new { status = "unavailable", message = "Academic Calendar service is unavailable." };
 
-                    var upcoming = await calService.GetUpcomingEventsAsync(userContext.AcademicYearId, null, userContext.CampusId, 15);
-                    var metrics = await calService.GetMetricsAsync(userContext.AcademicYearId, null, userContext.CampusId);
+                    var upcoming = await calService.GetUpcomingEventsAsync(userContext.AcademicYearId, userContext.BoardId, userContext.CampusId, 15);
+                    var metrics = await calService.GetMetricsAsync(userContext.AcademicYearId, userContext.BoardId, userContext.CampusId);
                     dataSourcesUsed.Add("Academic Calendar");
                     return new { status = "ok", metrics, events = upcoming };
                 }
@@ -1799,10 +2059,21 @@ public class ChatbotService : IChatbotService
                     if (dashboardService == null)
                         return new { status = "unavailable", message = "Dashboard service is unavailable." };
 
-                    var summary = await dashboardService.GetSummaryAsync(userContext.AcademicYearId, null, null, userContext.CampusId, cancellationToken);
-                    var highlights = await dashboardService.GetTodaysHighlightsAsync(userContext.AcademicYearId, null, userContext.CampusId, cancellationToken);
+                    var summary = await dashboardService.GetSummaryAsync(userContext.AcademicYearId, userContext.BoardId, null, userContext.CampusId, cancellationToken);
+                    var highlights = await dashboardService.GetTodaysHighlightsAsync(userContext.AcademicYearId, userContext.BoardId, userContext.CampusId, cancellationToken);
                     dataSourcesUsed.Add("Campus KPIs");
                     return new { status = "ok", summary, highlights };
+                }
+
+                case "get_super_admin_overview":
+                {
+                    var superAdminService = _serviceProvider.GetService<ISuperAdminService>();
+                    if (superAdminService == null)
+                        return new { status = "unavailable", message = "Super Admin platform summary service is unavailable." };
+
+                    var platformSummary = await superAdminService.GetDashboardSummaryAsync();
+                    dataSourcesUsed.Add("Platform College & Subscription KPIs");
+                    return new { status = "ok", platformSummary };
                 }
 
                 case "get_todays_absentees":
@@ -2225,7 +2496,15 @@ public class ChatbotService : IChatbotService
             ["get_my_teaching_timetable"] = ("Fetches the faculty member's teaching timetable.", new { type = "OBJECT", properties = new { } }),
             ["get_my_exam_duties"] = ("Fetches assigned exam invigilation duties for faculty.", new { type = "OBJECT", properties = new { } }),
             ["get_my_leave_status"] = ("Fetches personal leave balance and leave history for staff.", new { type = "OBJECT", properties = new { } }),
-            ["get_my_staff_attendance"] = ("Fetches today's punch status and monthly attendance metrics for the logged-in staff member.", new { type = "OBJECT", properties = new { } }),
+            ["get_my_staff_attendance"] = ("Fetches today's punch status and monthly attendance metrics for the logged-in staff member (supports historical year/month).", new
+            {
+                type = "OBJECT",
+                properties = new
+                {
+                    year = new { type = "INTEGER", description = "Optional 4-digit year, e.g. 2026." },
+                    month = new { type = "INTEGER", description = "Optional 1-12 month number (use previous month when user asks about last month)." }
+                }
+            }),
             ["get_my_payslip_summary"] = ("Fetches the logged-in staff member's annual payslip and salary summary.", new { type = "OBJECT", properties = new { } }),
             ["get_monthly_payroll_summary"] = ("Fetches campus-wide monthly payroll totals for Accountant/Admin/Principal.", new { type = "OBJECT", properties = new { } }),
             ["get_hostel_summary"] = ("Fetches live hostel beds, rooms, occupancy, and students summary.", new { type = "OBJECT", properties = new { } }),
@@ -2235,6 +2514,7 @@ public class ChatbotService : IChatbotService
             ["get_upcoming_holidays"] = ("Fetches upcoming holidays on the academic calendar.", new { type = "OBJECT", properties = new { } }),
             ["get_academic_calendar_events"] = ("Fetches upcoming academic calendar events and metrics for the active academic year.", new { type = "OBJECT", properties = new { } }),
             ["get_dashboard_summary"] = ("Fetches live campus KPIs and today's highlights for Admin/Principal.", new { type = "OBJECT", properties = new { } }),
+            ["get_super_admin_overview"] = ("Fetches cross-college SaaS overview KPIs (total/active colleges, accounts, subscriptions, revenue) for Super Admin.", new { type = "OBJECT", properties = new { } }),
             ["get_todays_absentees"] = ("Fetches today's absent students and staff counts plus the list of absent student records.", new
             {
                 type = "OBJECT",
@@ -2404,9 +2684,10 @@ public class ChatbotService : IChatbotService
         ChatPageContextDto? pageContext = null,
         bool aiErrorOccurred = false,
         bool webSearchRequested = false,
+        IReadOnlyList<ChatTurnDto>? history = null,
         CancellationToken cancellationToken = default)
     {
-        var lower = message.Trim().ToLowerInvariant();
+        var lower = ResolveConversationalFollowUp(message, history).Trim().ToLowerInvariant();
         var actions = new List<ChatActionDto>();
         var dataSourcesUsed = new List<string>();
         var firstName = SanitizePromptField(userContext.UserName, 40).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "there";
@@ -2556,7 +2837,8 @@ public class ChatbotService : IChatbotService
             };
         }
 
-        if ((lower.Contains("filter attendance") || lower.Contains("monthly attendance") || lower.Contains("defaulter")) &&
+        if ((lower.Contains("filter attendance") || lower.Contains("switch attendance") ||
+             Regex.IsMatch(lower, @"\b(open|switch|show)\b.{0,18}\b(monthly|daily|defaulters?)\s+(tab|view)\b")) &&
             (userContext.RoleKey is "student" or "faculty" or "admin" or "principal"))
         {
             var tab = lower.Contains("defaulter") ? "defaulters" : lower.Contains("monthly") ? "monthly" : "daily";
@@ -2584,7 +2866,7 @@ public class ChatbotService : IChatbotService
             var explicitRoute = _nlpService.FindBestMatchingRoute(lower, profile.AllowedRoutes);
             if (explicitRoute.HasValue)
             {
-                var (route, label) = explicitRoute.Value;
+                var (route, label) = ResolveDeepNavigationTarget(explicitRoute.Value.Route, explicitRoute.Value.Label, lower);
                 actions.Add(new ChatActionDto
                 {
                     Type = "NAVIGATE",
@@ -2669,6 +2951,7 @@ public class ChatbotService : IChatbotService
         // 5) Live-data intent matching within the user's permitted portal
         string? matchedTool = null;
         string? subjectFilter = null;
+        (int Year, int Month)? requestedPeriod = null;
 
         if ((lower.Contains("absent") || lower.Contains("absentee")) &&
             profile.AllowedDataTools.Contains("get_todays_absentees"))
@@ -2690,10 +2973,12 @@ public class ChatbotService : IChatbotService
         {
             matchedTool = "get_my_leave_status";
         }
-        else if ((lower.Contains("my attendance") || lower.Contains("punch") || lower.Contains("check in") || lower.Contains("checkin") || lower.Contains("shift")) &&
+        else if ((lower.Contains("my attendance") || lower.Contains("punch") || lower.Contains("check in") || lower.Contains("checkin") || lower.Contains("shift") ||
+                  (lower.Contains("attendance") && !lower.Contains("student") && !lower.Contains("ward"))) &&
                  profile.AllowedDataTools.Contains("get_my_staff_attendance"))
         {
             matchedTool = "get_my_staff_attendance";
+            requestedPeriod = ExtractRequestedYearMonth(lower);
         }
         else if ((lower.Contains("monthly payroll") || lower.Contains("campus payroll") || lower.Contains("total salary") || lower.Contains("payroll summary")) &&
                  profile.AllowedDataTools.Contains("get_monthly_payroll_summary"))
@@ -2771,8 +3056,16 @@ public class ChatbotService : IChatbotService
         {
             matchedTool = "get_upcoming_holidays";
         }
-        else if ((lower.Contains("summary") || lower.Contains("kpi") || lower.Contains("stats") ||
-                  lower.Contains("highlight") || lower.Contains("strength") || lower.Contains("how many student")) &&
+        else if ((lower.Contains("overall") || lower.Contains("college") || lower.Contains("subscription") ||
+                  lower.Contains("revenue") || lower.Contains("platform") || lower.Contains("summary") ||
+                  lower.Contains("kpi") || lower.Contains("stats") || lower.Contains("statistic")) &&
+                 profile.AllowedDataTools.Contains("get_super_admin_overview"))
+        {
+            matchedTool = "get_super_admin_overview";
+        }
+        else if ((lower.Contains("summary") || lower.Contains("kpi") || lower.Contains("stats") || lower.Contains("statistic") ||
+                  lower.Contains("highlight") || lower.Contains("strength") || lower.Contains("how many student") ||
+                  lower.Contains("admitted") || lower.Contains("overall")) &&
                  profile.AllowedDataTools.Contains("get_dashboard_summary"))
         {
             matchedTool = "get_dashboard_summary";
@@ -2795,6 +3088,11 @@ public class ChatbotService : IChatbotService
             if (!string.IsNullOrWhiteSpace(subjectFilter))
             {
                 tempDoc = JsonDocument.Parse(JsonSerializer.Serialize(new { subject = subjectFilter }));
+                argsDoc = tempDoc.RootElement;
+            }
+            else if (requestedPeriod.HasValue)
+            {
+                tempDoc = JsonDocument.Parse(JsonSerializer.Serialize(new { year = requestedPeriod.Value.Year, month = requestedPeriod.Value.Month }));
                 argsDoc = tempDoc.RootElement;
             }
 
@@ -2838,7 +3136,7 @@ public class ChatbotService : IChatbotService
         var bestRoute = _nlpService.FindBestMatchingRoute(lower, profile.AllowedRoutes);
         if (bestRoute.HasValue && !IsInformationalQuestion(lower))
         {
-            var (route, label) = bestRoute.Value;
+            var (route, label) = ResolveDeepNavigationTarget(bestRoute.Value.Route, bestRoute.Value.Label, lower);
             actions.Add(new ChatActionDto
             {
                 Type = "NAVIGATE",
@@ -2860,8 +3158,22 @@ public class ChatbotService : IChatbotService
             };
         }
 
+        if (IsExplicitNavigationCommand(lower, profile.AllowedRoutes) || IsInternalCmsOnlyQuery(lower))
+        {
+            var availablePages = string.Join(", ", profile.AllowedRoutes.Values.Distinct().Take(12).Select(v => $"**{v}**"));
+            return new ChatMessageResponseDto
+            {
+                SessionId = sessionId,
+                ResolvedRole = profile.DisplayName,
+                UsedAiModel = false,
+                Reply = $"I couldn't find an exact page matching **\"{SanitizePromptField(message, 80)}\"** inside your **{profile.DisplayName}**.\n\nAvailable pages in your portal include: {availablePages}. Tell me any page name (for example `Open My Profile` or `Open Teaching Timetable`) and I'll open it directly.",
+                Actions = actions,
+                Suggestions = profile.QuickActions
+            };
+        }
+
         // 8) Beyond-application query -> automatically search the web, analyze, and answer
-        if (!string.IsNullOrWhiteSpace(message) && !IsInternalCmsOnlyQuery(lower))
+        if (!string.IsNullOrWhiteSpace(message))
         {
             return await ExecuteAutoWebSearchReplyAsync(message, sessionId, profile, cancellationToken);
         }
@@ -3181,18 +3493,61 @@ public class ChatbotService : IChatbotService
         return Regex.IsMatch(lower, @"^(what|who|why|when|where|how|explain|describe|tell me|can you explain)\b");
     }
 
+    private static (string Route, string Label) ResolveDeepNavigationTarget(string route, string label, string lower)
+    {
+        if (route.EndsWith("/profile", StringComparison.OrdinalIgnoreCase))
+        {
+            if (lower.Contains("review") || lower.Contains("preview") || lower.Contains("submit"))
+                return ($"{route}?step=6", $"{label} — Review & Submit");
+            if (lower.Contains("document"))
+                return ($"{route}?step=5", $"{label} — Documents");
+            if (lower.Contains("experience"))
+                return ($"{route}?step=4", $"{label} — Experience");
+            if (lower.Contains("address"))
+                return ($"{route}?step=3", $"{label} — Address");
+            if (lower.Contains("bank"))
+                return ($"{route}?step=2", $"{label} — Bank Details");
+            if (lower.Contains("personal"))
+                return ($"{route}?step=1", $"{label} — Personal Info");
+        }
+        return (route, label);
+    }
+
     private static bool IsInternalCmsOnlyQuery(string lower)
     {
         return lower.Contains("this screen") || lower.Contains("this page") ||
                lower.Contains("academic calendar") || lower.Contains("my attendance") ||
                lower.Contains("my timetable") || lower.Contains("my fee") ||
                lower.Contains("my salary") || lower.Contains("my leave") ||
-               lower.Contains("cms central") || lower.Contains("who is absent");
+               lower.Contains("my profile") || lower.Contains("profile") ||
+               lower.Contains("review page") || lower.Contains("module") ||
+               lower.Contains("reimbursement") || lower.Contains("question paper") ||
+               lower.Contains("payslip") || lower.Contains("cms central") ||
+               lower.Contains("who is absent") ||
+               Regex.IsMatch(lower, @"^(open|go\s+to|navigate\s+to|switch\s+to|take\s+me\s+to)\b");
     }
 
     private bool IsExplicitNavigationCommand(string lower, Dictionary<string, string> allowedRoutes)
     {
-        if (Regex.IsMatch(lower, @"\b(open|go to|navigate to|show|switch to|take me to|launch|visit)\b"))
+        if (Regex.IsMatch(lower, @"\b(open|go\s+to|navigate\s+to|switch\s+to|take\s+me\s+to|launch|visit)\b"))
+            return true;
+
+        var looksLikeDataRequest =
+            lower.Contains("detail") || lower.Contains("percentage") ||
+            lower.Contains("percent") || lower.Contains("status") || lower.Contains("summary") ||
+            lower.Contains("stats") || lower.Contains("statistic") || lower.Contains("report") ||
+            lower.Contains("balance") || lower.Contains("history") || lower.Contains("how many") ||
+            lower.Contains("admitted") || lower.Contains("overall") || lower.Contains("count") ||
+            lower.Contains("last month") || lower.Contains("previous month") || lower.Contains("this month") ||
+            lower.Contains("defaulter") || lower.Contains("absent") ||
+            lower.Contains("what is my") || lower.Contains("show me my attendance") ||
+            lower.Contains("show me my leave") || lower.Contains("show me my payslip") ||
+            lower.Contains("show me my timetable");
+
+        if (looksLikeDataRequest)
+            return false;
+
+        if (Regex.IsMatch(lower, @"\bshow\b"))
             return true;
 
         // Also treat short 1-3 word module commands like "Attendence" or "Fee management" as direct navigation
@@ -3299,7 +3654,8 @@ public class ChatbotService : IChatbotService
 
         if ((lower.Contains("campus summary") || lower.Contains("all students") || lower.Contains("total students") ||
              lower.Contains("college revenue") || lower.Contains("publish notice") || lower.Contains("another student") || lower.Contains("other student")) &&
-            !profile.AllowedDataTools.Contains("get_dashboard_summary"))
+            !profile.AllowedDataTools.Contains("get_dashboard_summary") &&
+            !profile.AllowedDataTools.Contains("get_super_admin_overview"))
         {
             return $"To uphold **campus data integrity and student/staff privacy**, college-wide KPIs, financial totals, notices, and other users' personal records are accessible only in authorized **Admin / Principal** portals — never exposed inside **{profile.DisplayName}**.\n\nIf you'd like to check your **own** live data (such as {string.Join(", ", DescribePortalLiveCapabilities(profile))}), just ask!";
         }
@@ -3328,6 +3684,7 @@ public class ChatbotService : IChatbotService
             ["get_upcoming_exams"] = "upcoming exams",
             ["get_upcoming_holidays"] = "upcoming holidays",
             ["get_dashboard_summary"] = "live campus KPIs",
+            ["get_super_admin_overview"] = "platform college & subscription KPIs",
             ["get_syllabus_topics"] = "published syllabi"
         };
 
@@ -3382,7 +3739,10 @@ public class ChatbotService : IChatbotService
             "get_ward_fees" => FormatWardFeesMarkdown(root.GetProperty("wards")),
             "get_my_exam_duties" => FormatExamDutiesMarkdown(root.GetProperty("duties")),
             "get_my_leave_status" => FormatLeaveHistoryMarkdown(root.GetProperty("leaveHistory")),
-            "get_my_staff_attendance" => FormatStaffAttendanceMarkdown(root.GetProperty("today"), root.GetProperty("monthly")),
+            "get_my_staff_attendance" => FormatStaffAttendanceMarkdown(
+                root.GetProperty("today"),
+                root.GetProperty("monthly"),
+                ReadJsonString(root, "requestedMonth")),
             "get_my_payslip_summary" => FormatStaffPayrollMarkdown(root.GetProperty("staffPayroll")),
             "get_monthly_payroll_summary" => FormatMonthlyPayrollMarkdown(root.GetProperty("monthlyPayroll")),
             "get_hostel_summary" => FormatHostelMarkdown(root.GetProperty("hostel")),
@@ -3392,6 +3752,7 @@ public class ChatbotService : IChatbotService
             "get_upcoming_holidays" => FormatHolidaysMarkdown(root.GetProperty("holidays")),
             "get_academic_calendar_events" => FormatAcademicCalendarMarkdown(root),
             "get_dashboard_summary" => FormatDashboardSummaryMarkdown(root.GetProperty("summary"), root.GetProperty("highlights")),
+            "get_super_admin_overview" => FormatSuperAdminOverviewMarkdown(root.GetProperty("platformSummary")),
             "get_todays_absentees" => FormatTodaysAbsenteesMarkdown(root),
             "get_attendance_defaulters" => FormatDefaultersMarkdown(root),
             "get_pending_leave_approvals" => FormatPendingLeavesMarkdown(root),
@@ -3745,24 +4106,103 @@ public class ChatbotService : IChatbotService
         return sb.ToString().TrimEnd();
     }
 
-    private static string FormatStaffAttendanceMarkdown(JsonElement todayEl, JsonElement monthlyEl)
+    private static string ResolveConversationalFollowUp(
+        string message,
+        IReadOnlyList<ChatTurnDto>? history)
+    {
+        var trimmed = (message ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(trimmed) || history == null || history.Count == 0)
+            return trimmed;
+
+        var lower = trimmed.ToLowerInvariant();
+        var looksLikeFollowUp = Regex.IsMatch(
+            lower,
+            @"^(what about|how about|and\s+|last\s+month|previous\s+month|this\s+month|next\s+month|for\s+(last|previous|this|next)\s+month|more\s+details|show\s+details)\b")
+            || (trimmed.Length <= 36 && Regex.IsMatch(lower, @"\b(last month|previous month|this month|yesterday|tomorrow|details)\b"));
+
+        if (!looksLikeFollowUp)
+            return trimmed;
+
+        var priorTopic = history
+            .Where(h => !string.IsNullOrWhiteSpace(h.Content))
+            .Reverse()
+            .Select(h => h.Content!.ToLowerInvariant())
+            .FirstOrDefault(txt =>
+                txt.Contains("attendance") || txt.Contains("timetable") || txt.Contains("schedule") ||
+                txt.Contains("fee") || txt.Contains("payroll") || txt.Contains("payslip") ||
+                txt.Contains("salary") || txt.Contains("exam") || txt.Contains("leave") ||
+                txt.Contains("calendar") || txt.Contains("holiday"));
+
+        if (string.IsNullOrWhiteSpace(priorTopic))
+            return trimmed;
+
+        if (priorTopic.Contains("attendance")) return $"my attendance {trimmed}";
+        if (priorTopic.Contains("timetable") || priorTopic.Contains("schedule")) return $"timetable {trimmed}";
+        if (priorTopic.Contains("fee")) return $"fee {trimmed}";
+        if (priorTopic.Contains("payroll") || priorTopic.Contains("payslip") || priorTopic.Contains("salary")) return $"payslip {trimmed}";
+        if (priorTopic.Contains("exam")) return $"exam {trimmed}";
+        if (priorTopic.Contains("leave")) return $"my leave {trimmed}";
+        if (priorTopic.Contains("calendar")) return $"academic calendar {trimmed}";
+        if (priorTopic.Contains("holiday")) return $"holiday {trimmed}";
+        return trimmed;
+    }
+
+    private static (int Year, int Month)? ExtractRequestedYearMonth(string lower)
+    {
+        if (lower.Contains("last month") || lower.Contains("previous month"))
+        {
+            var prev = DateTime.Today.AddMonths(-1);
+            return (prev.Year, prev.Month);
+        }
+        if (lower.Contains("this month") || lower.Contains("current month"))
+        {
+            return (DateTime.Today.Year, DateTime.Today.Month);
+        }
+
+        string[] months =
+        {
+            "january", "february", "march", "april", "may", "june",
+            "july", "august", "september", "october", "november", "december"
+        };
+        for (int i = 0; i < months.Length; i++)
+        {
+            if (Regex.IsMatch(lower, $@"\b{months[i]}\b"))
+            {
+                var yearMatch = Regex.Match(lower, @"\b(20\d{2})\b");
+                var year = yearMatch.Success && int.TryParse(yearMatch.Groups[1].Value, out var y)
+                    ? y
+                    : (i + 1 > DateTime.Today.Month ? DateTime.Today.Year - 1 : DateTime.Today.Year);
+                return (year, i + 1);
+            }
+        }
+        return null;
+    }
+
+    private static string FormatStaffAttendanceMarkdown(JsonElement todayEl, JsonElement monthlyEl, string? requestedMonth = null)
     {
         var today = JsonSerializer.Deserialize<MyAttendanceTodayResponse>(todayEl.GetRawText(), JsonOptions);
         var monthly = JsonSerializer.Deserialize<MyAttendanceHistoryResponse>(monthlyEl.GetRawText(), JsonOptions);
-        if (today == null) return "Your personal attendance data is currently unavailable.";
+        if (today == null && monthly == null) return "Your personal attendance data is currently unavailable.";
 
+        var monthHeading = string.IsNullOrWhiteSpace(requestedMonth)
+            ? DateTime.Today.ToString("MMMM yyyy")
+            : requestedMonth;
         var sb = new StringBuilder();
-        sb.AppendLine($"Here is your live **Staff Attendance** snapshot for **{EscapePipe(today.DateFormatted)}**:");
-        sb.AppendLine();
-        sb.AppendLine($"- **Today's Status:** **{EscapePipe(today.TodayStatus)}** (`{EscapePipe(today.Status)}`)");
-        sb.AppendLine($"- **Shift:** {EscapePipe(today.ShiftName)}");
-        sb.AppendLine($"- **Punch In / Out:** {(string.IsNullOrWhiteSpace(today.InTime) ? "--" : today.InTime)} → {(string.IsNullOrWhiteSpace(today.OutTime) ? "--" : today.OutTime)}");
+        sb.AppendLine($"Here is your live **Staff Attendance** details (**{EscapePipe(monthHeading)}**):");
+
+        if (today != null)
+        {
+            sb.AppendLine();
+            sb.AppendLine($"- **Today ({EscapePipe(today.DateFormatted)}):** **{EscapePipe(today.TodayStatus)}** (`{EscapePipe(today.Status)}`)");
+            sb.AppendLine($"- **Shift:** {EscapePipe(today.ShiftName)}");
+            sb.AppendLine($"- **Punch In / Out:** {(string.IsNullOrWhiteSpace(today.InTime) ? "--" : today.InTime)} → {(string.IsNullOrWhiteSpace(today.OutTime) ? "--" : today.OutTime)}");
+        }
 
         if (monthly?.Metrics != null)
         {
             var m = monthly.Metrics;
             sb.AppendLine();
-            sb.AppendLine("| Monthly Metric | Value |");
+            sb.AppendLine($"| {EscapePipe(monthHeading)} Metric | Value |");
             sb.AppendLine("|---|---:|");
             sb.AppendLine($"| **Attendance %** | **{m.AttendancePercentage:0.0}%** |");
             sb.AppendLine($"| **Working Days / Present** | {EscapePipe(m.WorkingDays)} / {EscapePipe(m.PresentDays)} |");
@@ -3919,6 +4359,25 @@ public class ChatbotService : IChatbotService
         return sb.ToString().TrimEnd();
     }
 
+    private static string FormatSuperAdminOverviewMarkdown(JsonElement platformEl)
+    {
+        var s = JsonSerializer.Deserialize<DashboardSummaryDto>(platformEl.GetRawText(), JsonOptions);
+        if (s == null) return "Overall platform college statistics are currently unavailable.";
+
+        var sb = new StringBuilder();
+        sb.AppendLine("Here is the live **Overall Platform College Statistics** summary:");
+        sb.AppendLine();
+        sb.AppendLine("| Metric | Count / Value |");
+        sb.AppendLine("|---|---:|");
+        sb.AppendLine($"| **Total Colleges** | {s.TotalColleges} |");
+        sb.AppendLine($"| **Active / Inactive Colleges** | {s.ActiveColleges} Active / {s.InactiveColleges} Inactive |");
+        sb.AppendLine($"| **Pending College Registrations** | {s.PendingRegistrations} |");
+        sb.AppendLine($"| **Active Login Accounts** | {s.ActiveLoginAccounts} |");
+        sb.AppendLine($"| **Subscription Mix** | {s.PaidPlanColleges} Paid / {s.FreePlanColleges} Free |");
+        sb.AppendLine($"| **Monthly Recurring Revenue** | Rs. {s.MonthlyRevenue:N2} |");
+        return sb.ToString().TrimEnd();
+    }
+
     private static string FormatSyllabusMarkdown(JsonElement syllabiEl)
     {
         var items = JsonSerializer.Deserialize<List<PublishedSyllabusLookupDto>>(syllabiEl.GetRawText(), JsonOptions) ?? new();
@@ -3951,6 +4410,17 @@ public class ChatbotService : IChatbotService
         return null;
     }
 
+    private static int? ReadIntArg(JsonElement args, string propName)
+    {
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(propName, out var el))
+            return null;
+        if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out var val))
+            return val;
+        if (el.ValueKind == JsonValueKind.String && int.TryParse(el.GetString(), out var parsed))
+            return parsed;
+        return null;
+    }
+
     private static T? DeserializeSafe<T>(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return default;
@@ -3973,6 +4443,7 @@ public class ChatbotService : IChatbotService
             CollegeId: _jwtTokenHelper.GetCollegeId(user),
             CampusId: pageContext?.CampusId,
             AcademicYearId: pageContext?.AcademicYearId,
+            BoardId: pageContext?.BoardId,
             UserName: user.FindFirstValue(ClaimTypes.Name) ?? user.FindFirstValue("unique_name") ?? "User",
             RoleKey: ResolveRoleKey(user));
     }
@@ -4022,15 +4493,22 @@ public class ChatbotService : IChatbotService
             {
                 ["/super-admin/dashboard"] = "Control Tower Dashboard",
                 ["/super-admin/colleges"] = "Colleges Registry",
+                ["/super-admin/register-college"] = "Register College",
                 ["/super-admin/subscriptions"] = "Subscriptions",
+                ["/super-admin/plans"] = "Subscription Plans",
+                ["/super-admin/renewals"] = "Renewals",
                 ["/super-admin/admins"] = "College Admins",
                 ["/super-admin/enquiries"] = "Demo Enquiries",
+                ["/super-admin/payments-invoices"] = "Payments & Invoices",
                 ["/super-admin/platform/audit-logs"] = "Platform Audit Logs",
+                ["/super-admin/landing-config"] = "Landing Page Configuration",
+                ["/super-admin/modules"] = "Platform Modules",
+                ["/super-admin/profile"] = "My Profile",
                 ["/super-admin/platform/settings"] = "Global Settings"
             },
             AllowedDataTools: new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "get_dashboard_summary",
+                "get_super_admin_overview",
                 "get_upcoming_holidays"
             },
             QuickActions: new List<ChatQuickActionDto>()),
@@ -4081,6 +4559,7 @@ public class ChatbotService : IChatbotService
             AllowedRoutes: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 ["/admin-dashboard"] = "Admin Dashboard",
+                ["/admin-dashboard/my-profile"] = "My Profile",
                 ["/admin-dashboard/academic-calendar"] = "Academic Calendar",
                 ["/admin-dashboard/board-academic-year"] = "Boards & Academic Years",
                 ["/admin-dashboard/admission"] = "Student Admission",
@@ -4111,7 +4590,15 @@ public class ChatbotService : IChatbotService
                 ["/admin-dashboard/canteen"] = "Canteen Management",
                 ["/admin-dashboard/certificates"] = "Certificates",
                 ["/admin-dashboard/reports"] = "Reports & Analytics",
+                ["/admin-dashboard/enquiries"] = "Enquiry Management",
                 ["/admin-dashboard/settings"] = "Settings",
+                ["/admin-dashboard/settings/number-series"] = "ID & Number Series",
+                ["/admin-dashboard/settings/templates"] = "Templates",
+                ["/admin-dashboard/settings/offer-letter"] = "Offer Letter Configuration",
+                ["/admin-dashboard/settings/credentials"] = "Credentials Management",
+                ["/admin-dashboard/settings/lop-configuration"] = "LOP Configuration",
+                ["/admin-dashboard/settings/leave-types"] = "Leave Types",
+                ["/admin-dashboard/settings/attendance-timing"] = "Attendance Timing",
                 ["/admin-dashboard/settings/roles-permissions"] = "Roles & Permissions",
                 ["/admin-dashboard/settings/audit-logs"] = "Audit Logs"
             },
@@ -4147,14 +4634,22 @@ public class ChatbotService : IChatbotService
             AllowedRoutes: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 ["/faculty-dashboard"] = "Faculty Dashboard",
+                ["/faculty-dashboard/profile"] = "My Profile",
                 ["/faculty-dashboard/timetable"] = "Teaching Timetable",
                 ["/faculty-dashboard/classes"] = "My Classes",
                 ["/faculty-dashboard/syllabus"] = "Syllabus Management",
                 ["/faculty-dashboard/attendance"] = "Student Attendance",
+                ["/faculty-dashboard/monthly-report"] = "Attendance Monthly Report",
                 ["/faculty-dashboard/marks"] = "Marks Entry",
                 ["/faculty-dashboard/exam-duties"] = "Exam Duties",
+                ["/faculty-dashboard/question-papers"] = "Question Papers",
+                ["/faculty-dashboard/my-attendance"] = "My Attendance",
                 ["/faculty-dashboard/leave"] = "Staff Leave",
-                ["/faculty-dashboard/payslips"] = "Salary & Payslips"
+                ["/faculty-dashboard/payslips"] = "Salary & Payslips",
+                ["/faculty-dashboard/reimbursements"] = "Reimbursements",
+                ["/faculty-dashboard/holidays"] = "Holidays",
+                ["/faculty-dashboard/canteen"] = "Campus Canteen",
+                ["/faculty-dashboard/settings"] = "Settings"
             },
             AllowedDataTools: new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -4183,14 +4678,19 @@ public class ChatbotService : IChatbotService
             {
                 ["/student-dashboard"] = "Student Dashboard",
                 ["/student-dashboard/timetable"] = "Class Timetable",
+                ["/student-dashboard/syllabus"] = "Syllabus",
                 ["/student-dashboard/attendance"] = "My Attendance",
                 ["/student-dashboard/examinations"] = "Examinations Schedule",
                 ["/student-dashboard/question-papers"] = "Question Papers",
                 ["/student-dashboard/results"] = "Exam Results",
                 ["/student-dashboard/fees"] = "Fee Details",
+                ["/student-dashboard/transport"] = "Transport",
+                ["/student-dashboard/hostel"] = "Hostel",
+                ["/student-dashboard/canteen"] = "Campus Canteen",
                 ["/student-dashboard/holidays"] = "College Holidays",
                 ["/student-dashboard/certificates"] = "Certificates",
-                ["/student-dashboard/profile"] = "Student Profile"
+                ["/student-dashboard/profile"] = "Student Profile",
+                ["/student-dashboard/settings"] = "Settings"
             },
             AllowedDataTools: new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -4237,10 +4737,16 @@ public class ChatbotService : IChatbotService
             {
                 ["/accountant-dashboard"] = "Accountant Dashboard",
                 ["/accountant-dashboard/fees"] = "Fee Management",
+                ["/accountant-dashboard/payments"] = "Payments",
+                ["/accountant-dashboard/payroll"] = "Payroll",
+                ["/accountant-dashboard/reimbursements"] = "Reimbursements",
+                ["/accountant-dashboard/reports"] = "Reports",
+                ["/accountant-dashboard/profile"] = "My Profile",
                 ["/accountant-dashboard/my-attendance"] = "My Attendance",
                 ["/accountant-dashboard/leave"] = "Staff Leave",
                 ["/accountant-dashboard/payslips"] = "Payslips",
-                ["/accountant-dashboard/holidays"] = "Holidays"
+                ["/accountant-dashboard/holidays"] = "Holidays",
+                ["/accountant-dashboard/settings"] = "Settings"
             },
             AllowedDataTools: new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -4283,9 +4789,19 @@ public class ChatbotService : IChatbotService
             {
                 ["/exam-cell-dashboard"] = "Exam Cell Dashboard",
                 ["/exam-cell-dashboard/examinations"] = "Exam Schedules",
+                ["/exam-cell-dashboard/exam-timetable"] = "Exam Timetable",
+                ["/exam-cell-dashboard/hall-allocation"] = "Hall Allocation",
+                ["/exam-cell-dashboard/invigilation-duties"] = "Exam Duties",
+                ["/exam-cell-dashboard/hall-tickets"] = "Hall Tickets",
                 ["/exam-cell-dashboard/marks-entry"] = "Marks Verification",
                 ["/exam-cell-dashboard/results"] = "Results Publishing",
-                ["/exam-cell-dashboard/leave"] = "Staff Leave"
+                ["/exam-cell-dashboard/certificates"] = "Certificates",
+                ["/exam-cell-dashboard/promotions"] = "Promotions",
+                ["/exam-cell-dashboard/my-attendance"] = "My Attendance",
+                ["/exam-cell-dashboard/profile"] = "My Profile",
+                ["/exam-cell-dashboard/leave"] = "Staff Leave",
+                ["/exam-cell-dashboard/reports"] = "Exam Reports",
+                ["/exam-cell-dashboard/settings"] = "Settings"
             },
             AllowedDataTools: new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -4309,10 +4825,18 @@ public class ChatbotService : IChatbotService
                 ["/warden-dashboard"] = "Warden Dashboard",
                 ["/warden-dashboard/students"] = "Hostel Students",
                 ["/warden-dashboard/rooms"] = "Hostel Rooms",
+                ["/warden-dashboard/beds"] = "Beds",
                 ["/warden-dashboard/allocations"] = "Bed Allocations",
                 ["/warden-dashboard/leave-requests"] = "Student Leave Requests",
                 ["/warden-dashboard/attendance"] = "Hostel Attendance",
-                ["/warden-dashboard/my-leaves"] = "My Staff Leaves"
+                ["/warden-dashboard/complaints"] = "Complaints",
+                ["/warden-dashboard/reports"] = "Hostel Reports",
+                ["/warden-dashboard/my-attendance"] = "My Attendance",
+                ["/warden-dashboard/my-leaves"] = "My Staff Leaves",
+                ["/warden-dashboard/holidays"] = "Holidays",
+                ["/warden-dashboard/expenses"] = "Expenses",
+                ["/warden-dashboard/profile"] = "My Profile",
+                ["/warden-dashboard/settings"] = "Settings"
             },
             AllowedDataTools: new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -4352,11 +4876,20 @@ public class ChatbotService : IChatbotService
             AllowedRoutes: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 ["/transport-manager/overview"] = "Transport Overview",
+                ["/transport-manager/setup"] = "Transport Setup",
+                ["/transport-manager/operations"] = "Transport Operations",
                 ["/transport-manager/vehicles"] = "Fleet Vehicles",
                 ["/transport-manager/drivers"] = "Drivers Directory",
                 ["/transport-manager/assignments"] = "Route Assignments",
                 ["/transport-manager/maintenance"] = "Vehicle Maintenance",
-                ["/transport-manager/leave"] = "Staff Leave"
+                ["/transport-manager/reports"] = "Reports",
+                ["/transport-manager/my-attendance"] = "My Attendance",
+                ["/transport-manager/payslips"] = "Payslips",
+                ["/transport-manager/reimbursements"] = "Reimbursements",
+                ["/transport-manager/leave"] = "Staff Leave",
+                ["/transport-manager/holidays"] = "Holidays",
+                ["/transport-manager/profile"] = "My Profile",
+                ["/transport-manager/settings"] = "Settings"
             },
             AllowedDataTools: new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -4433,7 +4966,13 @@ public class ChatbotService : IChatbotService
             AllowedRoutes: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 ["/non-teaching-dashboard"] = "Staff Dashboard",
-                ["/non-teaching-dashboard/leave"] = "Staff Leave"
+                ["/non-teaching-dashboard/profile"] = "My Profile",
+                ["/non-teaching-dashboard/my-attendance"] = "My Attendance",
+                ["/non-teaching-dashboard/leave"] = "Staff Leave",
+                ["/non-teaching-dashboard/payslips"] = "Payslips",
+                ["/non-teaching-dashboard/reimbursements"] = "Reimbursements",
+                ["/non-teaching-dashboard/holidays"] = "Holidays",
+                ["/non-teaching-dashboard/canteen"] = "Campus Canteen"
             },
             AllowedDataTools: new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
@@ -4448,6 +4987,37 @@ public class ChatbotService : IChatbotService
             QuickActions: new List<ChatQuickActionDto>())
     };
 
+    private sealed class CachedChatSessionState
+    {
+        public CachedChatSessionState(
+            int chatSessionId,
+            string sessionKey,
+            int userId,
+            int? collegeId,
+            string resolvedRole,
+            List<ChatTurnDto> recentTurns)
+        {
+            ChatSessionId = chatSessionId;
+            SessionKey = sessionKey;
+            UserId = userId;
+            CollegeId = collegeId;
+            ResolvedRole = resolvedRole;
+            RecentTurns = recentTurns;
+        }
+
+        public int ChatSessionId { get; }
+        public string SessionKey { get; }
+        public int UserId { get; }
+        public int? CollegeId { get; }
+        public string ResolvedRole { get; }
+        public List<ChatTurnDto> RecentTurns { get; }
+        public object SyncRoot { get; } = new();
+        public string? LastSavedUserText { get; set; }
+        public DateTime LastSavedUtc { get; set; }
+        public long? LastUserMessageId { get; set; }
+        public long? LastAssistantMessageId { get; set; }
+    }
+
     private sealed record LinkedWardInfo(int StudentId, string StudentName, string AdmissionNumber);
 
     private sealed record WardAttendanceBundle(int StudentId, string StudentName, string AdmissionNumber, List<SubjectWiseAttendanceResponse> Subjects);
@@ -4461,6 +5031,7 @@ public class ChatbotService : IChatbotService
         int? CollegeId,
         int? CampusId,
         int? AcademicYearId,
+        int? BoardId,
         string UserName,
         string RoleKey);
 

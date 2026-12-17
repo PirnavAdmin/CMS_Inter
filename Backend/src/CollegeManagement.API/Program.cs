@@ -361,6 +361,20 @@ builder.Services.Configure<ChatbotSettings>(builder.Configuration.GetSection(Cha
 builder.Services.AddHttpClient("GeminiChatbot", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(30);
+})
+.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+    AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate
+});
+builder.Services.AddHttpClient("WebSearchClient", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+})
+.ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+    AutomaticDecompression = System.Net.DecompressionMethods.GZip | System.Net.DecompressionMethods.Deflate
 });
 builder.Services.AddSingleton<IChatbotNlpService, ChatbotNlpService>();
 builder.Services.AddScoped<IWebSearchService, WebSearchService>();

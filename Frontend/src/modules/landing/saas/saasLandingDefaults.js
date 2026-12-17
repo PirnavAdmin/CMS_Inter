@@ -19,6 +19,18 @@ export const DEFAULT_HERO_CONFIG = {
   ],
   stageTitleSuffix: "Multi-Campus Core",
   stageSubtitle: "Separate college branches, classes, and portals connected cleanly",
+  orbImageUrl: "",
+  orbBadgeTopTitle: "Multi-Campus Core",
+  orbBadgeTopSub: "Strict Tenant Isolation",
+  orbBadgeBottomTitle: "12 Role Portals",
+  orbBadgeBottomSub: "One Smart Sign-In",
+  highlightsStrip: [
+    { id: "hl-1", title: "12 Role Portals", subtitle: "Admin, Staff & Student" },
+    { id: "hl-2", title: "MPC to HEC", subtitle: "Intermediate Streams" },
+    { id: "hl-3", title: "UPI & Receipts", subtitle: "Cashless Fee Desks" },
+    { id: "hl-4", title: "Exams & Marks", subtitle: "HOD / Principal Locks" },
+    { id: "hl-5", title: "Hostel & Fleet", subtitle: "Daily Campus Logistics" },
+  ],
 };
 
 export const DEFAULT_MODULES_SECTION = {
@@ -284,6 +296,28 @@ export function normalizeSaasLandingConfig(data) {
         parsed.hero?.stageTitleSuffix?.trim() || DEFAULT_HERO_CONFIG.stageTitleSuffix,
       stageSubtitle:
         parsed.hero?.stageSubtitle?.trim() || DEFAULT_HERO_CONFIG.stageSubtitle,
+      orbImageUrl:
+        parsed.hero?.orbImageUrl !== undefined
+          ? String(parsed.hero.orbImageUrl || "").trim()
+          : String(data.heroImage || "").trim(),
+      orbBadgeTopTitle:
+        parsed.hero?.orbBadgeTopTitle?.trim() || DEFAULT_HERO_CONFIG.orbBadgeTopTitle,
+      orbBadgeTopSub:
+        parsed.hero?.orbBadgeTopSub?.trim() || DEFAULT_HERO_CONFIG.orbBadgeTopSub,
+      orbBadgeBottomTitle:
+        parsed.hero?.orbBadgeBottomTitle?.trim() || DEFAULT_HERO_CONFIG.orbBadgeBottomTitle,
+      orbBadgeBottomSub:
+        parsed.hero?.orbBadgeBottomSub?.trim() || DEFAULT_HERO_CONFIG.orbBadgeBottomSub,
+      highlightsStrip:
+        Array.isArray(parsed.hero?.highlightsStrip) && parsed.hero.highlightsStrip.length > 0
+          ? parsed.hero.highlightsStrip
+              .map((h, idx) => ({
+                id: h?.id || `hl-${idx + 1}`,
+                title: String(h?.title ?? "").trim(),
+                subtitle: String(h?.subtitle ?? "").trim(),
+              }))
+              .filter((h) => h.title)
+          : DEFAULT_HERO_CONFIG.highlightsStrip,
     },
     modules: {
       ...DEFAULT_MODULES_SECTION,

@@ -25,7 +25,8 @@ import {
   RotateCcw,
   ExternalLink,
 } from "lucide-react";
-import brandCampus3d from "@/assets/sidebar-3d/board-academic-year.png";
+import brandCampus3d from "@/assets/cms-central-logo.jpg";
+import heroStageDefaultImg from "@/assets/cms-central-hub.jpg";
 import landingPageApi from "@/api/landingPageApi.js";
 import { buildWhatsAppUrl } from "@/modules/landing/saas/whatsappUtils.js";
 import {
@@ -528,6 +529,7 @@ export default function SuperAdminLandingConfigPage() {
   const [confirmResetAll, setConfirmResetAll] = useState(false);
   const [confirmResetTab, setConfirmResetTab] = useState(null);
   const [logoLoadError, setLogoLoadError] = useState(false);
+  const [orbImgLoadError, setOrbImgLoadError] = useState(false);
   const [expandedModules, setExpandedModules] = useState({ module6: true });
 
   const [config, setConfig] = useState(() => buildInitialFormState());
@@ -587,6 +589,7 @@ export default function SuperAdminLandingConfigPage() {
   const handleChange = (e) => {
     const { name, value } = e.target;
     if (name === "brandLogoUrl") setLogoLoadError(false);
+    if (name === "orbImageUrl") setOrbImgLoadError(false);
     setConfig((prev) => ({ ...prev, [name]: value }));
   };
 
@@ -811,13 +814,46 @@ export default function SuperAdminLandingConfigPage() {
     try {
       const url = await landingPageApi.uploadImage(file, slot, 1);
       if (url) {
-        setLogoLoadError(false);
-        setConfig((prev) => ({ ...prev, brandLogoUrl: url }));
-        setToast({ type: "success", message: "Platform logo uploaded successfully!" });
+        if (slot === "hero") {
+          setOrbImgLoadError(false);
+          setConfig((prev) => ({ ...prev, orbImageUrl: url }));
+          setToast({ type: "success", message: "Hero circular orb image uploaded successfully!" });
+        } else {
+          setLogoLoadError(false);
+          setConfig((prev) => ({ ...prev, brandLogoUrl: url }));
+          setToast({ type: "success", message: "Platform logo uploaded successfully!" });
+        }
       }
     } catch (err) {
       setToast({ type: "error", message: `Failed to upload image: ${err.message}` });
     }
+  };
+
+  const handleHighlightStripChange = (idx, field, val) => {
+    setConfig((prev) => {
+      const next = [...(prev.highlightsStrip || [])];
+      next[idx] = { ...next[idx], [field]: val };
+      return { ...prev, highlightsStrip: next };
+    });
+  };
+
+  const handleAddHighlightStrip = () => {
+    if ((config.highlightsStrip || []).length >= 5) return;
+    setConfig((prev) => ({
+      ...prev,
+      highlightsStrip: [
+        ...(prev.highlightsStrip || []),
+        { id: `hl-${Date.now()}`, title: "", subtitle: "" },
+      ],
+    }));
+  };
+
+  const handleRemoveHighlightStrip = (idx) => {
+    if ((config.highlightsStrip || []).length <= 2) return;
+    setConfig((prev) => ({
+      ...prev,
+      highlightsStrip: (prev.highlightsStrip || []).filter((_, i) => i !== idx),
+    }));
   };
 
   const handleResetAllDefaults = () => {
@@ -826,6 +862,7 @@ export default function SuperAdminLandingConfigPage() {
     setSubmitAttempted(false);
     setConfirmResetAll(false);
     setLogoLoadError(false);
+    setOrbImgLoadError(false);
     setToast({
       type: "success",
       message: "Restored all sections to live defaults. Click Save Configuration to publish.",
@@ -837,6 +874,7 @@ export default function SuperAdminLandingConfigPage() {
     setConfig(next);
     setConfirmResetTab(null);
     if (tabId === "branding") setLogoLoadError(false);
+    if (tabId === "hero") setOrbImgLoadError(false);
     const label = CONFIG_TABS.find((t) => t.id === tabId)?.label || "Section";
     setToast({
       type: "success",
@@ -850,6 +888,7 @@ export default function SuperAdminLandingConfigPage() {
       setTouchedFields({});
       setSubmitAttempted(false);
       setLogoLoadError(false);
+      setOrbImgLoadError(false);
       setToast({ type: "success", message: "Unsaved changes discarded." });
     } catch {
       // Ignore snapshot parse issues
@@ -1069,14 +1108,28 @@ export default function SuperAdminLandingConfigPage() {
                 <div className="sa-live-preview-label">LIVE STICKY HEADER PREVIEW</div>
                 <div className="sa-preview-navbar-mock">
                   <div className="sa-preview-brand">
-                    <img
-                      src={(!logoLoadError && config.brandLogoUrl) || brandCampus3d}
-                      alt="Brand logo preview"
-                      className="sa-preview-logo-img"
-                      onError={() => {
-                        if (config.brandLogoUrl) setLogoLoadError(true);
-                      }}
-                    />
+                    {!logoLoadError && config.brandLogoUrl ? (
+                      <img
+                        src={config.brandLogoUrl}
+                        alt="Brand logo preview"
+                        className="sa-preview-logo-img"
+                        onError={() => {
+                          if (config.brandLogoUrl) setLogoLoadError(true);
+                        }}
+                      />
+                    ) : (
+                      <svg width="34" height="34" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+                        <circle cx="20" cy="20" r="19" fill="#1e4620" stroke="#4ade80" strokeOpacity="0.6" strokeWidth="1.4" />
+                        <path d="M12 14.5L20 9.5L28 14.5V16H12V14.5Z" fill="#ffffff" />
+                        <rect x="13.5" y="17.5" width="3" height="8" rx="0.8" fill="#dcfce7" />
+                        <rect x="18.5" y="17.5" width="3" height="8" rx="0.8" fill="#ffffff" />
+                        <rect x="23.5" y="17.5" width="3" height="8" rx="0.8" fill="#dcfce7" />
+                        <rect x="11" y="26.8" width="18" height="2.4" rx="1.2" fill="#4ade80" />
+                        <circle cx="8.5" cy="20" r="2.2" fill="#86efac" />
+                        <circle cx="31.5" cy="20" r="2.2" fill="#86efac" />
+                        <circle cx="20" cy="31.8" r="2" fill="#86efac" />
+                      </svg>
+                    )}
                     <span className="sa-preview-brand-name">{config.brandName || "CMS Central"}</span>
                     {config.brandBadge?.trim() && (
                       <span className="sa-preview-badge">{config.brandBadge.trim()}</span>
@@ -1283,11 +1336,47 @@ export default function SuperAdminLandingConfigPage() {
                   <div className="sa-header-title-wrap">
                     <Sparkles size={20} className="sa-icon-accent" />
                     <div>
-                      <h2>First Page: Hero Showcase &amp; 3D Stage</h2>
-                      <small>Content rendered immediately above the fold in the Hero viewport.</small>
+                      <h2>First Page: Hero Showcase &amp; Animated Circular Orb</h2>
+                      <small>Content, circular orbital showcase image, floating badges, and pine-green highlights strip.</small>
                     </div>
                   </div>
                   {renderSectionResetControl("hero")}
+                </div>
+
+                {/* Live Hero Circular Orb & Highlights Preview */}
+                <div className="sa-live-preview-strip sa-hero-orb-preview-strip" aria-label="Live hero circular orb preview">
+                  <div className="sa-live-preview-label">LIVE HERO CIRCULAR ORB &amp; BADGES PREVIEW</div>
+                  <div className="sa-hero-orb-preview-grid">
+                    <div className="sa-hero-orb-preview-copy">
+                      <span className="sa-preview-eyebrow">{config.eyebrow || "Badge"}</span>
+                      <h3>{config.headline || "Headline"}</h3>
+                      <p>{config.subtitle || "Subtitle"}</p>
+                    </div>
+                    <div className="sa-hero-orb-mock-stage">
+                      <div className="sa-orb-ring-dashed" />
+                      <div className="sa-orb-core-circle">
+                        <img
+                          src={(!orbImgLoadError && config.orbImageUrl) || heroStageDefaultImg}
+                          alt="Hero orb preview"
+                          className="sa-orb-core-photo"
+                          onError={() => setOrbImgLoadError(true)}
+                        />
+                      </div>
+                      <div className="sa-orb-mini-badge is-top">
+                        <strong>{config.orbBadgeTopTitle || "Multi-Campus Core"}</strong>
+                        <span>{config.orbBadgeTopSub || "Strict Tenant Isolation"}</span>
+                      </div>
+                      <div className="sa-orb-mini-badge is-bottom">
+                        <strong>{config.orbBadgeBottomTitle || "12 Role Portals"}</strong>
+                        <span>{config.orbBadgeBottomSub || "One Smart Sign-In"}</span>
+                      </div>
+                    </div>
+                  </div>
+                  {orbImgLoadError && config.orbImageUrl && (
+                    <span className="sa-field-error" style={{ marginTop: "8px" }}>
+                      Orb image URL could not be loaded — falling back to default 3D platform graphic until fixed.
+                    </span>
+                  )}
                 </div>
 
                 <div className="sa-form-grid">
@@ -1385,9 +1474,107 @@ export default function SuperAdminLandingConfigPage() {
                     />
                   </div>
 
+                  <div className="sa-form-group full-width">
+                    <LabelRow htmlFor="field-orbImageUrl" value={config.orbImageUrl} ruleName="orbImageUrl">
+                      Right Circular Orb Showcase Image (Optional)
+                    </LabelRow>
+                    <div className="sa-upload-row">
+                      <input
+                        type="text"
+                        name="orbImageUrl"
+                        value={config.orbImageUrl}
+                        onChange={handleChange}
+                        placeholder="Leave blank for default 3D CMS Core inside the rotating circle, or paste URL / upload (<= 2MB)"
+                        {...getInputAriaProps("orbImageUrl")}
+                      />
+                      <label className="sa-upload-btn">
+                        <Upload size={16} /> Upload Orb Photo
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                          onChange={(e) => handleImageUpload(e, "hero")}
+                          style={{ display: "none" }}
+                        />
+                      </label>
+                      {config.orbImageUrl && (
+                        <button
+                          type="button"
+                          className="sa-btn is-outline"
+                          onClick={() => {
+                            setOrbImgLoadError(false);
+                            setConfig((prev) => ({ ...prev, orbImageUrl: "" }));
+                          }}
+                        >
+                          Use 3D Default
+                        </button>
+                      )}
+                    </div>
+                    {renderFieldError("orbImageUrl")}
+                  </div>
+
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-orbBadgeTopTitle" value={config.orbBadgeTopTitle} ruleName="orbBadgeTopTitle">
+                      Orb Top Floating Badge Title *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="orbBadgeTopTitle"
+                      value={config.orbBadgeTopTitle}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("orbBadgeTopTitle")}
+                    />
+                    {renderFieldError("orbBadgeTopTitle")}
+                  </div>
+
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-orbBadgeTopSub" value={config.orbBadgeTopSub} ruleName="orbBadgeTopSub">
+                      Orb Top Floating Badge Subtitle *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="orbBadgeTopSub"
+                      value={config.orbBadgeTopSub}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("orbBadgeTopSub")}
+                    />
+                    {renderFieldError("orbBadgeTopSub")}
+                  </div>
+
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-orbBadgeBottomTitle" value={config.orbBadgeBottomTitle} ruleName="orbBadgeBottomTitle">
+                      Orb Bottom Floating Badge Title *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="orbBadgeBottomTitle"
+                      value={config.orbBadgeBottomTitle}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("orbBadgeBottomTitle")}
+                    />
+                    {renderFieldError("orbBadgeBottomTitle")}
+                  </div>
+
+                  <div className="sa-form-group">
+                    <LabelRow htmlFor="field-orbBadgeBottomSub" value={config.orbBadgeBottomSub} ruleName="orbBadgeBottomSub">
+                      Orb Bottom Floating Badge Subtitle *
+                    </LabelRow>
+                    <input
+                      type="text"
+                      name="orbBadgeBottomSub"
+                      value={config.orbBadgeBottomSub}
+                      onChange={handleChange}
+                      required
+                      {...getInputAriaProps("orbBadgeBottomSub")}
+                    />
+                    {renderFieldError("orbBadgeBottomSub")}
+                  </div>
+
                   <div className="sa-form-group">
                     <LabelRow htmlFor="field-heroStageTitleSuffix" value={config.heroStageTitleSuffix} ruleName="heroStageTitleSuffix">
-                      Right 3D Stage Card Title *
+                      Orb Center Core Fallback Title *
                     </LabelRow>
                     <input
                       type="text"
@@ -1399,13 +1586,13 @@ export default function SuperAdminLandingConfigPage() {
                     />
                     {renderFieldError("heroStageTitleSuffix")}
                     <small id="hint-heroStageTitleSuffix" className="form-hint">
-                      Displayed right after &ldquo;{config.brandName || "CMS Central"}&rdquo; in the 3D hero card.
+                      Shown inside the circular orb below &ldquo;{config.brandName || "CMS Central"}&rdquo; when no custom photo is uploaded.
                     </small>
                   </div>
 
                   <div className="sa-form-group">
                     <LabelRow htmlFor="field-heroStageSubtitle" value={config.heroStageSubtitle} ruleName="heroStageSubtitle">
-                      Right 3D Stage Subtitle *
+                      Orb Center Core Subtitle *
                     </LabelRow>
                     <input
                       type="text"
@@ -1416,6 +1603,67 @@ export default function SuperAdminLandingConfigPage() {
                       {...getInputAriaProps("heroStageSubtitle")}
                     />
                     {renderFieldError("heroStageSubtitle")}
+                  </div>
+
+                  <div className="sa-form-group full-width">
+                    <div className="sa-repeater-box">
+                      <div className="sa-repeater-head">
+                        <div>
+                          <label style={{ display: "block", fontWeight: 700, fontSize: "0.86rem" }}>
+                            Pine-Green Highlights Strip ({(config.highlightsStrip || []).length}/5)
+                          </label>
+                          <small className="form-hint">
+                            2 to 5 metric/capability pills displayed in the full-width green ribbon below the 5 hero tiles.
+                          </small>
+                        </div>
+                        <button
+                          type="button"
+                          className="sa-btn is-outline is-compact"
+                          onClick={handleAddHighlightStrip}
+                          disabled={(config.highlightsStrip || []).length >= 5}
+                        >
+                          <Plus size={14} /> Add Strip Item
+                        </button>
+                      </div>
+                      {renderFieldError("highlightsStrip_list")}
+                      <div className="sa-repeater-list" id="field-highlightsStrip_list">
+                        {(config.highlightsStrip || []).map((hl, idx) => (
+                          <div key={hl.id || idx} className="sa-repeater-row-wrap">
+                            <div className="sa-repeater-row">
+                              <span className="sa-repeater-index">#{idx + 1}</span>
+                              <input
+                                type="text"
+                                value={hl.title}
+                                onChange={(e) => handleHighlightStripChange(idx, "title", e.target.value)}
+                                placeholder="Title (e.g. 12 Role Portals)"
+                                {...getInputAriaProps(`hl_${idx}_title`)}
+                              />
+                              <input
+                                type="text"
+                                value={hl.subtitle}
+                                onChange={(e) => handleHighlightStripChange(idx, "subtitle", e.target.value)}
+                                placeholder="Subtitle (e.g. Admin, Staff & Student)"
+                                {...getInputAriaProps(`hl_${idx}_sub`)}
+                              />
+                              <button
+                                type="button"
+                                className="sa-icon-action-btn is-danger"
+                                onClick={() => handleRemoveHighlightStrip(idx)}
+                                disabled={(config.highlightsStrip || []).length <= 2}
+                                title="Remove highlight"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                            {(getFieldError(`hl_${idx}_title`) || getFieldError(`hl_${idx}_sub`)) && (
+                              <span className="sa-field-error">
+                                {getFieldError(`hl_${idx}_title`) || getFieldError(`hl_${idx}_sub`)}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
