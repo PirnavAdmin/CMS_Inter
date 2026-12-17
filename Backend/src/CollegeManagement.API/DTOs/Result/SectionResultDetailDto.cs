@@ -11,6 +11,7 @@ namespace CollegeManagement.API.DTOs.Result
         public int ExamId { get; set; }
         public string ExamName { get; set; } = string.Empty;
         public string GroupName { get; set; } = string.Empty;
+        public string? ProgramId { get; set; }
         public string ProgramName { get; set; } = string.Empty;
         public string InChargeName { get; set; } = string.Empty;
         public int TotalStudents { get; set; }
@@ -28,6 +29,7 @@ namespace CollegeManagement.API.DTOs.Result
         public string ShortName { get; set; } = string.Empty;
         public bool IsPractical { get; set; }
         public decimal MaxMarks { get; set; } = 100;
+        public decimal PassingMarks { get; set; } = 35;
     }
 
     public class SectionStudentResultDto
@@ -75,5 +77,7 @@ namespace CollegeManagement.API.DTOs.Result
         public decimal? TotalMarks { get; set; }
         public decimal? ObtainedMarks { get; set; }
         public decimal MaxMarks { get; set; } = 100;
+        public decimal PassingMarks { get; set; } = 35;
+        public bool IsAbsent { get; set; }
     }
 }

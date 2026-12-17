@@ -176,8 +176,6 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             else if (item.AvailableQuantity <= item.ReorderLevel) item.Status = "Low Stock";
             else item.Status = "In Stock";
 
-            if (!string.IsNullOrWhiteSpace(dto.Status)) item.Status = dto.Status;
-
             var updated = await _repository.UpdateItemAsync(item);
 
             if (dto.AvailableQuantity.HasValue && dto.AvailableQuantity.Value != oldQty)
@@ -260,6 +258,15 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 throw new KeyNotFoundException($"Inventory item with ID {dto.IngredientId} was not found.");
             }
 
+            if (dto.Quantity == 0)
+            {
+                throw new InvalidOperationException("Movement quantity cannot be zero.");
+            }
+            if (dto.MovementType != "Adjustment" && dto.Quantity < 0)
+            {
+                throw new InvalidOperationException($"Quantity for '{dto.MovementType}' must be greater than zero.");
+            }
+
             decimal absQty = Math.Abs(dto.Quantity);
 
             if (dto.MovementType == "Stock In")
@@ -321,6 +328,57 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             };
 
             var createdMovement = await _repository.AddMovementAsync(movement);
+
+            // If Stock Out specifies a destination kitchen outlet, transfer stock into that outlet
+            if (dto.MovementType == "Stock Out" && dto.ToOutletId.HasValue && dto.ToOutletId.Value > 0 && item.OutletId != dto.ToOutletId.Value)
+            {
+                var targetOutletItems = await _repository.GetItemsAsync(campusId, dto.ToOutletId.Value, "KitchenOutlet");
+                var destItem = targetOutletItems.FirstOrDefault(i =>
+                    string.Equals(i.IngredientName.Trim(), item.IngredientName.Trim(), StringComparison.OrdinalIgnoreCase));
+
+                if (destItem != null)
+                {
+                    destItem.AvailableQuantity += absQty;
+                    if (destItem.CostPerUnit <= 0 && item.CostPerUnit > 0) destItem.CostPerUnit = item.CostPerUnit;
+                    if (string.IsNullOrWhiteSpace(destItem.BatchNumber) && !string.IsNullOrWhiteSpace(item.BatchNumber)) destItem.BatchNumber = item.BatchNumber;
+                    if (!destItem.ExpiryDate.HasValue && item.ExpiryDate.HasValue) destItem.ExpiryDate = item.ExpiryDate;
+                    destItem.Status = destItem.AvailableQuantity <= 0 ? "Out of Stock" : (destItem.AvailableQuantity <= destItem.ReorderLevel ? "Low Stock" : "In Stock");
+                    await _repository.UpdateItemAsync(destItem);
+                }
+                else
+                {
+                    destItem = await _repository.AddItemAsync(new CanteenInventoryItem
+                    {
+                        CampusId = campusId,
+                        OutletId = dto.ToOutletId.Value,
+                        WarehouseId = null,
+                        StoreType = "KitchenOutlet",
+                        IngredientName = item.IngredientName.Trim(),
+                        Category = item.Category,
+                        AvailableQuantity = absQty,
+                        Unit = item.Unit,
+                        ReorderLevel = item.ReorderLevel,
+                        CostPerUnit = item.CostPerUnit,
+                        BatchNumber = dto.BatchNumber ?? item.BatchNumber,
+                        ExpiryDate = dto.ExpiryDate ?? item.ExpiryDate,
+                        Status = "In Stock",
+                        CreatedAt = DateTime.UtcNow
+                    });
+                }
+
+                await _repository.AddMovementAsync(new CanteenStockMovement
+                {
+                    ItemId = destItem.ItemId,
+                    MovementType = "Stock In",
+                    Quantity = absQty,
+                    BatchNumber = dto.BatchNumber ?? item.BatchNumber,
+                    ExpiryDate = dto.ExpiryDate ?? item.ExpiryDate,
+                    Reference = movement.Reference,
+                    Reason = $"Transferred from Central Store ({dto.Reason.Trim()})",
+                    PerformedBy = performedBy,
+                    DateTime = DateTime.UtcNow
+                });
+            }
 
             await _auditService.LogActionAsync(
                 campusId,
@@ -490,6 +548,16 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             {
                 throw new InvalidOperationException("Cannot change status of an already received purchase order.");
             }
+            if (string.Equals(previousStatus, "Cancelled", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(status, "Cancelled", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Cannot reactivate a cancelled purchase order.");
+            }
+            if (string.Equals(previousStatus, "Partially Received", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(status, "Cancelled", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Cannot cancel a purchase order that has already been partially received.");
+            }
             po.Status = status;
             var updated = await _repository.UpdatePurchaseOrderAsync(po);
 
@@ -577,15 +645,15 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 var incoming = dto.Items?.FirstOrDefault(x =>
                     string.Equals((x.IngredientName ?? string.Empty).Trim(), targetName, StringComparison.OrdinalIgnoreCase));
 
+                if (incoming != null && !incoming.IsMissing && incoming.ReceivedQty < 0)
+                {
+                    throw new InvalidOperationException($"Received quantity for '{targetName}' cannot be negative.");
+                }
+
                 if (incoming == null || incoming.IsMissing || incoming.ReceivedQty <= 0)
                 {
                     if (!ordered.ReceivedQty.HasValue) ordered.ReceivedQty = 0m;
                     continue;
-                }
-
-                if (incoming.ReceivedQty < 0)
-                {
-                    throw new InvalidOperationException($"Received quantity for '{targetName}' cannot be negative.");
                 }
 
                 var unit = string.IsNullOrWhiteSpace(ordered.Unit) ? "kg" : ordered.Unit.Trim();
@@ -1031,6 +1099,10 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             }
 
             var issuedQty = dto.IssuedQuantity > 0 ? dto.IssuedQuantity : req.RequestedQuantity;
+            if (issuedQty <= 0)
+            {
+                throw new InvalidOperationException("Issued quantity must be greater than zero.");
+            }
 
             // Find matching item in Central / Main Inventory
             var centralItems = await _repository.GetItemsAsync(campusId, storeType: "CentralWarehouse");
@@ -1130,16 +1202,21 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 return MapToStockRequestDto(req);
             }
             if (!string.Equals(req.Status, "Dispatched", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(req.Status, "Issued", StringComparison.OrdinalIgnoreCase) &&
-                !string.Equals(req.Status, "Approved", StringComparison.OrdinalIgnoreCase))
+                !string.Equals(req.Status, "Issued", StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidOperationException($"Cannot receive stock request while status is '{req.Status}'. It must be dispatched from Central Warehouse first.");
             }
 
             var receivedQty = req.IssuedQuantity ?? req.RequestedQuantity;
 
-            // Check if this outlet kitchen already has an inventory item for this ingredient
+            // Look up matching Central Warehouse item to preserve CostPerUnit, BatchNumber, ExpiryDate
             var targetName = (req.ItemName ?? string.Empty).Trim();
+            var centralItems = await _repository.GetItemsAsync(campusId, storeType: "CentralWarehouse");
+            var centralSource = centralItems.FirstOrDefault(i =>
+                string.Equals(i.IngredientName.Trim(), targetName, StringComparison.OrdinalIgnoreCase) ||
+                (req.ItemId.HasValue && i.ItemId == req.ItemId.Value));
+
+            // Check if this outlet kitchen already has an inventory item for this ingredient
             var outletItems = await _repository.GetItemsAsync(campusId, req.OutletId, "KitchenOutlet");
             var kitchenItem = outletItems.FirstOrDefault(i =>
                 string.Equals(i.IngredientName.Trim(), targetName, StringComparison.OrdinalIgnoreCase));
@@ -1147,6 +1224,12 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             if (kitchenItem != null)
             {
                 kitchenItem.AvailableQuantity += receivedQty;
+                if (centralSource != null)
+                {
+                    if (kitchenItem.CostPerUnit <= 0 && centralSource.CostPerUnit > 0) kitchenItem.CostPerUnit = centralSource.CostPerUnit;
+                    if (string.IsNullOrWhiteSpace(kitchenItem.BatchNumber) && !string.IsNullOrWhiteSpace(centralSource.BatchNumber)) kitchenItem.BatchNumber = centralSource.BatchNumber;
+                    if (!kitchenItem.ExpiryDate.HasValue && centralSource.ExpiryDate.HasValue) kitchenItem.ExpiryDate = centralSource.ExpiryDate;
+                }
                 if (kitchenItem.AvailableQuantity <= 0) kitchenItem.Status = "Out of Stock";
                 else if (kitchenItem.AvailableQuantity <= kitchenItem.ReorderLevel) kitchenItem.Status = "Low Stock";
                 else kitchenItem.Status = "In Stock";
@@ -1160,8 +1243,8 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                         ItemId = kitchenItem.ItemId,
                         MovementType = "Stock In",
                         Quantity = receivedQty,
-                        BatchNumber = kitchenItem.BatchNumber,
-                        ExpiryDate = kitchenItem.ExpiryDate,
+                        BatchNumber = centralSource?.BatchNumber ?? kitchenItem.BatchNumber,
+                        ExpiryDate = centralSource?.ExpiryDate ?? kitchenItem.ExpiryDate,
                         Reference = $"INDENT-RECV-{req.RequestId}",
                         Reason = $"Received from Main Inventory transfer (Req #{req.RequestId})",
                         PerformedBy = performedBy,
@@ -1183,7 +1266,9 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                     AvailableQuantity = receivedQty,
                     Unit = req.Unit,
                     ReorderLevel = 10,
-                    CostPerUnit = 0,
+                    CostPerUnit = centralSource?.CostPerUnit ?? 0,
+                    BatchNumber = centralSource?.BatchNumber,
+                    ExpiryDate = centralSource?.ExpiryDate,
                     Status = "In Stock",
                     CreatedAt = DateTime.UtcNow
                 };

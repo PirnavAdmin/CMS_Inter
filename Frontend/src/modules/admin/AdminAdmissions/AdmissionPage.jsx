@@ -941,7 +941,7 @@ const steps = [
       { name: "prevSchool", label: "Previous School Name", required: true, maxLength: 100 },
       { name: "prevBoard", label: "Previous Board", placeholder: "Enter Previous Board", maxLength: 80 },
       { name: "passYear", label: "Year of Passing", inputMode: "numeric", maxLength: 4, placeholder: "YYYY" },
-      { name: "prevMarks", label: "Marks / GPA Obtained" },
+      { name: "prevMarks", label: "Marks / GPA Obtained", type: "number", min: 0, step: 0.01 },
       { name: "hallTicket", label: "Hall Ticket Number" },
     ],
   },
@@ -1161,6 +1161,11 @@ const sanitizeValue = (field, value) => {
   if (field.name === "annualIncome") return text.replace(/[^\d.]/g, "");
   if (AMOUNT_FIELDS.has(field.name)) return text.replace(/[^\d.]/g, "");
   if (field.name === "passYear") return text.replace(/\D/g, "").slice(0, DIGIT_LIMITS.passYear);
+  if (field.name === "prevMarks") {
+    const cleaned = text.replace(/[^\d.]/g, "");
+    const [whole, ...fraction] = cleaned.split(".");
+    return fraction.length ? `${whole}.${fraction.join("").slice(0, 2)}` : whole;
+  }
   if (field.name === "prevSchool") return text.replace(/[^A-Za-z0-9 .&'()-]/g, "").replace(/\s{2,}/g, " ").slice(0, field.maxLength || 100);
   if (field.name === "prevBoard") return text.replace(/[^A-Za-z0-9 .&()-]/g, "").replace(/\s{2,}/g, " ").slice(0, field.maxLength || 80);
   if (ALPHA_FIELDS.has(field.name)) return text.replace(/[^A-Za-z ]/g, "").replace(/\s{2,}/g, " ").slice(0, field.maxLength || 100);
@@ -1835,8 +1840,8 @@ const normalizeAdmissionRow = (item) => {
       district,
       state,
       pincode,
-      prevSchool: readText(item, "previousSchool", "PreviousSchool", "prevSchool", "PrevSchool"),
-      prevBoard: readText(item, "previousBoard", "PreviousBoard", "prevBoard", "PrevBoard"),
+      prevSchool: formatAcademicInstitutionText(readText(item, "previousSchool", "PreviousSchool", "prevSchool", "PrevSchool")),
+      prevBoard: formatAcademicInstitutionText(readText(item, "previousBoard", "PreviousBoard", "prevBoard", "PrevBoard")),
       passYear: readText(item, "previousYearOfPassing", "PreviousYearOfPassing", "passYear", "PassYear"),
       prevMarks: readText(item, "previousPercentage", "PreviousPercentage", "prevMarks", "PrevMarks"),
       hallTicket: readText(item, "hallTicketNumber", "HallTicketNumber"),
@@ -5195,6 +5200,12 @@ export default function AdmissionPage() {
         const currentYear = new Date().getFullYear();
         if (!/^\d{4}$/.test(yearText) || !Number.isInteger(yr) || yr < 1950 || yr > currentYear) {
           next[f.name] = `Year of Passing must be between 1950 and ${currentYear}`;
+        }
+      }
+      else if (f.name === "prevMarks" && String(val ?? "").trim()) {
+        const marksOrGpa = Number(val);
+        if (!/^(?:\d+)(?:\.\d{1,2})?$/.test(String(val).trim()) || !Number.isFinite(marksOrGpa) || marksOrGpa < 0) {
+          next[f.name] = "Enter a non-negative marks/GPA value with up to 2 decimal places.";
         }
       }
       else if (f.type === "number" && val && Number.isNaN(Number(val))) next[f.name] = "Enter a valid number";

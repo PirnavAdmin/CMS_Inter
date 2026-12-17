@@ -744,10 +744,12 @@ export const StaffInventoryPage = () => {
       width: '110px',
       align: 'right',
       render: (val, entry) => {
-        const isPositive = Number(val) > 0;
+        const tx = String(entry.transactionType || '').toUpperCase();
+        const isDeduction = tx.includes('OUT') || tx.includes('WAST') || tx.includes('DEDUCT') || Number(val) < 0;
+        const absVal = Math.abs(Number(val) || 0);
         return (
-          <strong style={{ color: isPositive ? 'var(--color-success)' : 'var(--color-danger)', whiteSpace: 'nowrap' }}>
-            {isPositive ? `+${val}` : val} {entry.unit}
+          <strong style={{ color: isDeduction ? 'var(--color-danger)' : 'var(--color-success)', whiteSpace: 'nowrap' }}>
+            {isDeduction ? `-${absVal}` : `+${absVal}`} {entry.unit}
           </strong>
         );
       }
@@ -758,9 +760,15 @@ export const StaffInventoryPage = () => {
       width: '140px',
       align: 'right',
       render: (val, entry) => (
-        <span style={{ fontSize: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-          {entry.previousStock} → <strong style={{ color: 'var(--text-primary)' }}>{val} {entry.unit}</strong>
-        </span>
+        entry.previousStock !== null && entry.previousStock !== undefined && val !== null && val !== undefined ? (
+          <span style={{ fontSize: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+            {entry.previousStock} → <strong style={{ color: 'var(--text-primary)' }}>{val} {entry.unit}</strong>
+          </span>
+        ) : (
+          <span style={{ fontSize: '12px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+            {entry.reference || '—'}
+          </span>
+        )
       )
     },
     {

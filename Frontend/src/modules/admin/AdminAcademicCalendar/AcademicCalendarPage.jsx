@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Plus, Printer, Download, Eye, Pencil, Trash2, RotateCcw, CalendarDays, Clock3, FileText, Sun, Layers, GraduationCap, Briefcase, Users, Check, CheckCircle2 } from 'lucide-react';
 import DashboardLayout from '@/shared/layouts/DashboardLayout/DashboardLayout.jsx';
+import ThreeDIcon from '@/components/common/ThreeDIcon.jsx';
 import PdfBrandingHeader from '@/components/common/PdfBrandingHeader.jsx';
 import { Modal, ConfirmDialog, Toast, Skeleton, SkeletonCard, SkeletonTable } from '@/shared/components/Ui.jsx';
 import apiClient, { getApiErrorMessage } from '@/api/axios.js';
@@ -816,7 +817,7 @@ export default function AcademicCalendarPage() {
 
   return <DashboardLayout title="Academic Calendar" subtitle="Manage academic schedules, examinations, holidays, and college events." hidePageHeader>
     <div className="academic-calendar">
-      <header className="academic-calendar-page-heading"><span className="academic-calendar-heading-icon"><CalendarDays size={34} aria-hidden="true" /></span><div><h1>Academic Calendar</h1><p>Manage academic schedules, examinations, holidays, and college events.</p></div></header>
+      <header className="academic-calendar-page-heading"><span className="academic-calendar-heading-icon"><ThreeDIcon name="academic-calendar" size={40} /></span><div><h1>Academic Calendar</h1><p>Manage academic schedules, examinations, holidays, and college events.</p></div></header>
       <PlannerHeader filtered={filtered} upcoming={upcoming} loading={loading} busy={busy} exporting={exporting} visible={visible} yearName={yearName} selectedDate={selectedDate} metrics={null} onPrint={printCalendar} openEditor={openEditor} exportFile={exportFile} />
       <div className="academic-planner-layout">
       <section className="academic-planner-main" aria-label="Academic event planner">

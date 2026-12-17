@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, XCircle, AlertCircle, Package } from 'lucide-react';
 import { Button } from '../../../../components/common/Button';
 
@@ -20,6 +20,13 @@ export const RejectKitchenRequestModal = ({
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (isOpen) {
+      setReason('');
+      setError('');
+    }
+  }, [isOpen, request]);
+
   if (!isOpen || !request) return null;
 
   const reqId = request.requestId || request.id || 'REQ';
@@ -31,12 +38,13 @@ export const RejectKitchenRequestModal = ({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!reason.trim()) {
-      setError('Please provide a reason for rejecting this requisition.');
+    const trimmed = reason.trim();
+    if (trimmed.length < 3) {
+      setError('Please provide a rejection reason (at least 3 characters).');
       return;
     }
 
-    await onReject(request, reason.trim());
+    await onReject(request, trimmed);
     onClose();
   };
 

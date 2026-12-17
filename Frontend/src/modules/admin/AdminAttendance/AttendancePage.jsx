@@ -265,22 +265,8 @@ export default function AttendancePage({ area: areaProp } = {}) {
         subtitle={dynamicHeader.subtitle}
         breadcrumb={dynamicHeader.breadcrumb}
         actions={
-          dynamicHeader.showImport && staff ? (
-            <button
-              type="button"
-              className="cms-btn cms-btn-primary attendance-import-trigger"
-              disabled={!staff && studentAttendanceLocked}
-              title={!staff && studentAttendanceLocked ? "Attendance is unavailable for this date" : undefined}
-              onClick={() => setImportOpen(true)}
-            >
-              <Upload size={16} /> Import Attendance
-            </button>
-          ) : null
-        }
-      >
-        <main className="attendance-module">
-          {staff && (
-            <div className="cms-room-tabs att-staff-tabs" role="tablist" aria-label="Staff Attendance Modules">
+          staff ? (
+            <div className="cms-room-tabs att-staff-tabs att-staff-header-tabs" role="tablist" aria-label="Staff Attendance Modules">
               <button
                 type="button"
                 role="tab"
@@ -304,7 +290,10 @@ export default function AttendancePage({ area: areaProp } = {}) {
                 <Users size={15} /> Staff Attendance
               </button>
             </div>
-          )}
+          ) : null
+        }
+      >
+        <main className="attendance-module">
 
           {staff && activeStaffTab === "my-attendance" ? (
             <ErrorBoundary
@@ -914,6 +903,7 @@ function Screen({ staff = false, say, onHolidayLockChange, onImport }) {
  // Reuse the existing loader for the selected view, date and filters.
  const dailyLoader = useRef(load);
  dailyLoader.current = load;
+ const defaulterThresholdDependency = f.view === "Defaulters" ? attendanceThreshold : null;
  useEffect(() => {
    if (!staff) { setRows([]); setReport(null); setDirty(false); setHasStudents(null); setLoadError(""); setBusy(false); }
    if (!staff && setupMessage) { setLoaded(true); return; }
@@ -921,7 +911,7 @@ function Screen({ staff = false, say, onHolidayLockChange, onImport }) {
   
 
  return () => { window.clearTimeout(timer); loadSequence.current += 1; };
- }, [staff, collegeId, setupMessage, navbarCampusId, navbarBoardId, navbarAcademicYearId, f.date, f.level, f.group, f.program, f.section, f.department, f.type, f.person, f.view, f.view === "Defaulters" ? attendanceThreshold : null]);
+ }, [staff, collegeId, setupMessage, navbarCampusId, navbarBoardId, navbarAcademicYearId, f.date, f.level, f.group, f.program, f.section, f.department, f.type, f.person, f.view, defaulterThresholdDependency]);
 
   useLiveModuleSync({
     moduleName: ["Attendance", "Students"],
@@ -1199,7 +1189,7 @@ function Screen({ staff = false, say, onHolidayLockChange, onImport }) {
 
  return (
    <>
-     <Filters f={f} update={update} o={options} staff={staff} busy={busy} load={load} exportReport={exportReport} search={search} onSearchChange={setSearch} switchView={switchView} onImport={onImport} onMarkAllPresent={markAllPresent} onSaveAttendance={saveAllAttendance} dirty={dirty} savingBlocked={studentActionsDisabled || dataScope !== requestScope} holidayLocked={holidayLocked} hasStudents={scopedRows.length > 0} />
+     <Filters f={f} update={update} o={options} staff={staff} busy={busy} load={load} exportReport={exportReport} search={search} onSearchChange={setSearch} switchView={switchView} onImport={onImport} onTimingSettings={() => navigate("/admin-dashboard/settings/attendance-timing")} onMarkAllPresent={markAllPresent} onSaveAttendance={saveAllAttendance} dirty={dirty} savingBlocked={studentActionsDisabled || dataScope !== requestScope} holidayLocked={holidayLocked} hasStudents={scopedRows.length > 0} />
      {loadError && <p className="att-card att-student-setup-message" role="alert">{loadError}</p>}
 
      {staff && f.view === "Regularize" ? (
@@ -1221,7 +1211,6 @@ function Screen({ staff = false, say, onHolidayLockChange, onImport }) {
            </div>
          )}
          {staff ? <StaffSummary rows={visible} /> : <StudentSummary rows={visible} />}
-         {staff ? <section className="att-card att-staff-record-controls">{recordsToolbar}<StaffAttendanceFilters f={f} update={update} o={options} /></section> : null}
          {!staff && f.view !== "Attendance" ? <section className="att-card att-student-record-controls">{recordsToolbar}<StudentAttendanceFilters f={f} update={update} o={options} /></section> : null}
          <section className={`att-card att-table-card ${staff ? "att-staff-table-card" : ""}`}>
 
@@ -1293,7 +1282,7 @@ function Screen({ staff = false, say, onHolidayLockChange, onImport }) {
  );
 }
 
-function Filters({ f, update, o, staff, busy, load, exportReport, search, onSearchChange, switchView, onImport, onMarkAllPresent, onSaveAttendance, dirty, savingBlocked, holidayLocked, hasStudents }) {
+function Filters({ f, update, o, staff, busy, load, exportReport, search, onSearchChange, switchView, onImport, onTimingSettings, onMarkAllPresent, onSaveAttendance, dirty, savingBlocked, holidayLocked, hasStudents }) {
   const isMonth = f.view === "Monthly Report";
   const label = new Date(`${f.date.slice(0, 7)}-01T00:00:00`)
     .toLocaleDateString("en-US", { month: "long", year: "numeric" })
@@ -1319,23 +1308,97 @@ function Filters({ f, update, o, staff, busy, load, exportReport, search, onSear
           {busy && dirty ? "Saving..." : "Save Attendance"}
         </button>
       </div>
-    </section> : <>
-      <div className="att-student-date-card">
-        {isMonth ? <Field label="Month"><div className="att-month-picker"><span>{label}</span><CalendarDays size={18} /><input type="month" value={f.date.slice(0, 7)} onChange={(event) => update("date")({ target: { value: `${event.target.value}-01` } })} /></div></Field> : <Field label={<>Date <span className="req">*</span></>}><input type="date" value={f.date} onChange={update("date")} /></Field>}
-        {isMonth ? <button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => exportReport("excel")}>Export</button> : null}
+    </section> : isMonth ? <section className="att-card att-student-attendance-filter-card att-student-monthly-filter-card">
+      <div className="att-student-attendance-filter-grid">
+        <Field label="Month">
+          <div className="att-month-picker">
+            <span>{label}</span>
+            <CalendarDays size={18} />
+            <input type="month" value={f.date.slice(0, 7)} onChange={(event) => update("date")({ target: { value: `${event.target.value}-01` } })} />
+          </div>
+        </Field>
+        <StudentAttendanceFilters f={f} update={update} o={o} />
       </div>
-      {f.view !== "Attendance" ? <section className="att-card att-student-report-filters"><label className="att-student-top-search"><Search3DIcon size={18} /><input type="search" aria-label="Search students" value={search} onChange={(e) => onSearchChange(e.target.value)} placeholder="Search by name, admission no, roll no..." /></label><StudentAttendanceFilters f={f} update={update} o={o} /></section> : null}
-    </>}
+      <div className="att-student-attendance-actions">
+        <label className="att-student-top-search">
+          <Search3DIcon size={18} />
+          <input type="search" aria-label="Search students" value={search} onChange={(e) => onSearchChange(e.target.value)} placeholder="Search by name, admission no, roll no..." />
+        </label>
+        <button type="button" className="cms-btn cms-btn-primary att-monthly-export-btn" disabled={busy} onClick={() => exportReport("excel")}>
+          <Download size={16} /> Export
+        </button>
+      </div>
+    </section> : <section className="att-card att-student-attendance-filter-card att-student-defaulters-filter-card">
+      <div className="att-student-attendance-filter-grid">
+        <Field label={<>Date <span className="req">*</span></>}><input type="date" value={f.date} onChange={update("date")} /></Field>
+        <StudentAttendanceFilters f={f} update={update} o={o} />
+      </div>
+      <div className="att-student-attendance-actions">
+        <label className="att-student-top-search">
+          <Search3DIcon size={18} />
+          <input type="search" aria-label="Search students" value={search} onChange={(e) => onSearchChange(e.target.value)} placeholder="Search by name, admission no, roll no..." />
+        </label>
+      </div>
+    </section>}
   </>;
   const isRegularize = f.view === "Regularize";
-  return <>
-    <div className="att-student-date-card att-staff-date-row">
-      {!isRegularize && (isMonth ? <Field label="Month"><div className="att-month-picker"><span>{label}</span><CalendarDays size={18} /><input type="month" value={f.date.slice(0, 7)} onChange={(event) => update("date")({ target: { value: `${event.target.value}-01` } })} /></div></Field> : <Field label="Date"><input type="date" value={f.date} onChange={update("date")} /></Field>)}
-      <AttendanceViewSection view={f.view} update={switchView} staff={staff} />
-      {isMonth ? <button type="button" className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => exportReport("excel")}>Export</button> : null}
-    </div>
-    {isMonth ? <section className="att-card att-staff-report-controls"><label className="att-student-top-search"><Search3DIcon size={18} /><input type="search" aria-label="Search staff" value={search} onChange={(e) => onSearchChange(e.target.value)} placeholder="Search by staff name or staff ID..." /></label><StaffAttendanceFilters f={f} update={update} o={o} /></section> : null}
-  </>;
+  return (
+    <section className={`att-card att-student-attendance-filter-card att-staff-attendance-filter-card att-staff-unified-card${isMonth ? " att-staff-monthly-filter-card" : ""}${isRegularize ? " is-regularize-only" : ""}`}>
+      <div className="att-staff-unified-nav">
+        <AttendanceViewSection view={f.view} update={switchView} staff={staff} />
+        <button type="button" className="cms-btn cms-btn-primary attendance-import-trigger" onClick={onImport}>
+          <Upload size={16} /> Import Attendance
+        </button>
+      </div>
+      {f.view === "Attendance" ? (
+        <>
+          <div className="att-student-attendance-filter-grid">
+            <Field label="Date"><input type="date" value={f.date} onChange={update("date")} /></Field>
+            <StaffAttendanceFilters f={f} update={update} o={o} />
+          </div>
+          <div className="att-student-attendance-actions">
+            <label className="att-student-top-search">
+              <Search3DIcon size={18} />
+              <input type="search" aria-label="Search staff" value={search} onChange={(e) => onSearchChange(e.target.value)} placeholder="Search by staff name or employee ID..." />
+            </label>
+            <button
+              type="button"
+              className="cms-btn cms-btn-primary att-staff-soft-btn"
+              onClick={onTimingSettings}
+              title="Configure shifts, check-in thresholds and late rules"
+            >
+              <Clock size={16} /> Timing Settings
+            </button>
+            <button type="button" className="cms-btn cms-btn-primary att-staff-soft-btn" disabled={busy} onClick={() => exportReport("excel")}>
+              <Download size={16} /> Export
+            </button>
+          </div>
+        </>
+      ) : isMonth ? (
+        <>
+          <div className="att-student-attendance-filter-grid">
+            <Field label="Month">
+              <div className="att-month-picker">
+                <span>{label}</span>
+                <CalendarDays size={18} />
+                <input type="month" value={f.date.slice(0, 7)} onChange={(event) => update("date")({ target: { value: `${event.target.value}-01` } })} />
+              </div>
+            </Field>
+            <StaffAttendanceFilters f={f} update={update} o={o} />
+          </div>
+          <div className="att-student-attendance-actions">
+            <label className="att-student-top-search">
+              <Search3DIcon size={18} />
+              <input type="search" aria-label="Search staff" value={search} onChange={(e) => onSearchChange(e.target.value)} placeholder="Search by staff name or staff ID..." />
+            </label>
+            <button type="button" className="cms-btn cms-btn-primary att-staff-soft-btn" disabled={busy} onClick={() => exportReport("excel")}>
+              <Download size={16} /> Export
+            </button>
+          </div>
+        </>
+      ) : null}
+    </section>
+  );
 
 }
 
@@ -1588,7 +1651,6 @@ function StaffTimeInput({ label, value, onChange, disabled }) {
 
 function Edit({ editing, setEditing, staff, date, save, close, busy }) {
   const r = editing.record;
-  const periodAttendance = get(r, "periodAttendance", "PeriodAttendance", "periodAttendances", "PeriodAttendances", "periodAttendanceDetails", "PeriodAttendanceDetails");
   return (
     <Modal
       title={`Edit ${staff ? "Staff" : "Student"} Attendance`}
@@ -1643,12 +1705,6 @@ function Edit({ editing, setEditing, staff, date, save, close, busy }) {
                 />
               </div>
               <p role="status">Daily Status: <strong>{dailyStudentStatus(editing.morning, editing.afternoon)}</strong></p>
-            </div>
-            <div className="att-detail-history">
-              <b>Period Attendance</b>
-              {Array.isArray(periodAttendance) && periodAttendance.length ? (
-                <ul>{periodAttendance.map((period, index) => <li key={get(period, "periodId", "PeriodId", "id", "Id") ?? index}>{get(period, "periodName", "PeriodName", "name", "Name") || `Period ${index + 1}`}: {studentStatus(get(period, "status", "Status", "attendanceStatus", "AttendanceStatus"))}</li>)}</ul>
-              ) : <p>Period details are not returned by the attendance API.</p>}
             </div>
           </>
         )}

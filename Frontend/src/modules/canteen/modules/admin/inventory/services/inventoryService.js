@@ -65,6 +65,7 @@ export const inventoryService = {
       ingredientId,
       movementType: movementData.movementType,
       quantity: Number(movementData.quantity),
+      toOutletId: movementData.toOutletId ? Number(movementData.toOutletId) : null,
       batchNumber: movementData.batchNumber || null,
       expiryDate: movementData.expiryDate || null,
       reference: movementData.reference || null,

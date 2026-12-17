@@ -13,7 +13,7 @@ namespace CollegeManagement.API.Services.Interfaces
         Task<ProcessResultResponseDto> ProcessResultsAsync(ProcessResultRequestDto request);
         
         // --- Section Level Views & Operations ---
-        Task<SectionResultDetailDto?> GetSectionResultDetailAsync(int sectionId, int examId);
+        Task<SectionResultDetailDto?> GetSectionResultDetailAsync(int sectionId, int examId, int? campusId = null);
         Task<bool> PublishSectionResultsAsync(int sectionId, int examId, DateTime? publishDate = null);
         Task<bool> PublishGroupResultsAsync(int groupId, int examId, DateTime? publishDate = null);
         Task<bool> PublishResultsAsync(PublishResultRequestDto request);

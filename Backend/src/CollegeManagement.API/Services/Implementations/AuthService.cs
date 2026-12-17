@@ -887,6 +887,7 @@ namespace CollegeManagement.API.Services.Implementations
             // Enumeration protection: If user doesn't exist or is inactive, return generic success
             if (user == null || !user.IsActive)
             {
+                _logger.LogWarning("ForgotPassword skipped: no active user found for {Email} in current tenant DB.", normalizedEmail);
                 return new AuthResult
                 {
                     Status = true,
@@ -903,6 +904,7 @@ namespace CollegeManagement.API.Services.Implementations
 
             if (!await IsLinkedDomainActiveAsync(user, connection))
             {
+                _logger.LogWarning("ForgotPassword skipped: linked domain profile inactive for UserId {UserId} ({Email}).", user.UserId, normalizedEmail);
                 return new AuthResult { Status = true, Message = "OTP has been sent to your registered email." };
             }
 

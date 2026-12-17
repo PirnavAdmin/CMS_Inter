@@ -85,6 +85,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 if (!liveOutletId.HasValue)
                     return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
                 outletId = liveOutletId.Value;
+                storeType = "KitchenOutlet";
             }
             var items = await _inventoryService.GetItemsAsync(campusId, outletId, storeType);
             return Ok(CanteenApiResponse<IEnumerable<InventoryItemDto>>.SuccessResponse(items));
@@ -494,6 +495,10 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             catch (KeyNotFoundException ex)
             {
                 return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(CanteenApiResponse<string>.ErrorResponse(ex.Message));
             }
         }
 
