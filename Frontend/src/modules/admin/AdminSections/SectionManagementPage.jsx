@@ -1922,9 +1922,46 @@ export default function SectionManagementPage() {
     const isEdit = Boolean(selectedRoomId);
     const isBulk = !isEdit && roomCreationType === "bulk";
     const errors = {};
+    const validateRoomFieldValue = (field, rawVal) => {
+      const val = String(rawVal ?? "").trim();
+      if (field === "roomNo") {
+        if (!val || val.length > 50) return "Room Number must contain 1 to 50 characters";
+        if (!/^[A-Za-z0-9\s\-/]+$/.test(val) || !/[A-Za-z0-9]/.test(val)) {
+          return "Room No may only contain letters, numbers, spaces, hyphens, and slashes";
+        }
+        return null;
+      }
+      if (field === "capacity") {
+        if (!val) return "Capacity is required";
+        if (!/^\d+$/.test(val) || Number(val) < 1 || Number(val) > 1000) {
+          return "Capacity must be a whole number between 1 and 1000";
+        }
+        return null;
+      }
+      if (field === "building") {
+        if (!val) return "Block Name is required";
+        if (val.length > 60) return "Block Name must not exceed 60 characters";
+        if (!/^[A-Za-z0-9\s\-&().]+$/.test(val) || !/[A-Za-z0-9]/.test(val)) {
+          return "Block Name may only contain letters, numbers, spaces, hyphens, &, (), and periods";
+        }
+        return null;
+      }
+      if (field === "floor") {
+        if (!val) return "Floor is required";
+        if (val.length > 20) return "Floor must not exceed 20 characters";
+        if (!/^[A-Za-z0-9\s\-]+$/.test(val) || !/[A-Za-z0-9]/.test(val)) {
+          return "Floor may only contain letters, numbers, spaces, and hyphens";
+        }
+        return null;
+      }
+      return null;
+    };
+
     const form = isBulk ? bulkRoomForm : roomForm;
-    if (!form.building.trim()) errors.building = "Building is required";
-    if (!String(form.floor).trim()) errors.floor = "Floor is required";
+    const buildingErr = validateRoomFieldValue("building", form.building);
+    if (buildingErr) errors.building = buildingErr;
+    const floorErr = validateRoomFieldValue("floor", form.floor);
+    if (floorErr) errors.floor = floorErr;
     if (!["Active", "Inactive"].includes(form.isActive)) errors.isActive = "Status is required";
     let forms;
     if (isBulk) {
@@ -1937,9 +1974,11 @@ export default function SectionManagementPage() {
       forms = bulkRoomAllocations.map((row) => ({ ...form, ...row }));
     } else {
       forms = [roomForm];
-      if (!roomForm.roomNo.trim() || roomForm.roomNo.trim().length > 50) errors.roomNo = "Room Number must contain 1 to 50 characters";
-      if (campusRooms.some((room) => normalizeId(room.id) !== normalizeId(selectedRoomId) && sameText(room.roomNo, roomForm.roomNo))) errors.roomNo = "Room Number already exists";
-      if (!Number.isInteger(Number(roomForm.capacity)) || Number(roomForm.capacity) < 1 || Number(roomForm.capacity) > 1000) errors.capacity = "Capacity must be an integer from 1 to 1000";
+      const roomNoErr = validateRoomFieldValue("roomNo", roomForm.roomNo);
+      if (roomNoErr) errors.roomNo = roomNoErr;
+      else if (campusRooms.some((room) => normalizeId(room.id) !== normalizeId(selectedRoomId) && sameText(room.roomNo, roomForm.roomNo))) errors.roomNo = "Room Number already exists";
+      const capacityErr = validateRoomFieldValue("capacity", roomForm.capacity);
+      if (capacityErr) errors.capacity = capacityErr;
       if (!ROOM_TYPES.includes(roomForm.roomType)) errors.roomType = "Room Type is required";
       const assigned = sections.filter((section) => isSectionActive(section) && normalizeId(section.roomId) === normalizeId(selectedRoomId));
       if (assigned.length) {
@@ -2755,12 +2794,19 @@ export default function SectionManagementPage() {
                           </label>
                           <input
                             type="text"
+                            maxLength={50}
                             value={roomForm.roomNo}
                             disabled={roomFormMode === "preview"}
                             placeholder="e.g. Block A-101"
                             onChange={(e) => {
-                              setRoomForm((f) => ({ ...f, roomNo: e.target.value }));
-                              setRoomFieldErrors((err) => ({ ...err, roomNo: null }));
+                              const v = e.target.value;
+                              setRoomForm((f) => ({ ...f, roomNo: v }));
+                              const trimmed = v.trim();
+                              if (trimmed && (!/^[A-Za-z0-9\s\-/]+$/.test(trimmed) || !/[A-Za-z0-9]/.test(trimmed))) {
+                                setRoomFieldErrors((err) => ({ ...err, roomNo: "Room No may only contain letters, numbers, spaces, hyphens, and slashes" }));
+                              } else {
+                                setRoomFieldErrors((err) => ({ ...err, roomNo: null }));
+                              }
                             }}
                           />
                           {roomFieldErrors.roomNo && <span className="cms-field-error">{roomFieldErrors.roomNo}</span>}
@@ -2773,12 +2819,21 @@ export default function SectionManagementPage() {
                           <input
                             type="number"
                             min="1"
+                            max="1000"
+                            step="1"
                             value={roomForm.capacity}
                             disabled={roomFormMode === "preview"}
                             placeholder="e.g. 40"
                             onChange={(e) => {
-                              setRoomForm((f) => ({ ...f, capacity: e.target.value }));
-                              setRoomFieldErrors((err) => ({ ...err, capacity: null }));
+                              const raw = e.target.value;
+                              const digitsOnly = raw.replace(/\D/g, "");
+                              if (raw !== "" && (digitsOnly.length > 4 || Number(raw) > 1000 || Number(raw) < 1 || !/^\d+$/.test(raw))) {
+                                setRoomForm((f) => ({ ...f, capacity: digitsOnly.slice(0, 4) }));
+                                setRoomFieldErrors((err) => ({ ...err, capacity: "Capacity must be a whole number between 1 and 1000" }));
+                              } else {
+                                setRoomForm((f) => ({ ...f, capacity: raw }));
+                                setRoomFieldErrors((err) => ({ ...err, capacity: null }));
+                              }
                             }}
                           />
                           {roomFieldErrors.capacity && <span className="cms-field-error">{roomFieldErrors.capacity}</span>}
@@ -2808,12 +2863,19 @@ export default function SectionManagementPage() {
                           </label>
                           <input
                             type="text"
+                            maxLength={60}
                             value={roomForm.building}
                             disabled={roomFormMode === "preview"}
                             placeholder="e.g. Block A"
                             onChange={(e) => {
-                              setRoomForm((f) => ({ ...f, building: e.target.value }));
-                              setRoomFieldErrors((err) => ({ ...err, building: null }));
+                              const v = e.target.value;
+                              setRoomForm((f) => ({ ...f, building: v }));
+                              const trimmed = v.trim();
+                              if (trimmed && (!/^[A-Za-z0-9\s\-&().]+$/.test(trimmed) || !/[A-Za-z0-9]/.test(trimmed))) {
+                                setRoomFieldErrors((err) => ({ ...err, building: "Block Name may only contain letters, numbers, spaces, hyphens, &, (), and periods" }));
+                              } else {
+                                setRoomFieldErrors((err) => ({ ...err, building: null }));
+                              }
                             }}
                           />
                           {roomFieldErrors.building && <span className="cms-field-error">{roomFieldErrors.building}</span>}
@@ -2825,12 +2887,19 @@ export default function SectionManagementPage() {
                           </label>
                           <input
                             type="text"
+                            maxLength={20}
                             value={roomForm.floor}
                             disabled={roomFormMode === "preview"}
                             placeholder="e.g. 1"
                             onChange={(e) => {
-                              setRoomForm((f) => ({ ...f, floor: e.target.value }));
-                              setRoomFieldErrors((err) => ({ ...err, floor: null }));
+                              const v = e.target.value;
+                              setRoomForm((f) => ({ ...f, floor: v }));
+                              const trimmed = v.trim();
+                              if (trimmed && (!/^[A-Za-z0-9\s\-]+$/.test(trimmed) || !/[A-Za-z0-9]/.test(trimmed))) {
+                                setRoomFieldErrors((err) => ({ ...err, floor: "Floor may only contain letters, numbers, spaces, and hyphens" }));
+                              } else {
+                                setRoomFieldErrors((err) => ({ ...err, floor: null }));
+                              }
                             }}
                           />
                           {roomFieldErrors.floor && <span className="cms-field-error">{roomFieldErrors.floor}</span>}

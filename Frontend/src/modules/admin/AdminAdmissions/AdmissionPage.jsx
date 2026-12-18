@@ -942,7 +942,7 @@ const steps = [
       { name: "prevBoard", label: "Previous Board", placeholder: "Enter Previous Board", maxLength: 80 },
       { name: "passYear", label: "Year of Passing", inputMode: "numeric", maxLength: 4, placeholder: "YYYY" },
       { name: "prevMarks", label: "Marks / GPA Obtained", type: "number", min: 0, step: 0.01 },
-      { name: "hallTicket", label: "Hall Ticket Number" },
+      { name: "hallTicket", label: "Hall Ticket Number", maxLength: 30, placeholder: "e.g. HT202600123" },
     ],
   },
   {
@@ -5206,6 +5206,12 @@ export default function AdmissionPage() {
         const marksOrGpa = Number(val);
         if (!/^(?:\d+)(?:\.\d{1,2})?$/.test(String(val).trim()) || !Number.isFinite(marksOrGpa) || marksOrGpa < 0) {
           next[f.name] = "Enter a non-negative marks/GPA value with up to 2 decimal places.";
+        }
+      }
+      else if (f.name === "hallTicket" && String(val ?? "").trim()) {
+        const ht = String(val).trim();
+        if (!/^[A-Za-z0-9/-]{3,30}$/.test(ht)) {
+          next[f.name] = "Hall Ticket Number must be 3 to 30 alphanumeric characters (hyphens and slashes allowed).";
         }
       }
       else if (f.type === "number" && val && Number.isNaN(Number(val))) next[f.name] = "Enter a valid number";

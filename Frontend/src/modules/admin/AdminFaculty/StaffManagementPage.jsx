@@ -2657,6 +2657,8 @@ function validateStepFields(fieldsList = [], values = {}, activeBoardName = "") 
       if (name === "firstName") {
         if (strVal.length < 2) {
           newErrors[name] = "First Name must be at least 2 characters";
+        } else if (strVal.length > 50) {
+          newErrors[name] = "First Name cannot exceed 50 characters";
         } else if (!/^[a-zA-Z\s.-]+$/.test(strVal)) {
           newErrors[name] = "First Name should only contain letters";
         }
@@ -2664,7 +2666,9 @@ function validateStepFields(fieldsList = [], values = {}, activeBoardName = "") 
 
       // Middle Name
       if (name === "middleName") {
-        if (!/^[a-zA-Z\s.-]+$/.test(strVal)) {
+        if (strVal.length > 50) {
+          newErrors[name] = "Middle Name cannot exceed 50 characters";
+        } else if (!/^[a-zA-Z\s.-]+$/.test(strVal)) {
           newErrors[name] = "Middle Name should only contain letters";
         }
       }
@@ -2673,6 +2677,8 @@ function validateStepFields(fieldsList = [], values = {}, activeBoardName = "") 
       if (name === "lastName") {
         if (strVal.length < 1) {
           newErrors[name] = "Last Name is required";
+        } else if (strVal.length > 50) {
+          newErrors[name] = "Last Name cannot exceed 50 characters";
         } else if (!/^[a-zA-Z\s.-]+$/.test(strVal)) {
           newErrors[name] = "Last Name should only contain letters";
         }
@@ -2729,12 +2735,18 @@ function validateStepFields(fieldsList = [], values = {}, activeBoardName = "") 
       }
 
       // Mobile Numbers
+      const isSequentialOrDummyPhone = (digits) => {
+        if (/^(\d)\1{9}$/.test(digits)) return true;
+        return ["0123456789", "1234567890", "6789012345", "9876543210", "8765432109", "7654321098", "6543210987"].includes(digits);
+      };
       if (name === "mobile" || name === "emergencyMobile") {
         const cleanMobile = strVal.replace(/\D/g, "");
         if (cleanMobile.length !== 10) {
           newErrors[name] = "Mobile number must be exactly 10 digits";
         } else if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
           newErrors[name] = "Mobile number must start with 6, 7, 8, or 9";
+        } else if (isSequentialOrDummyPhone(cleanMobile)) {
+          newErrors[name] = "Please enter a valid non-sequential mobile number";
         }
       } else if (name === "alternateMobile" || name === "emergencyAlternate") {
         const cleanAlt = strVal.replace(/\D/g, "");
@@ -2743,6 +2755,8 @@ function validateStepFields(fieldsList = [], values = {}, activeBoardName = "") 
             newErrors[name] = "Alternate mobile must be exactly 10 digits";
           } else if (!/^[6-9]\d{9}$/.test(cleanAlt)) {
             newErrors[name] = "Alternate mobile must start with 6, 7, 8, or 9";
+          } else if (isSequentialOrDummyPhone(cleanAlt)) {
+            newErrors[name] = "Please enter a valid non-sequential alternate mobile number";
           } else if (values?.mobile && cleanAlt === String(values.mobile).replace(/\D/g, "")) {
             newErrors[name] = "Alternate mobile should be different from primary mobile";
           }
@@ -2751,7 +2765,7 @@ function validateStepFields(fieldsList = [], values = {}, activeBoardName = "") 
 
       // Email Address
       if (name === "email" || type === "email") {
-        if (!/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(strVal)) {
+        if (!isValidEmailAddress(strVal)) {
           newErrors[name] = "Please enter a valid email address (e.g. name@example.com)";
         }
       }
@@ -3172,9 +3186,31 @@ function Field({
       raw = raw.replace(/\D/g, "").slice(0, 18);
     } else if (name === "drivingLicenseNumber" || name === "drivingLicence") {
       raw = raw.toUpperCase().replace(/[^A-Z0-9 ]/g, "").slice(0, 16);
+    } else if (name === "firstName" || name === "middleName" || name === "lastName") {
+      raw = raw.slice(0, 50);
+    } else if (name === "email" || type === "email") {
+      raw = raw.slice(0, 150);
     }
 
     change(raw);
+
+    if (typeof setErrors === "function" && (name === "firstName" || name === "middleName" || name === "lastName" || name === "mobile" || name === "email")) {
+      const trimmed = String(raw || "").trim();
+      if (trimmed) {
+        const liveErrs = validateStepFields([field], { ...safeValues, [name]: raw }, activeBoardName);
+        if (liveErrs[name]) {
+          setErrors((prev) => ({ ...(prev || {}), [name]: liveErrs[name] }));
+        }
+      }
+    }
+  };
+
+  const handleInputBlur = () => {
+    if (typeof setErrors !== "function") return;
+    const blurErrs = validateStepFields([field], safeValues, activeBoardName);
+    if (blurErrs[name]) {
+      setErrors((prev) => ({ ...(prev || {}), [name]: blurErrs[name] }));
+    }
   };
 
   const rawFieldVal = safeValues[name] !== undefined && safeValues[name] !== ""
@@ -3430,6 +3466,7 @@ function Field({
           readOnly={name === "employeeId"}
           value={val}
           onChange={handleInputChange}
+          onBlur={handleInputBlur}
           maxLength={inputMaxLength}
           placeholder={placeholderText}
           max={maxDate}
