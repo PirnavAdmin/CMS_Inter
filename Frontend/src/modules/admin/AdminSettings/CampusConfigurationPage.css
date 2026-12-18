@@ -284,7 +284,7 @@
 }
 
 .campus-table th.campus-col-name,
-.campus-table td.campus-col-name { width: 18%; }
+.campus-table td.campus-col-name { width: 17%; }
 
 .campus-table th.campus-col-code,
 .campus-table td.campus-col-code { width: 10%; }
@@ -300,7 +300,7 @@
 
 .campus-table th.campus-col-address,
 .campus-table td.campus-col-address {
-  width: 19%;
+  width: 18%;
 }
 
 .campus-table th.campus-col-phone,
@@ -316,8 +316,12 @@
 
 .campus-table th.campus-col-actions,
 .campus-table td.campus-col-actions {
-  width: 9%;
-  min-width: 132px;
+  width: 11%;
+  min-width: 150px;
+}
+
+.campus-table td.campus-col-actions {
+  overflow: visible;
 }
 
 .campus-cell-inline {
@@ -524,6 +528,8 @@
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
   white-space: nowrap;
 }
 
