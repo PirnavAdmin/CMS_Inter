@@ -12,7 +12,20 @@ namespace CollegeManagement.API.Validators.StaffValidators
         {
             RuleFor(x => x.FirstName)
                 .NotEmpty().WithMessage("First name is required.")
-                .MaximumLength(100).WithMessage("First name cannot exceed 100 characters.");
+                .MaximumLength(50).WithMessage("First name cannot exceed 50 characters.")
+                .Matches(@"^[a-zA-Z\s.-]+$").WithMessage("First name should only contain letters.");
+
+            When(x => !string.IsNullOrWhiteSpace(x.MiddleName), () =>
+            {
+                RuleFor(x => x.MiddleName)
+                    .MaximumLength(50).WithMessage("Middle name cannot exceed 50 characters.")
+                    .Matches(@"^[a-zA-Z\s.-]+$").WithMessage("Middle name should only contain letters.");
+            });
+
+            RuleFor(x => x.LastName)
+                .NotEmpty().WithMessage("Last name is required.")
+                .MaximumLength(50).WithMessage("Last name cannot exceed 50 characters.")
+                .Matches(@"^[a-zA-Z\s.-]+$").WithMessage("Last name should only contain letters.");
 
             RuleFor(x => x.LastName)
                 .NotEmpty().WithMessage("Last name is required.")

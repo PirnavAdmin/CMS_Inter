@@ -64,6 +64,7 @@ namespace CollegeManagement.API.DTOs.StudentAdmission
 
         public string? BloodGroup { get; set; }
         [FromForm(Name = "Email")]
+        [CollegeManagement.API.Validators.StrictEmailAddress(ErrorMessage = "Please enter a valid email address.")]
         public string? StudentEmail { get; set; }
         [FromForm(Name = "Student Mobile")]
         public string? StudentMobileNumber { get; set; }
@@ -104,6 +105,7 @@ namespace CollegeManagement.API.DTOs.StudentAdmission
 
         public string? GuardianMobile { get; set; }
 
+        [CollegeManagement.API.Validators.StrictEmailAddress(ErrorMessage = "Please enter a valid email address.")]
         public string? ParentGuardianEmail { get; set; }
 
 

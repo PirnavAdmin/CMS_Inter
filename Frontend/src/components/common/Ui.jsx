@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CheckCircle2, X, AlertTriangle, Eye, EyeOff, Info } from "lucide-react";
+import { isValidEmailAddress } from "@/utils/emailValidation.js";
 export { Skeleton, SkeletonText, SkeletonCard, SkeletonTable, SkeletonRow, SkeletonInput, SkeletonButton, SkeletonAvatar, SkeletonDashboard, SkeletonPage } from "./Skeleton.jsx";
 
 export function StatusBadge({ value }) {
@@ -227,8 +228,8 @@ export function useForm(fields, initial) {
       const val = values[f.name];
       if (f.required && (val === undefined || val === null || String(val).trim() === "")) {
         next[f.name] = `${f.label} is required`;
-      } else if (f.type === "email" && val && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
-        next[f.name] = "Enter a valid email address";
+      } else if (f.type === "email" && val && !isValidEmailAddress(val)) {
+        next[f.name] = "Please enter a valid email address.";
       } else if (f.type === "tel" && val && !/^[0-9]{10}$/.test(String(val))) {
         next[f.name] = "Enter a valid 10 digit mobile number";
       } else if (f.type === "number" && val && Number.isNaN(Number(val))) {
