@@ -245,7 +245,7 @@
 
 .campus-table {
   width: 100%;
-  min-width: 1360px;
+  min-width: 1180px;
   table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
@@ -253,7 +253,8 @@
 
 .campus-table th {
   background: #fbfdfa;
-  padding: 13px 18px;
+  padding: 13px 10px;
+  box-sizing: border-box;
   font-size: 11px;
   font-weight: 750;
   color: #64748b;
@@ -261,13 +262,15 @@
   letter-spacing: 0.5px;
   border-bottom: 1px solid #edf0eb;
   white-space: normal;
+  overflow-wrap: anywhere;
   line-height: 1.35;
 }
 
 .campus-table td {
   height: auto;
   min-height: 68px;
-  padding: 10px 14px;
+  padding: 10px;
+  box-sizing: border-box;
   font-size: 13px;
   color: var(--cms-text, #334155);
   border-bottom: 1px solid #edf0eb;
@@ -281,13 +284,13 @@
 }
 
 .campus-table th.campus-col-name,
-.campus-table td.campus-col-name { width: 220px; }
+.campus-table td.campus-col-name { width: 18%; }
 
 .campus-table th.campus-col-code,
-.campus-table td.campus-col-code { width: 130px; }
+.campus-table td.campus-col-code { width: 10%; }
 
 .campus-table th.campus-col-boards,
-.campus-table td.campus-col-boards { width: 180px; }
+.campus-table td.campus-col-boards { width: 14%; }
 
 .campus-table td.campus-col-name,
 .campus-table td.campus-col-code {
@@ -297,28 +300,24 @@
 
 .campus-table th.campus-col-address,
 .campus-table td.campus-col-address {
-  width: 240px;
-  min-width: 200px;
-  max-width: 250px;
+  width: 19%;
 }
 
 .campus-table th.campus-col-phone,
 .campus-table td.campus-col-phone {
-  min-width: 170px;
+  width: 13%;
   white-space: nowrap;
 }
 
 .campus-table th.campus-col-email,
 .campus-table td.campus-col-email {
-  width: 230px;
-  min-width: 195px;
-  max-width: 250px;
+  width: 17%;
 }
 
 .campus-table th.campus-col-actions,
 .campus-table td.campus-col-actions {
-  width: 145px;
-  min-width: 145px;
+  width: 9%;
+  min-width: 132px;
 }
 
 .campus-cell-inline {
