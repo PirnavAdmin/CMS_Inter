@@ -1,47 +1,62 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import DriverSidebar from "../components/DriverSidebar.jsx";
 import DriverTopbar from "../components/DriverTopbar.jsx";
 import useTheme from "@/hooks/useTheme.js";
+import "@/shared/layouts/DashboardLayout/DashboardLayout.css";
 import "./DriverLayout.css";
 
 export default function DriverLayout({
   activeTab,
   onSelectTab,
   onLogout,
-  onSyncData,
   children,
 }) {
   const { palette } = useTheme();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [navOpen, setNavOpen] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth > 900 : true
+  );
+
+  useEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth <= 900) {
+        setNavOpen(false);
+      }
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
 
   return (
-    <div className="dp-shell" data-dashboard-palette={palette}>
+    <div
+      className={`cms-shell dp-shell is-ready ${navOpen ? "" : "nav-closed"}`}
+      data-dashboard-palette={palette}
+      style={{
+        "--cms-current-sidebar-w": navOpen ? "var(--cms-sidebar-w, 218px)" : "var(--cms-sidebar-collapsed-w, 70px)",
+      }}
+    >
       <DriverSidebar
         activeTab={activeTab}
         onSelectTab={onSelectTab}
-        onLogout={onLogout}
-        open={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
+        navOpen={navOpen}
+        onClose={() => {
+          if (window.innerWidth <= 900) setNavOpen(false);
+        }}
       />
 
-      {sidebarOpen && (
-        <button
-          type="button"
-          className="dp-overlay"
-          onClick={() => setSidebarOpen(false)}
-          aria-label="Close sidebar backdrop"
-        />
-      )}
+      <div
+        className={`cms-backdrop-mobile ${navOpen ? "is-open" : ""}`}
+        onClick={() => setNavOpen(false)}
+      />
 
-      <div className="dp-workspace">
+      <div className="cms-main">
         <DriverTopbar
-          onMenuToggle={() => setSidebarOpen((prev) => !prev)}
+          navOpen={navOpen}
+          onMenuToggle={() => setNavOpen((prev) => !prev)}
+          onSelectTab={onSelectTab}
           onNavigateProfile={() => onSelectTab("profile")}
-          onNavigatePayslips={() => onSelectTab("payslips")}
           onLogout={onLogout}
-          onSyncData={onSyncData}
         />
-        <main className="dp-content">{children}</main>
+        <main className="cms-content dp-content">{children}</main>
       </div>
     </div>
   );

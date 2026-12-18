@@ -83,10 +83,6 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
     try {
       setLoading(true);
       setError(null);
-      if (!hasValidatedConnection) {
-        setConnectionStatus('checking');
-        setBackendStatus('Checking...');
-      }
 
       const isAllOutlets = !selectedOutlet || selectedOutlet === 'ALL';
       const outletParams = !isAllOutlets ? { outletId: Number(selectedOutlet) } : {};
@@ -108,17 +104,17 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
 
       const [sumRes, liveRes, topRes, outletsRes, ordersRes, invRes, canteensRes, reqRes, fbRes] = results;
 
-      // Require core backend health/dashboard endpoints to succeed
+      // Require core backend health/dashboard endpoints to succeed only for genuine network/auth failures
       const failedResults = results.filter((r) => r.status === 'rejected');
       const coreFailed = sumRes.status === 'rejected' && canteensRes.status === 'rejected' && ordersRes.status === 'rejected';
       const allFailed = failedResults.length === results.length;
+      const primaryErr = sumRes.status === 'rejected' ? sumRes.reason : failedResults[0]?.reason;
+      const errStatus = Number(primaryErr?.status ?? primaryErr?.raw?.response?.status ?? 0);
+      const networkDown = isNetworkOrUnavailableError(primaryErr);
 
-      if (coreFailed || allFailed || sumRes.status === 'rejected') {
-        const primaryErr = sumRes.status === 'rejected' ? sumRes.reason : failedResults[0]?.reason;
-        const errStatus = Number(primaryErr?.status ?? primaryErr?.raw?.response?.status ?? 0);
-        const networkDown = isNetworkOrUnavailableError(primaryErr);
-
+      if ((coreFailed || allFailed) && (networkDown || errStatus === 401 || errStatus === 403)) {
         clearDashboardState();
+        setHasValidatedConnection(true);
         if (typeof navigator !== 'undefined' && navigator.onLine === false) {
           setIsOnline(false);
           setConnectionStatus('offline');
@@ -126,18 +122,15 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
         } else if (networkDown) {
           setConnectionStatus('backend_unavailable');
           setBackendStatus('Unreachable');
-        } else if (errStatus === 401 || errStatus === 403) {
-          setConnectionStatus('server_error');
-          setBackendStatus('Session Expired / Unauthorized');
         } else {
           setConnectionStatus('server_error');
-          setBackendStatus(errStatus >= 500 ? `Server Error (HTTP ${errStatus})` : 'Error Responding');
+          setBackendStatus('Session Expired / Unauthorized');
         }
 
         const friendlyMsg =
           errStatus === 401 || errStatus === 403
-            ? 'Your session is unauthorized or has expired. Please sign in again.'
-            : 'Unable to connect to the server. Please check your internet connection and try again.';
+            ? 'Your session has expired. Please sign in again.'
+            : 'Something went wrong while loading dashboard data. Please try again.';
         setError(friendlyMsg);
         setLoading(false);
         return;
@@ -922,6 +915,7 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
     } catch (err) {
       console.error('Failed to load dashboard data:', err);
       clearDashboardState();
+      setHasValidatedConnection(true);
       const networkDown = isNetworkOrUnavailableError(err);
       const errStatus = Number(err?.status ?? err?.raw?.response?.status ?? 0);
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -932,18 +926,15 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
         setConnectionStatus('backend_unavailable');
         setBackendStatus('Unreachable');
       } else {
-        setConnectionStatus('server_error');
-        setBackendStatus(errStatus >= 500 ? `Server Error (HTTP ${errStatus})` : 'Error Responding');
+        setConnectionStatus('connected');
+        setBackendStatus('Connected');
       }
-      setError('Unable to connect to the server. Please check your internet connection and try again.');
-      if (errStatus !== 401 && errStatus !== 403) {
-        toastError('Connection Unavailable', 'Unable to connect to the server.');
-      }
+      setError('Something went wrong. Please try again.');
     } finally {
       inFlightRef.current = false;
       setLoading(false);
     }
-  }, [selectedOutlet, toastError, role, clearDashboardState, hasValidatedConnection]);
+  }, [selectedOutlet, role, clearDashboardState]);
 
   useEffect(() => {
     fetchDashboardData();
@@ -957,15 +948,14 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
       clearDashboardState();
       setConnectionStatus('offline');
       setBackendStatus('Unreachable (No Internet)');
-      setError('Unable to connect to the server. Please check your internet connection and try again.');
+      setError('Something went wrong. Please check your internet connection and try again.');
     };
 
-    const pollMs = connectionStatus === 'connected' ? 60000 : 10000;
     const timer = setInterval(() => {
       if (typeof navigator === 'undefined' || navigator.onLine) {
         fetchDashboardData();
       }
-    }, pollMs);
+    }, 60000);
 
     const handleFeedbackUpdate = () => {
       fetchDashboardData();
@@ -986,7 +976,7 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
       window.removeEventListener('academic-year-changed', handleFeedbackUpdate);
       window.removeEventListener('cms-auth-login', handleFeedbackUpdate);
     };
-  }, [fetchDashboardData, connectionStatus, clearDashboardState]);
+  }, [fetchDashboardData, clearDashboardState]);
 
   return {
     loading,
