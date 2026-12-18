@@ -261,6 +261,16 @@ const getVal = (obj, ...keys) => {
   return undefined;
 };
 
+// Normalize inconsistent legacy casing for display without changing saved values.
+const formatHostelReportText = (value) => {
+  const text = String(value ?? "").trim();
+  if (!text || text === "-") return text || "-";
+  return text.replace(/[A-Za-z]+(?:['-][A-Za-z]+)*/g, (word) => {
+    if (word === word.toUpperCase()) return word;
+    return `${word[0].toUpperCase()}${word.slice(1).toLowerCase()}`;
+  });
+};
+
 const parseNumericHostelAmount = (val) => {
   if (val === null || val === undefined || val === "" || val === "-" || val === "—") return 0;
   if (typeof val === "number") return Number.isFinite(val) && val >= 0 ? val : 0;
@@ -11418,19 +11428,23 @@ export default function HostelPage() {
                     );
                   }
                   if (reportCategory === "Block Report") {
+                    const blockName = formatHostelReportText(item.name || item.hostelName);
+                    const blockCategory = formatHostelReportText(item.category || item.type || item.hostelType || "Hostel");
+                    const wardenName = formatHostelReportText(item.wardenName || item.warden || "Unassigned");
+                    const blockLocation = formatHostelReportText(item.location || item.address);
                     return (
                       <tr key={item.id || idx} className="cms-report-row">
                         <td className="cms-report-td" style={{ fontWeight: 600 }}>{item.code || item.hostelCode || "-"}</td>
-                        <td className="cms-report-td" style={{ fontWeight: 600, color: "var(--cms-text)" }}>{item.name || item.hostelName || "-"}</td>
-                        <td className="cms-report-td">{item.category || item.type || item.hostelType || "Hostel"}</td>
+                        <td className="cms-report-td" style={{ fontWeight: 600, color: "var(--cms-text)" }}>{blockName}</td>
+                        <td className="cms-report-td">{blockCategory}</td>
                         <td className="cms-report-td">{item.totalFloors ?? item.floors ?? 1}</td>
                         <td className="cms-report-td">{item.totalRooms ?? 0}</td>
                         <td className="cms-report-td">{item.totalBeds ?? 0}</td>
                         <td className="cms-report-td">
-                          <div>{item.wardenName || item.warden || "Unassigned"}</div>
+                          <div>{wardenName}</div>
                           {item.wardenPhone && item.wardenPhone !== "-" && <div style={{ fontSize: 11, color: "var(--cms-muted)" }}>{item.wardenPhone}</div>}
                         </td>
-                        <td className="cms-report-td">{item.location || item.address || "-"}</td>
+                        <td className="cms-report-td">{blockLocation}</td>
                         <td className="cms-report-td">
                           <span className={item.status === "Active" ? "cms-report-status-active" : "cms-report-status-inactive"}>
                             {item.status || "Active"}
