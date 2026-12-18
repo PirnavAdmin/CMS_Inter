@@ -307,7 +307,7 @@ export default function GlobalSettingsPage() {
         <main className="gsp-form-card">
           {/* ════ TAB 1: Platform & Reminders (Main real-time tab) ════ */}
           {activeTab === "platform_reminders" && (
-            <form onSubmit={handleSave} className="gsp-form">
+            <form onSubmit={handleSave} noValidate className="gsp-form">
               {/* Form Section Header */}
               <div className="gsp-form-header">
                 <div className="gsp-section-title-icon">

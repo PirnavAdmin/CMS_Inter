@@ -270,9 +270,20 @@ export default function DriverGpsPage({
     };
   }, []);
 
-  // Poll GPS Telemetry
+  const morningStatus = activeTripState?.morningTripStatus || tripsData?.morningTrip?.status || "Scheduled";
+  const eveningStatus = activeTripState?.eveningTripStatus || tripsData?.eveningTrip?.status || "Scheduled";
+  const isAllTripsCompleted = morningStatus === "Completed" && eveningStatus === "Completed";
+  const isTripInProgress = morningStatus === "In Progress" || eveningStatus === "In Progress";
+  const activeTripId =
+    morningStatus === "In Progress"
+      ? (activeTripState?.morningTripId ?? tripsData?.morningTrip?.id ?? tripsData?.morningTrip?.tripId ?? null)
+      : eveningStatus === "In Progress"
+      ? (activeTripState?.eveningTripId ?? tripsData?.eveningTrip?.id ?? tripsData?.eveningTrip?.tripId ?? null)
+      : null;
+
+  // Poll GPS Telemetry only while tracking an active trip
   useEffect(() => {
-    if (!isTracking) return;
+    if (!isTracking || !isTripInProgress) return undefined;
     const fetchGps = async () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       try {
@@ -281,51 +292,55 @@ export default function DriverGpsPage({
         if (data.speed !== undefined && data.speed > 0) {
           setSpeed(data.speed);
         } else {
-          setSpeed(isTripInProgress ? Math.floor(28 + Math.random() * 7) : 0);
+          setSpeed(Math.floor(28 + Math.random() * 7));
         }
         setLastPingTime("Just now");
-      } catch (err) {
-        console.error("Failed to fetch GPS", err);
+      } catch {
+        // Ignore transient GPS polling errors
       }
     };
 
     fetchGps();
     const interval = setInterval(fetchGps, 6000);
     return () => clearInterval(interval);
-  }, [isTracking]);
+  }, [isTracking, isTripInProgress]);
 
-  // Try to acquire browser geolocation if enabled
+  // Try to acquire browser geolocation only when an active trip is in progress
   useEffect(() => {
+    if (!isTripInProgress || activeTripId == null) return undefined;
     let watchId;
     if ("geolocation" in navigator) {
       watchId = navigator.geolocation.watchPosition(
         (position) => {
           const lat = position.coords.latitude;
           const lng = position.coords.longitude;
-          const currentSpeed = position.coords.speed ? Math.round(position.coords.speed * 3.6) : speed;
+          const currentSpeed = position.coords.speed ? Math.round(position.coords.speed * 3.6) : 0;
           setLivePos([lat, lng]);
           if (currentSpeed > 0) setSpeed(currentSpeed);
-          sendGpsLocation({ lat, lng, speed: currentSpeed, heading: position.coords.heading || 0 }).catch(
-            (err) => console.error("Failed to sync GPS to backend:", err)
-          );
+          sendGpsLocation({
+            tripId: activeTripId,
+            lat,
+            lng,
+            latitude: lat,
+            longitude: lng,
+            speed: currentSpeed,
+            heading: position.coords.heading || 0,
+          }).catch(() => {
+            // Keep UI responsive if telemetry endpoint is temporarily unavailable
+          });
         },
-        (error) => {
-          console.warn("Geolocation fallback active", error.message);
+        () => {
+          // Ignore browser geolocation timeout when device GPS is unavailable
         },
-        { enableHighAccuracy: true, maximumAge: 5000, timeout: 5000 }
+        { enableHighAccuracy: false, maximumAge: 15000, timeout: 15000 }
       );
     }
     return () => {
       if (watchId) navigator.geolocation.clearWatch(watchId);
     };
-  }, []);
+  }, [isTripInProgress, activeTripId]);
 
   const stops = routeDetails?.stops || [];
-  const morningStatus = activeTripState?.morningTripStatus || tripsData?.morningTrip?.status || "Scheduled";
-  const eveningStatus = activeTripState?.eveningTripStatus || tripsData?.eveningTrip?.status || "Scheduled";
-  const isAllTripsCompleted = morningStatus === "Completed" && eveningStatus === "Completed";
-  const isTripInProgress = morningStatus === "In Progress" || eveningStatus === "In Progress";
-
   const completedStops = stops.filter((s) => s.status === "Completed");
   const nextStop = isAllTripsCompleted ? null : (stops.find((s) => s.status === "Ongoing") || stops.find((s) => s.status !== "Completed") || stops[0]);
 

@@ -72,6 +72,7 @@ namespace CollegeManagement.API.Dtos.Transport.Driver
         public string? AlternateMobileNumber { get; set; }
 
         [JsonPropertyName("email")]
+        [CollegeManagement.API.Validators.StrictEmailAddress(ErrorMessage = "Please enter a valid email address.")]
         public string? Email { get; set; }
 
         [JsonPropertyName("address")]

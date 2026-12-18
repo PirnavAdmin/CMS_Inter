@@ -48,6 +48,7 @@ namespace CollegeManagement.API.DTOs.Students
         // =========================================================
 
         [MaxLength(150)]
+        [CollegeManagement.API.Validators.StrictEmailAddress(ErrorMessage = "Please enter a valid email address.")]
         public string? Email { get; set; }
 
         [MaxLength(20)]

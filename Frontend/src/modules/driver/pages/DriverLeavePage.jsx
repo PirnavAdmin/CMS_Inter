@@ -326,7 +326,7 @@ export default function DriverLeavePage() {
                   ) : (
                     <>
                       {filtered.map((item, index) => (
-                        <tr key={item.id}>
+                        <tr key={item.id ?? item.leaveApplicationId ?? item.leaveRequestId ?? `${item.startDate || ""}-${item.endDate || ""}-${index}`}>
                           <td>{index + 1}</td>
                           <td>
                             <strong>{driverProfile.name}</strong>

@@ -63,26 +63,26 @@ export default function DriverTripsPage({ onNavigateTab, activeTripState, onStar
 
         setMorningTrip(
           mTrip || {
-            id: 1,
+            id: null,
             time: dashboardData.morningTripTime || dashboardData.assignment?.morningTripTime || "07:35 AM - 08:30 AM",
             title: "Morning Pickup Operation",
             type: "Morning Pickup",
             route: assignedRoute.routeName || contextProfile?.assignedRoute || "Assigned Route",
             stops: `${dashboardData.routeDetails?.stops?.length || 2} Stops`,
-            students: dashboardData.assignedStudents ?? dashboardData.assignment?.assignedStudents ?? 2,
+            students: dashboardData.assignedStudents ?? dashboardData.assignment?.assignedStudents ?? 0,
             status: "Scheduled",
           }
         );
 
         setEveningTrip(
           eTrip || {
-            id: 2,
+            id: null,
             time: dashboardData.eveningTripTime || dashboardData.assignment?.eveningTripTime || "04:45 PM - 05:30 PM",
             title: "Evening Drop Operation",
             type: "Evening Drop",
             route: assignedRoute.routeName || contextProfile?.assignedRoute || "Assigned Route",
             stops: `${dashboardData.routeDetails?.stops?.length || 2} Stops`,
-            students: dashboardData.assignedStudents ?? dashboardData.assignment?.assignedStudents ?? 2,
+            students: dashboardData.assignedStudents ?? dashboardData.assignment?.assignedStudents ?? 0,
             status: "Scheduled",
           }
         );
@@ -148,9 +148,9 @@ export default function DriverTripsPage({ onNavigateTab, activeTripState, onStar
 
   const handleStartMorning = async (id) => {
     try {
-      await startTrip(id);
+      if (id != null) await startTrip(id);
       setMorningTrip((prev) => ({ ...prev, status: "In Progress" }));
-      if (onStartTrip) onStartTrip("morning");
+      if (onStartTrip) onStartTrip("morning", { skipApi: true });
       triggerToast("Morning trip started successfully! Live GPS tracking active.");
     } catch (err) {
       console.error(err);
@@ -160,9 +160,9 @@ export default function DriverTripsPage({ onNavigateTab, activeTripState, onStar
 
   const handleEndMorning = async (id) => {
     try {
-      await endTrip(id);
+      if (id != null) await endTrip(id);
       setMorningTrip((prev) => ({ ...prev, status: "Completed" }));
-      if (onEndTrip) onEndTrip("morning");
+      if (onEndTrip) onEndTrip("morning", { skipApi: true });
       triggerToast("Morning trip ended and logged to Transport Registry.");
     } catch (err) {
       console.error(err);
@@ -172,9 +172,9 @@ export default function DriverTripsPage({ onNavigateTab, activeTripState, onStar
 
   const handleStartEvening = async (id) => {
     try {
-      await startTrip(id);
+      if (id != null) await startTrip(id);
       setEveningTrip((prev) => ({ ...prev, status: "In Progress" }));
-      if (onStartTrip) onStartTrip("evening");
+      if (onStartTrip) onStartTrip("evening", { skipApi: true });
       triggerToast("Evening trip started successfully! Live GPS tracking active.");
     } catch (err) {
       console.error(err);
@@ -184,9 +184,9 @@ export default function DriverTripsPage({ onNavigateTab, activeTripState, onStar
 
   const handleEndEvening = async (id) => {
     try {
-      await endTrip(id);
+      if (id != null) await endTrip(id);
       setEveningTrip((prev) => ({ ...prev, status: "Completed" }));
-      if (onEndTrip) onEndTrip("evening");
+      if (onEndTrip) onEndTrip("evening", { skipApi: true });
       triggerToast("Evening trip ended and logged to Transport Registry.");
     } catch (err) {
       console.error(err);
