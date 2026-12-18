@@ -9,7 +9,7 @@ namespace CollegeManagement.API.DTOs.Admin
         public string FullName { get; set; } = string.Empty;
 
         [Required(ErrorMessage = "Email Address is required.")]
-        [EmailAddress(ErrorMessage = "Invalid Email Address format.")]
+        [CollegeManagement.API.Validators.StrictEmailAddress(ErrorMessage = "Please enter a valid email address.")]
         public string Email { get; set; } = string.Empty;
 
         [Phone(ErrorMessage = "Invalid Phone Number format.")]

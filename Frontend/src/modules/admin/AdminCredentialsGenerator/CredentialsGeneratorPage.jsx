@@ -34,6 +34,7 @@ import {
 import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
 import Search3DIcon from "@/shared/components/Search3DIcon.jsx";
 import { Modal, SkeletonText, Toast } from "@/shared/components/Ui.jsx";
+import { isValidEmailAddress, normalizeEmailAddress } from "@/utils/emailValidation.js";
 import "./CredentialsGeneratorPage.css";
 
 // --- DEFAULT CREDENTIAL SETTINGS & PERSISTENCE ---
@@ -1459,9 +1460,16 @@ export default function CredentialsGeneratorPage() {
                     type="button"
                     className="cms-btn cms-btn-primary"
                     onClick={() => {
+                      const cleanSender = normalizeEmailAddress(credentialSettings.senderEmail);
+                      if (cleanSender && !isValidEmailAddress(cleanSender)) {
+                        showToast("Please enter a valid email address.", "error");
+                        return;
+                      }
+                      const nextSettings = { ...credentialSettings, senderEmail: cleanSender };
+                      setCredentialSettings(nextSettings);
                       try {
-                        localStorage.setItem("pjc-credential-settings", JSON.stringify(credentialSettings));
-                        window.dispatchEvent(new CustomEvent("credential-settings-updated", { detail: credentialSettings }));
+                        localStorage.setItem("pjc-credential-settings", JSON.stringify(nextSettings));
+                        window.dispatchEvent(new CustomEvent("credential-settings-updated", { detail: nextSettings }));
                       } catch {}
                       showToast("Credential settings saved successfully.");
                     }}

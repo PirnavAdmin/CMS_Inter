@@ -3,6 +3,7 @@ import { Button } from '../../../../components/common/Button';
 import { Modal } from '../../../../components/modals/Modal';
 import { SearchableSelect } from './SearchableSelect';
 import { IngredientMultiSelectDropdown } from './IngredientMultiSelectDropdown';
+import { isValidEmailAddress, normalizeEmailAddress } from '../../../../../../utils/emailValidation';
 
 export const SupplierModal = ({
   isOpen,
@@ -74,8 +75,14 @@ export const SupplierModal = ({
       setError('Vendor name and contact phone are required.');
       return;
     }
+    const cleanEmail = normalizeEmailAddress(formData.email);
+    if (cleanEmail && !isValidEmailAddress(cleanEmail)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
     const payload = {
       ...formData,
+      email: cleanEmail,
       status: formData.status || 'Active'
     };
     if (onSaveSupplier) {
@@ -133,6 +140,7 @@ export const SupplierModal = ({
       <form
         id="supplier-modal-form"
         onSubmit={handleSubmit}
+        noValidate
         style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
       >
         <div>

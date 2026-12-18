@@ -2821,18 +2821,30 @@ export default function SectionManagementPage() {
                             min="1"
                             max="1000"
                             step="1"
+                            inputMode="numeric"
                             value={roomForm.capacity}
                             disabled={roomFormMode === "preview"}
                             placeholder="e.g. 40"
+                            onKeyDown={(e) => {
+                              if (["e", "E", "+", "-", "."].includes(e.key)) e.preventDefault();
+                            }}
                             onChange={(e) => {
-                              const raw = e.target.value;
-                              const digitsOnly = raw.replace(/\D/g, "");
-                              if (raw !== "" && (digitsOnly.length > 4 || Number(raw) > 1000 || Number(raw) < 1 || !/^\d+$/.test(raw))) {
-                                setRoomForm((f) => ({ ...f, capacity: digitsOnly.slice(0, 4) }));
-                                setRoomFieldErrors((err) => ({ ...err, capacity: "Capacity must be a whole number between 1 and 1000" }));
-                              } else {
-                                setRoomForm((f) => ({ ...f, capacity: raw }));
-                                setRoomFieldErrors((err) => ({ ...err, capacity: null }));
+                              const raw = String(e.target.value || "").replace(/\D/g, "");
+                              const bounded = raw.slice(0, 4);
+                              const num = Number(bounded);
+                              const outOfRange = raw.length > 4 || (bounded !== "" && (num < 1 || num > 1000));
+                              setRoomForm((f) => ({ ...f, capacity: bounded }));
+                              setRoomFieldErrors((err) => ({
+                                ...err,
+                                capacity: outOfRange ? "Capacity must be an integer from 1 to 1000" : null,
+                              }));
+                            }}
+                            onBlur={() => {
+                              if (roomForm.capacity !== "") {
+                                const num = Number(roomForm.capacity);
+                                if (!Number.isInteger(num) || num < 1 || num > 1000) {
+                                  setRoomFieldErrors((err) => ({ ...err, capacity: "Capacity must be an integer from 1 to 1000" }));
+                                }
                               }
                             }}
                           />
@@ -3009,10 +3021,17 @@ export default function SectionManagementPage() {
                               min="1"
                               max="1000"
                               step="1"
+                              inputMode="numeric"
                               value={bulkRoomForm.defaultCapacity}
                               placeholder="e.g. 40"
+                              onKeyDown={(e) => {
+                                if (["e", "E", "+", "-", "."].includes(e.key)) e.preventDefault();
+                              }}
                               onChange={(e) => {
-                                const value = e.target.value;
+                                const raw = String(e.target.value || "").replace(/\D/g, "");
+                                const value = raw.slice(0, 4);
+                                const num = Number(value);
+                                const outOfRange = raw.length > 4 || (value !== "" && (num < 1 || num > 1000));
                                 const previousValue = String(bulkRoomForm.defaultCapacity || "");
                                 setBulkRoomForm((f) => ({ ...f, defaultCapacity: value }));
                                 setBulkRoomAllocations((current) => current.map((row) =>
@@ -3020,7 +3039,10 @@ export default function SectionManagementPage() {
                                     ? { ...row, capacity: value }
                                     : row
                                 ));
-                                setRoomFieldErrors((err) => ({ ...err, defaultCapacity: null }));
+                                setRoomFieldErrors((err) => ({
+                                  ...err,
+                                  defaultCapacity: outOfRange ? "Capacity must be an integer from 1 to 1000" : null,
+                                }));
                               }}
                             />
                             {roomFieldErrors.defaultCapacity && <span className="cms-field-error">{roomFieldErrors.defaultCapacity}</span>}
