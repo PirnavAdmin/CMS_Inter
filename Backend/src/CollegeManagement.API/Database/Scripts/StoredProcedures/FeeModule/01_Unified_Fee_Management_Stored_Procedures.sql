@@ -1667,6 +1667,9 @@ CREATE PROCEDURE sp_StudentFee_Assign(
 )
 BEGIN
     DECLARE v_TotalAmount DECIMAL(15,2) DEFAULT 0.00;
+    DECLARE v_PayableAmount DECIMAL(15,2) DEFAULT 0.00;
+    DECLARE v_CourseFeePayable DECIMAL(15,2) DEFAULT 0.00;
+    DECLARE v_ScheduleTotal DECIMAL(15,2) DEFAULT 0.00;
     DECLARE v_StudentFeeId INT;
     DECLARE v_PlanId INT;
     DECLARE v_Installments INT;
@@ -1754,6 +1757,36 @@ BEGIN
     FROM FeeStructureComponents
     WHERE FeeStructureId = p_FeeStructureId AND IsActive = 1;
 
+    -- Resolve payable totals and Course Fee payable (excluding admission and optional fees)
+    SELECT COALESCE(PayableAmount, v_TotalAmount) INTO v_PayableAmount
+    FROM StudentFees
+    WHERE StudentFeeId = v_StudentFeeId
+    LIMIT 1;
+
+    SELECT COALESCE(SUM(sfc.PayableAmount), 0.00) INTO v_CourseFeePayable
+    FROM StudentFeeComponents sfc
+    INNER JOIN FeeStructureComponents fsc ON fsc.FeeStructureComponentId = sfc.FeeStructureComponentId
+    INNER JOIN FeeTypes ft ON ft.FeeTypeId = fsc.FeeTypeId
+    WHERE sfc.StudentFeeId = v_StudentFeeId
+      AND fsc.IsMandatory = 1
+      AND LOWER(TRIM(ft.FeeTypeName)) LIKE '%course%';
+
+    IF v_CourseFeePayable <= 0 THEN
+        SELECT COALESCE(SUM(sfc.PayableAmount), 0.00) INTO v_CourseFeePayable
+        FROM StudentFeeComponents sfc
+        INNER JOIN FeeStructureComponents fsc ON fsc.FeeStructureComponentId = sfc.FeeStructureComponentId
+        INNER JOIN FeeTypes ft ON ft.FeeTypeId = fsc.FeeTypeId
+        WHERE sfc.StudentFeeId = v_StudentFeeId
+          AND fsc.IsMandatory = 1
+          AND LOWER(TRIM(ft.FeeTypeName)) NOT LIKE '%admission%';
+    END IF;
+
+    IF v_CourseFeePayable <= 0 THEN
+        SET v_CourseFeePayable = v_PayableAmount;
+    END IF;
+
+    SET v_ScheduleTotal = CASE WHEN v_Installments > 1 THEN v_CourseFeePayable ELSE v_PayableAmount END;
+
     -- Create or replace Payment Plan
     DELETE FROM FeePaymentPlans WHERE StudentFeeId = v_StudentFeeId;
     INSERT INTO FeePaymentPlans (
@@ -1767,7 +1800,7 @@ BEGIN
     VALUES (
         v_StudentFeeId,
         p_PlanName,
-        v_TotalAmount,
+        v_ScheduleTotal,
         v_Installments,
         1,
         CURRENT_TIMESTAMP(6)
@@ -1775,8 +1808,8 @@ BEGIN
     SET v_PlanId = LAST_INSERT_ID();
 
     -- Create FeeInstallments
-    SET v_BaseInstallment = FLOOR(v_TotalAmount / v_Installments);
-    SET v_Remainder = v_TotalAmount - (v_BaseInstallment * v_Installments);
+    SET v_BaseInstallment = FLOOR(v_ScheduleTotal / v_Installments);
+    SET v_Remainder = v_ScheduleTotal - (v_BaseInstallment * v_Installments);
 
     WHILE v_InstIdx <= v_Installments DO
         SET v_CurrentInstAmount = v_BaseInstallment + CASE WHEN v_InstIdx = 1 THEN v_Remainder ELSE 0.00 END;
@@ -1804,14 +1837,15 @@ BEGIN
     END WHILE;
 
     -- Update Students table fee cache
-    UPDATE Students
-    SET FeeStructureId = p_FeeStructureId,
-        PaymentPlan = p_PlanName,
-        FeeAmount = v_TotalAmount,
-        FeePaid = 0.00,
-        FeeStatus = 'Pending',
-        UpdatedAt = CURRENT_TIMESTAMP(6)
-    WHERE StudentId = p_StudentId;
+    UPDATE Students s
+    INNER JOIN StudentFees sf ON sf.StudentFeeId = v_StudentFeeId
+    SET s.FeeStructureId = p_FeeStructureId,
+        s.PaymentPlan = p_PlanName,
+        s.FeeAmount = sf.PayableAmount,
+        s.FeePaid = sf.PaidAmount,
+        s.FeeStatus = sf.Status,
+        s.UpdatedAt = CURRENT_TIMESTAMP(6)
+    WHERE s.StudentId = p_StudentId;
 
     -- Result Set 1: Payment Plan
     SELECT FeePaymentPlanId, StudentFeeId, PlanName, TotalAmount, NumberOfInstallments, IsActive, CreatedAt
@@ -2252,6 +2286,8 @@ BEGIN
     DECLARE v_CurInstBal DECIMAL(15,2);
     DECLARE v_CurInstDue DATETIME;
     DECLARE v_PlanOrigTotal DECIMAL(15,2) DEFAULT 0.00;
+    DECLARE v_CourseFeePayable DECIMAL(15,2) DEFAULT 0.00;
+    DECLARE v_PlanTarget DECIMAL(15,2) DEFAULT 0.00;
     DECLARE v_RemInstAmt DECIMAL(15,2);
 
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
@@ -2352,7 +2388,7 @@ BEGIN
         WHERE StudentFeeComponentId = v_CurCompId;
     END WHILE;
 
-    -- Rebalance active PaymentPlan & FeeInstallments to v_NewPayable
+    -- Rebalance active PaymentPlan & FeeInstallments (Course Fee payable for multi-installment plans, total payable for single-payment)
     SELECT FeePaymentPlanId INTO v_PlanId
     FROM FeePaymentPlans
     WHERE StudentFeeId = p_StudentFeeId AND IsActive = 1
@@ -2360,16 +2396,40 @@ BEGIN
     LIMIT 1;
 
     IF v_PlanId IS NOT NULL THEN
-        UPDATE FeePaymentPlans
-        SET TotalAmount = v_NewPayable,
-            UpdatedAt = CURRENT_TIMESTAMP(6)
-        WHERE FeePaymentPlanId = v_PlanId;
-
         SELECT COUNT(*), COALESCE(SUM(Amount), 0.00) INTO v_InstCount, v_PlanOrigTotal
         FROM FeeInstallments
         WHERE FeePaymentPlanId = v_PlanId;
 
-        SET v_RemInstAmt = v_NewPayable;
+        IF v_InstCount > 1 THEN
+            SELECT COALESCE(SUM(sfc.PayableAmount), 0.00) INTO v_CourseFeePayable
+            FROM StudentFeeComponents sfc
+            INNER JOIN FeeStructureComponents fsc ON fsc.FeeStructureComponentId = sfc.FeeStructureComponentId
+            INNER JOIN FeeTypes ft ON ft.FeeTypeId = fsc.FeeTypeId
+            WHERE sfc.StudentFeeId = p_StudentFeeId
+              AND fsc.IsMandatory = 1
+              AND LOWER(TRIM(ft.FeeTypeName)) LIKE '%course%';
+
+            IF v_CourseFeePayable <= 0 THEN
+                SELECT COALESCE(SUM(sfc.PayableAmount), 0.00) INTO v_CourseFeePayable
+                FROM StudentFeeComponents sfc
+                INNER JOIN FeeStructureComponents fsc ON fsc.FeeStructureComponentId = sfc.FeeStructureComponentId
+                INNER JOIN FeeTypes ft ON ft.FeeTypeId = fsc.FeeTypeId
+                WHERE sfc.StudentFeeId = p_StudentFeeId
+                  AND fsc.IsMandatory = 1
+                  AND LOWER(TRIM(ft.FeeTypeName)) NOT LIKE '%admission%';
+            END IF;
+
+            SET v_PlanTarget = CASE WHEN v_CourseFeePayable > 0 THEN v_CourseFeePayable ELSE v_NewPayable END;
+        ELSE
+            SET v_PlanTarget = v_NewPayable;
+        END IF;
+
+        UPDATE FeePaymentPlans
+        SET TotalAmount = v_PlanTarget,
+            UpdatedAt = CURRENT_TIMESTAMP(6)
+        WHERE FeePaymentPlanId = v_PlanId;
+
+        SET v_RemInstAmt = v_PlanTarget;
         WHILE v_InstIdx < v_InstCount DO
             SET v_InstIdx = v_InstIdx + 1;
             SELECT FeeInstallmentId, Amount, PaidAmount, DueDate
@@ -2383,7 +2443,7 @@ BEGIN
             IF v_InstIdx = v_InstCount THEN
                 SET v_CurInstNewAmt = GREATEST(0.00, v_RemInstAmt);
             ELSEIF v_PlanOrigTotal > 0 THEN
-                SET v_CurInstNewAmt = GREATEST(v_CurInstPaid, ROUND((v_NewPayable * v_CurInstOrig) / v_PlanOrigTotal, 2));
+                SET v_CurInstNewAmt = GREATEST(v_CurInstPaid, ROUND((v_PlanTarget * v_CurInstOrig) / v_PlanOrigTotal, 2));
                 SET v_CurInstNewAmt = LEAST(v_CurInstNewAmt, v_RemInstAmt);
             ELSE
                 SET v_CurInstNewAmt = 0.00;
