@@ -171,12 +171,66 @@
 }
 
 .cms-sidebar .cms-nav-group {
-  padding: 16px 10px 6px;
+  padding: 14px 10px 6px;
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.9px;
   text-transform: uppercase;
   color: var(--cms-muted);
+}
+
+.cms-sidebar button.cms-nav-group {
+  width: 100%;
+  background: transparent;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  text-align: left;
+  border-radius: 8px;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.cms-sidebar button.cms-nav-group:hover {
+  background-color: rgba(124, 58, 237, 0.06);
+}
+
+.cms-nav-group-chevron {
+  flex-shrink: 0;
+  opacity: 0.72;
+  transition: transform 0.2s ease;
+}
+
+.cms-nav-group.is-open .cms-nav-group-chevron {
+  transform: rotate(180deg);
+}
+
+.cms-nav-group-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.22s ease, opacity 0.18s ease;
+}
+
+.cms-nav-group-panel.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.cms-nav-group-panel-inner {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+@media (min-width: 901px) {
+  .cms-shell.nav-closed .cms-sidebar .cms-nav-group-panel {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
 }
 
 .cms-sidebar .cms-nav-link {

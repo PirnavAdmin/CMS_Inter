@@ -1,5 +1,5 @@
-import React from 'react';
-import { NavLink } from 'react-router-dom';
+import React, { useState } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   Utensils,
   X,
@@ -12,7 +12,8 @@ import {
   MessageSquareWarning,
   Store,
   Layers,
-  Settings
+  Settings,
+  ChevronDown
 } from 'lucide-react';
 import styles from '../../styles/layout.module.css';
 import { APP_CONFIG, ADMIN_NAV_CONFIG } from '../../constants/navigation';
@@ -34,6 +35,8 @@ const ICON_MAP = {
 
 export const Sidebar = ({ isOpen, onClose }) => {
   const { hasPermission } = useAuth();
+  const { pathname } = useLocation();
+  const [openGroups, setOpenGroups] = useState({});
 
   return (
     <>
@@ -60,14 +63,67 @@ export const Sidebar = ({ isOpen, onClose }) => {
         </div>
 
         <nav className={styles.sidebarNav}>
+          {(() => {
+            const dashItem = ADMIN_NAV_CONFIG.flatMap((g) => g.items || [])
+              .find((item) => (item.id === 'dashboard' || item.label?.toLowerCase() === 'dashboard') && hasPermission(item.permission));
+            if (!dashItem) return null;
+            const DashIcon = ICON_MAP[dashItem.icon] || LayoutDashboard;
+            return (
+              <NavLink
+                to={dashItem.path}
+                end
+                onClick={onClose}
+                className={({ isActive }) =>
+                  `${styles.navItem} ${isActive ? styles.navItemActive : ''}`
+                }
+                title={dashItem.description}
+                style={{ marginTop: 4 }}
+              >
+                <DashIcon className={styles.navIcon} />
+                <span>{dashItem.label}</span>
+              </NavLink>
+            );
+          })()}
           {ADMIN_NAV_CONFIG.map((group) => {
             // Filter items based on authenticated role permissions
-            const visibleItems = group.items.filter(item => hasPermission(item.permission));
+            const visibleItems = group.items.filter(
+              (item) => hasPermission(item.permission) && item.id !== 'dashboard' && item.label?.toLowerCase() !== 'dashboard'
+            );
             if (visibleItems.length === 0) return null;
+            const hasActive = visibleItems.some((item) => pathname === item.path || pathname.startsWith(`${item.path}/`));
+            const isGroupOpen = openGroups[group.group] !== undefined ? openGroups[group.group] : hasActive;
 
             return (
               <div key={group.group} className={styles.navGroup}>
-                <div className={styles.navGroupLabel}>{group.group}</div>
+                <button
+                  type="button"
+                  className={styles.navGroupLabel}
+                  aria-expanded={isGroupOpen}
+                  onClick={() => setOpenGroups((prev) => ({ ...prev, [group.group]: !isGroupOpen }))}
+                  style={{
+                    width: '100%',
+                    background: 'none',
+                    border: 'none',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    paddingRight: 8,
+                  }}
+                >
+                  <span>{group.group}</span>
+                  <ChevronDown size={13} style={{ transform: isGroupOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }} />
+                </button>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateRows: isGroupOpen ? '1fr' : '0fr',
+                    opacity: isGroupOpen ? 1 : 0,
+                    transition: 'grid-template-rows 0.22s ease, opacity 0.18s ease',
+                  }}
+                >
+                  <div style={{ overflow: 'hidden', minHeight: 0 }}>
                 {visibleItems.map((item) => {
                   const IconComponent = ICON_MAP[item.icon] || Store;
 
@@ -86,6 +142,8 @@ export const Sidebar = ({ isOpen, onClose }) => {
                     </NavLink>
                   );
                 })}
+                  </div>
+                </div>
               </div>
             );
           })}

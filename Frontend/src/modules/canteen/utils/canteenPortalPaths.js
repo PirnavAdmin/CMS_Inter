@@ -18,6 +18,8 @@ export const getCustomerCanteenBase = (pathname = '') => {
   const path = pathname || (typeof window !== 'undefined' ? window.location.pathname : '');
   if (path.startsWith('/faculty-dashboard')) return '/faculty-dashboard/canteen';
   if (path.startsWith('/non-teaching-dashboard')) return '/non-teaching-dashboard/canteen';
+  if (path.startsWith('/driver-dashboard')) return '/driver-dashboard/canteen';
+  if (path.startsWith('/driver')) return '/driver/canteen';
   if (path.startsWith('/student-dashboard')) return '/student-dashboard/canteen';
   if (path.startsWith('/canteen-manager')) return CANTEEN_MANAGER_BASE;
   if (path.startsWith('/admin-dashboard')) return '/admin-dashboard/canteen';

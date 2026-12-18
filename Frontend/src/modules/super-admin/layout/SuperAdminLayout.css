@@ -7,6 +7,16 @@
 .sa-sidebar nav::-webkit-scrollbar { display: none; }
 .sa-sidebar nav section { margin-bottom: 8px; }
 .sa-sidebar nav h2 { margin: 0; padding: 14px 10px 6px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.4px; color: var(--cms-sidebar-group-color, var(--cms-muted)); }
+.sa-nav-group-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; background: transparent; border: 0; padding: 12px 10px 6px; cursor: pointer; text-align: left; color: var(--cms-sidebar-group-color, var(--cms-muted)); border-radius: 8px; }
+.sa-nav-group-btn h2 { padding: 0; }
+.sa-nav-group-btn:hover { background: var(--cms-sidebar-link-hover-bg, var(--cms-hover)); }
+.sa-nav-group-chevron { transition: transform 0.2s ease; flex-shrink: 0; }
+.sa-nav-group-btn.is-open .sa-nav-group-chevron { transform: rotate(180deg); }
+.sa-nav-group-panel { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows 0.22s ease, opacity 0.18s ease; }
+.sa-nav-group-panel.is-open { grid-template-rows: 1fr; opacity: 1; }
+.sa-nav-group-panel-inner { overflow: hidden; min-height: 0; }
+.sa-shell.sa-nav-collapsed .sa-nav-group-btn { display: none; }
+.sa-shell.sa-nav-collapsed .sa-nav-group-panel { grid-template-rows: 1fr; opacity: 1; }
 .sa-sidebar nav a, .sa-logout { display: flex; align-items: center; gap: 9px; min-height: 42px; padding: 8px 10px; margin: 2px 4px; border-radius: 10px; text-decoration: none; color: var(--cms-sidebar-link-color, var(--cms-text)); font-size: 11.75px; font-weight: 600; }
 .sa-sidebar nav a:hover { background: var(--cms-sidebar-link-hover-bg, var(--cms-hover)); }
 .sa-sidebar nav a.active { color: white; background: linear-gradient(90deg, var(--cms-primary), var(--cms-primary-hover)); font-weight: 700; }

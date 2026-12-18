@@ -17,16 +17,16 @@ export default function DriverStatCard({ icon: Icon, title, value, subtitle, bad
       role={onClick ? "button" : undefined}
       tabIndex={onClick ? 0 : undefined}
     >
-      <div className="dp-stat-top">
-        <div className="dp-stat-icon-box">
-          {Icon && <Icon className="dp-stat-icon" size={20} />}
-        </div>
-        {badge && <span className="dp-stat-pill">{badge}</span>}
+      <div className="dp-stat-icon-box">
+        {Icon && <Icon className="dp-stat-icon" size={18} />}
       </div>
       <div className="dp-stat-info">
         <span className="dp-stat-title">{title}</span>
-        <strong className="dp-stat-value">{value}</strong>
-        {subtitle && <span className="dp-stat-sub">{subtitle}</span>}
+        <div className="dp-stat-value-row">
+          <strong className="dp-stat-value" title={String(value || "")}>{value}</strong>
+          {badge && <span className="dp-stat-pill">{badge}</span>}
+        </div>
+        {subtitle && <span className="dp-stat-sub" title={String(subtitle || "")}>{subtitle}</span>}
       </div>
     </div>
   );

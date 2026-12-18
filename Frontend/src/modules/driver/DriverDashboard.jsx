@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import DriverLayout from "./layout/DriverLayout.jsx";
 import DriverHomePage from "./pages/DriverHomePage.jsx";
 import DriverRoutePage from "./pages/DriverRoutePage.jsx";
@@ -19,6 +19,10 @@ import "./DriverDashboard.css";
 import { clearAuthSession } from "../auth/authStorage.js";
 import { normalizeStudentData } from "./data/driverData.js";
 import { useEffectivePermissions } from "@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js";
+
+const CustomerCanteenRoutes = React.lazy(() =>
+  import("@/modules/canteen/portals/CustomerCanteenRoutes.jsx")
+);
 
 const DRIVER_TAB_PERMISSIONS = {
   home: { moduleKey: "dashboard", label: "Dashboard" },
@@ -119,6 +123,7 @@ export default function DriverDashboard() {
     if (path.includes("/attendance")) return "attendance";
     if (path.includes("/holiday")) return "holidays";
     if (path.includes("/academic-calendar")) return "academic-calendar";
+    if (path.includes("/canteen")) return "canteen";
     if (path.includes("/settings")) return "settings";
     if (path.includes("/route")) return "route";
     if (path.includes("/trips") || path.includes("/trip")) return "trips";
@@ -302,6 +307,7 @@ export default function DriverDashboard() {
   const activeTabPerm = DRIVER_TAB_PERMISSIONS[activeTab];
   const isWaitingForPermissions =
     activeTab !== "home" &&
+    activeTab !== "canteen" &&
     permsLoading &&
     (!Array.isArray(permissions) || permissions.length === 0);
   const hasActiveTabAccess = canAccessTab(activeTab);
@@ -384,6 +390,18 @@ export default function DriverDashboard() {
             {activeTab === "attendance" && <DriverAttendancePage />}
             {activeTab === "holidays" && <DriverHolidaysPage />}
             {activeTab === "academic-calendar" && <StaffPortalAcademicCalendar />}
+            {activeTab === "canteen" && (
+              <Routes>
+                <Route
+                  path="canteen/*"
+                  element={
+                    <React.Suspense fallback={null}>
+                      <CustomerCanteenRoutes />
+                    </React.Suspense>
+                  }
+                />
+              </Routes>
+            )}
             {activeTab === "settings" && <DriverSettingsPage />}
           </>
         )}
