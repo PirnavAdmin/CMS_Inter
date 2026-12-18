@@ -763,6 +763,10 @@ export default function DashboardLayout({
     selectedBoard?.name || selectedBoard?.boardName || selectedBoard?.label || selectedBoard?.code || "No Board";
   const [attendanceOpen, setAttendanceOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [openNavGroups, setOpenNavGroups] = useState({});
+  const toggleNavGroup = React.useCallback((section) => {
+    setOpenNavGroups((prev) => ({ ...prev, [section]: !prev[section] }));
+  }, []);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [themePaletteOpen, setThemePaletteOpen] = useState(false);
@@ -1206,9 +1210,49 @@ export default function DashboardLayout({
           <img className="cms-brand-crest" src={pirnavCollegeCrest} alt="Pirnav Colleges" />
         </div>
         <nav className="cms-nav" ref={sidebarNavRef} onScroll={rememberSidebarScroll}>
-          {activeMenu.map((group) => (
+          {(() => {
+            const isDashboardItem = (item) =>
+              String(item?.label || "").trim().toLowerCase() === "dashboard";
+            const standaloneDashboardItems = activeMenu.flatMap((g) => g.items.filter(isDashboardItem));
+            const groupedMenu = activeMenu
+              .map((g) => ({ ...g, items: g.items.filter((item) => !isDashboardItem(item)) }))
+              .filter((g) => g.items.length > 0);
+            return (
+              <>
+                {standaloneDashboardItems.map((item) => {
+                  const active = isActive(item.to);
+                  return (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      title={navOpen ? undefined : item.label}
+                      className={`cms-nav-link ${active ? "is-active" : ""}`}
+                      style={{ marginTop: 4 }}
+                      onClick={closeOnMobile}
+                    >
+                      <SidebarIcon icon={item.icon} />
+                      <span className="cms-nav-label">{item.label}</span>
+                    </Link>
+                  );
+                })}
+                {groupedMenu.map((group) => {
+            const hasActiveItem = group.items.some(
+              (item) => isActive(item.to) || (Array.isArray(item.children) && item.children.some((c) => isActive(c.to)))
+            );
+            const isGroupOpen = openNavGroups[group.section] !== undefined ? openNavGroups[group.section] : hasActiveItem;
+            return (
             <div key={group.section}>
-              <div className="cms-nav-group">{group.section}</div>
+              <button
+                type="button"
+                className={`cms-nav-group ${isGroupOpen ? "is-open" : ""}`}
+                aria-expanded={isGroupOpen}
+                onClick={() => setOpenNavGroups((prev) => ({ ...prev, [group.section]: !isGroupOpen }))}
+              >
+                <span>{group.section}</span>
+                <ChevronDown size={13} className="cms-nav-group-chevron" />
+              </button>
+              <div className={`cms-nav-group-panel ${isGroupOpen ? "is-open" : ""}`}>
+                <div className="cms-nav-group-panel-inner">
               {group.items.map((item) => {
                 const active = isActive(item.to);
                 if (item.isLogout) {
@@ -1305,8 +1349,14 @@ export default function DashboardLayout({
                   </Link>
                 );
               })}
+                </div>
+              </div>
             </div>
-          ))}
+            );
+          })}
+              </>
+            );
+          })()}
         </nav>
       </aside>
 

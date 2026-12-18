@@ -1039,27 +1039,31 @@
 
 .dp-stat-grid-8 {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .dp-stat-grid-4 {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .dp-stat-card {
   display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 13px;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  min-height: 70px;
+  height: 100%;
+  padding: 10px 12px;
   border: 1px solid var(--dp-border);
-  border-left: 4px solid var(--dp-primary);
+  border-left: 3px solid var(--dp-primary);
   border-radius: 12px;
   background: var(--dp-surface);
-  box-shadow: 0 2px 8px rgba(41, 55, 30, 0.04);
+  box-shadow: 0 2px 6px rgba(41, 55, 30, 0.04);
   transition: all 0.18s ease;
+  min-width: 0;
 }
 
 .dp-stat-clickable {
@@ -1088,8 +1092,9 @@
 .dp-stat-icon-box {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
   border-radius: 9px;
   background: var(--dp-soft);
   color: var(--dp-primary-dark);
@@ -1113,20 +1118,44 @@
 .dp-stat-info {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  flex: 1;
 }
 
 .dp-stat-title {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 650;
   color: var(--dp-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dp-stat-value-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  min-width: 0;
 }
 
 .dp-stat-value {
-  margin-top: 3px;
-  font-size: 18px;
+  font-size: 15px;
   font-weight: 800;
   color: var(--dp-text);
-  line-height: 1.15;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dp-stat-sub {
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--dp-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .dp-stat-sub {

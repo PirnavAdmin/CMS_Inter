@@ -382,7 +382,7 @@ namespace CollegeManagement.API.Services.Implementations
                     var studentConflict = await connection.QueryFirstOrDefaultAsync<dynamic>(@"
                         SELECT StudentId, StudentName
                         FROM Students
-                        WHERE IsDeleted = 0 AND LOWER(TRIM(Email)) = @Email
+                        WHERE COALESCE(IsActive, 1) = 1 AND LOWER(TRIM(Email)) = @Email
                           AND (@StudentId IS NULL OR StudentId <> @StudentId)
                         LIMIT 1;",
                         new { Email = normalizedEmail, StudentId = request.StudentId },

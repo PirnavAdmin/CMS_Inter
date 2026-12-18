@@ -222,10 +222,14 @@ export default function StudentNavbar({ onMenu, sidebarExpanded }) {
         </button>
         <NotificationBell />
         <div className="sp-profile-menu" ref={menuRef}>
-          <button onClick={() => setProfileOpen((value) => !value)}>
+          <button
+            type="button"
+            title={studentName || "Student"}
+            aria-label={studentName || "Student"}
+            aria-expanded={profileOpen}
+            onClick={() => setProfileOpen((value) => !value)}
+          >
             <span className="sp-avatar">{student && photoUrl && failedPhotoUrl !== photoUrl ? <img className="sp-navbar-photo" src={photoUrl} alt="" onError={() => setFailedPhotoUrl(photoUrl)}/> : initials}</span>
-            <span><strong>{studentName}</strong><small>Roll No: {student?.rollNo || unavailable}</small></span>
-            <ChevronDown size={15} />
           </button>
           {profileOpen ? (
             <div className="sp-profile-dropdown">

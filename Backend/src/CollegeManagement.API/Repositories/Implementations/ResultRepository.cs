@@ -182,6 +182,11 @@ namespace CollegeManagement.API.Repositories.Implementations
                 parameters,
                 commandType: CommandType.StoredProcedure)).ToList();
 
+            foreach (var s in summaries)
+            {
+                if (string.IsNullOrWhiteSpace(s.InChargeName)) s.InChargeName = "—";
+            }
+
             return summaries;
         }
 
@@ -202,6 +207,7 @@ namespace CollegeManagement.API.Repositories.Implementations
 
             var header = await multi.ReadFirstOrDefaultAsync<SectionResultDetailDto>();
             if (header == null) return null;
+            header.InChargeName = string.IsNullOrWhiteSpace(header.InChargeName) ? "—" : header.InChargeName;
 
             var subjectDefs = (await multi.ReadAsync<SubjectDefinitionDto>()).ToList();
             header.SubjectDefinitions = subjectDefs;
@@ -259,14 +265,21 @@ namespace CollegeManagement.API.Repositories.Implementations
                     };
                 }).OrderByDescending(s => s.Total).ThenBy(s => s.StudentName).ToList();
 
-                // Compute Section Rank
+                // Compute Section Rank (PASS students only; FAIL students receive null)
                 int sRank = 0;
+                int passCount = 0;
                 decimal? prevTotal = null;
                 for (int i = 0; i < grouped.Count; i++)
                 {
+                    if (!string.Equals(grouped[i].Result, "PASS", StringComparison.OrdinalIgnoreCase))
+                    {
+                        grouped[i].SectionRank = null;
+                        continue;
+                    }
+                    passCount++;
                     if (grouped[i].Total != prevTotal)
                     {
-                        sRank = i + 1;
+                        sRank = passCount;
                         prevTotal = grouped[i].Total;
                     }
                     grouped[i].SectionRank = sRank;
@@ -308,7 +321,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                         Id = (int)s.Id,
                         Name = (string)(s.Name ?? string.Empty),
                         InChargeId = s.InChargeId != null ? (int?)Convert.ToInt32(s.InChargeId) : null,
-                        InChargeName = (string)(s.InChargeName ?? "—"),
+                        InChargeName = string.IsNullOrWhiteSpace((string?)s.InChargeName) ? "—" : (string)s.InChargeName,
                         Count = (int)(s.Count ?? 0),
                         Passed = (int)(s.Passed ?? 0),
                         Failed = (int)(s.Failed ?? 0),

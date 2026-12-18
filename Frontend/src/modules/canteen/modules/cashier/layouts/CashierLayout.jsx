@@ -51,7 +51,14 @@ export default function CashierLayout() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const isDashboard = location.pathname.replace(/\/$/, '') === '/cashier-dashboard';
+  const [openGroups, setOpenGroups] = useState({});
+  const canteenNav = nav.filter(([, p]) => p !== 'dashboard');
+  const isCanteenActive = canteenNav.some(([, p]) =>
+    location.pathname.startsWith(`/cashier-dashboard/${p}`)
+  );
+  const isHrActive = hrNav.some(([, p]) => location.pathname.startsWith(`/cashier-dashboard/${p}`));
+  const canteenOpen = openGroups.canteen !== undefined ? openGroups.canteen : isCanteenActive;
+  const hrOpen = openGroups.hr !== undefined ? openGroups.hr : isHrActive;
 
   const leave = () => {
     logout();
@@ -80,20 +87,64 @@ export default function CashierLayout() {
           </button>
         </div>
         <nav>
-          <div className="cashier-nav-section">Campus Canteen</div>
-          {nav.map(([label, path, Icon]) => (
+          <NavLink
+            end
+            to="/cashier-dashboard"
+            onClick={() => setOpen(false)}
+            style={{ marginTop: 4 }}
+          >
+            <LayoutDashboard size={19} />
+            <span>Dashboard</span>
+          </NavLink>
+          <button
+            type="button"
+            className="cashier-nav-section"
+            aria-expanded={canteenOpen}
+            onClick={() => setOpenGroups((prev) => ({ ...prev, canteen: !canteenOpen }))}
+            style={{
+              width: '100%',
+              background: 'none',
+              border: 'none',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              cursor: 'pointer',
+              textAlign: 'left'
+            }}
+          >
+            <span>Campus Canteen</span>
+            <ChevronDown size={13} style={{ transform: canteenOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }} />
+          </button>
+          {canteenOpen && canteenNav.map(([label, path, Icon]) => (
             <NavLink
               key={path}
-              end={path === 'dashboard'}
-              to={path === 'dashboard' ? '/cashier-dashboard' : `/cashier-dashboard/${path}`}
+              to={`/cashier-dashboard/${path}`}
               onClick={() => setOpen(false)}
             >
               <Icon size={19} />
               <span>{label}</span>
             </NavLink>
           ))}
-          <div className="cashier-nav-section">HR &amp; Self Service</div>
-          {hrNav.map(([label, path, Icon]) => (
+          <button
+            type="button"
+            className="cashier-nav-section"
+            aria-expanded={hrOpen}
+            onClick={() => setOpenGroups((prev) => ({ ...prev, hr: !hrOpen }))}
+            style={{
+              width: '100%',
+              background: 'none',
+              border: 'none',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              cursor: 'pointer',
+              textAlign: 'left'
+            }}
+          >
+            <span>HR &amp; Self Service</span>
+            <ChevronDown size={13} style={{ transform: hrOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }} />
+          </button>
+          {hrOpen && hrNav.map(([label, path, Icon]) => (
             <NavLink
               key={path}
               to={`/cashier-dashboard/${path}`}

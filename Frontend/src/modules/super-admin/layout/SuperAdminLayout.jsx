@@ -31,6 +31,7 @@ const navigationIcons = {
 
 export default function SuperAdminLayout() {
   const [profilePhoto] = useProfilePhoto();
+  const [openGroups, setOpenGroups] = useState({});
   const { session, data, message, clearMessage } = useSuperAdmin();
   const platformName = String(data?.settings?.platformName || "").trim() || "PIRNAV CMS";
   const { palette } = useTheme();
@@ -73,7 +74,51 @@ export default function SuperAdminLayout() {
   };
   return <div className={`cms-shell sa-shell ${open ? "sa-nav-open" : ""} ${collapsed ? "sa-nav-collapsed" : ""}`} data-dashboard-palette={palette || "olive"}>
     {open ? <button type="button" className="sa-backdrop" aria-label="Close navigation" onClick={() => setOpen(false)}/> : null}
-    <aside className="sa-sidebar"><NavLink to="/super-admin/dashboard" className="sa-brand" aria-label={`${platformName} Super Admin Dashboard`}><img src={collegeLogo} alt="Pirnav College"/><small title={platformName}>{platformName}</small></NavLink><nav id="sa-navigation" aria-label="Super Admin navigation">{groups.map(([label, links], groupIndex) => <section key={label}><h2>{label}</h2>{links.map(([path, name, Icon], index) => <NavLink key={path} to={`/super-admin/${path}`} title={name} aria-label={name} onClick={() => setOpen(false)} className={({ isActive }) => isActive || (activeChildren[path] || []).includes(location.pathname) ? "active" : undefined} aria-current={(activeChildren[path] || []).includes(location.pathname) ? "page" : undefined}><span className={`sa-nav-icon sa-icon-tone-${(groupIndex + index) % 6}`}><ThreeDIcon name={navigationIcons[path] || Icon} size={22}/></span><span className="sa-nav-text">{name}</span></NavLink>)}</section>)}</nav></aside>
+    <aside className="sa-sidebar"><NavLink to="/super-admin/dashboard" className="sa-brand" aria-label={`${platformName} Super Admin Dashboard`}><img src={collegeLogo} alt="Pirnav College"/><small title={platformName}>{platformName}</small></NavLink><nav id="sa-navigation" aria-label="Super Admin navigation">{(() => {
+      const dashEntry = groups.flatMap(([, links]) => links).find(([path]) => path === "dashboard");
+      if (!dashEntry) return null;
+      const [path, name, Icon] = dashEntry;
+      return (
+        <NavLink
+          to={`/super-admin/${path}`}
+          title={name}
+          aria-label={name}
+          onClick={() => setOpen(false)}
+          className={({ isActive }) => isActive || (activeChildren[path] || []).includes(location.pathname) ? "active" : undefined}
+          aria-current={(activeChildren[path] || []).includes(location.pathname) ? "page" : undefined}
+        >
+          <span className="sa-nav-icon sa-icon-tone-0"><ThreeDIcon name={navigationIcons[path] || Icon} size={22}/></span>
+          <span className="sa-nav-text">{name}</span>
+        </NavLink>
+      );
+    })()}{groups.map(([label, links], groupIndex) => {
+      const groupLinks = links.filter(([path]) => path !== "dashboard");
+      if (!groupLinks.length) return null;
+      const hasActiveLink = groupLinks.some(([path]) =>
+        location.pathname === `/super-admin/${path}` ||
+        location.pathname.startsWith(`/super-admin/${path}/`) ||
+        (activeChildren[path] || []).includes(location.pathname)
+      );
+      const isGroupOpen = openGroups[label] !== undefined ? openGroups[label] : hasActiveLink;
+      return (
+        <section key={label}>
+          <button
+            type="button"
+            className={`sa-nav-group-btn ${isGroupOpen ? "is-open" : ""}`}
+            aria-expanded={isGroupOpen}
+            onClick={() => setOpenGroups((prev) => ({ ...prev, [label]: !isGroupOpen }))}
+          >
+            <h2>{label}</h2>
+            <ChevronDown size={13} className="sa-nav-group-chevron" />
+          </button>
+          <div className={`sa-nav-group-panel ${isGroupOpen ? "is-open" : ""}`}>
+            <div className="sa-nav-group-panel-inner">
+              {groupLinks.map(([path, name, Icon], index) => <NavLink key={path} to={`/super-admin/${path}`} title={name} aria-label={name} onClick={() => setOpen(false)} className={({ isActive }) => isActive || (activeChildren[path] || []).includes(location.pathname) ? "active" : undefined} aria-current={(activeChildren[path] || []).includes(location.pathname) ? "page" : undefined}><span className={`sa-nav-icon sa-icon-tone-${(groupIndex + index) % 6}`}><ThreeDIcon name={navigationIcons[path] || Icon} size={22}/></span><span className="sa-nav-text">{name}</span></NavLink>)}
+            </div>
+          </div>
+        </section>
+      );
+    })}</nav></aside>
     <div className="sa-workspace">
       <header className="sa-topbar">
         <div className="sa-topbar-start">
