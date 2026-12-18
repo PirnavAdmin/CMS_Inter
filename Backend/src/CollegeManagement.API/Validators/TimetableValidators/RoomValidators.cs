@@ -14,7 +14,8 @@ namespace CollegeManagement.API.Validators.TimetableValidators
                 .Matches(@"^[A-Za-z0-9\s\-/]+$").WithMessage("Room number may only contain letters, numbers, spaces, hyphens, and slashes.");
 
             RuleFor(x => x.Capacity)
-                .InclusiveBetween(1, 1000).WithMessage("Capacity must be between 1 and 1000.");
+                .InclusiveBetween(1, 1000)
+                .WithMessage("Capacity must be an integer from 1 to 1000.");
 
             RuleFor(x => x.RoomType)
                 .MaximumLength(50).WithMessage("Room type must not exceed 50 characters.");
@@ -46,7 +47,8 @@ namespace CollegeManagement.API.Validators.TimetableValidators
                 .Matches(@"^[A-Za-z0-9\s\-/]+$").WithMessage("Room number may only contain letters, numbers, spaces, hyphens, and slashes.");
 
             RuleFor(x => x.Capacity)
-                .InclusiveBetween(1, 1000).WithMessage("Capacity must be between 1 and 1000.");
+                .InclusiveBetween(1, 1000)
+                .WithMessage("Capacity must be an integer from 1 to 1000.");
 
             RuleFor(x => x.RoomType)
                 .MaximumLength(50).WithMessage("Room type must not exceed 50 characters.");

@@ -12,7 +12,7 @@ namespace CollegeManagement.API.DTOs.Authentication
         public string FullName { get; set; } = string.Empty;
 
         [Required]
-        [EmailAddress]
+        [CollegeManagement.API.Validators.StrictEmailAddress(ErrorMessage = "Please enter a valid email address.")]
         [StringLength(100)]
         public string Email { get; set; } = string.Empty;
 
