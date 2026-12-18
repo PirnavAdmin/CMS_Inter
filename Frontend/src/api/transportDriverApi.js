@@ -1,6 +1,6 @@
 import apiClient from "./apiClient.js";
 
-export const getDashboard = () => apiClient.get('/api/v1/transport/driver/dashboard');
+export const getDashboard = (params) => apiClient.get('/api/v1/transport/driver/dashboard', { params });
 export const getRoute = () => apiClient.get('/api/v1/transport/driver/route');
 export const getTrips = () => apiClient.get('/api/v1/transport/driver/trips');
 export const startTrip = (tripId) => apiClient.post(`/api/v1/transport/driver/trips/${tripId}/start`);
