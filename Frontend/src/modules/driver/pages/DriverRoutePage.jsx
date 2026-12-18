@@ -22,7 +22,6 @@ import {
   getDashboard,
   getStudents,
   getTrips,
-  updateStudentAttendance,
   bulkAttendance,
 } from "../../../api/transportDriverApi.js";
 import { SkeletonPage } from "../../../shared/components/Ui.jsx";
@@ -359,12 +358,6 @@ export default function DriverRoutePage({
     });
     if (onUpdateStatus) onUpdateStatus(studentId, "Picked Up");
     triggerToast("Passenger successfully marked as Boarded.");
-
-    try {
-      await updateStudentAttendance(studentId, { status: "Picked Up" });
-    } catch (err) {
-      console.warn("Attendance update queued:", err);
-    }
   };
 
   const handleMarkMissed = async (studentId) => {
@@ -392,12 +385,6 @@ export default function DriverRoutePage({
     });
     if (onUpdateStatus) onUpdateStatus(studentId, "Missed");
     triggerToast("Passenger marked as Missed / Absent.");
-
-    try {
-      await updateStudentAttendance(studentId, { status: "Missed" });
-    } catch (err) {
-      console.warn("Attendance update queued:", err);
-    }
   };
 
   const handleConfirmStartAndBoard = async () => {
@@ -459,10 +446,18 @@ export default function DriverRoutePage({
     if (onBatchBoardStop) onBatchBoardStop(stopName);
     triggerToast(`All passengers at ${stopName} marked as Picked Up!`);
 
+    const activeTripId =
+      activeTripState?.morningTripStatus === "In Progress"
+        ? activeTripState?.morningTripId
+        : activeTripState?.eveningTripStatus === "In Progress"
+        ? activeTripState?.eveningTripId
+        : activeTripState?.morningTripId || activeTripState?.eveningTripId || null;
+    if (!activeTripId) return;
+
     try {
-      await bulkAttendance({ stop: stopName, status: "Picked Up" });
+      await bulkAttendance({ stop: stopName, status: "Picked Up", tripId: activeTripId });
     } catch (err) {
-      console.warn("Bulk attendance queued:", err);
+      console.warn("Bulk attendance error:", err);
     }
   };
 

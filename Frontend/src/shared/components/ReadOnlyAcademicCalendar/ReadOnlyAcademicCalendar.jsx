@@ -10,18 +10,24 @@ import {
   Clock3,
   Eye,
   Lock,
+  Plus,
   RotateCcw,
   SlidersHorizontal,
   Sun,
   FileText,
 } from "lucide-react";
 import { useLiveModuleSync } from "@/hooks/useLiveModuleSync.js";
+import { getAuthUser } from "@/modules/auth/authStorage.js";
+import { useAcademicContext } from "@/context/AcademicContext.jsx";
+import { useCampusContext } from "@/context/CampusContext.jsx";
 import ThreeDIcon from "@/components/common/ThreeDIcon.jsx";
 import { Modal, Skeleton, Toast } from "@/shared/components/Ui.jsx";
 import { getApiErrorMessage } from "@/api/axios.js";
 import {
+  AcademicCalendarEventForm,
   AcademicCalendarPagination,
   CalendarLoadingSkeleton,
+  calendarEventPayload,
   CUSTOM_TYPE_COLOR,
   displayDate,
   EVENT_TYPES,
@@ -80,17 +86,68 @@ export function normalizeEventAudience(event) {
   return text;
 }
 
+export function normalizeEventStaffType(event) {
+  const raw = event?.staffType ?? event?.targetStaffType ?? "";
+  const text = String(raw || "").trim().toLowerCase();
+  if (!text || text === "all" || text === "all staff") return "all";
+  if (text === "teaching" || text === "teaching staff") return "teaching";
+  if (
+    text === "nonteaching" ||
+    text === "non-teaching" ||
+    text === "non-teaching staff" ||
+    text === "non teaching"
+  ) {
+    return "non-teaching";
+  }
+  return "";
+}
+
+export function inferStaffTypeGroup(user = getAuthUser()) {
+  const raw = String(
+    user?.staffType ?? user?.staffCategory ?? user?.employeeType ?? user?.role ?? "",
+  )
+    .trim()
+    .toLowerCase();
+  if (!raw) return "";
+  if (raw.includes("non-teaching") || raw.includes("nonteaching") || raw.includes("non teaching")) {
+    return "non-teaching";
+  }
+  if (
+    ["accountant", "cashier", "librarian", "warden", "transport", "driver", "inventory", "clerk"].some(
+      (role) => raw.includes(role),
+    )
+  ) {
+    return "non-teaching";
+  }
+  if (["teaching", "faculty", "teacher", "lecturer", "professor"].some((role) => raw.includes(role))) {
+    return "teaching";
+  }
+  return "";
+}
+
 /**
  * Enforces the required audience visibility matrix:
  * - Student audience -> Student & Parent portals ("student" audienceGroup)
  * - Staff audience -> Teaching & Non-Teaching Staff portals ("staff" audienceGroup)
  * - Both (or unspecified by legacy DTO) -> All applicable portals
+ * - When staffTypeGroup ("teaching" | "non-teaching") is known for staff portals,
+ *   also respects Teaching Staff vs Non-Teaching Staff targeting.
  */
-export function isEventVisibleForAudience(event, audienceGroup) {
+export function isEventVisibleForAudience(event, audienceGroup, staffTypeGroup = "") {
   const normalized = normalizeEventAudience(event);
-  if (!normalized || normalized === "both") return true;
-  if (audienceGroup === "student") return normalized === "student";
-  if (audienceGroup === "staff") return normalized === "staff";
+  if (audienceGroup === "student") {
+    return !normalized || normalized === "both" || normalized === "student";
+  }
+  if (audienceGroup === "staff") {
+    if (normalized && normalized !== "both" && normalized !== "staff") return false;
+    if (staffTypeGroup === "teaching" || staffTypeGroup === "non-teaching") {
+      const eventStaffType = normalizeEventStaffType(event);
+      if (eventStaffType && eventStaffType !== "all") {
+        return eventStaffType === staffTypeGroup;
+      }
+    }
+    return true;
+  }
   return true;
 }
 
@@ -118,6 +175,8 @@ const isForbiddenOrUnauthorized = (error) => {
  */
 export default function ReadOnlyAcademicCalendar({
   audienceGroup = "staff",
+  staffTypeGroup = "",
+  allowCreateEvent = false,
   scope = {},
   contextLabel = "",
   title = "Academic Calendar",
@@ -148,6 +207,9 @@ export default function ReadOnlyAcademicCalendar({
 
   const [service] = useState(createAcademicCalendarService);
   const [reload, setReload] = useState(0);
+  const [addOpen, setAddOpen] = useState(false);
+  const { boards, academicYears, selectedBoardId, selectedAcademicYearId } = useAcademicContext();
+  const { selectedCampusId } = useCampusContext();
   const [events, setEvents] = useState([]);
   const [rangeEvents, setRangeEvents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -319,20 +381,22 @@ export default function ReadOnlyAcademicCalendar({
     [normalizedScope],
   );
 
+  const resolvedStaffTypeGroup = staffTypeGroup || (audienceGroup === "staff" ? inferStaffTypeGroup() : "");
+
   const authorizedEvents = useMemo(
     () =>
       events
         .filter(isPublishedCalendarEvent)
-        .filter((event) => isEventVisibleForAudience(event, audienceGroup)),
-    [events, audienceGroup],
+        .filter((event) => isEventVisibleForAudience(event, audienceGroup, resolvedStaffTypeGroup)),
+    [events, audienceGroup, resolvedStaffTypeGroup],
   );
 
   const authorizedRangeEvents = useMemo(
     () =>
       uniqueEvents([...events, ...rangeEvents])
         .filter(isPublishedCalendarEvent)
-        .filter((event) => isEventVisibleForAudience(event, audienceGroup)),
-    [events, rangeEvents, audienceGroup],
+        .filter((event) => isEventVisibleForAudience(event, audienceGroup, resolvedStaffTypeGroup)),
+    [events, rangeEvents, audienceGroup, resolvedStaffTypeGroup],
   );
 
   const eventTypes = useMemo(() => {
@@ -467,6 +531,13 @@ export default function ReadOnlyAcademicCalendar({
   };
 
   const refresh = () => setReload((value) => value + 1);
+  const handleCreateEvent = async (payload) => {
+    await service.createCalendarEvent(calendarEventPayload(payload, eventTypes));
+    setAddOpen(false);
+    setReload((value) => value + 1);
+    if (payload.start) updateNavigation({ date: payload.start });
+    setToast({ message: `Event created as ${String(payload.status || "Draft").toLowerCase()}.` });
+  };
 
   const eventButton = (event) => (
     <button
@@ -518,6 +589,11 @@ export default function ReadOnlyAcademicCalendar({
           Academic Calendar{contextLabel ? ` · ${contextLabel}` : ""}
         </span>
         <div className="ro-calendar-topline-actions">
+          {allowCreateEvent ? (
+            <button type="button" className="cms-btn cms-btn-primary" onClick={() => setAddOpen(true)}>
+              <Plus size={15} /> Add Event
+            </button>
+          ) : null}
           <button type="button" className="cms-btn cms-btn-ghost" onClick={() => selectDate(todayKey())}>
             Today
           </button>
@@ -901,6 +977,23 @@ export default function ReadOnlyAcademicCalendar({
               ))}
           </dl>
         </Modal>
+      ) : null}
+
+      {allowCreateEvent && addOpen ? (
+        <AcademicCalendarEventForm
+          event={null}
+          defaults={{
+            campusId: String(normalizedScope.campusId || selectedCampusId || ""),
+            boardId: String(normalizedScope.boardId || selectedBoardId || ""),
+            academicYearId: String(normalizedScope.academicYearId || selectedAcademicYearId || ""),
+            start: anchor,
+            end: anchor,
+          }}
+          onClose={() => setAddOpen(false)}
+          onSave={handleCreateEvent}
+          eventTypes={eventTypes}
+          masters={{ boards, years: academicYears }}
+        />
       ) : null}
 
       {toast ? <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} /> : null}

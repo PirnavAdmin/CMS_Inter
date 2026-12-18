@@ -9,10 +9,21 @@ import { getAuthUser } from "@/modules/auth/authStorage.js";
  */
 export default function StaffPortalAcademicCalendar({
   subtitle = "View published campus events, staff schedules, and institutional holidays.",
+  includeExaminations,
 }) {
   const { selectedCampusId, selectedCampus } = useCampusContext();
   const { selectedBoardId, selectedAcademicYearId, selectedAcademicYear } = useAcademicContext();
   const user = getAuthUser();
+  const roleNorm = String(user?.role || "").toLowerCase().replace(/[^a-z]/g, "");
+  const allowExaminations =
+    typeof includeExaminations === "boolean"
+      ? includeExaminations
+      : !(
+          roleNorm === "driver" ||
+          roleNorm.includes("canteen") ||
+          roleNorm.includes("kitchen") ||
+          roleNorm.includes("nonteaching")
+        );
 
   const scope = {
     campusId: selectedCampusId || user?.campusId,
@@ -32,6 +43,7 @@ export default function StaffPortalAcademicCalendar({
       scope={scope}
       contextLabel={contextLabel}
       subtitle={subtitle}
+      includeExaminations={allowExaminations}
     />
   );
 }

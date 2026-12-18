@@ -25,6 +25,8 @@ export default function FacultyAcademicCalendar() {
     <div style={{ padding: "8px 0" }}>
       <ReadOnlyAcademicCalendar
         audienceGroup="staff"
+        staffTypeGroup="teaching"
+        allowCreateEvent
         scope={scope}
         contextLabel={contextLabel}
         subtitle="View published academic events, staff schedules, holidays, and examination dates."
