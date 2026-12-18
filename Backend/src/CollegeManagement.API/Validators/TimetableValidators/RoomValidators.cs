@@ -13,7 +13,8 @@ namespace CollegeManagement.API.Validators.TimetableValidators
                 .MaximumLength(50).WithMessage("Room code must not exceed 50 characters.");
 
             RuleFor(x => x.Capacity)
-                .GreaterThan(0).WithMessage("Capacity must be greater than 0.");
+                .InclusiveBetween(1, 1000)
+                .WithMessage("Capacity must be an integer from 1 to 1000.");
 
             RuleFor(x => x.RoomType)
                 .MaximumLength(50).WithMessage("Room type must not exceed 50 characters.");
@@ -30,7 +31,8 @@ namespace CollegeManagement.API.Validators.TimetableValidators
                 .MaximumLength(50).WithMessage("Room code must not exceed 50 characters.");
 
             RuleFor(x => x.Capacity)
-                .GreaterThan(0).WithMessage("Capacity must be greater than 0.");
+                .InclusiveBetween(1, 1000)
+                .WithMessage("Capacity must be an integer from 1 to 1000.");
 
             RuleFor(x => x.RoomType)
                 .MaximumLength(50).WithMessage("Room type must not exceed 50 characters.");

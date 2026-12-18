@@ -23,6 +23,7 @@ import {
 import apiClient from '@/api/axios.js';
 import { apiEndpoints } from '@/api/apiEndpoints.js';
 import { useAuth } from '../../../app/providers/AuthProvider';
+import { isValidEmailAddress, normalizeEmailAddress } from '@/utils/emailValidation.js';
 import { useToast } from '../../../app/providers/ToastProvider';
 import { useStaffOutlet } from '../hooks/useStaffOutlet';
 import { useEffectivePermissions } from '@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js';
@@ -420,13 +421,18 @@ export const StaffProfilePage = () => {
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     if (saving) return;
+    const cleanEmail = normalizeEmailAddress(editForm.personalEmail);
+    if (cleanEmail && !isValidEmailAddress(cleanEmail)) {
+      toastError('Invalid Email', 'Please enter a valid email address.');
+      return;
+    }
     setSaving(true);
     try {
       await staffHrService.updateMyProfile({
         staffId: profile?.staffId || user?.staffId || user?.id,
         fullName: profile?.fullName || user?.fullName || user?.name || '',
         mobile: editForm.mobile.trim(),
-        personalEmail: editForm.personalEmail.trim(),
+        personalEmail: cleanEmail,
         emergencyContact: editForm.emergencyContact.trim(),
         address: editForm.address.trim(),
       });
@@ -593,7 +599,7 @@ export const StaffProfilePage = () => {
         subtitle="Update your phone number, emergency contact, or residential address"
         respectNavbar
       >
-        <form onSubmit={handleSaveProfile} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <form onSubmit={handleSaveProfile} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div>
             <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 600, marginBottom: '6px' }}>
               Phone Number

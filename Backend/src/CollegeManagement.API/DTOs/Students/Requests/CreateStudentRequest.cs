@@ -49,6 +49,7 @@ namespace CollegeManagement.API.DTOs.Students
         public string? BloodGroup { get; set; }
 
         [MaxLength(150)]
+        [CollegeManagement.API.Validators.StrictEmailAddress(ErrorMessage = "Please enter a valid email address.")]
         public string? Email { get; set; }
 
         [MaxLength(20)]
