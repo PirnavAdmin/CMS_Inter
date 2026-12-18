@@ -596,13 +596,13 @@
 .sp-profile-menu>button {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 42px;
-  max-width: 195px;
-  min-width: 0;
-  padding: 4px 10px 4px 5px;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  min-height: 38px;
+  padding: 2px;
   border: 1px solid var(--sp-border);
-  border-radius: 999px;
+  border-radius: 50%;
   background: var(--sp-surface);
   color: var(--sp-text);
   box-shadow: 0 2px 7px rgba(28, 36, 22, .04);
