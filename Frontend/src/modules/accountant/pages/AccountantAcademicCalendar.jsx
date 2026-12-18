@@ -21,6 +21,7 @@ export default function AccountantAcademicCalendar() {
     <div style={{ padding: "8px 0" }}>
       <ReadOnlyAcademicCalendar
         audienceGroup="staff"
+        staffTypeGroup="non-teaching"
         scope={scope}
         contextLabel={contextLabel}
         subtitle="View published institutional events, fee deadlines, and staff schedules."

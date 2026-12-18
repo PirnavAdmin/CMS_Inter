@@ -27,6 +27,7 @@ export default function PrincipalAcademicCalendarPage() {
     >
       <ReadOnlyAcademicCalendar
         audienceGroup="staff"
+        allowCreateEvent
         scope={scope}
         contextLabel={contextLabel}
         subtitle="View published academic schedules, staff events, holidays, and examination dates."
