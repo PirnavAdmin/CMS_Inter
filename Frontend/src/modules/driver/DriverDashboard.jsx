@@ -19,6 +19,7 @@ import "./DriverDashboard.css";
 import { clearAuthSession } from "../auth/authStorage.js";
 import { normalizeStudentData } from "./data/driverData.js";
 import { useEffectivePermissions } from "@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js";
+import { useAcademicContext } from "../../context/AcademicContext.jsx";
 
 const DRIVER_TAB_PERMISSIONS = {
   home: { moduleKey: "dashboard", label: "Dashboard" },
@@ -31,6 +32,7 @@ const DRIVER_TAB_PERMISSIONS = {
   payslips: { moduleKey: "payroll", label: "My Payslips" },
   reports: { moduleKey: "reports-analytics", label: "Trip Reports" },
   holidays: { moduleKey: "holiday-management", label: "Holidays" },
+  "academic-calendar": { moduleKey: "holiday-management", label: "Academic Calendar" },
   profile: { moduleKey: "profile", label: "Driver Profile" },
   settings: { moduleKey: "settings", label: "Settings" },
 };
@@ -75,6 +77,7 @@ export default function DriverDashboard() {
   const location = useLocation();
   const navigate = useNavigate();
   const { canView, loading: permsLoading, permissions } = useEffectivePermissions();
+  const { selectedAcademicYearId } = useAcademicContext();
 
   // Resolve the screen directly from the current URL, including history navigation.
   const getTabFromPath = () => {
@@ -112,7 +115,8 @@ export default function DriverDashboard() {
     const fetchInitialData = async () => {
       try {
         const { getStudents, getTrips } = await import("../../api/transportDriverApi.js");
-        const [res, tripsRes] = await Promise.allSettled([getStudents(), getTrips()]);
+        const studentParams = selectedAcademicYearId ? { academicYearId: selectedAcademicYearId } : undefined;
+        const [res, tripsRes] = await Promise.allSettled([getStudents(studentParams), getTrips()]);
         const resVal = res.status === "fulfilled" ? res.value : null;
 
         if (tripsRes.status === "fulfilled") {
@@ -154,7 +158,7 @@ export default function DriverDashboard() {
       }
     };
     fetchInitialData();
-  }, []);
+  }, [selectedAcademicYearId]);
 
   const handleLogout = () => {
     clearAuthSession();

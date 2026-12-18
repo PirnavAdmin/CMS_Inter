@@ -360,6 +360,16 @@ export const ROLE_SEEDS = Object.freeze([
     icon: Users,
   },
   {
+    id: "general-non-teaching",
+    code: "GENERAL_NON_TEACHING",
+    name: "General Non-Teaching",
+    description: "General non-teaching staff portal access for attendance, leave, tasks, payslips, canteen wallet, academic calendar, announcements, and department portal.",
+    isSystemRole: true,
+    isProtected: false,
+    assignedUserCount: 0,
+    icon: Users,
+  },
+  {
     id: "unassigned",
     roleId: 17,
     code: "UNASSIGNED",

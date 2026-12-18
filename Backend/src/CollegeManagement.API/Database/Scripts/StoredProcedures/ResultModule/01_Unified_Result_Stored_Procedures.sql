@@ -127,16 +127,29 @@ BEGIN
             AND r.ExamId = m.ExaminationId
       );
 
-    -- 3. Update computed group ranks using window function
+    -- 3. Update computed group ranks using window function (PASS students only; FAIL students get NULL)
     UPDATE `Results` r
-    INNER JOIN (
-        SELECT 
-            r2.ResultId,
-            DENSE_RANK() OVER (PARTITION BY r2.ExamId, r2.GroupId ORDER BY r2.TotalMarks DESC) AS ComputedRank
-        FROM `Results` r2
-        WHERE r2.ExamId = p_ExamId
-          AND (p_CampusId IS NULL OR p_CampusId = 0 OR r2.CampusId = p_CampusId)
-    ) ranked ON ranked.ResultId = r.ResultId
+    LEFT JOIN (
+        SELECT
+            student_totals.StudentId,
+            student_totals.GroupId,
+            CASE
+                WHEN student_totals.IsPassed = 1 THEN
+                    DENSE_RANK() OVER (PARTITION BY student_totals.GroupId, student_totals.IsPassed ORDER BY student_totals.GrandTotal DESC)
+                ELSE NULL
+            END AS ComputedRank
+        FROM (
+            SELECT
+                r2.StudentId,
+                r2.GroupId,
+                SUM(r2.TotalMarks) AS GrandTotal,
+                MIN(CASE WHEN r2.ResultStatus = 'Pass' THEN 1 ELSE 0 END) AS IsPassed
+            FROM `Results` r2
+            WHERE r2.ExamId = p_ExamId
+              AND (p_CampusId IS NULL OR p_CampusId = 0 OR r2.CampusId = p_CampusId)
+            GROUP BY r2.StudentId, r2.GroupId
+        ) student_totals
+    ) ranked ON ranked.StudentId = r.StudentId AND ranked.GroupId = r.GroupId
     SET r.Rank = ranked.ComputedRank
     WHERE r.ExamId = p_ExamId
       AND (p_CampusId IS NULL OR p_CampusId = 0 OR r.CampusId = p_CampusId);
@@ -401,20 +414,30 @@ BEGIN
       AND (p_GroupId IS NULL OR p_GroupId = 0 OR r.GroupId = p_GroupId)
     ORDER BY sub.SubjectName ASC;
 
-    -- Result Set 3: Class Rank
+    -- Result Set 3: Class Rank (PASS students only; NULL for failed students)
     SELECT ClassRank
     FROM (
         SELECT 
-            r.StudentId,
-            DENSE_RANK() OVER (ORDER BY SUM(r.TotalMarks) DESC) AS ClassRank
-        FROM `Results` r 
-        WHERE (p_CampusId IS NULL OR p_CampusId = 0 OR r.CampusId = p_CampusId)
-          AND r.ExamId = p_ExamId
-          AND (p_BoardId IS NULL OR p_BoardId = 0 OR r.BoardId = p_BoardId)
-          AND (p_AcademicYearId IS NULL OR p_AcademicYearId = 0 OR r.AcademicYearId = p_AcademicYearId)
-          AND (p_AcademicLevelId IS NULL OR p_AcademicLevelId = 0 OR r.AcademicLevelId = p_AcademicLevelId)
-          AND (p_GroupId IS NULL OR p_GroupId = 0 OR r.GroupId = p_GroupId)
-        GROUP BY r.StudentId
+            st_totals.StudentId,
+            CASE
+                WHEN st_totals.IsPassed = 1 THEN
+                    DENSE_RANK() OVER (PARTITION BY st_totals.IsPassed ORDER BY st_totals.GrandTotal DESC)
+                ELSE NULL
+            END AS ClassRank
+        FROM (
+            SELECT
+                r.StudentId,
+                SUM(r.TotalMarks) AS GrandTotal,
+                MIN(CASE WHEN r.ResultStatus = 'Pass' THEN 1 ELSE 0 END) AS IsPassed
+            FROM `Results` r 
+            WHERE (p_CampusId IS NULL OR p_CampusId = 0 OR r.CampusId = p_CampusId)
+              AND r.ExamId = p_ExamId
+              AND (p_BoardId IS NULL OR p_BoardId = 0 OR r.BoardId = p_BoardId)
+              AND (p_AcademicYearId IS NULL OR p_AcademicYearId = 0 OR r.AcademicYearId = p_AcademicYearId)
+              AND (p_AcademicLevelId IS NULL OR p_AcademicLevelId = 0 OR r.AcademicLevelId = p_AcademicLevelId)
+              AND (p_GroupId IS NULL OR p_GroupId = 0 OR r.GroupId = p_GroupId)
+            GROUP BY r.StudentId
+        ) st_totals
     ) ranks
     WHERE ranks.StudentId = p_StudentId
     LIMIT 1;
@@ -422,7 +445,7 @@ END //
 
 -- ------------------------------------------------------------------------------------
 -- 5. sp_GetRankList
--- Retrieves dense-ranked topper and student list
+-- Retrieves dense-ranked topper and student list (PASS students only receive Rank)
 -- ------------------------------------------------------------------------------------
 CREATE PROCEDURE `sp_GetRankList`(
     IN p_BoardId INT,
@@ -433,51 +456,63 @@ CREATE PROCEDURE `sp_GetRankList`(
     IN p_CampusId INT)
 BEGIN
     SELECT 
-        DENSE_RANK() OVER (ORDER BY SUM(r.TotalMarks) DESC) AS `Rank`,
-        r.StudentId,
-        COALESCE(s.StudentName, '') AS StudentName,
-        COALESCE(s.RollNo, s.AdmissionNo, CAST(r.StudentId AS CHAR)) AS RollNumber,
-        COALESCE(s.RollNo, s.AdmissionNo, CAST(r.StudentId AS CHAR)) AS RollNo,
-        COALESCE(g.GroupName, '') AS GroupName,
-        COALESCE(sec.SectionName, '') AS SectionName,
-        COALESCE(p.ProgramName, 'Regular') AS ProgramName,
-        SUM(r.TotalMarks) AS TotalMarks,
-        SUM(r.TotalMarks) AS ObtainedMarks,
-        COALESCE(ROUND(
-            (SUM(r.TotalMarks) / NULLIF(SUM(COALESCE(sub.TotalMarks, 100)), 0)) * 100.0, 2
-        ), 0.00) AS Percentage,
-        CASE 
-            WHEN (SUM(r.TotalMarks) / NULLIF(SUM(COALESCE(sub.TotalMarks, 100)), 0)) >= 0.90 THEN 'A+'
-            WHEN (SUM(r.TotalMarks) / NULLIF(SUM(COALESCE(sub.TotalMarks, 100)), 0)) >= 0.80 THEN 'A'
-            WHEN (SUM(r.TotalMarks) / NULLIF(SUM(COALESCE(sub.TotalMarks, 100)), 0)) >= 0.70 THEN 'B+'
-            WHEN (SUM(r.TotalMarks) / NULLIF(SUM(COALESCE(sub.TotalMarks, 100)), 0)) >= 0.60 THEN 'B'
-            WHEN (SUM(r.TotalMarks) / NULLIF(SUM(COALESCE(sub.TotalMarks, 100)), 0)) >= 0.50 THEN 'C'
-            WHEN (SUM(r.TotalMarks) / NULLIF(SUM(COALESCE(sub.TotalMarks, 100)), 0)) >= 0.35 THEN 'D'
-            ELSE 'F'
-        END AS Grade,
-        CASE 
-            WHEN EXISTS (SELECT 1 FROM `Results` rx WHERE (p_CampusId IS NULL OR p_CampusId = 0 OR rx.CampusId = p_CampusId) AND rx.StudentId = r.StudentId AND rx.ExamId = p_ExamId AND rx.ResultStatus = 'Fail') THEN 'FAIL'
-            ELSE 'PASS'
-        END AS Result,
-        CASE 
-            WHEN EXISTS (SELECT 1 FROM `Results` rx WHERE (p_CampusId IS NULL OR p_CampusId = 0 OR rx.CampusId = p_CampusId) AND rx.StudentId = r.StudentId AND rx.ExamId = p_ExamId AND rx.ResultStatus = 'Fail') THEN 'Fail'
-            ELSE 'Pass'
-        END AS ResultStatus
-    FROM `Results` r
-    INNER JOIN `Students` s ON s.StudentId = r.StudentId
-    LEFT JOIN `Sections` sec ON sec.SectionId = s.SectionId
-    LEFT JOIN `Groups` g ON g.GroupId = r.GroupId
-    LEFT JOIN `Examinations` e ON e.ExamId = r.ExamId
-    LEFT JOIN `Programs` p ON p.ProgramId = e.ProgramId
-    LEFT JOIN `Subjects` sub ON sub.SubjectId = r.SubjectId
-    WHERE (p_CampusId IS NULL OR p_CampusId = 0 OR r.CampusId = p_CampusId)
-      AND (p_BoardId IS NULL OR p_BoardId = 0 OR r.BoardId = p_BoardId)
-      AND (p_AcademicYearId IS NULL OR p_AcademicYearId = 0 OR r.AcademicYearId = p_AcademicYearId)
-      AND (p_AcademicLevelId IS NULL OR p_AcademicLevelId = 0 OR r.AcademicLevelId = p_AcademicLevelId)
-      AND (p_GroupId IS NULL OR p_GroupId = 0 OR r.GroupId = p_GroupId)
-      AND (p_ExamId IS NULL OR p_ExamId = 0 OR r.ExamId = p_ExamId)
-    GROUP BY r.StudentId, s.StudentName, s.RollNo, s.AdmissionNo, g.GroupName, sec.SectionName, p.ProgramName
-    ORDER BY TotalMarks DESC, s.StudentName ASC;
+        CASE
+            WHEN agg.IsPassed = 1 THEN DENSE_RANK() OVER (PARTITION BY agg.IsPassed ORDER BY agg.TotalMarks DESC)
+            ELSE NULL
+        END AS `Rank`,
+        agg.StudentId,
+        agg.StudentName,
+        agg.RollNumber,
+        agg.RollNo,
+        agg.GroupName,
+        agg.SectionName,
+        agg.ProgramName,
+        agg.TotalMarks,
+        agg.ObtainedMarks,
+        agg.Percentage,
+        agg.Grade,
+        CASE WHEN agg.IsPassed = 1 THEN 'PASS' ELSE 'FAIL' END AS Result,
+        CASE WHEN agg.IsPassed = 1 THEN 'Pass' ELSE 'Fail' END AS ResultStatus
+    FROM (
+        SELECT 
+            r.StudentId,
+            COALESCE(s.StudentName, '') AS StudentName,
+            COALESCE(s.RollNo, s.AdmissionNo, CAST(r.StudentId AS CHAR)) AS RollNumber,
+            COALESCE(s.RollNo, s.AdmissionNo, CAST(r.StudentId AS CHAR)) AS RollNo,
+            COALESCE(g.GroupName, '') AS GroupName,
+            COALESCE(sec.SectionName, '') AS SectionName,
+            COALESCE(p.ProgramName, 'Regular') AS ProgramName,
+            SUM(r.TotalMarks) AS TotalMarks,
+            SUM(r.TotalMarks) AS ObtainedMarks,
+            COALESCE(ROUND(
+                (SUM(r.TotalMarks) / NULLIF(SUM(COALESCE(sub.TotalMarks, 100)), 0)) * 100.0, 2
+            ), 0.00) AS Percentage,
+            CASE 
+                WHEN (SUM(r.TotalMarks) / NULLIF(SUM(COALESCE(sub.TotalMarks, 100)), 0)) >= 0.90 THEN 'A+'
+                WHEN (SUM(r.TotalMarks) / NULLIF(SUM(COALESCE(sub.TotalMarks, 100)), 0)) >= 0.80 THEN 'A'
+                WHEN (SUM(r.TotalMarks) / NULLIF(SUM(COALESCE(sub.TotalMarks, 100)), 0)) >= 0.70 THEN 'B+'
+                WHEN (SUM(r.TotalMarks) / NULLIF(SUM(COALESCE(sub.TotalMarks, 100)), 0)) >= 0.60 THEN 'B'
+                WHEN (SUM(r.TotalMarks) / NULLIF(SUM(COALESCE(sub.TotalMarks, 100)), 0)) >= 0.50 THEN 'C'
+                WHEN (SUM(r.TotalMarks) / NULLIF(SUM(COALESCE(sub.TotalMarks, 100)), 0)) >= 0.35 THEN 'D'
+                ELSE 'F'
+            END AS Grade,
+            MIN(CASE WHEN r.ResultStatus = 'Pass' THEN 1 ELSE 0 END) AS IsPassed
+        FROM `Results` r
+        INNER JOIN `Students` s ON s.StudentId = r.StudentId
+        LEFT JOIN `Sections` sec ON sec.SectionId = s.SectionId
+        LEFT JOIN `Groups` g ON g.GroupId = r.GroupId
+        LEFT JOIN `Examinations` e ON e.ExamId = r.ExamId
+        LEFT JOIN `Programs` p ON p.ProgramId = e.ProgramId
+        LEFT JOIN `Subjects` sub ON sub.SubjectId = r.SubjectId
+        WHERE (p_CampusId IS NULL OR p_CampusId = 0 OR r.CampusId = p_CampusId)
+          AND (p_BoardId IS NULL OR p_BoardId = 0 OR r.BoardId = p_BoardId)
+          AND (p_AcademicYearId IS NULL OR p_AcademicYearId = 0 OR r.AcademicYearId = p_AcademicYearId)
+          AND (p_AcademicLevelId IS NULL OR p_AcademicLevelId = 0 OR r.AcademicLevelId = p_AcademicLevelId)
+          AND (p_GroupId IS NULL OR p_GroupId = 0 OR r.GroupId = p_GroupId)
+          AND (p_ExamId IS NULL OR p_ExamId = 0 OR r.ExamId = p_ExamId)
+        GROUP BY r.StudentId, s.StudentName, s.RollNo, s.AdmissionNo, g.GroupName, sec.SectionName, p.ProgramName
+    ) agg
+    ORDER BY agg.IsPassed DESC, agg.TotalMarks DESC, agg.StudentName ASC;
 END //
 
 -- ------------------------------------------------------------------------------------
@@ -939,8 +974,7 @@ BEGIN
         sec.InchargeId AS InChargeId,
         COALESCE(
             NULLIF(TRIM(CONCAT_WS(' ', st.FirstName, st.LastName)), ''),
-            NULLIF(TRIM(CONCAT_WS(' ', fc.FirstName, fc.LastName)), ''),
-            '—'
+            NULLIF(TRIM(CONCAT_WS(' ', fc.FirstName, fc.LastName)), '')
         ) AS InChargeName,
         COUNT(*) AS Count,
         SUM(CASE WHEN stu.StudentPassed = 1 THEN 1 ELSE 0 END) AS Passed,
@@ -1002,8 +1036,7 @@ BEGIN
         COALESCE(p.ProgramName, 'Regular Academic') AS ProgramName,
         COALESCE(
             NULLIF(TRIM(CONCAT_WS(' ', st.FirstName, st.LastName)), ''),
-            NULLIF(TRIM(CONCAT_WS(' ', fc.FirstName, fc.LastName)), ''),
-            '—'
+            NULLIF(TRIM(CONCAT_WS(' ', fc.FirstName, fc.LastName)), '')
         ) AS InChargeName,
         COUNT(DISTINCT m.StudentId) AS TotalStudents,
         CASE WHEN MIN(m.IsPublished) = 1 THEN 'PUBLISHED' ELSE 'GENERATED' END AS ResultStatus,
@@ -1148,8 +1181,7 @@ BEGIN
         sec.InchargeId AS InChargeId,
         COALESCE(
             NULLIF(TRIM(CONCAT_WS(' ', st.FirstName, st.LastName)), ''),
-            NULLIF(TRIM(CONCAT_WS(' ', fc.FirstName, fc.LastName)), ''),
-            '—'
+            NULLIF(TRIM(CONCAT_WS(' ', fc.FirstName, fc.LastName)), '')
         ) AS InChargeName,
         COUNT(*) AS Count,
         SUM(CASE WHEN stu.StudentPassed = 1 THEN 1 ELSE 0 END) AS Passed,
@@ -1333,9 +1365,6 @@ BEGIN
     ) subj
     WHERE SubjectId > 0;
 END //
-
-DELIMITER ;
-
 
 -- ------------------------------------------------------------------------------------
 -- 14. sp_GetStudentSelfResults

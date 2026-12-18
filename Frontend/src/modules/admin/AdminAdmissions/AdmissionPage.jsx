@@ -63,6 +63,47 @@ const isValidIndianMobile = (val) => {
   if (digits === "9876543210" || digits === "6789012345") return false;
   return true;
 };
+const COMMON_EMAIL_DOMAINS = ["gmail.com", "yahoo.com", "outlook.com", "hotmail.com", "icloud.com", "live.com", "rediffmail.com"];
+const isOneCharacterDomainTypo = (first, second) => {
+  if (first === second) return false;
+  if (Math.abs(first.length - second.length) > 1) return false;
+  if (first.length === second.length) {
+    const mismatches = [];
+    for (let index = 0; index < first.length; index += 1) {
+      if (first[index] !== second[index]) mismatches.push(index);
+    }
+    if (mismatches.length === 1) return true;
+    return mismatches.length === 2 &&
+      mismatches[1] === mismatches[0] + 1 &&
+      first[mismatches[0]] === second[mismatches[1]] &&
+      first[mismatches[1]] === second[mismatches[0]];
+  }
+  const longer = first.length > second.length ? first : second;
+  const shorter = first.length > second.length ? second : first;
+  let longIndex = 0;
+  let shortIndex = 0;
+  let skipped = false;
+  while (longIndex < longer.length && shortIndex < shorter.length) {
+    if (longer[longIndex] === shorter[shortIndex]) {
+      longIndex += 1;
+      shortIndex += 1;
+      continue;
+    }
+    if (skipped) return false;
+    skipped = true;
+    longIndex += 1;
+  }
+  return true;
+};
+const getAdmissionEmailError = (value) => {
+  const email = String(value ?? "").trim();
+  if (!/^[^\s@.]+(?:\.[^\s@.]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/.test(email)) {
+    return "Enter a valid email address (for example, name@example.com).";
+  }
+  const domain = email.slice(email.lastIndexOf("@") + 1).toLowerCase();
+  const likelyDomain = COMMON_EMAIL_DOMAINS.find((knownDomain) => isOneCharacterDomainTypo(domain, knownDomain));
+  return likelyDomain ? `Check the email domain spelling. Did you mean ${likelyDomain}?` : "";
+};
 const DIGIT_LIMITS = { aadhaar: 12, pincode: 6, passYear: 4 };
 const INDIAN_ADDRESS_STATES = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Andaman and Nicobar Islands", "Chandigarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry"];
 const normalizePostalState = (state) => {
@@ -942,7 +983,7 @@ const steps = [
       { name: "prevBoard", label: "Previous Board", placeholder: "Enter Previous Board", maxLength: 80 },
       { name: "passYear", label: "Year of Passing", inputMode: "numeric", maxLength: 4, placeholder: "YYYY" },
       { name: "prevMarks", label: "Marks / GPA Obtained", type: "number", min: 0, step: 0.01 },
-      { name: "hallTicket", label: "Hall Ticket Number", maxLength: 30, placeholder: "e.g. HT202600123" },
+      { name: "hallTicket", label: "Hall Ticket Number", maxLength: 30, pattern: "[A-Za-z0-9/-]{3,30}", title: "Use 3 to 30 letters, numbers, hyphens, or slashes.", placeholder: "e.g. HT202600123" },
     ],
   },
   {
@@ -1139,14 +1180,16 @@ const debugAdmissionSubmitPayload = ({ endpoint, method, formData, values }) => 
 };
 
 const KNOWN_ACADEMIC_ACRONYMS = new Set(["CBSE", "ICSE", "ISC", "SSC", "HSC", "BIE", "BIEAP", "TSBIE", "NIOS", "IB", "IGCSE", "DPS", "DAV", "KV", "JNV", "AP", "TS"]);
+const MINOR_TITLE_CASE_WORDS = new Set(["a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "into", "of", "on", "or", "the", "to"]);
 const formatAcademicInstitutionText = (value) => {
   const cleaned = String(value ?? "").trim().replace(/\s+/g, " ");
   if (!cleaned) return "";
   return cleaned
     .split(" ")
-    .map((word) => {
+    .map((word, index) => {
       const upper = word.toUpperCase();
       if (KNOWN_ACADEMIC_ACRONYMS.has(upper)) return upper;
+      if (index > 0 && MINOR_TITLE_CASE_WORDS.has(word.toLowerCase())) return word.toLowerCase();
       return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
     })
     .join(" ");
@@ -2697,12 +2740,15 @@ function AdmissionField({ field, value, error, onChange, onBlur, onFileChange, o
             id={`f-${field.name}`}
             type={field.type || "text"}
             value={value ?? ""}
+            aria-invalid={Boolean(error)}
             disabled={field.disabled}
             placeholder={field.placeholder || field.label}
             min={field.min}
             max={field.max}
             maxLength={field.maxLength}
             step={field.step}
+            pattern={field.pattern}
+            title={field.title}
             inputMode={field.inputMode}
             autoComplete={field.autoComplete}
             onChange={(event) => onChange(field.name, event.target.value)}
@@ -5188,7 +5234,7 @@ export default function AdmissionPage() {
       const required = f.required || (typeof f.requiredWhen === "function" && f.requiredWhen(values));
       if (required && (!String(val ?? "").trim() || isPlaceholderOption(val))) next[f.name] = `${f.label} is required`;
       else if (f.name === "dob" && val && isTodayOrFutureDate(val)) next[f.name] = "Date of Birth must be before today";
-      else if (f.type === "email" && val && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) next[f.name] = "Enter a valid email";
+      else if (f.type === "email" && val && getAdmissionEmailError(val)) next[f.name] = getAdmissionEmailError(val);
       else if (MOBILE_FIELDS.has(f.name) && val && !isValidIndianMobile(val)) next[f.name] = "Enter a valid 10-digit mobile number starting with 6, 7, 8, or 9";
       else if (f.name === "aadhaar" && val && !/^[0-9]{12}$/.test(String(val))) next[f.name] = "Enter a valid 12 digit Aadhaar number";
       else if (f.name === "pincode" && val && !/^[1-9][0-9]{5}$/.test(String(val))) next[f.name] = "Enter a valid 6 digit pincode that does not start with 0";
@@ -5220,6 +5266,39 @@ export default function AdmissionPage() {
       else if (f.name === "amountPaid" && Number(val || 0) > Number(values.netPayable || 0)) next[f.name] = "Amount Paid cannot exceed Net Payable";
     });
     return next;
+  };
+
+  const validateAdmissionFieldOnBlur = (name) => {
+    if (name === "dob") {
+      setErrors((currentErrors) => ({
+        ...currentErrors,
+        dob: values.dob && isTodayOrFutureDate(values.dob)
+          ? "Enter a valid date of birth before today"
+          : undefined,
+      }));
+      return;
+    }
+    if (name === "hallTicket") {
+      const hallTicket = String(values.hallTicket ?? "").trim();
+      setErrors((currentErrors) => ({
+        ...currentErrors,
+        hallTicket: hallTicket && !/^[A-Za-z0-9/-]{3,30}$/.test(hallTicket)
+          ? "Hall Ticket Number must be 3 to 30 alphanumeric characters (hyphens and slashes allowed)."
+          : undefined,
+      }));
+      return;
+    }
+    if (name === "email" || name === "parentGuardianEmail") {
+      const email = String(values[name] ?? "").trim();
+      const isRequired = Boolean(fieldByName[name]?.required);
+      const emailError = email ? getAdmissionEmailError(email) : "";
+      setErrors((currentErrors) => ({
+        ...currentErrors,
+        [name]: !email && isRequired
+          ? `${fieldByName[name].label} is required`
+          : emailError || undefined,
+      }));
+    }
   };
 
   const validateStepAt = (stepIndex) => {
@@ -6247,15 +6326,7 @@ export default function AdmissionPage() {
               values={values}
               errors={errors}
               onChange={setValue}
-              onBlur={(name) => {
-                if (name !== "dob") return;
-                setErrors((currentErrors) => ({
-                  ...currentErrors,
-                  dob: values.dob && isTodayOrFutureDate(values.dob)
-                    ? "Enter a valid date of birth before today"
-                    : undefined,
-                }));
-              }}
+              onBlur={validateAdmissionFieldOnBlur}
               onFileChange={setFileValue}
               onFileRemove={removeFileValue}
               inputRefs={fileInputRefs}
@@ -6274,15 +6345,7 @@ export default function AdmissionPage() {
                   value={values[f.name]}
                   error={errors[f.name]}
                   onChange={setValue}
-                  onBlur={(name) => {
-                    if (name !== "dob") return;
-                    setErrors((currentErrors) => ({
-                      ...currentErrors,
-                      dob: values.dob && isTodayOrFutureDate(values.dob)
-                        ? "Enter a valid date of birth before today"
-                        : undefined,
-                    }));
-                  }}
+                  onBlur={validateAdmissionFieldOnBlur}
                   onFileChange={setFileValue}
                   onFileRemove={removeFileValue}
                   inputRef={(element) => { fileInputRefs.current[f.name] = element; }}

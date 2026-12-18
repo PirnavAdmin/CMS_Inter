@@ -1502,9 +1502,9 @@ export default function ResultsManagementView({
                     percentage: pct,
                     grade: st.grade || (pct >= 90 ? "A+" : pct >= 80 ? "A" : pct >= 70 ? "B+" : pct >= 60 ? "B" : pct >= 50 ? "C" : pct >= 40 ? "D" : "F"),
                     result: String(st.result || (st.grade === "F" || pct < 35 ? "FAIL" : "PASS")).toUpperCase(),
-                    sectionRank: st.sectionRank ?? st.rank ?? idx + 1,
-                    groupRank: st.groupRank ?? st.rank ?? idx + 1,
-                    rank: st.rank ?? idx + 1,
+                    sectionRank: String(st.result || (st.grade === "F" || pct < 35 ? "FAIL" : "PASS")).toUpperCase() === "PASS" ? (st.sectionRank ?? st.rank ?? null) : null,
+                    groupRank: String(st.result || (st.grade === "F" || pct < 35 ? "FAIL" : "PASS")).toUpperCase() === "PASS" ? (st.groupRank ?? st.rank ?? null) : null,
+                    rank: String(st.result || (st.grade === "F" || pct < 35 ? "FAIL" : "PASS")).toUpperCase() === "PASS" ? (st.rank ?? null) : null,
                     status: "GENERATED",
                     publicationStatus: "GENERATED",
                     isPublished: false,
@@ -2386,25 +2386,34 @@ export default function ResultsManagementView({
   const rankListRecords = useMemo(() => {
     let rows = [];
     if (apiRankRecords.length > 0) {
-      rows = apiRankRecords.map((r, idx) => ({
-        studentId: r.studentId || r.id || idx + 1,
-        rollNo: r.rollNo || r.rollNumber || "—",
-        studentName: r.studentName || r.name || "—",
-        examinationName: r.examinationName || r.examName || "Examination",
-        sectionName: r.sectionName || "—",
-        total: r.totalMarks ?? r.total ?? 0,
-        maximum: r.maximumMarks ?? r.maximum ?? 500,
-        percentage: Number(r.percentage ?? (r.maximumMarks ? (r.totalMarks / r.maximumMarks) * 100 : 0)),
-        grade: r.grade || "—",
-        result: String(r.resultStatus || r.result || "PASS").toUpperCase(),
-        rank: r.rank || r.groupRank || idx + 1,
-        subjects: r.subjects || []
-      }));
-    } else {
-      rows = [...allCurrentStudents].sort((a, b) => (Number(b.total) || 0) - (Number(a.total) || 0));
-      rows.forEach((r, idx) => {
-        r.rank = idx + 1;
+      let passSeq = 0;
+      rows = apiRankRecords.map((r, idx) => {
+        const resStr = String(r.resultStatus || r.result || "PASS").toUpperCase();
+        const isPass = resStr === "PASS";
+        if (isPass) passSeq++;
+        return {
+          studentId: r.studentId || r.id || idx + 1,
+          rollNo: r.rollNo || r.rollNumber || "—",
+          studentName: r.studentName || r.name || "—",
+          examinationName: r.examinationName || r.examName || "Examination",
+          sectionName: r.sectionName || "—",
+          total: r.totalMarks ?? r.total ?? 0,
+          maximum: r.maximumMarks ?? r.maximum ?? 500,
+          percentage: Number(r.percentage ?? (r.maximumMarks ? (r.totalMarks / r.maximumMarks) * 100 : 0)),
+          grade: r.grade || "—",
+          result: resStr,
+          rank: isPass ? (r.rank ?? r.groupRank ?? passSeq) : null,
+          subjects: r.subjects || []
+        };
       });
+    } else {
+      let passSeq = 0;
+      rows = [...allCurrentStudents]
+        .sort((a, b) => (Number(b.total) || 0) - (Number(a.total) || 0))
+        .map((r) => {
+          const isPass = String(r.result || "PASS").toUpperCase() === "PASS";
+          return { ...r, rank: isPass ? ++passSeq : null };
+        });
     }
 
     if (rankFilter === "pass") {
@@ -3097,9 +3106,10 @@ export default function ResultsManagementView({
       "Result",
     ];
 
-    const dataRows = sorted.map((item, idx) => {
-      const rawRank = item.rank || item.sectionRank || item.groupRank || idx + 1;
-      const rankStr = String(rawRank).startsWith("#") ? String(rawRank) : `#${rawRank}`;
+    const dataRows = sorted.map((item) => {
+      const isFail = String(item.result || "").toUpperCase() === "FAIL";
+      const rawRank = isFail ? null : (item.rank || item.sectionRank || item.groupRank || null);
+      const rankStr = rawRank ? (String(rawRank).startsWith("#") ? String(rawRank) : `#${rawRank}`) : "—";
       const rawPct =
         item.percentage != null
           ? item.percentage
@@ -4468,7 +4478,7 @@ function SectionStudentsView({
                         {item.result}
                       </span>
                     </td>
-                    <td className="cms-text-center">#{item.sectionRank}</td>
+                    <td className="cms-text-center">{item.sectionRank ? `#${item.sectionRank}` : "—"}</td>
                     <td className="cms-text-center">
                       <Badge value={item.publicationStatus || section.resultStatus} />
                     </td>
@@ -4587,7 +4597,7 @@ function RankListView({
                 rows.map((item) => (
                   <tr key={item.studentId}>
                     <td className="cms-font-semibold" style={{ color: item.rank <= 3 ? "var(--cms-primary)" : "inherit" }}>
-                      #{item.rank}
+                      {item.rank ? `#${item.rank}` : "—"}
                     </td>
                     <td>{item.examinationName}</td>
                     <td>{item.rollNo}</td>
@@ -5077,7 +5087,7 @@ function RankPreviewModal({ rows, examName, onClose, onDownload }) {
               <tbody>
                 {pagedRows.map((item) => (
                   <tr key={item.studentId}>
-                    <td className="cms-font-semibold">#{item.rank}</td>
+                    <td className="cms-font-semibold">{item.rank ? `#${item.rank}` : "—"}</td>
                     <td>{item.rollNo}</td>
                     <td>{item.studentName}</td>
                     <td>{item.sectionName}</td>
