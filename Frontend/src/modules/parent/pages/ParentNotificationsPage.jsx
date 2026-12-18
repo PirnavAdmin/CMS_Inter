@@ -3,14 +3,13 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Bell, CheckCheck, ChevronRight, Eye, Filter } from "lucide-react";
 import ParentLayout from "../components/ParentLayout.jsx";
 import { useParentPortal } from "../context/ParentPortalContext.jsx";
-import { getStoredNotifications, saveStoredNotifications } from "../parentData.js";
 import { Modal } from "@/shared/components/Ui.jsx";
 import "../ParentDashboard.css";
 
 export default function ParentNotificationsPage() {
   const { availableChildren } = useParentPortal();
   const navigate = useNavigate();
-  const [notifs, setNotifs] = useState(getStoredNotifications());
+  const [notifs, setNotifs] = useState([]);
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get("tab") || "all";
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -46,13 +45,11 @@ export default function ParentNotificationsPage() {
   const handleMarkAllRead = () => {
     const updated = notifs.map((n) => (parentNotifs.some((pn) => pn.id === n.id) ? { ...n, read: true } : n));
     setNotifs(updated);
-    saveStoredNotifications(updated);
   };
 
   const handleOpenDetail = (notif) => {
     const updated = notifs.map((n) => (n.id === notif.id ? { ...n, read: true } : n));
     setNotifs(updated);
-    saveStoredNotifications(updated);
     setSelectedNotifModal(notif);
   };
 

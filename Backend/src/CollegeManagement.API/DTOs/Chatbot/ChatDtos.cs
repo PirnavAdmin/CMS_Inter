@@ -47,6 +47,7 @@ public class ChatPageContextDto
     public string? CampusName { get; set; }
     public int? AcademicYearId { get; set; }
     public string? AcademicYearName { get; set; }
+    public int? BoardId { get; set; }
     public string? BoardName { get; set; }
     [MaxLength(4000)]
     public string? ScreenSummary { get; set; }

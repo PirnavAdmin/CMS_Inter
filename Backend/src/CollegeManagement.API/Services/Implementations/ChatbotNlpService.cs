@@ -35,6 +35,7 @@ public class ChatbotNlpService : IChatbotNlpService
         ["examinaton"] = "examination",
         ["exmination"] = "examination",
         ["timtable"] = "timetable",
+        ["timetabl"] = "timetable",
         ["timebable"] = "timetable",
         ["schedul"] = "schedule",
         ["chemestry"] = "chemistry",
@@ -71,7 +72,8 @@ public class ChatbotNlpService : IChatbotNlpService
         "leav", "holiday", "calendar", "notic", "announc", "student", "staff",
         "faculti", "teacher", "principal", "admin", "parent", "ward", "admiss",
         "promot", "certif", "reimburs", "defaulter", "absent", "punch", "export",
-        "depart", "section", "subject", "cours", "board", "audit", "role", "permiss"
+        "depart", "section", "subject", "cours", "board", "audit", "role", "permiss",
+        "admit", "admiss", "percent", "percentag", "overal", "statist", "month", "detail"
     };
 
     private static readonly HashSet<string> AcademicVocabulary = new(StringComparer.Ordinal)
@@ -135,13 +137,14 @@ public class ChatbotNlpService : IChatbotNlpService
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     private static readonly Regex FollowUpCueRegex = new(
-        @"\b(in\s+detail|more\s+detail|elaborate|give\s+example|examples|simplify|step\s+by\s+step|continue|tell\s+me\s+more|in\s+short|clarify|why|how)\b",
+        @"\b(in\s+detail|more\s+detail|elaborate|give\s+example|examples|simplify|step\s+by\s+step|continue|tell\s+me\s+more|in\s+short|clarify|why|how|last\s+month|previous\s+month|this\s+month|next\s+month|last\s+week|this\s+week|what\s+about)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public string NormalizeSpelling(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return string.Empty;
-        var tokens = Regex.Split(text.Trim(), @"(\W+)");
+        var collapsed = Regex.Replace(text.Trim(), @"\btime[\s-]+table\b", "timetable", RegexOptions.IgnoreCase);
+        var tokens = Regex.Split(collapsed, @"(\W+)");
         for (int i = 0; i < tokens.Length; i++)
         {
             if (SpellingCorrections.TryGetValue(tokens[i], out var corrected))
@@ -271,6 +274,23 @@ public class ChatbotNlpService : IChatbotNlpService
             "Routed via NLP context analysis.");
     }
 
+    private static readonly Dictionary<string, string[]> RouteKeywordBoosts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["timetable"] = new[] { "timetable", "time table", "schedule", "classes", "periods" },
+        ["profile"] = new[] { "review", "preview", "onboarding", "submit", "personal", "bank", "address", "experience", "document", "documents", "account" },
+        ["question-papers"] = new[] { "question", "paper", "papers", "pyq", "model paper" },
+        ["reimbursements"] = new[] { "reimbursement", "expense", "expenses", "claim", "claims", "bill", "bills" },
+        ["my-attendance"] = new[] { "biometric", "punch", "checkin", "logs", "self attendance" },
+        ["holidays"] = new[] { "holiday", "holidays", "vacation", "vacations", "festival" },
+        ["payslips"] = new[] { "salary", "payslip", "payslips", "ctc", "earnings" },
+        ["exam-duties"] = new[] { "duty", "duties", "invigilation", "invigilator" },
+        ["canteen"] = new[] { "food", "menu", "cafeteria", "snacks", "lunch" },
+        ["settings"] = new[] { "setting", "settings", "password", "theme", "preferences" },
+        ["number-series"] = new[] { "series", "numbering", "code" },
+        ["enquiries"] = new[] { "enquiry", "enquiries", "lead", "leads", "demo" },
+        ["landing-config"] = new[] { "landing", "website", "cms" },
+    };
+
     public (string Route, string Label)? FindBestMatchingRoute(
         string message,
         IReadOnlyDictionary<string, string> allowedRoutes)
@@ -307,6 +327,20 @@ public class ChatbotNlpService : IChatbotNlpService
                 {
                     score += lw is "dashboard" or "management" ? 1.0 : 3.5;
                     matchedDistinctWords++;
+                }
+            }
+
+            foreach (var (segment, synonyms) in RouteKeywordBoosts)
+            {
+                if (!route.Contains(segment, StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (var syn in synonyms)
+                {
+                    if (rawWords.Contains(syn) || (syn.Contains(' ') && normalized.Contains(syn, StringComparison.Ordinal)))
+                    {
+                        score += 3.0;
+                        matchedDistinctWords++;
+                        break;
+                    }
                 }
             }
 

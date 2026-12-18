@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using CollegeManagement.API.Services.Interfaces;
 using CollegeManagement.API.Settings;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 
 namespace CollegeManagement.API.Services.Implementations;
@@ -13,6 +14,7 @@ public class WebSearchService : IWebSearchService
 {
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ChatbotSettings _settings;
+    private readonly IMemoryCache _memoryCache;
     private readonly ILogger<WebSearchService> _logger;
 
     private static readonly Regex HtmlTagRegex = new("<[^>]+>", RegexOptions.Compiled);
@@ -22,10 +24,12 @@ public class WebSearchService : IWebSearchService
     public WebSearchService(
         IHttpClientFactory httpClientFactory,
         IOptions<ChatbotSettings> settings,
+        IMemoryCache memoryCache,
         ILogger<WebSearchService> logger)
     {
         _httpClientFactory = httpClientFactory;
         _settings = settings.Value;
+        _memoryCache = memoryCache;
         _logger = logger;
     }
 
@@ -58,23 +62,35 @@ public class WebSearchService : IWebSearchService
             return new WebSearchOutcome(true, false, provider, new List<WebSearchResultItem>(), "Search query cannot be empty.");
         }
 
+        var cacheKey = $"cms:websearch:{provider}:{newsOnly}:{cleanedQuery.ToLowerInvariant()}";
+        if (_memoryCache.TryGetValue(cacheKey, out WebSearchOutcome? cachedOutcome) && cachedOutcome != null)
+        {
+            return cachedOutcome;
+        }
+
         var timeoutSec = Math.Clamp(_settings.WebSearchTimeoutSeconds, 3, 25);
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(TimeSpan.FromSeconds(timeoutSec));
 
         try
         {
+            WebSearchOutcome outcome;
             if (HasPaidSearchKey())
             {
-                if (provider.Equals("Brave", StringComparison.OrdinalIgnoreCase))
-                {
-                    return await SearchBraveAsync(cleanedQuery, newsOnly, cts.Token);
-                }
-
-                return await SearchTavilyAsync(cleanedQuery, newsOnly, cts.Token);
+                outcome = provider.Equals("Brave", StringComparison.OrdinalIgnoreCase)
+                    ? await SearchBraveAsync(cleanedQuery, newsOnly, cts.Token)
+                    : await SearchTavilyAsync(cleanedQuery, newsOnly, cts.Token);
+            }
+            else
+            {
+                outcome = await SearchDuckDuckGoAsync(cleanedQuery, newsOnly, cts.Token);
             }
 
-            return await SearchDuckDuckGoAsync(cleanedQuery, newsOnly, cts.Token);
+            if (outcome.Success && outcome.Results.Count > 0)
+            {
+                _memoryCache.Set(cacheKey, outcome, TimeSpan.FromMinutes(3));
+            }
+            return outcome;
         }
         catch (Exception ex)
         {
@@ -85,7 +101,7 @@ public class WebSearchService : IWebSearchService
 
     private async Task<WebSearchOutcome> SearchDuckDuckGoAsync(string query, bool newsOnly, CancellationToken ct)
     {
-        var client = _httpClientFactory.CreateClient();
+        var client = _httpClientFactory.CreateClient("WebSearchClient");
         var maxResults = Math.Clamp(_settings.MaxSearchResults, 1, 8);
         var effectiveQuery = newsOnly ? $"{query} latest news" : query;
         var url = $"https://html.duckduckgo.com/html/?q={Uri.EscapeDataString(effectiveQuery)}";
@@ -194,7 +210,7 @@ public class WebSearchService : IWebSearchService
 
     private async Task<WebSearchOutcome> SearchTavilyAsync(string query, bool newsOnly, CancellationToken ct)
     {
-        var client = _httpClientFactory.CreateClient();
+        var client = _httpClientFactory.CreateClient("WebSearchClient");
         var maxResults = Math.Clamp(_settings.MaxSearchResults, 1, 8);
         var payload = new
         {
@@ -242,7 +258,7 @@ public class WebSearchService : IWebSearchService
 
     private async Task<WebSearchOutcome> SearchBraveAsync(string query, bool newsOnly, CancellationToken ct)
     {
-        var client = _httpClientFactory.CreateClient();
+        var client = _httpClientFactory.CreateClient("WebSearchClient");
         var maxResults = Math.Clamp(_settings.MaxSearchResults, 1, 8);
         var endpoint = newsOnly
             ? $"https://api.search.brave.com/res/v1/news/search?q={Uri.EscapeDataString(query)}&count={maxResults}"
@@ -314,9 +330,9 @@ public class WebSearchService : IWebSearchService
                 }
             }
 
-            var client = _httpClientFactory.CreateClient();
+            var client = _httpClientFactory.CreateClient("WebSearchClient");
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            cts.CancelAfter(TimeSpan.FromSeconds(8));
+            cts.CancelAfter(TimeSpan.FromSeconds(4));
             using var req = new HttpRequestMessage(HttpMethod.Get, uri);
             req.Headers.UserAgent.ParseAdd("CMSCentralAssistant/1.0");
 

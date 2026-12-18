@@ -17,9 +17,9 @@ import {
   getExaminationSchedules,
   getSubjectsByGroup,
   resolveStudentPhotoUrl,
+  isPlaceholderStudentPhoto,
 } from "@/api/parentApi.js";
 import api from "@/api/axios.js";
-import { getLoggedInParent } from "../parentData.js";
 import holidayApi from "@/api/holidayApi.js";
 
 
@@ -370,7 +370,7 @@ export const transformStudentData = (raw, feeData, attendanceData, currentAcadem
   const initials = parts.length >= 2
     ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
     : (parts.length === 1 ? parts[0].charAt(0).toUpperCase() : "");
-  const isPlaceholderPhoto = !src.photo && !src.photoUrl && !src.avatar || String(src.photo || src.photoUrl || src.avatar).includes("4675fbcbaa014725ac946bad5121f55b.png");
+  const isPlaceholderPhoto = isPlaceholderStudentPhoto(src.photo || src.photoUrl || src.avatar);
   const avatarBg = String(id) === "863" ? "10B981" : "0D8ABC";
   const cleanInitials = initials || (String(id) === "863" ? "NK" : "NI");
   const avatar = (!isPlaceholderPhoto && resolveStudentPhotoUrl(src.photo || src.photoUrl || src.avatar)) || `https://ui-avatars.com/api/?name=${encodeURIComponent(cleanInitials || name)}&background=${avatarBg}&color=fff&size=128`;
@@ -936,7 +936,7 @@ export function ParentPortalProvider({ children }) {
             const initials = parts.length >= 2
               ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
               : (parts.length === 1 ? parts[0].slice(0, 2).toUpperCase() : "");
-            const isPlaceholderPhoto = !photoUrl || String(photoUrl).includes("4675fbcbaa014725ac946bad5121f55b.png");
+            const isPlaceholderPhoto = isPlaceholderStudentPhoto(photoUrl);
             const resolvedPhoto = !isPlaceholderPhoto ? resolveStudentPhotoUrl(photoUrl) : "";
             const avatarBg = "10B981";
             const defaultAvatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(initials || studentName)}&background=${avatarBg}&color=fff&size=128`;
@@ -1336,34 +1336,33 @@ export function ParentPortalProvider({ children }) {
 
   // Dynamic Parent Profile derived from student record & auth user
   const parentUser = useMemo(() => {
-    const loggedParent = getLoggedInParent();
     const raw = detailedStudentMap[activeChildId];
-    const name = raw?.fatherName || raw?.guardianName || raw?.motherName || loggedParent?.name || authUser?.name || "Parent / Guardian";
-    const relation = raw?.fatherName ? "Father" : (raw?.motherName ? "Mother" : (loggedParent?.relation || "Father"));
-    const mobile = raw?.fatherMobile || raw?.guardianMobile || raw?.motherMobile || loggedParent?.mobile || authUser?.phone || authUser?.mobile || "—";
-    const altMobile = raw?.motherMobile || raw?.guardianMobile || loggedParent?.altMobile || "—";
-    const email = raw?.parentGuardianEmail || loggedParent?.email || authUser?.email || "—";
-    const altEmail = raw?.email || loggedParent?.altEmail || "—";
-    const address = raw?.address || loggedParent?.address || [raw?.city, raw?.district, raw?.state, raw?.pincode].filter(Boolean).join(", ") || "—";
-    const aadhaarMasked = raw?.aadhaarNumber ? `XXXX-XXXX-${raw.aadhaarNumber.slice(-4)}` : (loggedParent?.aadhaarMasked || "XXXX-XXXX-8921");
-    const emergencyContact = raw?.guardianMobile || raw?.fatherMobile || loggedParent?.emergencyContact || mobile;
+    const name = raw?.fatherName || raw?.guardianName || raw?.motherName || authUser?.name || "Parent / Guardian";
+    const relation = raw?.fatherName ? "Father" : (raw?.motherName ? "Mother" : "Guardian");
+    const mobile = raw?.fatherMobile || raw?.guardianMobile || raw?.motherMobile || authUser?.phone || authUser?.mobile || "—";
+    const altMobile = raw?.motherMobile || raw?.guardianMobile || "—";
+    const email = raw?.parentGuardianEmail || authUser?.email || "—";
+    const altEmail = raw?.email || "—";
+    const address = raw?.address || [raw?.city, raw?.district, raw?.state, raw?.pincode].filter(Boolean).join(", ") || "—";
+    const aadhaarMasked = raw?.aadhaarNumber ? `XXXX-XXXX-${raw.aadhaarNumber.slice(-4)}` : "—";
+    const emergencyContact = raw?.guardianMobile || raw?.fatherMobile || mobile;
 
     return {
-      id: String(loggedParent?.id || authUser?.id || "parent-user"),
+      id: String(authUser?.id || ""),
       name,
       relation,
       email,
       altEmail,
       mobile,
       altMobile,
-      occupation: raw?.fatherOccupation || loggedParent?.occupation || "Business / Professional",
-      company: loggedParent?.company || "Private Organization",
-      motherName: raw?.motherName || loggedParent?.motherName || "—",
-      motherOccupation: raw?.motherOccupation || loggedParent?.motherOccupation || "—",
-      motherMobile: raw?.motherMobile || loggedParent?.motherMobile || "—",
+      occupation: raw?.fatherOccupation || "—",
+      company: "—",
+      motherName: raw?.motherName || "—",
+      motherOccupation: raw?.motherOccupation || "—",
+      motherMobile: raw?.motherMobile || "—",
       address,
       emergencyContact,
-      bloodGroup: raw?.bloodGroup || loggedParent?.bloodGroup || "O+",
+      bloodGroup: raw?.bloodGroup || "—",
       aadhaarMasked,
     };
   }, [detailedStudentMap, activeChildId, authUser]);

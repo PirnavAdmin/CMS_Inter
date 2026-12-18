@@ -9,6 +9,7 @@ export default function NonTeachingAcademicCalendar() {
   return (
     <ReadOnlyAcademicCalendar
       audienceGroup="staff"
+      staffTypeGroup="non-teaching"
       scope={scope}
       contextLabel={contextLabel}
       subtitle="View published campus events, staff schedules, and institutional holidays."

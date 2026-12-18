@@ -2583,7 +2583,9 @@ private static void ConfigureVehicleMaintenance(ModelBuilder modelBuilder)
 
             foreach (var entry in ChangeTracker.Entries())
             {
-                if (entry.Entity is AuditLog || entry.Entity is AttendanceAuditHistory || entry.State == EntityState.Detached || entry.State == EntityState.Unchanged)
+                if (entry.Entity is AuditLog || entry.Entity is AttendanceAuditHistory ||
+                    entry.Entity is ChatSession || entry.Entity is ChatMessage ||
+                    entry.State == EntityState.Detached || entry.State == EntityState.Unchanged)
                     continue;
 
                 var entityName = entry.Entity.GetType().Name;

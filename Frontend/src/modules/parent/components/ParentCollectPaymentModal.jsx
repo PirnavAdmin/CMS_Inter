@@ -25,7 +25,6 @@ import { validatePaymentProof } from "@/modules/admin/AdminFees/services/payment
 import apiClient from "@/api/axios.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
 import { useParentPortal } from "../context/ParentPortalContext.jsx";
-import { getStoredFeeRecords, saveStoredFeeRecords } from "../parentData.js";
 import { formatCurrency, todayISO, COLLEGE_NAME } from "@/data/feeManagementData.js";
 import { printReceiptElement } from "../utils/printReceipt.js";
 import PdfBrandingHeader from "@/components/common/PdfBrandingHeader.jsx";
@@ -92,15 +91,13 @@ export default function ParentCollectPaymentModal({
     if (String(activeChildId) === currentChildId && contextChildFee && contextChildFee.total !== undefined) {
       return contextChildFee;
     }
-    const allRecords = getStoredFeeRecords();
     return (
-      allRecords[currentChildId] ||
       activeChild?.fees || {
-        total: 70000,
+        total: 0,
         paid: 0,
-        pending: 70000,
-        status: "Due",
-        dueDate: "13 Dec 2026",
+        pending: 0,
+        status: "—",
+        dueDate: "—",
         breakdown: [],
         schedules: [],
         receipts: [],
@@ -357,39 +354,11 @@ export default function ParentCollectPaymentModal({
         status: "Success",
       };
 
-      const allRecords = getStoredFeeRecords();
-      const studentRec = allRecords[currentChildId] || {
-        total: Number(rawFee.total || 70000),
-        paid: Number(rawFee.paid || 0),
-        pending: balance,
-        status: "Due",
-        dueDate: "13 Dec 2026",
-        breakdown: [],
-        receipts: [],
-      };
-
-      const updatedPaid = Number(studentRec.paid || 0) + payAmount;
-      const updatedPending = Math.max(0, Number(studentRec.total || 70000) - updatedPaid);
-      const updatedStatus = updatedPending === 0 ? "Paid" : "Partial";
-
-      const updatedStudentRec = {
-        ...studentRec,
-        paid: updatedPaid,
-        pending: updatedPending,
-        status: updatedStatus,
-        receipts: [newReceipt, ...(studentRec.receipts || [])],
-      };
-
-      saveStoredFeeRecords({
-        ...allRecords,
-        [currentChildId]: updatedStudentRec,
-      });
-
       refreshActiveChild?.();
       onPaymentSuccess?.(newReceipt);
       setOfficialReceipt(newReceipt);
     },
-    [amount, balance, mode, activeChild, currentChildId, rawFee, refreshActiveChild, onPaymentSuccess]
+    [amount, mode, activeChild, refreshActiveChild, onPaymentSuccess]
   );
 
   // 1. Dynamic UPI QR Order Generation
@@ -759,16 +728,6 @@ export default function ParentCollectPaymentModal({
       fileName: proofFile.name,
       submittedAt: new Date().toISOString(),
     };
-
-    const allRecords = getStoredFeeRecords();
-    const studentRec = allRecords[currentChildId] || rawFee;
-    saveStoredFeeRecords({
-      ...allRecords,
-      [currentChildId]: {
-        ...studentRec,
-        receipts: [newPendingReceipt, ...(studentRec.receipts || [])],
-      },
-    });
 
     refreshActiveChild?.();
     setSubmissionSuccessData({

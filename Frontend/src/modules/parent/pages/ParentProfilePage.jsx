@@ -2,13 +2,12 @@ import { useState, useEffect } from "react";
 import { User, Phone, Mail, MapPin, Edit3, Shield, Users, CheckCircle2 } from "lucide-react";
 import ParentLayout from "../components/ParentLayout.jsx";
 import { useParentPortal } from "../context/ParentPortalContext.jsx";
-import { getStoredParentProfile, saveStoredParentProfile } from "../parentData.js";
 import { Modal, Toast } from "@/shared/components/Ui.jsx";
 import "../ParentDashboard.css";
 
 export default function ParentProfilePage() {
   const { parentUser, availableChildren, loading } = useParentPortal();
-  const [profile, setProfile] = useState(() => parentUser || getStoredParentProfile(parentUser?.id));
+  const [profile, setProfile] = useState(() => parentUser || {});
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [mobileInput, setMobileInput] = useState(parentUser?.mobile || "");
   const [emailInput, setEmailInput] = useState(parentUser?.email || "");
@@ -43,7 +42,6 @@ export default function ParentProfilePage() {
       address: addressInput.trim(),
     };
     setProfile(updated);
-    saveStoredParentProfile(updated, parentUser?.id);
     setEditModalOpen(false);
     setToastMessage("Parent contact details updated successfully!");
   };
