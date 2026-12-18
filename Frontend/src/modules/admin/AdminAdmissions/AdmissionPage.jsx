@@ -1587,25 +1587,54 @@ const readAdmissionFeeItems = (item, feeStructureId) => getNestedRows(
   { feeStructureId },
 )).filter(Boolean);
 
-const readAdmissionInstallments = (item) => getNestedRows(
-  item,
-  "installments",
-  "Installments",
-  "schedules",
-  "Schedules",
-  "scheduledFees",
-  "ScheduledFees",
-  "courseSchedules",
-  "CourseSchedules",
-  "feeSchedules",
-  "FeeSchedules",
-  "paymentSchedules",
-  "PaymentSchedules",
-).map((row, index) => ({
-  no: readNumber(row, "no", "No", "installmentNo", "InstallmentNo", "scheduleNo", "ScheduleNo") ?? index + 1,
-  amount: readNumber(row, "amount", "Amount", "installmentAmount", "InstallmentAmount", "scheduledAmount", "ScheduledAmount", "dueAmount", "DueAmount", "payable", "Payable") ?? 0,
-  dueDate: readText(row, "dueDate", "DueDate", "date", "Date").slice(0, 10),
-}));
+const readAdmissionInstallments = (item) => {
+  const collectionKeys = [
+    "installments", "Installments", "feeInstallments", "FeeInstallments",
+    "studentFeeInstallments", "StudentFeeInstallments", "schedules", "Schedules",
+    "scheduledFees", "ScheduledFees", "courseSchedules", "CourseSchedules",
+    "feeSchedules", "FeeSchedules", "paymentSchedules", "PaymentSchedules",
+  ];
+  const normalizeRows = (rows) => rows.map((row, index) => ({
+    no: readNumber(row, "no", "No", "installmentNo", "InstallmentNo", "installmentNumber", "InstallmentNumber", "scheduleNo", "ScheduleNo") ?? index + 1,
+    amount: readNumber(row, "amount", "Amount", "installmentAmount", "InstallmentAmount", "scheduledAmount", "ScheduledAmount", "dueAmount", "DueAmount", "payable", "Payable") ?? 0,
+    paidAmount: readNumber(row, "paidAmount", "PaidAmount", "amountPaid", "AmountPaid", "paid", "Paid") ?? 0,
+    balanceAmount: readNumber(row, "balanceAmount", "BalanceAmount", "remainingAmount", "RemainingAmount") ?? null,
+    status: readText(row, "status", "Status", "paymentStatus", "PaymentStatus"),
+    dueDate: readText(row, "dueDate", "DueDate", "date", "Date").slice(0, 10),
+  }));
+  const directRows = getNestedRows(item, ...collectionKeys);
+  if (directRows.length) return normalizeRows(directRows);
+
+  // Fee details can wrap their installments under paymentPlan/data/values objects.
+  // Find the API's installment records by their identifying fields when the list
+  // is nested under a response property the direct aliases do not cover.
+  const visited = new Set();
+  const findRows = (value) => {
+    if (!value || typeof value !== "object" || visited.has(value)) return [];
+    visited.add(value);
+    if (Array.isArray(value)) {
+      const markedRows = value.filter((row) => row && typeof row === "object" && (
+        read(row, "feeInstallmentId", "FeeInstallmentId", "installmentNumber", "InstallmentNumber", "feeSchedule", "FeeSchedule") !== undefined
+      ));
+      if (markedRows.length) return markedRows;
+      for (const child of value) {
+        const found = findRows(child);
+        if (found.length) return found;
+      }
+      return [];
+    }
+    for (const key of collectionKeys) {
+      const rows = getNestedRows(value, key);
+      if (rows.length) return rows;
+    }
+    for (const child of Object.values(value)) {
+      const found = findRows(child);
+      if (found.length) return found;
+    }
+    return [];
+  };
+  return normalizeRows(findRows(item));
+};
 
 const persistedFeeSources = (payload) => {
   const root = getObject(payload);
@@ -2094,12 +2123,34 @@ const deriveAdmissionFee = (values) => {
     schedule: schedule.map((row, index) => ({
       ...row,
       no: row.no ?? index + 1,
-      paidAmount: 0,
+      paidAmount: Number(row.paidAmount ?? row.paid ?? 0),
     })),
     courseSchedules: schedule.map((row, index) => ({
       ...row,
       no: row.no ?? index + 1,
-      paidAmount: 0,
+      paidAmount: Number(row.paidAmount ?? row.paid ?? 0),
+    })),
+  };
+};
+
+// Repair stale, unpaid schedules in the frontend form so the installments always
+// add up to the discounted course fee (admission and optional fees are separate).
+const reconcileUnpaidCourseSchedule = (values) => {
+  if (values.paymentPlan !== "Installment Payment" || !Array.isArray(values.installments) || !values.installments.length) return values;
+  const schedule = values.installments;
+  const hasPayments = schedule.some((row) => Number(row.paidAmount ?? row.paid ?? 0) > 0 || String(row.status || "").toLowerCase() === "paid");
+  if (hasPayments) return values;
+
+  const courseFeePayable = deriveAdmissionFee(values).courseFeePayable;
+  const corrected = buildInstallmentSchedule(courseFeePayable, schedule.length, schedule[0]?.dueDate || values.admissionDate || todayISO());
+  return {
+    ...values,
+    installmentCount: schedule.length,
+    installments: schedule.map((row, index) => ({
+      ...row,
+      no: row.no ?? index + 1,
+      amount: corrected[index].amount,
+      dueDate: row.dueDate || corrected[index].dueDate,
     })),
   };
 };
@@ -2951,7 +3002,15 @@ function ConcessionPanel({ fee, values, errors, onChange, scholarships, readOnly
 function InstallmentScheduleTable({ schedule, editable, onChange }) {
   return (
     <div className="cms-fee-scroll">
-      <table className="cms-fee-table">
+      <table className="cms-fee-table cms-fee-installment-table">
+        <colgroup>
+          <col style={{ width: "24%" }} />
+          <col style={{ width: "14%" }} />
+          <col style={{ width: "16%" }} />
+          <col style={{ width: "16%" }} />
+          <col style={{ width: "14%" }} />
+          <col style={{ width: "16%" }} />
+        </colgroup>
         <thead>
           <tr>
             <th>Course Fee Schedule</th>
@@ -2992,8 +3051,8 @@ function InstallmentScheduleTable({ schedule, editable, onChange }) {
               <td className="num">{formatCurrency(row.paidAmount || 0)}</td>
               <td className="num">{formatCurrency(Math.max(Number(row.amount || 0) - Number(row.paidAmount || 0), 0))}</td>
               <td>
-                <span className={`cms-badge ${row.paidAmount ? "cms-badge-active" : "cms-badge-warn"}`}>
-                  {row.paidAmount ? "Paid" : "Pending"}
+                <span className={`cms-badge ${String(row.status || "").toLowerCase() === "paid" || row.paidAmount ? "cms-badge-active" : "cms-badge-warn"}`}>
+                  {String(row.status || "").trim() || (row.paidAmount ? "Paid" : "Pending")}
                 </span>
               </td>
             </tr>
@@ -3114,8 +3173,14 @@ function FeeStep({ context, fee, values, errors, onChange, onInstallmentChange, 
 
 function FeePreview({ fee, values }) {
   const persistedFee = readPersistedFeeSummary(values.persistedFeeDetails, fee);
+  const persistedSchedule = readPersistedFeeState(values.persistedFeeDetails, values).installments;
+  const previewSchedule = persistedSchedule.length ? persistedSchedule : fee.courseSchedules;
+  const futureScheduleBalance = previewSchedule.reduce((sum, row) => (
+    sum + Math.max(Number(row.amount || 0) - Number(row.paidAmount || 0), 0)
+  ), 0);
   const previewPaymentPlan = persistedFee.paymentPlan || values.paymentPlan;
   const previewCourseFeePayable = Math.max(Number(persistedFee.courseFee || 0) - Number(persistedFee.concessionAmount || 0), 0);
+  const previewRemainingBalance = Math.max(Number(fee.totalCommitment || persistedFee.totalPayable || 0) - Number(persistedFee.amountPaid || 0), 0);
   return (
     <div className="cms-fee-preview">
       <div className="cms-fee-kv-grid">
@@ -3128,14 +3193,14 @@ function FeePreview({ fee, values }) {
         <div><span>Facility Fees</span><strong>{formatCurrency(fee.facilityFeesTotal)}</strong></div>
         <div><span>Payment Plan</span><strong>{previewPaymentPlan ? paymentPlanLabel(previewPaymentPlan) : "Not selected"}</strong></div>
         <div><span>Amount Paid Now</span><strong>{formatCurrency(persistedFee.amountPaid)}</strong></div>
-        <div><span>Future Course Schedules</span><strong>{formatCurrency(fee.courseScheduleBalance)}</strong></div>
-        <div><span>Remaining Balance</span><strong>{formatCurrency(persistedFee.remainingBalance)}</strong></div>
+        <div><span>Future Course Schedules</span><strong>{formatCurrency(futureScheduleBalance || fee.courseScheduleBalance)}</strong></div>
+        <div><span>Remaining Balance</span><strong>{formatCurrency(previewRemainingBalance)}</strong></div>
       </div>
       {fee.selectedFeeItems.length ? (
         <div className="cms-fee-preview-schedule">
           <h4>Selected Fee Items</h4>
           <div className="cms-fee-scroll">
-            <table className="cms-fee-table">
+            <table className="cms-fee-table cms-fee-preview-items">
               <thead>
                 <tr><th>Fee Type</th><th className="num">Amount</th></tr>
               </thead>
@@ -3173,10 +3238,10 @@ function FeePreview({ fee, values }) {
           </div>
         </div>
       ) : null}
-      {values.paymentPlan === "Installment Payment" && fee.courseSchedules.length ? (
+      {previewPaymentPlan === "Installment Payment" && previewSchedule.length ? (
         <div className="cms-fee-preview-schedule">
           <h4>Course Fee Schedule</h4>
-          <InstallmentScheduleTable schedule={fee.courseSchedules} editable={false} onChange={() => { }} />
+          <InstallmentScheduleTable schedule={previewSchedule} editable={false} onChange={() => { }} />
         </div>
       ) : null}
     </div>
@@ -4309,24 +4374,37 @@ export default function AdmissionPage() {
 
   // Keeps an explicitly selected installment schedule aligned with the course fee.
   useEffect(() => {
-    if (editingAdmissionId) return;
-    if (!feeStructureId || !feeItems?.length) return;
+    if (!feeItems?.length) return;
+    if (paymentPlan !== "Installment Payment") return;
+    const schedule = Array.isArray(values.installments) ? values.installments : [];
+    const hasPayments = schedule.some((row) => Number(row.paidAmount ?? row.paid ?? 0) > 0 || String(row.status || "").toLowerCase() === "paid");
+    if (hasPayments) return;
+    const courseFeePayable = deriveAdmissionFee(values).courseFeePayable;
+    const count = Number(installmentCount) || schedule.length || DEFAULT_INSTALLMENT_COUNT;
+    const scheduleTotal = schedule.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+    const needsReconciliation = schedule.length !== count
+      || scheduleTotal !== courseFeePayable
+      || schedule.some((row) => Number(row.amount || 0) <= 0);
+    if (!needsReconciliation) return;
+
     setValues((current) => {
-      const courseFeePayable = deriveAdmissionFee(current).courseFeePayable;
-      const next = { ...current };
-      let changed = false;
-      if (next.paymentPlan === "Installment Payment") {
-        const count = Number(next.installmentCount) || DEFAULT_INSTALLMENT_COUNT;
-        const schedule = Array.isArray(next.installments) ? next.installments : [];
-        const scheduleTotal = schedule.reduce((sum, row) => sum + Number(row.amount || 0), 0);
-        if (schedule.length !== count || scheduleTotal !== courseFeePayable) {
-          next.installmentCount = count;
-          next.installments = buildInstallmentSchedule(courseFeePayable, count, next.admissionDate || todayISO());
-          changed = true;
-        }
-      }
-      return changed ? next : current;
+      if (current.paymentPlan !== "Installment Payment") return current;
+      const latestSchedule = Array.isArray(current.installments) ? current.installments : [];
+      if (latestSchedule.some((row) => Number(row.paidAmount ?? row.paid ?? 0) > 0 || String(row.status || "").toLowerCase() === "paid")) return current;
+      const latestFee = deriveAdmissionFee(current).courseFeePayable;
+      const latestCount = Number(current.installmentCount) || latestSchedule.length || DEFAULT_INSTALLMENT_COUNT;
+      const latestTotal = latestSchedule.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+      if (latestSchedule.length === latestCount && latestTotal === latestFee && latestSchedule.every((row) => Number(row.amount || 0) > 0)) return current;
+      const nextRows = buildInstallmentSchedule(latestFee, latestCount, current.admissionDate || todayISO());
+      return {
+        ...current,
+        installmentCount: latestCount,
+        installments: latestSchedule.length === latestCount
+          ? latestSchedule.map((row, index) => ({ ...row, amount: nextRows[index].amount, dueDate: row.dueDate || nextRows[index].dueDate }))
+          : nextRows,
+      };
     });
+    setErrors((current) => current.installments ? { ...current, installments: undefined } : current);
   }, [admissionDate, editingAdmissionId, feeItems, feeStructureId, installmentCount, paymentPlan]);
 
   useEffect(() => {
@@ -5465,7 +5543,7 @@ export default function AdmissionPage() {
     committedAdmissionRef.current = admissionId
       ? { admissionId: String(admissionId), admissionNo: formValues.admissionNo || "" }
       : null;
-    const formValuesWithDefaults = applyNewAdmissionAcademicDefaults(formValues);
+    const formValuesWithDefaults = reconcileUnpaidCourseSchedule(applyNewAdmissionAcademicDefaults(formValues));
     setValues(admissionId ? formValuesWithDefaults : newAdmissionValues(formValuesWithDefaults));
     const hasPersistedSelection = Array.isArray(selection);
     setFeeSelection(hasPersistedSelection ? selection : []);
