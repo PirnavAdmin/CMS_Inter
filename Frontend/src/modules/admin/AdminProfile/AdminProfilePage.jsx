@@ -19,6 +19,7 @@ import { getAuthUser, getAuthToken } from "@/modules/auth/authStorage.js";
 import apiClient from "@/api/axios.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
 import { env } from "@/config/env.js";
+import { isValidEmailAddress, normalizeEmailAddress } from "@/utils/emailValidation.js";
 import "./AdminProfilePage.css";
 
 const CAMPUS_OPTIONS = [
@@ -165,6 +166,11 @@ export default function AdminProfilePage() {
       return;
     }
 
+    if (!isValidEmailAddress(email)) {
+      setBasicError("Please enter a valid email address.");
+      return;
+    }
+
     setBasicLoading(true);
 
     try {
@@ -186,7 +192,7 @@ export default function AdminProfilePage() {
 
       const updatedProfile = {
         fullName: fullName.trim(),
-        email: email.trim(),
+        email: normalizeEmailAddress(email),
         phoneNumber: phoneNumber.trim(),
         campus,
         role,
@@ -334,7 +340,7 @@ export default function AdminProfilePage() {
               </div>
             )}
 
-            <form onSubmit={handleSaveBasicDetails}>
+            <form onSubmit={handleSaveBasicDetails} noValidate>
               {/* Photo Section */}
               <div className="admin-photo-section">
                 <label className="admin-photo-label">

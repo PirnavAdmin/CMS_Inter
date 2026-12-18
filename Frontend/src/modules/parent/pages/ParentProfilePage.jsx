@@ -3,6 +3,7 @@ import { User, Phone, Mail, MapPin, Edit3, Shield, Users, CheckCircle2 } from "l
 import ParentLayout from "../components/ParentLayout.jsx";
 import { useParentPortal } from "../context/ParentPortalContext.jsx";
 import { Modal, Toast } from "@/shared/components/Ui.jsx";
+import { isValidEmailAddress, normalizeEmailAddress } from "@/utils/emailValidation.js";
 import "../ParentDashboard.css";
 
 export default function ParentProfilePage() {
@@ -12,6 +13,7 @@ export default function ParentProfilePage() {
   const [mobileInput, setMobileInput] = useState(parentUser?.mobile || "");
   const [emailInput, setEmailInput] = useState(parentUser?.email || "");
   const [addressInput, setAddressInput] = useState(parentUser?.address || "");
+  const [contactError, setContactError] = useState("");
   const [toastMessage, setToastMessage] = useState("");
 
   useEffect(() => {
@@ -35,10 +37,16 @@ export default function ParentProfilePage() {
 
   const handleSaveContact = (e) => {
     e.preventDefault();
+    setContactError("");
+    const cleanEmail = normalizeEmailAddress(emailInput);
+    if (!cleanEmail || !isValidEmailAddress(cleanEmail)) {
+      setContactError("Please enter a valid email address.");
+      return;
+    }
     const updated = {
       ...profile,
       mobile: mobileInput.trim(),
-      email: emailInput.trim(),
+      email: cleanEmail,
       address: addressInput.trim(),
     };
     setProfile(updated);
@@ -146,7 +154,8 @@ export default function ParentProfilePage() {
               </>
             }
           >
-            <form onSubmit={handleSaveContact} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <form onSubmit={handleSaveContact} noValidate style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+              {contactError && <div role="alert" style={{ color: "#dc2626", fontSize: 13, fontWeight: 600 }}>{contactError}</div>}
               <div>
                 <label className="cms-label" htmlFor="edit-mobile">Primary Mobile Number *</label>
                 <input

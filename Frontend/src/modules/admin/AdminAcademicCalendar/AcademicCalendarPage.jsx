@@ -156,8 +156,28 @@ export function validateCalendarEvent(payload, eventTypes = EVENT_TYPES, masters
   if (payload.programId && !masters.programs.some((r) => r.id === payload.programId && r.groupId === payload.groupId)) errors.programId = 'Programme must belong to the selected group.';
   if (payload.sectionId && !masters.sections.some((r) => r.id === payload.sectionId && r.programId === payload.programId)) errors.sectionId = 'Section must belong to the selected programme.';
   if (!CALENDAR_STATUSES.includes(payload.status)) errors.status = 'Select a valid status.';
+  if (!['Student', 'Staff', 'Both'].includes(payload.audience || 'Both')) errors.audience = 'Select who this event is applicable to.';
+  if ((payload.audience === 'Staff' || payload.audience === 'Both') && !['All Staff', 'Teaching Staff', 'Non-Teaching Staff'].includes(payload.staffType || 'All Staff')) errors.staffType = 'Select a valid staff type.';
   return errors;
 }
+
+export const CALENDAR_AUDIENCES = ['Student', 'Staff', 'Both'];
+export const CALENDAR_STAFF_TYPES = ['All Staff', 'Teaching Staff', 'Non-Teaching Staff'];
+export const normalizeAudienceOption = (raw) => {
+  const text = String(raw || '').trim().toLowerCase();
+  if (!text) return 'Both';
+  if (text === 'student' || text === 'students') return 'Student';
+  if (text === 'staff') return 'Staff';
+  if (text === 'both' || text === 'all') return 'Both';
+  return 'Both';
+};
+export const normalizeStaffTypeOption = (raw) => {
+  const text = String(raw || '').trim().toLowerCase();
+  if (!text || text === 'all' || text === 'all staff') return 'All Staff';
+  if (text === 'teaching' || text === 'teaching staff') return 'Teaching Staff';
+  if (text === 'nonteaching' || text === 'non-teaching' || text === 'non-teaching staff' || text === 'non teaching') return 'Non-Teaching Staff';
+  return 'All Staff';
+};
 
 export const CUSTOM_TYPE_COLOR = '#64748b';
 const unpackCalendar = (response) => {
@@ -171,16 +191,22 @@ export function normalizeCalendarEvent(record) {
   const start = dateKey(row.startDate), end = dateKey(row.endDate) || start;
   const id = row.id ?? row.eventId ?? row.academicCalendarEventId ?? row.calendarEventId;
   if (id == null || !start || !end || end < start || !row.title) throw new Error('The server returned an invalid calendar event.');
+  const audience = normalizeAudienceOption(row.audience ?? row.applicableTo);
+  const staffType = audience === 'Student' ? null : normalizeStaffTypeOption(row.staffType);
   return { ...row, source: 'calendar', id, title: row.title, start, end, type: typeKey(row.eventType), apiEventType: row.eventType,
+    audience, applicableTo: audience, staffType,
     allDay: row.isAllDay === true, startTime: String(row.startTime || '').slice(0, 5), endTime: String(row.endTime || '').slice(0, 5),
     status: CALENDAR_STATUSES.find((status) => status.toLowerCase() === String(row.status).toLowerCase()) || 'Draft',
     ...Object.fromEntries(Object.keys(scopeFields).map((key) => [key, row[key] == null ? '' : String(row[key])])) };
 }
 export function calendarEventPayload(values, types = EVENT_TYPES) {
+  const audience = normalizeAudienceOption(values.audience ?? values.applicableTo);
+  const staffType = audience === 'Student' ? null : normalizeStaffTypeOption(values.staffType);
   return { title: values.title.trim(), eventType: values.type === 'other' ? values.customType.trim() : values.apiEventType || types[values.type]?.label || values.type,
     description: values.description || null, startDate: values.start + 'T00:00:00', endDate: values.end + 'T00:00:00',
     isAllDay: Boolean(values.allDay), startTime: values.allDay ? null : values.startTime, endTime: values.allDay ? null : values.endTime,
     status: values.status, location: values.location || null,
+    audience, applicableTo: audience, staffType,
     ...Object.fromEntries(Object.keys(scopeFields).map((key) => [key, values[key] ? Number(values[key]) : null])) };
 }
 export function createAcademicCalendarService() {
@@ -272,11 +298,10 @@ export async function loadCalendarMasters(scope, signal) {
     groups: groupRows, programs: programs.flat(), sections: rowsOf(sections.data).map((row) => normalizeCalendarMaster(row, 'section')).filter((row) => active(row) && matchesScope(row, scope)) };
 }
 
-function AcademicCalendarEventForm({ event, defaults, onClose, onSave, eventTypes, masters: baseMasters }) {
+export function AcademicCalendarEventForm({ event, defaults, onClose, onSave, eventTypes, masters: baseMasters }) {
   const [values, setValues] = useState(() => event || { title: '', type: '', description: '', start: todayKey(), end: todayKey(), startTime: '09:00', endTime: '10:00', allDay: true, boardId: '', academicYearId: '', academicLevelId: '', groupId: '', programId: '', sectionId: '', location: '', status: 'Draft', ...defaults });
-  // UI-only audience preview state (not persisted until Backend API adds Audience/StaffType support).
-  const [applicableTo, setApplicableTo] = useState('Staff');
-  const [staffType, setStaffType] = useState('All Staff');
+  const [applicableTo, setApplicableTo] = useState(() => normalizeAudienceOption(event?.audience ?? event?.applicableTo ?? defaults?.audience ?? 'Both'));
+  const [staffType, setStaffType] = useState(() => normalizeStaffTypeOption(event?.staffType ?? defaults?.staffType));
   const [lookups, setLookups] = useState({ levels: [], groups: [], programs: [], sections: [] });
   const [years, setYears] = useState([]);
   const [lookupLoading, setLookupLoading] = useState(true);
@@ -324,7 +349,13 @@ function AcademicCalendarEventForm({ event, defaults, onClose, onSave, eventType
   };
   const save = async (status) => {
     if (pending.current || lookupLoading || yearsLoading || lookupError || yearsError) return;
-    const payload = { ...values, status };
+    const payload = {
+      ...values,
+      audience: applicableTo,
+      applicableTo,
+      staffType: applicableTo === 'Student' ? null : staffType,
+      status,
+    };
     const nextErrors = validateCalendarEvent(payload, eventTypes, masters);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) {
@@ -376,7 +407,6 @@ function AcademicCalendarEventForm({ event, defaults, onClose, onSave, eventType
       <div className="is-wide academic-audience-section" role="group" aria-labelledby="applicable-to-label">
         <div className="academic-audience-head">
           <span id="applicable-to-label" className="academic-audience-label">Applicable To <b>*</b></span>
-          <span className="academic-audience-pending-note">UI preview only — pending API integration</span>
         </div>
         <div className="academic-audience-cards">
           {[
@@ -842,7 +872,7 @@ export default function AcademicCalendarPage() {
         {detail.status !== 'Published' && <button className="cms-btn cms-btn-primary" disabled={busy} onClick={() => mutate(() => service.publishCalendarEvent(detail.id), 'Event published.')}>Publish Event</button>}
         {detail.status !== 'Cancelled' && <button className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => mutate(() => service.updateCalendarEvent(detail.id, calendarEventPayload({ ...detail, status: 'Cancelled' }, eventTypes)), 'Event cancelled.')}>Cancel Event</button>}</>}
       </>}><dl className="academic-calendar-details">{[
-        ['Source', detail.source === 'calendar' ? 'Academic Calendar' : detail.source === 'holidays' ? 'Holiday Management (read-only)' : 'Examination Management (read-only)'], ['Holiday Type', detail.holidayType], ['Subject', detail.subjectName], ['Event Type', eventTypes[detail.type].label], ['Status', detail.status], ['Description', detail.description || detail.reason], ['Remarks', detail.remarks], ['Start Date', displayDate(detail.start)], ['End Date', displayDate(detail.end)], ['Time', detail.allDay ? 'All day' : `${detail.startTime} – ${detail.endTime}`], ['Board', masterName('boards', detail.boardId)], ['Academic Year', masterName('years', detail.academicYearId)], ['Academic Level', masterName('levels', detail.academicLevelId) || detail.academicLevelName || detail.academicLevel], ['Group', masterName('groups', detail.groupId) || detail.groupName], ['Programme', masterName('programs', detail.programId) || detail.programName], ['Section', masterName('sections', detail.sectionId) || detail.sectionName], ['Location', detail.location],
+        ['Source', detail.source === 'calendar' ? 'Academic Calendar' : detail.source === 'holidays' ? 'Holiday Management (read-only)' : 'Examination Management (read-only)'], ['Holiday Type', detail.holidayType], ['Subject', detail.subjectName], ['Event Type', eventTypes[detail.type].label], ['Applicable To', detail.source === 'calendar' ? (detail.audience === 'Student' ? 'Student' : `${detail.audience || 'Both'}${detail.staffType ? ` (${detail.staffType})` : ''}`) : ''], ['Status', detail.status], ['Description', detail.description || detail.reason], ['Remarks', detail.remarks], ['Start Date', displayDate(detail.start)], ['End Date', displayDate(detail.end)], ['Time', detail.allDay ? 'All day' : `${detail.startTime} – ${detail.endTime}`], ['Board', masterName('boards', detail.boardId)], ['Academic Year', masterName('years', detail.academicYearId)], ['Academic Level', masterName('levels', detail.academicLevelId) || detail.academicLevelName || detail.academicLevel], ['Group', masterName('groups', detail.groupId) || detail.groupName], ['Programme', masterName('programs', detail.programId) || detail.programName], ['Section', masterName('sections', detail.sectionId) || detail.sectionName], ['Location', detail.location],
       ].filter(([, value]) => value).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{label === 'Status' ? <StatusBadge status={value} /> : value}</dd></div>)}</dl></Modal>}
       {editor && <AcademicCalendarEventForm key={`${dialog}:${eventId}:${searchParams.get('eventDate') || ''}`} event={editor.event} defaults={editor.defaults} onClose={() => setEditor(null)} onSave={saveEvent} eventTypes={eventTypes} masters={masters} />}
       {confirmation && <ConfirmDialog title="Delete event?" message={`Delete "${confirmation.event.title}" from the academic calendar?`} onCancel={() => !busy && setConfirmation(null)} loading={busy} confirmLabel="Delete Event" danger onConfirm={() => mutate(() => service.deleteCalendarEvent(confirmation.event.id), 'Event deleted.')} />}

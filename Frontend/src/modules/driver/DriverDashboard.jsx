@@ -19,6 +19,7 @@ import "./DriverDashboard.css";
 import { clearAuthSession } from "../auth/authStorage.js";
 import { normalizeStudentData } from "./data/driverData.js";
 import { useEffectivePermissions } from "@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js";
+import { useAcademicContext } from "../../context/AcademicContext.jsx";
 
 const CustomerCanteenRoutes = React.lazy(() =>
   import("@/modules/canteen/portals/CustomerCanteenRoutes.jsx")
@@ -35,6 +36,7 @@ const DRIVER_TAB_PERMISSIONS = {
   payslips: { moduleKey: "payroll", label: "My Payslips" },
   reports: { moduleKey: "reports-analytics", label: "Trip Reports" },
   holidays: { moduleKey: "holiday-management", label: "Holidays" },
+  "academic-calendar": { moduleKey: "holiday-management", label: "Academic Calendar" },
   profile: { moduleKey: "profile", label: "Driver Profile" },
   settings: { moduleKey: "settings", label: "Settings" },
 };
@@ -75,45 +77,11 @@ function DriverAccessDenied({ label, onReturnHome }) {
   );
 }
 
-const DEFAULT_FALLBACK_STUDENTS = [
-  {
-    id: 101,
-    studentId: 101,
-    pickupPointId: 1,
-    name: "Sri R",
-    rollNo: "MADM-0066",
-    admissionNo: "MADM-0066",
-    academicClass: "Regular - REG-1",
-    stop: "Tarnaka Metro",
-    time: "07:35 AM",
-    parentName: "Guardian",
-    contact: "+91 23866 25348",
-    parentPhone: "+91 23866 25348",
-    seatNo: "S-01",
-    status: "Pending",
-  },
-  {
-    id: 102,
-    studentId: 102,
-    pickupPointId: 2,
-    name: "Bala Laxmi",
-    rollNo: "MAUM-0088",
-    admissionNo: "MAUM-0088",
-    academicClass: "Regular - REG-1",
-    stop: "Habsiguda Crossroads",
-    time: "07:50 AM",
-    parentName: "Sri",
-    contact: "+91 75834 37462",
-    parentPhone: "+91 75834 37462",
-    seatNo: "S-02",
-    status: "Pending",
-  },
-];
-
 export default function DriverDashboard() {
   const location = useLocation();
   const navigate = useNavigate();
   const { canView, loading: permsLoading, permissions } = useEffectivePermissions();
+  const { selectedAcademicYearId } = useAcademicContext();
 
   // Resolve the screen directly from the current URL, including history navigation.
   const getTabFromPath = () => {
@@ -136,36 +104,24 @@ export default function DriverDashboard() {
 
   const activeTab = getTabFromPath();
 
-  // Global shared state for students & active trip with localStorage cache
-  const [students, setStudents] = useState(() => {
-    try {
-      const cached = localStorage.getItem("cms_driver_students_cache");
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {}
-    return DEFAULT_FALLBACK_STUDENTS;
-  });
+  // Global shared state for students & active trip
+  const [students, setStudents] = useState([]);
 
-  const [activeTripState, setActiveTripState] = useState(() => {
-    try {
-      const cached = localStorage.getItem("cms_driver_trip_state");
-      if (cached) return JSON.parse(cached);
-    } catch {}
-    return {
-      morningTripStatus: "Scheduled",
-      eveningTripStatus: "Scheduled",
-      startTime: null,
-      endTime: null,
-    };
+  const [activeTripState, setActiveTripState] = useState({
+    morningTripId: null,
+    eveningTripId: null,
+    morningTripStatus: "Scheduled",
+    eveningTripStatus: "Scheduled",
+    startTime: null,
+    endTime: null,
   });
 
   useEffect(() => {
     const fetchInitialData = async () => {
       try {
         const { getStudents, getTrips } = await import("../../api/transportDriverApi.js");
-        const [res, tripsRes] = await Promise.allSettled([getStudents(), getTrips()]);
+        const studentParams = selectedAcademicYearId ? { academicYearId: selectedAcademicYearId } : undefined;
+        const [res, tripsRes] = await Promise.allSettled([getStudents(studentParams), getTrips()]);
         const resVal = res.status === "fulfilled" ? res.value : null;
 
         if (tripsRes.status === "fulfilled") {
@@ -173,17 +129,13 @@ export default function DriverDashboard() {
           const mTrip = tPayload.morningTrip;
           const eTrip = tPayload.eveningTrip;
           if (mTrip || eTrip) {
-            setActiveTripState((prev) => {
-              const next = {
-                ...prev,
-                morningTripStatus: prev.morningTripStatus !== "Scheduled" ? prev.morningTripStatus : (mTrip?.status || "Scheduled"),
-                eveningTripStatus: prev.eveningTripStatus !== "Scheduled" ? prev.eveningTripStatus : (eTrip?.status || "Scheduled"),
-              };
-              try {
-                localStorage.setItem("cms_driver_trip_state", JSON.stringify(next));
-              } catch {}
-              return next;
-            });
+            setActiveTripState((prev) => ({
+              ...prev,
+              morningTripId: mTrip?.id ?? mTrip?.tripId ?? prev.morningTripId ?? null,
+              eveningTripId: eTrip?.id ?? eTrip?.tripId ?? prev.eveningTripId ?? null,
+              morningTripStatus: prev.morningTripStatus !== "Scheduled" ? prev.morningTripStatus : (mTrip?.status || "Scheduled"),
+              eveningTripStatus: prev.eveningTripStatus !== "Scheduled" ? prev.eveningTripStatus : (eTrip?.status || "Scheduled"),
+            }));
           }
         }
 
@@ -211,7 +163,7 @@ export default function DriverDashboard() {
       }
     };
     fetchInitialData();
-  }, []);
+  }, [selectedAcademicYearId]);
 
   const handleLogout = () => {
     clearAuthSession();
@@ -233,74 +185,71 @@ export default function DriverDashboard() {
   };
 
   const handleUpdateStudentStatus = async (studentId, newStatus) => {
-    setStudents((prev) => {
-      const updated = prev.map((s) => (s.id === studentId ? { ...s, status: newStatus } : s));
-      try {
-        localStorage.setItem("cms_driver_students_cache", JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+    setStudents((prev) => prev.map((s) => (s.id === studentId ? { ...s, status: newStatus } : s)));
+
+    const activeTripId =
+      activeTripState.morningTripStatus === "In Progress"
+        ? activeTripState.morningTripId
+        : activeTripState.eveningTripStatus === "In Progress"
+        ? activeTripState.eveningTripId
+        : activeTripState.morningTripId || activeTripState.eveningTripId || null;
+
+    if (!activeTripId || studentId == null) return;
 
     try {
       const { updateStudentAttendance } = await import("../../api/transportDriverApi.js");
-      await updateStudentAttendance(studentId, { status: newStatus });
+      await updateStudentAttendance(studentId, { status: newStatus, tripId: activeTripId });
     } catch (err) {
-      console.warn("API update attendance queued:", err);
+      console.warn("API update attendance error:", err);
     }
   };
 
   const handleBatchBoardStop = async (stopName) => {
     setStudents((prev) => {
       const sNorm = (stopName || "").toLowerCase();
-      const updated = prev.map((s) => {
+      return prev.map((s) => {
         const curStop = (s.stop || s.stopName || "").toLowerCase();
         const match = curStop === sNorm || curStop.includes(sNorm) || sNorm.includes(curStop);
         return match && s.status !== "Picked Up" ? { ...s, status: "Picked Up" } : s;
       });
-      try {
-        localStorage.setItem("cms_driver_students_cache", JSON.stringify(updated));
-      } catch {}
-      return updated;
     });
   };
 
-  const handleStartTrip = async (tripType = "morning") => {
+  const handleStartTrip = async (tripType = "morning", options = {}) => {
     const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    const nextState = {
-      ...activeTripState,
+    setActiveTripState((prev) => ({
+      ...prev,
       [`${tripType}TripStatus`]: "In Progress",
-      startTime: activeTripState.startTime || timeStr,
-    };
-    setActiveTripState(nextState);
-    try {
-      localStorage.setItem("cms_driver_trip_state", JSON.stringify(nextState));
-    } catch {}
+      startTime: prev.startTime || timeStr,
+    }));
+
+    const tripId = tripType === "morning" ? activeTripState.morningTripId : activeTripState.eveningTripId;
+    if (options?.skipApi || tripId == null) return;
 
     try {
       const { startTrip } = await import("../../api/transportDriverApi.js");
-      await startTrip(tripType === "morning" ? 1 : 2);
+      await startTrip(tripId);
     } catch (err) {
-      console.warn("Trip start API queued:", err);
+      console.warn("Trip start API error:", err);
     }
   };
 
-  const handleEndTrip = async (tripType = "morning") => {
+  const handleEndTrip = async (tripType = "morning", options = {}) => {
     const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    const nextState = {
-      ...activeTripState,
+    setActiveTripState((prev) => ({
+      ...prev,
       [`${tripType}TripStatus`]: "Completed",
       endTime: timeStr,
-    };
-    setActiveTripState(nextState);
-    try {
-      localStorage.setItem("cms_driver_trip_state", JSON.stringify(nextState));
-    } catch {}
+    }));
+
+    const tripId = tripType === "morning" ? activeTripState.morningTripId : activeTripState.eveningTripId;
+    if (options?.skipApi || tripId == null) return;
 
     try {
       const { endTrip } = await import("../../api/transportDriverApi.js");
-      await endTrip(tripType === "morning" ? 1 : 2);
+      await endTrip(tripId);
     } catch (err) {
-      console.warn("Trip end API queued:", err);
+      console.warn("Trip end API error:", err);
     }
   };
 

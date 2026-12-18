@@ -85,13 +85,13 @@ namespace CollegeManagement.API.Controllers.V1
         }
 
         [HttpGet("dashboard")]
-        public async Task<IActionResult> GetDashboard(CancellationToken ct = default)
+        public async Task<IActionResult> GetDashboard([FromQuery] int? academicYearId = null, CancellationToken ct = default)
         {
             var staffId = _jwtTokenHelper.GetStaffId(User);
             if (staffId == null) return Unauthorized();
 
             var campusId = CampusContextResolver.ResolveCampusId(User, Request) ?? 0;
-            var data = await _driverDashboardService.GetDashboardDataAsync(staffId.Value, campusId, ct);
+            var data = await _driverDashboardService.GetDashboardDataAsync(staffId.Value, campusId, academicYearId, ct);
             if (data == null)
             {
                 return Ok(new { success = true, message = "No active assignment found.", data = new { assignedVehicle = (object?)null, route = (object?)null } });
@@ -201,12 +201,12 @@ namespace CollegeManagement.API.Controllers.V1
         }
 
         [HttpGet("students")]
-        public async Task<IActionResult> GetStudents(CancellationToken ct = default)
+        public async Task<IActionResult> GetStudents([FromQuery] int? academicYearId = null, CancellationToken ct = default)
         {
             var staffId = _jwtTokenHelper.GetStaffId(User);
             if (staffId == null) return Unauthorized();
 
-            var data = await _driverDashboardService.GetRouteStudentsAsync(staffId.Value, ct);
+            var data = await _driverDashboardService.GetRouteStudentsAsync(staffId.Value, academicYearId, ct);
             return Ok(new { success = true, message = "Students retrieved.", data = data });
         }
 
@@ -312,12 +312,12 @@ namespace CollegeManagement.API.Controllers.V1
         }
 
         [HttpGet("reports")]
-        public async Task<IActionResult> GetReports(CancellationToken ct = default)
+        public async Task<IActionResult> GetReports([FromQuery] int? academicYearId = null, CancellationToken ct = default)
         {
             var staffId = _jwtTokenHelper.GetStaffId(User);
             if (staffId == null) return Unauthorized();
 
-            var data = await _driverDashboardService.GetReportsAsync(staffId.Value, ct);
+            var data = await _driverDashboardService.GetReportsAsync(staffId.Value, academicYearId, ct);
             return Ok(new { success = true, message = "Reports retrieved.", data = data });
         }
 

@@ -2519,17 +2519,39 @@ export default function TransportManagerModuleView({ defaultSection = "setup", d
 
     setIsFormSubmitting(true);
     try {
-      if (!effectiveCampusId) throw new Error("Select a campus before saving transport records.");
+      if (!effectiveCampusId) {
+        showErrorToast("Select a campus before saving transport records.");
+        return;
+      }
+      const matchOption = (item, value) =>
+        String(item?.id) === String(value) ||
+        (item?.driverId != null && String(item.driverId) === String(value)) ||
+        (item?.transportDriverId != null && String(item.transportDriverId) === String(value));
+      let validationError = "";
       const requireOption = (items, value, label) => {
-        if (!items.some((item) => String(item.id) === String(value))) throw new Error(`Select a valid ${label} from the current campus.`);
+        if (!items.some((item) => matchOption(item, value))) {
+          validationError = `Select a valid ${label} from the current campus.`;
+        }
       };
       if (isEdit) requireOption(dataMap[key]?.rows || [], record.id, "record");
-      if (key === "pickupPoints") for (const point of values.pickupRows || [values]) requireOption(routes, point.routeId, "route");
-      if (["vehicleAssignments", "studentAssignments", "trips"].includes(key)) requireOption(routes, values.routeId, "route");
-      if (["vehicleAssignments", "studentAssignments", "trips", "maintenance"].includes(key)) requireOption(vehicles, values.vehicleId, "vehicle");
-      if (["vehicleAssignments", "trips"].includes(key)) {
+      if (!validationError && key === "pickupPoints") for (const point of values.pickupRows || [values]) requireOption(routes, point.routeId, "route");
+      if (!validationError && ["vehicleAssignments", "studentAssignments", "trips"].includes(key)) requireOption(routes, values.routeId, "route");
+      if (!validationError && ["vehicleAssignments", "studentAssignments", "trips", "maintenance"].includes(key)) requireOption(vehicles, values.vehicleId, "vehicle");
+      if (!validationError && ["vehicleAssignments", "trips"].includes(key)) {
         requireOption(drivers, values.driverId, "driver");
-        if (values.attendantId) requireOption(attendants, values.attendantId, "attendant");
+        if (!validationError && values.attendantId) requireOption(attendants, values.attendantId, "attendant");
+      }
+      if (!validationError && key === "vehicleAssignments") {
+        const selectedVehicle = vehicles.find((v) => matchOption(v, values.vehicleId));
+        const fitnessDate = selectedVehicle?.fitnessExpiry ? String(selectedVehicle.fitnessExpiry).slice(0, 10) : "";
+        const todayStr = new Date().toISOString().slice(0, 10);
+        if (fitnessDate && fitnessDate < todayStr) {
+          validationError = `Vehicle '${selectedVehicle.vehicleNumber || values.vehicleId}' fitness certificate expired on ${fitnessDate}. Please renew it before assigning.`;
+        }
+      }
+      if (validationError) {
+        showErrorToast(validationError);
+        return;
       }
       if (key === "studentAssignments") {
         const point = pickupPoints.find((item) => String(item.routeId) === String(values.routeId) && (values.pickupPointId ? String(item.id) === String(values.pickupPointId) : String(item.pickupName || "").trim().toLowerCase() === String(values.pickupPointName || "").trim().toLowerCase()));
@@ -2739,7 +2761,9 @@ export default function TransportManagerModuleView({ defaultSection = "setup", d
       setFormConfigState(null);
       showToast(isEdit ? "Transport record updated successfully." : "Transport record added successfully.");
     } catch (err) {
-      console.error("API error saving transport record:", err);
+      if (!err?.response || err.response.status >= 500) {
+        console.error("API error saving transport record:", err);
+      }
       const backendDetails = err?.response?.data?.details ?? err?.response?.data?.Details;
       showErrorToast(`Error saving record: ${backendDetails || getApiErrorMessage(err)}`);
     } finally {

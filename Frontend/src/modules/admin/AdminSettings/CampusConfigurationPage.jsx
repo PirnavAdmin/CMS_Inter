@@ -45,6 +45,20 @@ const FALLBACK_BOARDS = [
   { id: 6, boardId: 6, code: "DGE-TN", name: "Tamil Nadu State Board – Higher Secondary", boardName: "Tamil Nadu State Board – Higher Secondary" },
 ];
 
+const formatCampusAddress = (value) => {
+  const seenParts = new Set();
+  return String(value || "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter((part) => {
+      const key = part.toLocaleLowerCase();
+      if (!key || seenParts.has(key)) return false;
+      seenParts.add(key);
+      return true;
+    })
+    .join(", ");
+};
+
 export default function CampusConfigurationPage() {
   const { 
     campuses, 
@@ -633,11 +647,11 @@ export default function CampusConfigurationPage() {
                       </td>
                       <td className="campus-col-address">
                         {(() => {
-                          const addressText = String(campus.address || "").trim();
+                          const addressText = formatCampusAddress(campus.address);
                           return (
                             <div
                               className="campus-cell-inline campus-cell-address"
-                              title={addressText || undefined}
+                              aria-label={addressText || "Address unavailable"}
                               tabIndex={addressText ? 0 : undefined}
                               onMouseEnter={(e) => showCellTooltip(e, addressText)}
                               onMouseLeave={hideCellTooltip}

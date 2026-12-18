@@ -132,14 +132,14 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
             return rows >= 0;
         }
 
-        public async Task<object?> GetDashboardDataAsync(int staffId, int campusId = 0, CancellationToken ct = default)
+        public async Task<object?> GetDashboardDataAsync(int staffId, int campusId = 0, int? academicYearId = null, CancellationToken ct = default)
         {
             try
             {
                 var c = Connection;
                 var cmd = new CommandDefinition(
                     "sp_GetDriverDashboardData",
-                    new { p_StaffId = staffId, p_CampusId = campusId },
+                    new { p_StaffId = staffId, p_CampusId = campusId, p_AcademicYearId = academicYearId },
                     commandType: CommandType.StoredProcedure,
                     cancellationToken: ct);
 
@@ -365,14 +365,14 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
             return rows > 0;
         }
 
-        public async Task<object> GetRouteStudentsAsync(int staffId, CancellationToken ct = default)
+        public async Task<object> GetRouteStudentsAsync(int staffId, int? academicYearId = null, CancellationToken ct = default)
         {
             try
             {
                 var c = Connection;
                 var cmd = new CommandDefinition(
                     "sp_GetDriverRouteStudents",
-                    new { p_StaffId = staffId },
+                    new { p_StaffId = staffId, p_AcademicYearId = academicYearId },
                     commandType: CommandType.StoredProcedure,
                     cancellationToken: ct);
 
@@ -459,12 +459,12 @@ namespace CollegeManagement.API.Repositories.Implementations.Transport
             return result > 0;
         }
 
-        public async Task<object> GetReportsAsync(int staffId, CancellationToken ct = default)
+        public async Task<object> GetReportsAsync(int staffId, int? academicYearId = null, CancellationToken ct = default)
         {
             var c = Connection;
             var cmd = new CommandDefinition(
                 "sp_GetDriverReports",
-                new { p_StaffId = staffId },
+                new { p_StaffId = staffId, p_AcademicYearId = academicYearId },
                 commandType: CommandType.StoredProcedure,
                 cancellationToken: ct);
 

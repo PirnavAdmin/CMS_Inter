@@ -6,7 +6,7 @@ import { ConfirmDialog, Modal, SkeletonTable, StatusBadge, Toast } from "@/share
 import apiClient, { getApiErrorMessage } from "@/api/apiClient.js";
 import { admissionSequence, fetchAdminGroups, fetchAdminLevels } from "@/api/studentApi.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
-import { generateNextNumber } from "@/api/numberSeriesApi.js";
+import { generateNextNumber, getNumberSeriesByCode } from "@/api/numberSeriesApi.js";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import { useCampusContext } from "@/context/CampusContext.jsx";
 import "./SectionAllocationPage.css";
@@ -87,6 +87,30 @@ const rollSequence = (rollNo) => {
   const match = String(rollNo ?? "").trim().match(/(\d+)\s*$/);
   return match ? Number(match[1]) : -1;
 };
+const formatPersonText = (value) => String(value ?? "")
+  .trim()
+  .replace(/\s+/g, " ")
+  .split(" ")
+  .map((word) => word ? `${word.charAt(0).toUpperCase()}${word.slice(1).toLowerCase()}` : "")
+  .join(" ");
+const rollNumberPattern = (format, numberLength = 4) => {
+  if (!format) return null;
+  const tokenPattern = /\{([A-Z_]+)(?::(\d+))?\}/gi;
+  let source = "";
+  let offset = 0;
+  for (const match of format.matchAll(tokenPattern)) {
+    const [token, name, width] = match;
+    source += format.slice(offset, match.index).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (name.toUpperCase() === "SEQ") source += `\\d{${Math.max(1, Number(numberLength) || 1)},}`;
+    else if (["YY", "MM", "DD"].includes(name.toUpperCase())) source += "\\d{2}";
+    else if (name.toUpperCase() === "YYYY" || name.toUpperCase() === "YEAR") source += "\\d{4}";
+    else source += width ? `[A-Za-z0-9]{1,${Number(width)}}` : "[A-Za-z0-9-]+";
+    offset = match.index + token.length;
+  }
+  source += format.slice(offset).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`^${source}$`);
+};
+const isConsistentRollNumber = (value, config) => Boolean(filled(value) && config?.pattern?.test(String(value).trim()));
 const recentRollNumbersFirst = (rows) => [...rows].sort((a, b) => {
   const rollA = String(get(a, "rollNo", "RollNo", "rollNumber", "RollNumber") ?? "").trim();
   const rollB = String(get(b, "rollNo", "RollNo", "rollNumber", "RollNumber") ?? "").trim();
@@ -152,7 +176,7 @@ const matchesSection = (section, context) => {
 const mapStudent = (admission = {}, record = {}) => ({
   id: studentId(record),
   admissionNo: get(record, "admissionNo", "AdmissionNo", "admissionNumber", "AdmissionNumber") ?? get(admission, "admissionNo", "AdmissionNo") ?? "—",
-  name: get(record, "studentName", "StudentName", "name", "Name") ?? [get(admission, "firstName", "FirstName"), get(admission, "lastName", "LastName")].filter(Boolean).join(" "),
+  name: formatPersonText(get(record, "studentName", "StudentName", "name", "Name") ?? [get(admission, "firstName", "FirstName"), get(admission, "lastName", "LastName")].filter(Boolean).join(" ")),
   admissionDate: get(record, "admissionDate", "AdmissionDate") ?? get(admission, "admissionDate", "AdmissionDate"),
   ...Object.fromEntries(["campusId", "boardId", "academicYearId", "academicLevelId", "groupId", "programId"].map((key) => {
     const pascalKey = key[0].toUpperCase() + key.slice(1);
@@ -237,6 +261,7 @@ export default function SectionAllocationPage() {
   const [loading, setLoading] = useState(true); const [studentLoading, setStudentLoading] = useState(false); const [busy, setBusy] = useState(""); const [confirming, setConfirming] = useState("");
   const [preview, setPreview] = useState(null); const [search, setSearch] = useState(""); const [editing, setEditing] = useState(null); const [refresh, setRefresh] = useState(0); const [toast, setToast] = useState({ message: "", type: "success" });
   const [rollPreview, setRollPreview] = useState(null);
+  const [rollFormat, setRollFormat] = useState(null);
   const generatedRolls = useRef(new Map());
   const workflowRequestRef = useRef(0);
   const currentScopeRef = useRef("");
@@ -261,6 +286,22 @@ export default function SectionAllocationPage() {
     if (currentScopeRef.current !== expectedScope) throw new Error("The academic selection changed. Review the allocation again.");
   }, []);
   const say = useCallback((reason) => setToast({ message: typeof reason === "string" ? reason : getApiErrorMessage(reason), type: "error" }), []);
+  useEffect(() => {
+    let active = true;
+    if (!readyContext) { setRollFormat(null); return undefined; }
+    setRollFormat(null);
+    getNumberSeriesByCode("ROLL_NO", selectedCampusId).then((response) => {
+      if (!active) return;
+      const result = body({ data: response });
+      const config = get(result, "series", "Series", "numberSeries", "NumberSeries") ?? result;
+      const format = get(config, "formatPattern", "FormatPattern", "format", "Format");
+      const numberLength = get(config, "numberLength", "NumberLength") ?? 4;
+      const pattern = rollNumberPattern(format, numberLength);
+      if (!pattern) throw new Error("The ROLL_NO series does not have a valid format configured.");
+      setRollFormat({ pattern });
+    }).catch((error) => { if (active) say(error); });
+    return () => { active = false; };
+  }, [readyContext, selectedCampusId, scopeContext, say]);
   const update = (key, value) => { setFilters((current) => ({ ...current, [key]: value, ...(key === "academicLevelId" && !value ? { groupId: "", programId: "", sectionId: "" } : {}), ...(key === "groupId" ? { programId: "", sectionId: "" } : {}), ...(key === "programId" ? { sectionId: "" } : {}) })); if (["academicLevelId", "groupId", "programId"].includes(key)) setPreview(null); setStudents([]); setScopedStudentRecords([]); setSectionStudents([]); setSearch(""); };
 
   useEffect(() => { setFilters({ academicLevelId: "", groupId: "", programId: "", sectionId: "" }); setPreview(null); setStudents([]); setScopedStudentRecords([]); setSectionStudents([]); setMasters({ levels: [], groups: [], programs: [], sections: [] }); if (!selectedBoardId) return undefined; let active = true; setLoading(true); fetchAdminLevels({ boardId: selectedBoardId, academicYearId: selectedAcademicYearId }).then((levels) => active && setMasters({ levels, groups: [], programs: [], sections: [] })).catch(say).finally(() => active && setLoading(false)); return () => { active = false; }; }, [selectedCampusId, selectedBoardId, selectedAcademicYearId, say]);
@@ -372,7 +413,7 @@ export default function SectionAllocationPage() {
   const currentRollPage = Math.min(rollPage, rollTotalPages);
   const paginatedRollRows = visibleRollRows.slice((currentRollPage - 1) * allocatedPageSize, currentRollPage * allocatedPageSize);
   useEffect(() => { setAllocatedPage(1); setRollPage(1); }, [search, filters.academicLevelId, filters.groupId, filters.programId, filters.sectionId, selectedCampusId, selectedBoardId, selectedAcademicYearId]);
-  const previewRows = list(preview?.students); const totalAvailable = sections.reduce((sum, section) => sum + section.available, 0); const rollAssigned = allocatedRows.filter((student) => filled(student.rollNo)).length;
+  const previewRows = list(preview?.students); const totalAvailable = sections.reduce((sum, section) => sum + section.available, 0); const rollAssigned = allocatedRows.filter((student) => rollFormat ? isConsistentRollNumber(student.rollNo, rollFormat) : filled(student.rollNo)).length; const rollPending = Math.max(0, allocatedRows.length - rollAssigned);
   const loadCurrentSections = async () => {
     const response = await apiClient.get(apiEndpoints.sections.list, { params: { CampusId: scopeContext.campusId, BoardId: scopeContext.boardId, AcademicYearId: scopeContext.academicYearId, AcademicLevelId: scopeContext.academicLevelId, GroupId: scopeContext.groupId, ProgramId: scopeContext.programId, IsActive: true, pageSize: 1000 } });
     assertCurrentScope(scopeToken);
@@ -418,7 +459,11 @@ export default function SectionAllocationPage() {
       assertCurrentScope(scopeToken);
       const id = studentId(student);
       const existingRoll = get(student, "rollNo", "RollNo", "rollNumber", "RollNumber");
-      if (filled(existingRoll)) continue;
+      const previewRow = records[index];
+      if (String(existingRoll ?? "") !== String(previewRow.existingRollNo ?? "")) {
+        throw new Error("A student's roll number changed after preview. Review the roll number list again.");
+      }
+      if (isConsistentRollNumber(existingRoll, rollFormat)) continue;
       const targetSectionId = sectionValue(student);
       const contextPayload = Object.fromEntries(["campusId", "boardId", "academicYearId", "groupId", "programId"].map((key) => [key, number(get(student, key, key[0].toUpperCase() + key.slice(1)) ?? scopeContext[key])]));
       if (!filled(id) || !filled(targetSectionId) || Object.values(contextPayload).some((value) => !Number.isInteger(value) || value <= 0)) throw new Error("Student allocation and all five roll-number dependencies are required.");
@@ -463,15 +508,18 @@ export default function SectionAllocationPage() {
   };
   const previewRolls = async () => {
     if (!readySection || busy) return;
+    if (!rollFormat) { say("The ROLL_NO format is still loading or is not configured. Refresh and try again."); return; }
     setBusy("roll-preview"); setRollPreview(null);
     try {
       const workflow = await loadAllocationWorkflow(scopeContext);
       assertCurrentScope(scopeToken);
       const eligible = workflow.students.filter((student) => positiveId(student.sectionId)
-        && String(student.sectionId) === String(filters.sectionId) && !filled(student.rollNo));
-      const rows = eligible.map((student) => ({ studentId: student.id, admissionNo: student.admissionNo,
+        && String(student.sectionId) === String(filters.sectionId));
+      const rows = eligible.filter((student) => !isConsistentRollNumber(student.rollNo, rollFormat))
+        .map((student) => ({ studentId: student.id, admissionNo: student.admissionNo,
         studentName: student.name, sectionId: student.sectionId, sectionName: student.sectionName
-          || get(selectedSection, "sectionName", "SectionName"), rollNo: student.rollNo }));
+          || get(selectedSection, "sectionName", "SectionName"), rollNo: student.rollNo,
+        existingRollNo: student.rollNo }));
       if (rows.length) {
         const response = await apiClient.get(apiEndpoints.numberSeries.preview("ROLL_NO"), {
           params: { ...Object.fromEntries(["campusId", "boardId", "academicYearId", "groupId", "programId"]
@@ -489,6 +537,9 @@ export default function SectionAllocationPage() {
           row.previewRollNo = index === 0 ? String(nextRoll)
             : sequence[1] + String(BigInt(sequence[2]) + BigInt(index)).padStart(sequence[2].length, "0");
         });
+      } else {
+        setToast({ message: "All roll numbers in this section match the configured format.", type: "success" });
+        return;
       }
     setScopedStudentRecords(workflow.records);
     setStudents(workflow.students);
@@ -537,7 +588,7 @@ export default function SectionAllocationPage() {
     <button className="cms-btn cms-btn-ghost" disabled={Boolean(busy)} onClick={() => setConfirming("")}>Cancel</button>
     <button className="cms-btn cms-btn-primary" disabled={Boolean(busy) || !readySection || !rollPreviewRows.length} onClick={confirmRolls}>{busy === "roll-confirm" ? "Saving..." : "Generate Roll Numbers"}</button>
   </>}>
-    <p>Review the proposed roll numbers below. Click Generate Roll Numbers to generate and save them. Preview numbers may change if another user generates numbers before you confirm. Existing roll numbers are kept.</p>
+    <p>Review the proposed roll numbers below. Missing or incorrectly formatted roll numbers will be replaced using the configured series. Preview numbers may change if another user generates numbers before you confirm.</p>
     <div className="cms-table-wrap"><table className="cms-table"><thead><tr><th>Admission No</th><th>Student Name</th><th>Section</th><th>Roll Number</th></tr></thead><tbody>
       {rollPreviewRows.map((student) => <tr key={studentId(student)}><td>{get(student, "admissionNo", "AdmissionNo")}</td><td>{get(student, "studentName", "StudentName")}</td><td>{sectionName(student)}</td><td>{student.previewRollNo || get(student, "rollNo", "RollNo") || "—"}</td></tr>)}
       {!rollPreviewRows.length ? <tr><td colSpan={4}>No students returned for roll number generation.</td></tr> : null}
@@ -546,8 +597,8 @@ export default function SectionAllocationPage() {
 
   return <DashboardLayout title="Section Allocation" subtitle="Manage student section allocation and roll number assignment." breadcrumb={["People", "Section Allocation"]}><main className="allocation-page"><nav className="allocation-tabs" aria-label="Section allocation views">{[["allocation", "Section Allocation"], ["allocated", "Allocated Students"], ["roll", "Roll Numbers"]].map(([tab, label]) => <button key={tab} type="button" className={activeTab === tab ? "is-active" : ""} onClick={() => navigate(tabPath(tab))}>{label}</button>)}</nav><section className="cms-card allocation-workspace"><div className="cms-card-body"><div className={`allocation-filter-grid ${hasSectionFilter ? "has-section-filter" : ""}`}><div className="cms-field"><span>Academic Year</span><div className="allocation-year-value">{selectedAcademicYear?.name ?? selectedAcademicYear?.label ?? (academicYearsLoading ? "Loading academic year..." : "Select an Academic Year in the header")}</div></div><SelectField label="Academic Level" value={filters.academicLevelId} disabled={!selectedBoardId || !selectedAcademicYearId || loading} onChange={(value) => update("academicLevelId", value)}>{selectOptions(masters.levels, ["academicLevelId", "AcademicLevelId", "levelId", "LevelId"], ["academicLevelName", "AcademicLevelName", "levelName", "LevelName"])}</SelectField><SelectField label="Group" value={filters.groupId} disabled={!filters.academicLevelId || groupsLoading} error={groupsError} placeholder={groupsLoading ? "Loading groups..." : groupsError ? "Groups unavailable" : undefined} onChange={(value) => update("groupId", value)}>{selectOptions(masters.groups, ["groupId", "GroupId"], ["groupName", "GroupName"])}</SelectField><SelectField label="Program" value={filters.programId} disabled={!filters.groupId} onChange={(value) => update("programId", value)}>{selectOptions(masters.programs, ["programId", "ProgramId", "programmeId", "ProgrammeId", "id", "Id", "groupProgramId", "GroupProgramId"], ["programName", "ProgramName", "programmeName", "ProgrammeName", "programme", "Programme", "program", "Program", "name", "Name", "programCode", "ProgramCode"])}</SelectField>{hasSectionFilter ? <SelectField label="Section" value={filters.sectionId} disabled={!filters.programId} onChange={(value) => update("sectionId", value)}>{sections.map((section) => { const scopedCount = String(section.id) === String(filters.sectionId) && scopedSectionResponse ? scopedSectionResponse.length : scopedStudentRecords.filter((student) => String(sectionValue(student)) === String(section.id)).length; return <option key={section.id} value={section.id}>{get(section, "sectionName", "SectionName")} ({scopedCount}/{section.maximum})</option>; })}</SelectField> : null}</div></div>
     {activeTab === "allocation" ? <><CardHead title={`Students to Allocate (${unallocated.length})`} text="Approved and verified students waiting for a section assignment." icon={<Users size={20} />} />{studentLoading ? <SkeletonTable columns={6} rows={6} /> : <StudentTable students={unallocated} pending />} {readyContext ? <div className="allocation-section-capacities"><div className="allocation-section-capacities-head"><div><h3>Available Target Sections</h3><p>Current capacity for sections mapped to this program.</p></div><button className="cms-btn cms-btn-primary" disabled={Boolean(busy) || !unallocated.length || !sections.length} onClick={previewAllocation}>{busy === "section-preview" ? "Preparing..." : "Preview Section Allocation"}</button></div>{sections.length ? <div className="allocation-capacity-grid">{sections.map((section) => <div className="allocation-capacity-item" key={section.id}><strong>{get(section, "sectionName", "SectionName")}</strong><span>{section.allocated} / {section.maximum}</span><small>{section.available} Available</small></div>)}</div> : <div className="cms-empty">No sections are configured for this program.</div>}</div> : null}{readyContext && !studentLoading && !unallocated.length ? <div className="allocation-empty-note">No approved and verified students are waiting for a section in this program.</div> : null}{preview ? <PreviewCard preview={preview} sections={sections} program={programName(masters.programs.find((program) => String(programId(program)) === String(filters.programId)))} totalAvailable={totalAvailable} busy={busy} onCancel={() => setPreview(null)} onConfirm={() => setConfirming("section")} /> : null}</> : null}
-    {activeTab === "allocated" ? <><CardHead title={`Allocated Students (${allocatedRows.length})`} text="Students assigned to the selected section." icon={<Users size={20} />} /><SearchBox value={search} onChange={setSearch} /><StudentTable students={paginatedAllocated} onEdit={(student) => setEditing({ ...student, nextSectionId: student.sectionId })} iconOnlyEdit showAdmissionDate={false} /><SectionAllocationPagination page={currentAllocatedPage} totalRows={visibleAllocated.length} pageSize={allocatedPageSize} onPageChange={setAllocatedPage} onPageSizeChange={(size) => { setPaginationSize(size); setAllocatedPage(1); setRollPage(1); }} /></> : null}
-    {activeTab === "roll" ? <><CardHead title="Roll Numbers" text="Review roll numbers for the selected section." icon={<CheckCircle2 size={20} />} />{selectedSection ? <div className="allocation-summary allocation-roll-summary"><Summary label="Section" value={get(selectedSection, "sectionName", "SectionName")} /><Summary label="Total Students" value={allocatedRows.length} /><Summary label="Roll Numbers Assigned" value={rollAssigned} /><Summary label="Pending" value={Math.max(0, allocatedRows.length - rollAssigned)} /></div> : null}<SearchBox value={search} onChange={setSearch} /><StudentTable students={paginatedRollRows} showAdmissionDate={false} showStatus={false} /><SectionAllocationPagination page={currentRollPage} totalRows={visibleRollRows.length} pageSize={allocatedPageSize} onPageChange={setRollPage} onPageSizeChange={(size) => { setPaginationSize(size); setRollPage(1); setAllocatedPage(1); }} /><div className="allocation-selection-footer"><span>{Math.max(0, allocatedRows.length - rollAssigned)} roll number{Math.max(0, allocatedRows.length - rollAssigned) === 1 ? "" : "s"} pending</span><button className="cms-btn cms-btn-primary" disabled={!readySection || Boolean(busy) || !allocatedRows.length} onClick={previewRolls}>{busy === "roll-preview" ? "Preparing..." : "Generate Roll Numbers"}</button></div></> : null}
+    {activeTab === "allocated" ? <><CardHead title={`Allocated Students (${allocatedRows.length})`} text="Students assigned to the selected section." icon={<Users size={20} />} /><SearchBox value={search} onChange={setSearch} /><StudentTable students={paginatedAllocated} onEdit={(student) => setEditing({ ...student, nextSectionId: student.sectionId })} iconOnlyEdit showAdmissionDate={false} rollFormat={rollFormat} /><SectionAllocationPagination page={currentAllocatedPage} totalRows={visibleAllocated.length} pageSize={allocatedPageSize} onPageChange={setAllocatedPage} onPageSizeChange={(size) => { setPaginationSize(size); setAllocatedPage(1); setRollPage(1); }} /></> : null}
+    {activeTab === "roll" ? <><CardHead title="Roll Numbers" text="Review roll numbers for the selected section." icon={<CheckCircle2 size={20} />} />{selectedSection ? <div className="allocation-summary allocation-roll-summary"><Summary label="Section" value={get(selectedSection, "sectionName", "SectionName")} /><Summary label="Total Students" value={allocatedRows.length} /><Summary label="Roll Numbers Assigned" value={rollAssigned} /><Summary label="Needs Review" value={rollPending} /></div> : null}<SearchBox value={search} onChange={setSearch} /><StudentTable students={paginatedRollRows} showAdmissionDate={false} showStatus={false} /><SectionAllocationPagination page={currentRollPage} totalRows={visibleRollRows.length} pageSize={allocatedPageSize} onPageChange={setRollPage} onPageSizeChange={(size) => { setPaginationSize(size); setRollPage(1); setAllocatedPage(1); }} /><div className="allocation-selection-footer"><span>{rollPending} roll number{rollPending === 1 ? "" : "s"} need review (missing or outside the configured format)</span><button className="cms-btn cms-btn-primary" disabled={!readySection || Boolean(busy) || !allocatedRows.length || !rollFormat} onClick={previewRolls}>{busy === "roll-preview" ? "Preparing..." : "Review Roll Numbers"}</button></div></> : null}
   </section></main>{confirming === "section" ? <ConfirmDialog title={confirming === "section" ? "Confirm Section Allocation" : "Confirm Roll Number Generation"} message={confirming === "section" ? "Confirm the previewed section allocation? This will save the proposed changes." : "Generate roll numbers using the existing allocation rules?"} confirmLabel={confirming === "section" ? "Confirm Section Allocation" : "Generate Roll Numbers"} loading={busy === `${confirming}-confirm`} loadingLabel="Saving..." onCancel={() => !busy && setConfirming("")} onConfirm={confirming === "section" ? confirmSections : confirmRolls} /> : null}{rollPreviewDialog}{editing ? <Modal title="Edit Allocation" onClose={() => !busy && setEditing(null)} footer={<><button className="cms-btn cms-btn-ghost" onClick={() => setEditing(null)}>Cancel</button><button className="cms-btn cms-btn-primary" disabled={Boolean(busy) || !editing.nextSectionId} onClick={saveEdit}>{busy === "edit" ? "Saving..." : "Save Allocation"}</button></>}><div className="allocation-student-summary"><strong>{editing.name}</strong><span>Admission No: {editing.admissionNo}</span></div><SelectField label="New Section" value={editing.nextSectionId} onChange={(nextSectionId) => setEditing((current) => ({ ...current, nextSectionId }))}>{sections.map((section) => <option key={section.id} value={section.id} disabled={section.available <= 0 && String(section.id) !== String(editing.sectionId)}>{get(section, "sectionName", "SectionName")}</option>)}</SelectField></Modal> : null}<Toast message={toast.message} type={toast.type} onClose={() => setToast({ message: "", type: "success" })} /></DashboardLayout>;
 }
 
@@ -555,5 +606,5 @@ function SelectField({ label, value, disabled, onChange, children, placeholder, 
 function Summary({ label, value }) { return <div className="allocation-summary-item"><span>{label}</span><strong>{value ?? "—"}</strong></div>; }
 function CardHead({ title, text, icon }) { return <div className="cms-card-head allocation-card-head"><div><h3>{title}</h3><p>{text}</p></div>{icon}</div>; }
 function SearchBox({ value, onChange }) { return <div className="allocation-table-tools"><Search size={17} /><input value={value} onChange={(event) => onChange(event.target.value)} placeholder="Search by student name, admission no or roll no..." /></div>; }
-function StudentTable({ students, pending = false, onEdit, showAdmissionDate = true, showStatus = true, iconOnlyEdit = false }) { const status = (student) => positiveId(student.sectionId) ? filled(student.rollNo) ? "Roll Allocated" : "Section Allocated" : "Unallocated"; const columns = 2 + (showAdmissionDate ? 1 : 0) + (pending ? 0 : 2) + (showStatus ? 1 : 0) + (onEdit ? 1 : 0); return <div className="cms-table-wrap"><table className="cms-table allocation-students-table"><thead><tr><th>Admission No</th><th>Student Name</th>{showAdmissionDate ? <th>Admission Date</th> : null}{!pending ? <><th>Section</th><th>Roll No</th></> : null}{showStatus ? <th>Allocation Status</th> : null}{onEdit ? <th>Action</th> : null}</tr></thead><tbody>{students.length ? students.map((student) => <tr key={student.id ?? student.admissionNo}><td>{student.admissionNo || "—"}</td><td className="cms-font-semibold">{student.name || "—"}</td>{showAdmissionDate ? <td>{date(student.admissionDate)}</td> : null}{!pending ? <><td>{student.sectionName || "—"}</td><td>{student.rollNo || "—"}</td></> : null}{showStatus ? <td><StatusBadge value={status(student)} /></td> : null}{onEdit ? <td><button className={`cms-btn cms-btn-ghost${iconOnlyEdit ? " allocation-edit-icon-button" : ""}`} title="Edit" aria-label="Edit" disabled={student.canEdit === false} onClick={() => onEdit(student)}><Pencil size={16} />{!iconOnlyEdit ? "Edit" : null}</button></td> : null}</tr>) : <tr><td colSpan={columns}><div className="cms-empty">No students found for this allocation status.</div></td></tr>}</tbody></table></div>; }
-function PreviewCard({ preview, sections, program, totalAvailable, busy, onCancel, onConfirm }) { const rows = list(preview?.students); const capacities = new Map(sections.map((section) => [String(section.id), section])); return <section className="allocation-preview-card"><div className="allocation-preview-head"><div><h3>Preview Section Allocation</h3><p>Review eligible students and available section capacity before confirmation.</p></div><span>Preview Only – Changes are not saved yet</span></div><div className="allocation-summary allocation-preview-summary"><Summary label="Students to Allocate" value={get(preview, "studentsToAllocate", "StudentsToAllocate") ?? rows.length} /><Summary label="Available Sections" value={sections.filter((section) => section.available > 0).length} /><Summary label="Total Capacity" value={get(preview, "totalCapacity", "TotalCapacity") ?? "—"} /><Summary label="Available Capacity" value={totalAvailable} /></div><div className="cms-table-wrap"><table className="cms-table allocation-preview-table"><thead><tr><th>Student Name</th><th>Admission No.</th><th>Program</th><th>Proposed Section</th><th>Section Capacity</th><th>Status</th></tr></thead><tbody>{rows.length ? rows.map((student) => { const section = capacities.get(String(get(student, "sectionId", "SectionId"))); return <tr key={get(student, "studentId", "StudentId")}><td className="cms-font-semibold">{get(student, "studentName", "StudentName") || "—"}</td><td>{get(student, "admissionNo", "AdmissionNo") || "—"}</td><td>{program || "—"}</td><td>{get(student, "sectionName", "SectionName") || "—"}</td><td>{section ? `${section.allocated} / ${section.maximum}` : "—"}</td><td><StatusBadge value="Ready" /></td></tr>; }) : <tr><td colSpan="6"><div className="cms-empty">The preview returned no students to allocate.</div></td></tr>}</tbody></table></div><div className="allocation-preview-footer"><button className="cms-btn cms-btn-ghost" disabled={Boolean(busy)} onClick={onCancel}>Cancel</button><button className="cms-btn cms-btn-primary" disabled={Boolean(busy) || !rows.length} onClick={onConfirm}>Confirm Section Allocation</button></div></section>; }
+function StudentTable({ students, pending = false, onEdit, showAdmissionDate = true, showStatus = true, iconOnlyEdit = false, rollFormat = null }) { const status = (student) => positiveId(student.sectionId) ? !filled(student.rollNo) ? "Section Allocated" : rollFormat && !isConsistentRollNumber(student.rollNo, rollFormat) ? "Roll Number Needs Review" : "Roll Allocated" : "Unallocated"; const columns = 2 + (showAdmissionDate ? 1 : 0) + (pending ? 0 : 2) + (showStatus ? 1 : 0) + (onEdit ? 1 : 0); return <div className="cms-table-wrap"><table className="cms-table allocation-students-table"><thead><tr><th>Admission No</th><th>Student Name</th>{showAdmissionDate ? <th>Admission Date</th> : null}{!pending ? <><th>Section</th><th>Roll No</th></> : null}{showStatus ? <th>Allocation Status</th> : null}{onEdit ? <th>Action</th> : null}</tr></thead><tbody>{students.length ? students.map((student) => <tr key={student.id ?? student.admissionNo}><td>{student.admissionNo || "—"}</td><td className="cms-font-semibold">{formatPersonText(student.name) || "—"}</td>{showAdmissionDate ? <td>{date(student.admissionDate)}</td> : null}{!pending ? <><td>{student.sectionName || "—"}</td><td>{student.rollNo || "—"}</td></> : null}{showStatus ? <td><StatusBadge value={status(student)} /></td> : null}{onEdit ? <td><button className={`cms-btn cms-btn-ghost${iconOnlyEdit ? " allocation-edit-icon-button" : ""}`} title="Edit" aria-label="Edit" disabled={student.canEdit === false} onClick={() => onEdit(student)}><Pencil size={16} />{!iconOnlyEdit ? "Edit" : null}</button></td> : null}</tr>) : <tr><td colSpan={columns}><div className="cms-empty">No students found for this allocation status.</div></td></tr>}</tbody></table></div>; }
+function PreviewCard({ preview, sections, program, totalAvailable, busy, onCancel, onConfirm }) { const rows = list(preview?.students); const capacities = new Map(sections.map((section) => [String(section.id), section])); return <section className="allocation-preview-card"><div className="allocation-preview-head"><div><h3>Preview Section Allocation</h3><p>Review eligible students and available section capacity before confirmation.</p></div><span>Preview Only – Changes are not saved yet</span></div><div className="allocation-summary allocation-preview-summary"><Summary label="Students to Allocate" value={get(preview, "studentsToAllocate", "StudentsToAllocate") ?? rows.length} /><Summary label="Available Sections" value={sections.filter((section) => section.available > 0).length} /><Summary label="Total Capacity" value={get(preview, "totalCapacity", "TotalCapacity") ?? "—"} /><Summary label="Available Capacity" value={totalAvailable} /></div><div className="cms-table-wrap"><table className="cms-table allocation-preview-table"><thead><tr><th>Student Name</th><th>Admission No.</th><th>Program</th><th>Proposed Section</th><th>Section Capacity</th><th>Status</th></tr></thead><tbody>{rows.length ? rows.map((student) => { const section = capacities.get(String(get(student, "sectionId", "SectionId"))); return <tr key={get(student, "studentId", "StudentId")}><td className="cms-font-semibold">{formatPersonText(get(student, "studentName", "StudentName")) || "—"}</td><td>{get(student, "admissionNo", "AdmissionNo") || "—"}</td><td>{program || "—"}</td><td>{get(student, "sectionName", "SectionName") || "—"}</td><td>{section ? `${section.allocated} / ${section.maximum}` : "—"}</td><td><StatusBadge value="Ready" /></td></tr>; }) : <tr><td colSpan="6"><div className="cms-empty">The preview returned no students to allocate.</div></td></tr>}</tbody></table></div><div className="allocation-preview-footer"><button className="cms-btn cms-btn-ghost" disabled={Boolean(busy)} onClick={onCancel}>Cancel</button><button className="cms-btn cms-btn-primary" disabled={Boolean(busy) || !rows.length} onClick={onConfirm}>Confirm Section Allocation</button></div></section>; }

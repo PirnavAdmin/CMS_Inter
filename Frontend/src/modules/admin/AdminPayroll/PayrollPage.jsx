@@ -128,6 +128,7 @@ const mapApiPayslip = (payslip, employee = {}) => {
     netSalary: Number(getPayrollField(payslip, "netSalary") ?? 0),
     status: getPayrollField(payslip, "payslipStatus", "status") || "",
     generatedAt: getPayrollField(payslip, "generatedAt") || "",
+    paymentMode: getPayrollField(payslip, "paymentMode", "paymentMethod") || employee.paymentMode || "",
   };
 };
 
@@ -278,13 +279,14 @@ export default function PayrollPage({ mode = "payroll", layout = true, menuOverr
           academicAllowance: 0,
           otherAllowances: otherAllowance,
           pf,
-          employerPf: 0,
+          employerPf: Number(getPayrollField(structure, "employerPf", "employerPfContribution") ?? 0),
           esi,
           professionalTax,
           tds,
           insurance: insuranceOtherDeduction,
           otherDeductions: 0,
           grossSalary,
+          ctc: Number(getPayrollField(structure, "ctc", "totalCtc") ?? (grossSalary + Number(getPayrollField(structure, "employerPf", "employerPfContribution") ?? 0))),
           totalDeductions,
           netSalary: Number(getPayrollField(structure, "netSalary") ?? Math.max(0, grossSalary - totalDeductions)),
           assignedCount: Number(getPayrollField(structure, "assignedStaff", "assignedCount") ?? 0),
@@ -319,7 +321,7 @@ export default function PayrollPage({ mode = "payroll", layout = true, menuOverr
           netSalary: Number(employee.netSalary ?? getPayrollField(assignment, "netSalary") ?? structure.netSalary ?? 0),
           effectiveFrom: String(getPayrollField(assignment, "effectiveFrom") || employee.effectiveFrom || "").split("T")[0],
           status: getPayrollField(assignment, "status") || employee.status || "",
-          paymentMode: getPayrollField(assignment, "paymentMode") || "",
+          paymentMode: getPayrollField(assignment, "paymentMode", "paymentMethod") || "",
           bankName: getPayrollField(assignment, "bankName") || "",
           accountNumber: getPayrollField(assignment, "accountNumber") || "",
           ifscCode: getPayrollField(assignment, "ifscCode") || "",
@@ -331,6 +333,7 @@ export default function PayrollPage({ mode = "payroll", layout = true, menuOverr
       const mapPersonFields = (row) => {
         const rawStaffId = getPayrollField(row, "staffId");
         const employee = empMap.get(String(rawStaffId)) || {};
+        const assignment = assignments.find((item) => String(item.rawStaffId) === String(rawStaffId)) || {};
         return {
           staffId: employee.employeeId || getPayrollField(row, "employeeId") || String(rawStaffId ?? ""),
           rawStaffId,
@@ -338,6 +341,7 @@ export default function PayrollPage({ mode = "payroll", layout = true, menuOverr
           staffType: employee.staffType || getPayrollField(row, "staffType") || "",
           department: employee.departmentName || getPayrollField(row, "departmentName", "department") || "",
           designation: employee.designation || getPayrollField(row, "designation") || "",
+          paymentMode: assignment.paymentMode || "",
         };
       };
       const payslips = payslipsRaw.map((payslip) => {
@@ -2136,7 +2140,7 @@ function InteractivePayslipModal({ record, onClose, setToast }) {
               <div className="payslip-meta-item"><span>Staff Name:</span><strong>{displayRecord.staffName || "—"}</strong></div>
               <div className="payslip-meta-item"><span>Department:</span><strong>{displayRecord.department || "—"}</strong></div>
               <div className="payslip-meta-item"><span>Designation:</span><strong>{displayRecord.designation || "—"}</strong></div>
-              <div className="payslip-meta-item"><span>Payment Mode:</span><strong>—</strong></div>
+              <div className="payslip-meta-item"><span>Payment Mode:</span><strong>{displayRecord.paymentMode || "—"}</strong></div>
               <div className="payslip-meta-item"><span>Status:</span><span className="cms-badge cms-badge-success">{displayRecord.status || "—"}</span></div>
             </div>
 
@@ -2392,6 +2396,7 @@ function AddSalaryStructureScreen({ id, store, navigate, setToast }) {
       otherAllowances: Number(existing.otherAllowances ?? 0),
       pfApplicable: Number(existing.pf ?? 0) > 0,
       pf: Number(existing.pf ?? 0),
+      employerPf: Number(existing.employerPf ?? 0),
       esi: Number(existing.esi ?? 0),
       esiApplicable: Number(existing.esi ?? 0) > 0,
       ptApplicable: Number(existing.professionalTax ?? 0) > 0,
@@ -2512,6 +2517,7 @@ function AddSalaryStructureScreen({ id, store, navigate, setToast }) {
       tds: Number(formData.tds || 0),
       esi: Number(formData.esi || 0),
       insuranceOtherDeduction: Number(formData.insurance || 0) + Number(formData.otherDeductions || 0),
+      employerPf: Number(formData.employerPf || 0),
       status: formData.status,
     };
 
@@ -2810,7 +2816,7 @@ function SalaryStructureDetailsScreen({ id, store, navigate, setModal, setToast 
               <span>Net Monthly Salary</span>
               <strong style={{ fontSize: "20px", color: "#108E50" }}>{formatINR(struct.netSalary)}</strong>
             </div>
-            <div className="breakup-row"><span>Annual CTC Approx</span><strong>—</strong></div>
+            <div className="breakup-row"><span>Annual CTC Approx</span><strong>{formatINR(Number(struct.ctc ?? (struct.grossSalary + Number(struct.employerPf || 0))) * 12)}</strong></div>
           </div>
         </div>
       </main>

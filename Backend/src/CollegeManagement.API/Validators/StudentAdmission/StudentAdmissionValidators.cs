@@ -112,6 +112,11 @@ namespace CollegeManagement.API.Validators.StudentAdmission
                 .WithMessage("Previous board cannot exceed 80 characters.")
                 .When(x => !string.IsNullOrWhiteSpace(x.PreviousBoard));
 
+            RuleFor(x => x.HallTicketNumber)
+                .MaximumLength(30).WithMessage("Hall Ticket Number cannot exceed 30 characters.")
+                .Matches(@"^[A-Za-z0-9/-]{3,30}$").WithMessage("Hall Ticket Number must be 3 to 30 alphanumeric characters (hyphens and slashes allowed).")
+                .When(x => !string.IsNullOrWhiteSpace(x.HallTicketNumber));
+
             RuleFor(x => x.FatherName)
                 .MaximumLength(100)
                 .WithMessage("Father name cannot exceed 100 characters.")
@@ -208,6 +213,11 @@ namespace CollegeManagement.API.Validators.StudentAdmission
                 .MaximumLength(80)
                 .WithMessage("Previous board cannot exceed 80 characters.")
                 .When(x => !string.IsNullOrWhiteSpace(x.PreviousBoard));
+
+            RuleFor(x => x.HallTicketNumber)
+                .MaximumLength(30).WithMessage("Hall Ticket Number cannot exceed 30 characters.")
+                .Matches(@"^[A-Za-z0-9/-]{3,30}$").WithMessage("Hall Ticket Number must be 3 to 30 alphanumeric characters (hyphens and slashes allowed).")
+                .When(x => !string.IsNullOrWhiteSpace(x.HallTicketNumber));
 
             RuleFor(x => x.FatherName)
                 .MaximumLength(100)

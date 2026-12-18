@@ -60,6 +60,7 @@ namespace CollegeManagement.API.DTOs.Staff
         public string? AlternateMobile { get; set; }
 
         [StringLength(150)]
+        [CollegeManagement.API.Validators.StrictEmailAddress(ErrorMessage = "Please enter a valid email address.")]
         public string? Email { get; set; }
 
         [StringLength(10)]

@@ -5,7 +5,7 @@ namespace CollegeManagement.API.DTOs.Admin
     public class CreateAdminRequest
     {
         [Required(ErrorMessage = "Email address is required.")]
-        [EmailAddress(ErrorMessage = "Invalid email address format.")]
+        [CollegeManagement.API.Validators.StrictEmailAddress(ErrorMessage = "Please enter a valid email address.")]
         [StringLength(255)]
         public string Email { get; set; } = string.Empty;
 

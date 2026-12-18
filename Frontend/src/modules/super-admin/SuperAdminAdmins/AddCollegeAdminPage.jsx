@@ -466,7 +466,7 @@ export default function AddCollegeAdminPage() {
                     required
                     icon={Mail}
                     badge={
-                      email.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? (
+                      isValidSuperAdminEmail(email) ? (
                         <span className="aca-tag aca-tag-success">
                           <Check size={10} strokeWidth={3} /> Valid
                         </span>

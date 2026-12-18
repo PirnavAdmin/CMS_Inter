@@ -7,6 +7,8 @@ import { env } from "../../config/env.js";
 import { getDriverIdentity } from "./data/driverIdentity.js";
 import { assignmentProfile, normalizeDriverRoute, unwrapDriverData } from "./data/driverData.js";
 import useDriverIdleLogout from "./useDriverIdleLogout.js";
+import { useAcademicContext } from "../../context/AcademicContext.jsx";
+import { useCampusContext } from "../../context/CampusContext.jsx";
 
 const DriverDataContext = createContext(null);
 export const useDriverData = () => useContext(DriverDataContext);
@@ -36,15 +38,21 @@ export function DriverDataProvider({ children }) {
       .catch(() => { /* Settings page reports failures; never activate preview preferences. */ });
     return () => controller.abort();
   }, [applySavedPreferences]);
+  const { selectedAcademicYearId } = useAcademicContext();
+  const { selectedCampusId } = useCampusContext();
   const mounted = useRef(false);
   const pending = useRef(null);
   const refreshAgain = useRef(false);
 
   const refresh = useCallback(() => {
     if (pending.current) { refreshAgain.current = true; return pending.current; }
+    const dashboardParams = {
+      ...(selectedAcademicYearId ? { academicYearId: selectedAcademicYearId } : {}),
+      ...(selectedCampusId ? { campusId: selectedCampusId } : {}),
+    };
     pending.current = (async () => {
       const results = await Promise.allSettled([
-        getDashboard().then(unwrapDriverData),
+        getDashboard(dashboardParams).then(unwrapDriverData),
         getProfile().then(unwrapDriverData),
         apiClient.get("/api/v1/transport/driver/notifications").then(unwrapDriverData),
         getRoute().then(unwrapDriverData),
@@ -82,7 +90,7 @@ export function DriverDataProvider({ children }) {
       if (mounted.current && refreshAgain.current) { refreshAgain.current = false; refresh(); }
     });
     return pending.current;
-  }, []);
+  }, [selectedAcademicYearId, selectedCampusId]);
 
   const broadcastDriverSync = useCallback((type, extra = {}) => {
     if (typeof BroadcastChannel === "undefined") return;
