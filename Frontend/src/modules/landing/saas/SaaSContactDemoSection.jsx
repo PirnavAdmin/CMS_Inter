@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Send, CheckCircle2, Shield, AlertCircle, Check, Mail, Phone, ExternalLink } from "lucide-react";
+import { Send, CheckCircle2, Shield, AlertCircle, Check, Mail, Phone, ExternalLink, CalendarCheck } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
 import enquiryApi from "../../../api/enquiryApi";
 import WhatsAppIcon from "@/shared/components/WhatsAppIcon.jsx";
 import { buildWhatsAppUrl } from "./whatsappUtils";
@@ -20,6 +21,7 @@ const WALKTHROUGH_POINTS = [
 ];
 
 const SaaSContactDemoSection = ({ brandName = "CMS Central", contactConfig }) => {
+  const shouldReduce = useReducedMotion();
   const [formData, setFormData] = useState({
     institutionName: "",
     fullName: "",
@@ -138,25 +140,46 @@ const SaaSContactDemoSection = ({ brandName = "CMS Central", contactConfig }) =>
   };
 
   return (
-    <section id="contact-demo" tabIndex={-1} className="saas-contact-demo-section">
-      <div className="saas-section-inner demo-section-grid">
-        <div className="contact-info-card saas-reveal">
-          <div className="contact-info-top">
-            <div className="saas-section-tag">{demoTag}</div>
-            <h2>{demoHeading}</h2>
-            <p className="demo-info-lead">{demoLead}</p>
+    <section id="contact-demo" tabIndex={-1} className="saas-section is-pale saas-contact-demo-section">
+      <div className="saas-section-inner">
+        <motion.header
+          className="saas-section-header"
+          initial={shouldReduce ? false : { opacity: 0, y: 26 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <div className="saas-kicker-wrap">
+            <span className="saas-kicker-line" aria-hidden="true" />
+            <span className="saas-kicker">
+              <CalendarCheck size={15} aria-hidden="true" />
+              <span>{demoTag}</span>
+            </span>
+            <span className="saas-kicker-line" aria-hidden="true" />
+          </div>
+          <h2>{demoHeading}</h2>
+          <p>{demoLead}</p>
+        </motion.header>
 
-            <div className="demo-overview-panel">
-              <div className="demo-overview-head">
-                <div className="demo-3d-pedestal">
-                  <img src={campusConfig3d} alt="" aria-hidden="true" className="demo-overview-3d-img" />
+        <div className="demo-section-grid">
+          <motion.div
+            className="contact-info-card"
+            initial={shouldReduce ? false : { opacity: 0, x: -24 }}
+            whileInView={{ opacity: 1, x: 0 }}
+            viewport={{ once: true, amount: 0.15 }}
+            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+          >
+            <div className="contact-info-intro">
+              <div className="contact-info-head">
+                <div className="demo-3d-circle">
+                  <img src={campusConfig3d} alt="" aria-hidden="true" className="demo-3d-img" />
                 </div>
                 <div>
-                  <strong>What we cover live</strong>
-                  <span>Real screens across admin, exam cell, accounts &amp; portals</span>
+                  <h3>What We Cover Live</h3>
+                  <p>Real screens across admin, exam cell, accounts &amp; portals</p>
                 </div>
               </div>
-              <ul className="demo-overview-list">
+              <ul className="demo-walkthrough-list">
                 {walkthroughPoints.map((point, idx) => (
                   <li key={`${idx}-${point}`}>
                     <Check size={15} aria-hidden="true" />
@@ -165,49 +188,52 @@ const SaaSContactDemoSection = ({ brandName = "CMS Central", contactConfig }) =>
                 ))}
               </ul>
             </div>
-          </div>
 
-          {(whatsappUrl || contactEmail || contactHelpline) && (
-            <div className="contact-desk-grid">
-              {whatsappUrl && (
-                <a
-                  href={whatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="direct-sales-desk is-whatsapp"
-                >
-                  <div className="desk-icon-wrap is-wa-icon" aria-hidden="true">
-                    <WhatsAppIcon size={18} />
-                  </div>
-                  <div className="desk-text-wrap">
-                    <small>WHATSAPP CHAT</small>
-                    <strong>Chat on WhatsApp</strong>
-                    <span>Opens official WhatsApp conversation in a separate page</span>
-                  </div>
-                  <ExternalLink size={15} className="desk-ext-icon" aria-hidden="true" />
-                </a>
-              )}
-
-              {(contactEmail || contactHelpline) && (
-                <div className="direct-sales-desk">
-                  <div className="desk-icon-wrap" aria-hidden="true">
-                    {contactEmail ? <Mail size={17} /> : <Phone size={17} />}
-                  </div>
-                  <div className="desk-text-wrap">
-                    <small>ONBOARDING DESK</small>
-                    <strong>{contactEmail || contactHelpline}</strong>
-                    <span>
-                      {[contactEmail ? contactHelpline : "", contactHours].filter(Boolean).join(" • ") ||
-                        "Direct institutional support"}
+            {(whatsappUrl || contactEmail || contactHelpline || contactHours) && (
+              <div className="demo-direct-channels">
+                {whatsappUrl && (
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="demo-channel-btn is-whatsapp"
+                  >
+                    <span className="channel-icon-badge" aria-hidden="true">
+                      <WhatsAppIcon size={18} />
                     </span>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
+                    <div className="channel-text">
+                      <strong>Chat on WhatsApp</strong>
+                      <span>Opens official WhatsApp conversation in a separate page</span>
+                    </div>
+                    <ExternalLink size={15} aria-hidden="true" />
+                  </a>
+                )}
 
-        <div className="contact-form-card saas-reveal">
+                {(contactEmail || contactHelpline || contactHours) && (
+                  <div className="demo-channel-card">
+                    <span className="channel-icon-badge is-desk" aria-hidden="true">
+                      {contactEmail ? <Mail size={17} /> : <Phone size={17} />}
+                    </span>
+                    <div className="channel-text">
+                      <strong>{contactEmail || contactHelpline || "Onboarding Desk"}</strong>
+                      <span>
+                        {[contactEmail ? contactHelpline : "", contactHours].filter(Boolean).join(" • ") ||
+                          "Direct institutional support"}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </motion.div>
+
+          <motion.div
+            className="contact-form-card"
+            initial={shouldReduce ? false : { opacity: 0, x: 24 }}
+            whileInView={{ opacity: 1, x: 0 }}
+            viewport={{ once: true, amount: 0.15 }}
+            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+          >
       <div className="card-top-header">
         <div className="card-top-header-left">
           <div className="card-top-3d-pedestal">
@@ -356,7 +382,7 @@ const SaaSContactDemoSection = ({ brandName = "CMS Central", contactConfig }) =>
               <textarea
                 id="demo-message"
                 name="message"
-                rows={2}
+                rows={1}
                 placeholder="Branch setup, admissions, attendance, fees, exams, or campus portals..."
                 value={formData.message}
                 onChange={handleChange}
@@ -374,6 +400,7 @@ const SaaSContactDemoSection = ({ brandName = "CMS Central", contactConfig }) =>
           </p>
         </form>
       )}
+          </motion.div>
         </div>
       </div>
     </section>

@@ -1,5 +1,6 @@
-import React, { useState } from "react";
-import { CheckCircle2 } from "lucide-react";
+import React, { useState, useRef } from "react";
+import { CheckCircle2, Layers } from "lucide-react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import campusConfig3d from "@/assets/sidebar-3d/dashboard.png";
 import admissions3d from "@/assets/reports-3d/admissions.png";
 import attendance3d from "@/assets/reports-3d/attendance.png";
@@ -13,8 +14,21 @@ import audit3d from "@/assets/settings-3d/audit-logs.png";
 import boardCampus3d from "@/assets/sidebar-3d/board-academic-year.png";
 import teachingStaff3d from "@/assets/dashboard-3d/teaching-staff.png";
 
-export default function SaaSFunctionalitySuite({ modulesConfig = {}, brandName = "CMS Central" }) {
-  const [activeTab, setActiveTab] = useState(0);
+export default function SaaSFunctionalitySuite({
+  modulesConfig = {},
+  brandName = "CMS Central",
+  activeTab: controlledTab,
+  onTabChange,
+}) {
+  const [internalTab, setInternalTab] = useState(0);
+  const tabRefs = useRef([]);
+  const shouldReduce = useReducedMotion();
+
+  const activeTab = typeof controlledTab === "number" ? controlledTab : internalTab;
+  const selectTab = (nextIdx) => {
+    if (onTabChange) onTabChange(nextIdx);
+    else setInternalTab(nextIdx);
+  };
 
   const sectionEyebrow = modulesConfig.eyebrow || "What Our Application Does";
   const sectionHeading = modulesConfig.heading || "One system covering every academic and campus workflow";
@@ -223,29 +237,62 @@ export default function SaaSFunctionalitySuite({ modulesConfig = {}, brandName =
     },
   ];
 
-  const currentTab = capabilities[activeTab];
+  const safeIdx = Math.min(Math.max(0, activeTab), capabilities.length - 1);
+  const currentTab = capabilities[safeIdx];
+
+  const handleTabKeyDown = (e, idx) => {
+    let nextIdx = null;
+    if (e.key === "ArrowRight") nextIdx = (idx + 1) % capabilities.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + capabilities.length) % capabilities.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = capabilities.length - 1;
+
+    if (nextIdx !== null) {
+      e.preventDefault();
+      selectTab(nextIdx);
+      tabRefs.current[nextIdx]?.focus();
+      tabRefs.current[nextIdx]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+  };
 
   return (
-    <section id="functionality" tabIndex={-1} className="saas-functionality-section">
-      <div className="saas-container">
-        <div className="section-header-center saas-reveal">
-          <span className="section-eyebrow">{sectionEyebrow}</span>
+    <section id="functionality" tabIndex={-1} className="saas-section saas-functionality-section">
+      <div className="saas-section-inner">
+        <motion.header
+          className="saas-section-header"
+          initial={shouldReduce ? false : { opacity: 0, y: 26 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <div className="saas-kicker-wrap">
+            <span className="saas-kicker-line" aria-hidden="true" />
+            <span className="saas-kicker">
+              <Layers size={15} aria-hidden="true" />
+              <span>{sectionEyebrow}</span>
+            </span>
+            <span className="saas-kicker-line" aria-hidden="true" />
+          </div>
           <h2>{sectionHeading}</h2>
           <p>{sectionSubtext}</p>
-        </div>
+        </motion.header>
 
-        <div className="workspace-tabs-dock saas-reveal">
+        <div className="workspace-tabs-dock">
           <div className="workspace-tabs-bar" role="tablist" aria-label="Application capabilities">
             {capabilities.map((tab, idx) => {
-              const isActive = activeTab === idx;
+              const isSelected = safeIdx === idx;
               return (
                 <button
                   key={tab.id}
+                  id={`saas-tab-${tab.id}`}
+                  ref={(el) => { tabRefs.current[idx] = el; }}
                   type="button"
                   role="tab"
-                  aria-selected={isActive}
-                  className={`workspace-tab-btn ${isActive ? "is-active" : ""}`}
-                  onClick={() => setActiveTab(idx)}
+                  aria-selected={isSelected}
+                  tabIndex={isSelected ? 0 : -1}
+                  className={`workspace-tab-btn ${isSelected ? "is-active" : ""}`}
+                  onClick={() => selectTab(idx)}
+                  onKeyDown={(e) => handleTabKeyDown(e, idx)}
                 >
                   <img src={tab.img} alt="" aria-hidden="true" className="tab-3d-thumb" />
                   <span>{tab.label}</span>
@@ -255,7 +302,12 @@ export default function SaaSFunctionalitySuite({ modulesConfig = {}, brandName =
           </div>
         </div>
 
-        <div className="workspace-browser-frame saas-reveal" role="tabpanel">
+        <div
+          className="workspace-showcase-shell"
+          role="tabpanel"
+          aria-labelledby={`saas-tab-${currentTab.id}`}
+          tabIndex={0}
+        >
           <div className="workspace-frame-bar" aria-hidden="true">
             <div className="workspace-frame-dots">
               <span />
@@ -265,55 +317,64 @@ export default function SaaSFunctionalitySuite({ modulesConfig = {}, brandName =
             <div className="workspace-frame-pill">{currentTab.label} • Live Architecture</div>
           </div>
 
-          <div className="workspace-mock-body" key={currentTab.id}>
-            <div className="workspace-info-col workspace-info-card">
-              <h3>{currentTab.headline}</h3>
-              <p className="workspace-summary">{currentTab.summary}</p>
-              <div className="showcase-feature-list">
-                {currentTab.bullets.map((bullet, bIdx) => (
-                  <div key={bIdx} className="showcase-feature-item">
-                    <CheckCircle2 size={16} className="feature-check-icon" aria-hidden="true" />
-                    <span>{bullet}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="workspace-3d-right">
-              <div className="workspace-3d-showcase-card">
-                <div className="workspace-3d-stage-pedestal">
-                  <img
-                    src={currentTab.img}
-                    alt={currentTab.label}
-                    className="workspace-3d-stage-img"
-                  />
-                </div>
-                <div>
-                  <small>Built Workflow</small>
-                  <strong>{currentTab.stageTitle}</strong>
-                  <p>{currentTab.stageNote}</p>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={currentTab.id}
+              className="workspace-mock-body"
+              initial={shouldReduce ? false : { opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={shouldReduce ? {} : { opacity: 0, y: -8 }}
+              transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+            >
+              <div className="workspace-info-card">
+                <h3>{currentTab.headline}</h3>
+                <p className="workspace-summary">{currentTab.summary}</p>
+                <div className="showcase-feature-list">
+                  {currentTab.bullets.map((bullet, bIdx) => (
+                    <div key={bIdx} className="showcase-feature-item">
+                      <CheckCircle2 size={16} className="feature-check-icon" aria-hidden="true" />
+                      <span>{bullet}</span>
+                    </div>
+                  ))}
                 </div>
               </div>
 
-              {currentTab.details.map((item, dIdx) => (
-                <div key={dIdx} className="workspace-mini-panel">
-                  <div className="workspace-mini-pedestal">
+              <div className="workspace-right-stack">
+                <div className="workspace-stage-card">
+                  <div className="workspace-stage-avatar">
                     <img
-                      src={item.img}
-                      alt=""
-                      aria-hidden="true"
-                      className="workspace-mini-3d-img"
+                      src={currentTab.img}
+                      alt={currentTab.label}
+                      className="workspace-stage-img"
                     />
                   </div>
                   <div>
-                    <small>{item.tag}</small>
-                    <strong>{item.title}</strong>
-                    <p>{item.note}</p>
+                    <small>Built Workflow</small>
+                    <strong>{currentTab.stageTitle}</strong>
+                    <p>{currentTab.stageNote}</p>
                   </div>
                 </div>
-              ))}
-            </div>
-          </div>
+
+                {currentTab.details.map((item, dIdx) => (
+                  <div key={dIdx} className="workspace-mini-panel">
+                    <div className="workspace-mini-avatar">
+                      <img
+                        src={item.img}
+                        alt=""
+                        aria-hidden="true"
+                        className="workspace-mini-3d-img"
+                      />
+                    </div>
+                    <div>
+                      <small>{item.tag}</small>
+                      <strong>{item.title}</strong>
+                      <p>{item.note}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          </AnimatePresence>
         </div>
       </div>
     </section>

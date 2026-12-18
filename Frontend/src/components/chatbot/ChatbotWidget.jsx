@@ -220,7 +220,6 @@ function MiniCuteRobotIcon() {
   );
 }
 import {
-  deleteChatMessage,
   deleteChatSession,
   executeConfirmedChatAction,
   fetchChatbotCapabilities,
@@ -456,6 +455,48 @@ function formatMessageTimestamp(isoValue) {
   return `${datePart}, ${timePart}`;
 }
 
+function formatMessageClockTime(isoValue) {
+  const dt = parseUtcDate(isoValue);
+  if (!dt) return "";
+  return new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(dt);
+}
+
+function getLocalDateKey(isoValue) {
+  const dt = parseUtcDate(isoValue);
+  if (!dt) return "";
+  return `${dt.getFullYear()}-${dt.getMonth() + 1}-${dt.getDate()}`;
+}
+
+function formatDateSeparatorLabel(isoValue) {
+  const dt = parseUtcDate(isoValue);
+  if (!dt) return "";
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const targetStart = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate());
+  const diffDays = Math.round((todayStart.getTime() - targetStart.getTime()) / 86400000);
+
+  if (diffDays === 0) return "Today";
+  if (diffDays === 1) return "Yesterday";
+
+  if (dt.getFullYear() === now.getFullYear()) {
+    return new Intl.DateTimeFormat(undefined, {
+      weekday: "long",
+      month: "long",
+      day: "numeric",
+    }).format(dt);
+  }
+
+  return new Intl.DateTimeFormat(undefined, {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).format(dt);
+}
+
 const SESSION_GROUP_ORDER = ["Pinned", "Today", "Yesterday", "Previous 7 Days", "Previous 30 Days", "Older"];
 
 function getSessionDateGroup(isoValue) {
@@ -491,21 +532,6 @@ function groupSessionsForSidebar(sessionList = []) {
   return SESSION_GROUP_ORDER
     .map((label) => ({ label, items: buckets.get(label) || [] }))
     .filter((g) => g.items.length > 0);
-}
-
-function getAssociatedPromptForMessage(messages, msgIndex) {
-  const msg = messages[msgIndex];
-  if (!msg) return "";
-  if (msg.role === "user") {
-    return String(msg.content || "").trim();
-  }
-  for (let i = msgIndex - 1; i >= 0; i--) {
-    const candidate = messages[i];
-    if (candidate?.role === "user" && candidate.id !== "welcome" && String(candidate.content || "").trim()) {
-      return String(candidate.content).trim();
-    }
-  }
-  return String(msg.content || "").trim();
 }
 
 function renderActionBadge(act, idx) {
@@ -554,26 +580,36 @@ function captureActiveScreenSummary() {
       document.body;
     if (!root) return "";
 
-    const clone = root.cloneNode(true);
-    clone.querySelectorAll?.(".cms-chatbot-panel, .cms-chatbot-fab, script, style, svg").forEach((el) => el.remove());
-
+    const isInsideWidget = (el) => Boolean(el?.closest?.(".cms-chatbot-panel, .cms-chatbot-fab"));
     const lines = [];
-    clone.querySelectorAll?.("h1, h2, h3, [class*='stat'], [class*='kpi'], [class*='metric'], [class*='card-title']").forEach((el) => {
+    const headings = root.querySelectorAll(
+      "h1, h2, h3, [class*='stat'], [class*='kpi'], [class*='metric'], [class*='card-title']"
+    );
+    for (let i = 0; i < headings.length && lines.length < 24; i++) {
+      const el = headings[i];
+      if (isInsideWidget(el)) continue;
       const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
       if (txt && txt.length >= 2 && txt.length <= 180) lines.push(txt);
-    });
+    }
 
-    clone.querySelectorAll?.("table tr").forEach((tr, idx) => {
-      if (idx > 14) return;
+    const rows = root.querySelectorAll("table tr");
+    for (let i = 0; i < rows.length && i < 15; i++) {
+      const tr = rows[i];
+      if (isInsideWidget(tr)) continue;
       const cells = Array.from(tr.querySelectorAll("th, td"))
         .map((c) => (c.textContent || "").replace(/\s+/g, " ").trim())
         .filter(Boolean);
       if (cells.length > 0) lines.push(cells.join(" | "));
-    });
+    }
 
     if (lines.length < 3) {
-      const fallbackText = (clone.textContent || "").replace(/\s+/g, " ").trim();
-      if (fallbackText) lines.push(fallbackText.slice(0, 1800));
+      const paragraphs = root.querySelectorAll("p, .cms-card-title, .cms-stat-value");
+      for (let i = 0; i < paragraphs.length && lines.length < 18; i++) {
+        const el = paragraphs[i];
+        if (isInsideWidget(el)) continue;
+        const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+        if (txt && txt.length >= 2 && txt.length <= 180) lines.push(txt);
+      }
     }
 
     const joined = Array.from(new Set(lines)).join("\n");
@@ -582,6 +618,256 @@ function captureActiveScreenSummary() {
     return "";
   }
 }
+
+const ChatMessageItem = React.memo(function ChatMessageItem({
+  msg,
+  isWelcomeMsg,
+  isEditing,
+  editingText,
+  setEditingText,
+  isCopied,
+  isShared,
+  isSpeakingThis,
+  isTouchActionsOpen,
+  isSending,
+  confirmStates,
+  onToggleTouch,
+  onStartEdit,
+  onCancelEdit,
+  onSaveEdit,
+  onCopy,
+  onShare,
+  onSpeak,
+  onConfirmAction,
+  onCancelAction,
+}) {
+  const isUser = msg.role === "user";
+
+  return (
+    <div
+      className={`cms-chatbot-msg-group ${isUser ? "is-user" : "is-assistant"} ${
+        isTouchActionsOpen ? "is-actions-open" : ""
+      }`}
+      onClick={(e) => {
+        if (isWelcomeMsg || isEditing) return;
+        if (e.target.closest("button, a, input, textarea")) return;
+        onToggleTouch(msg.id);
+      }}
+    >
+      <div className={`cms-chatbot-msg ${isUser ? "cms-chatbot-msg-user" : "cms-chatbot-msg-assistant"}`}>
+        {isUser && isEditing ? (
+          <div className="cms-chatbot-edit-box">
+            <textarea
+              className="cms-chatbot-edit-textarea"
+              value={editingText}
+              onChange={(e) => setEditingText(e.target.value)}
+              rows={Math.min(6, Math.max(2, editingText.split("\n").length))}
+              autoFocus
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  onSaveEdit(msg);
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  onCancelEdit();
+                }
+              }}
+              aria-label="Edit previous message"
+            />
+            <div className="cms-chatbot-edit-actions">
+              <button
+                type="button"
+                className="cms-chatbot-edit-cancel-btn"
+                onClick={onCancelEdit}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="cms-chatbot-edit-save-btn"
+                disabled={!editingText.trim() || isSending}
+                onClick={() => onSaveEdit(msg)}
+              >
+                Save &amp; Send
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="cms-chatbot-markdown">
+            <ReactMarkdown
+              remarkPlugins={[remarkGfm]}
+              urlTransform={sanitizeMarkdownUrl}
+              components={MARKDOWN_COMPONENTS}
+            >
+              {String(msg.content || "")}
+            </ReactMarkdown>
+          </div>
+        )}
+
+        {msg.usedWebSearch && (
+          <div className="cms-chatbot-action-pill" style={{ marginRight: 6 }}>
+            <Globe size={12} />
+            <span>Web Grounded</span>
+          </div>
+        )}
+
+        {Array.isArray(msg.citations) && msg.citations.length > 0 && (
+          <div className="cms-chatbot-citations" aria-label="Web sources">
+            {msg.citations.map((c, cIdx) => (
+              <a
+                key={cIdx}
+                href={c.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="cms-chatbot-citation-link"
+                title={c.publishedDate ? `${c.source} • ${c.publishedDate}` : c.source}
+              >
+                <Globe size={11} />
+                <span>{c.title || c.source}</span>
+              </a>
+            ))}
+          </div>
+        )}
+
+        {Array.isArray(msg.dataSourcesUsed) && msg.dataSourcesUsed.length > 0 && (
+          <div className="cms-chatbot-action-pill" style={{ marginRight: 6 }}>
+            <Sparkles size={12} />
+            <span>Live CMS: {msg.dataSourcesUsed.join(", ")}</span>
+          </div>
+        )}
+
+        {Array.isArray(msg.actions) &&
+          msg.actions.map((act, idx) => {
+            if (act.type === "CONFIRM_ACTION") {
+              const p = act.payload || {};
+              const actionKey = `${msg.id}-${p.actionId || idx}`;
+              const state = confirmStates[actionKey] || { status: "pending", message: "" };
+              return (
+                <div key={actionKey} className="cms-chatbot-confirm-card">
+                  <div className="cms-chatbot-confirm-head">
+                    <ShieldCheck size={15} />
+                    <strong>{p.title || "Confirm Action"}</strong>
+                  </div>
+                  {p.summary && <p className="cms-chatbot-confirm-summary">{p.summary}</p>}
+                  {Array.isArray(p.details) && p.details.length > 0 && (
+                    <ul className="cms-chatbot-confirm-details">
+                      {p.details.map((line, dIdx) => (
+                        <li key={dIdx}>{line}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {state.status === "pending" && (
+                    <div className="cms-chatbot-confirm-buttons">
+                      <button
+                        type="button"
+                        className="cms-chatbot-confirm-btn"
+                        onClick={() => onConfirmAction(actionKey, p)}
+                      >
+                        Confirm
+                      </button>
+                      <button
+                        type="button"
+                        className="cms-chatbot-cancel-btn"
+                        onClick={() => onCancelAction(actionKey)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+                  {state.status === "executing" && (
+                    <div className="cms-chatbot-confirm-status">
+                      <Loader2 size={14} className="animate-spin" /> Submitting...
+                    </div>
+                  )}
+                  {state.status === "confirmed" && (
+                    <div className="cms-chatbot-confirm-status is-success">
+                      <CheckCircle2 size={14} /> {state.message}
+                    </div>
+                  )}
+                  {state.status === "failed" && (
+                    <div className="cms-chatbot-confirm-status is-error">
+                      <AlertCircle size={14} /> {state.message}
+                    </div>
+                  )}
+                  {state.status === "cancelled" && (
+                    <div className="cms-chatbot-confirm-status is-muted">{state.message}</div>
+                  )}
+                </div>
+              );
+            }
+            return renderActionBadge(act, idx);
+          })}
+      </div>
+
+      {!isWelcomeMsg && !isEditing && (() => {
+        const clockTime = formatMessageClockTime(msg.createdAt);
+        return (
+          <div className="cms-chatbot-msg-footer">
+            {clockTime && (
+              <time
+                className="cms-chatbot-msg-clock"
+                dateTime={String(msg.createdAt)}
+                title={formatMessageTimestamp(msg.createdAt)}
+              >
+                {clockTime}
+              </time>
+            )}
+            <div className="cms-chatbot-msg-actions" role="toolbar" aria-label="Message actions">
+              <button
+                type="button"
+                className="cms-chatbot-msg-action-btn"
+                onClick={() => onCopy(msg.id, msg.content)}
+                title={isCopied ? "Copied" : isUser ? "Copy message" : "Copy response"}
+                aria-label={isCopied ? "Copied" : isUser ? "Copy message" : "Copy response"}
+                data-tooltip={isCopied ? "Copied!" : "Copy"}
+              >
+                {isCopied ? <Check size={14} /> : <Copy size={14} />}
+              </button>
+
+              {isUser ? (
+                <button
+                  type="button"
+                  className="cms-chatbot-msg-action-btn"
+                  disabled={isSending}
+                  onClick={() => onStartEdit(msg)}
+                  title="Edit message"
+                  aria-label="Edit message"
+                  data-tooltip="Edit"
+                >
+                  <Pencil size={14} />
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="cms-chatbot-msg-action-btn"
+                    onClick={() => onShare(`${msg.id}-share`, msg.content)}
+                    title={isShared ? "Shared" : "Share response"}
+                    aria-label={isShared ? "Shared" : "Share response"}
+                    data-tooltip={isShared ? "Shared!" : "Share"}
+                  >
+                    {isShared ? <Check size={14} /> : <Share2 size={14} />}
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`cms-chatbot-msg-action-btn ${isSpeakingThis ? "is-active" : ""}`}
+                    onClick={() => onSpeak(msg.id, msg.content)}
+                    title={isSpeakingThis ? "Stop reading" : "Read aloud"}
+                    aria-label={isSpeakingThis ? "Stop reading" : "Read aloud"}
+                    data-tooltip={isSpeakingThis ? "Stop" : "Voice"}
+                  >
+                    {isSpeakingThis ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+    </div>
+  );
+});
 
 function readAttachmentFile(file) {
   return new Promise((resolve) => {
@@ -632,6 +918,8 @@ export default function ChatbotWidget() {
   const { selectedCampus, selectedCampusId } = useCampusContext();
   const { selectedAcademicYear, selectedAcademicYearId, selectedBoard } = useAcademicContext();
   const [isOpen, setIsOpen] = useState(false);
+  const [panelPhase, setPanelPhase] = useState("closed"); // "closed" | "opening" | "open" | "closing"
+  const [conversationAnimKey, setConversationAnimKey] = useState(0);
   const [showSidebar, setShowSidebar] = useState(false);
   const [input, setInput] = useState("");
   const [isSending, setIsSending] = useState(false);
@@ -676,6 +964,7 @@ export default function ChatbotWidget() {
   const activeGestureRef = useRef(null);
   const fabGestureRef = useRef(null);
   const activeSessionIdRef = useRef("");
+  const abortControllerRef = useRef(null);
   const isSendingRef = useRef(false);
   const suppressFabClickRef = useRef(false);
   const speakNextReplyRef = useRef(false);
@@ -684,6 +973,9 @@ export default function ChatbotWidget() {
   const plusMenuRef = useRef(null);
   const renameInputRef = useRef(null);
   const sessionsReqIdRef = useRef(0);
+  const prevIdentityRef = useRef("");
+  const closePanelTimerRef = useRef(null);
+  const restoringSessionRef = useRef(false);
   const latestBoundsRef = useRef(panelBounds);
   latestBoundsRef.current = panelBounds;
 
@@ -697,6 +989,12 @@ export default function ChatbotWidget() {
   const token = getAuthToken();
   const authUser = getAuthUser();
   const storedRole = getAuthItem("role") || authUser?.role || "";
+  const userIdentityKey = token
+    ? `${authUser?.id ?? authUser?.userId ?? authUser?.email ?? "user"}::${storedRole}`
+    : "";
+  const activeSessionStorageKey = userIdentityKey
+    ? `campusai-active-session:${userIdentityKey}`
+    : "";
 
   const isVisible = useMemo(() => {
     if (!token) return false;
@@ -710,6 +1008,10 @@ export default function ChatbotWidget() {
       const pending = window.sessionStorage.getItem(LOGIN_INTRO_PENDING_KEY);
       if (pending !== "1") return;
       window.sessionStorage.removeItem(LOGIN_INTRO_PENDING_KEY);
+      if (activeSessionStorageKey) {
+        window.sessionStorage.removeItem(activeSessionStorageKey);
+      }
+      restoringSessionRef.current = false;
     } catch {
       return;
     }
@@ -748,7 +1050,7 @@ export default function ChatbotWidget() {
     triggerLoginIntro();
     window.addEventListener("cms-auth-login", triggerLoginIntro);
     return () => window.removeEventListener("cms-auth-login", triggerLoginIntro);
-  }, [token, isVisible, triggerLoginIntro]);
+  }, [token, isVisible, triggerLoginIntro, activeSessionStorageKey]);
 
   const announce = useCallback((text) => {
     setLiveAnnouncement(text);
@@ -787,7 +1089,13 @@ export default function ChatbotWidget() {
       setRenamingSessionId("");
       setRenameError("");
       speakNextReplyRef.current = false;
-      recognitionRef.current?.stop?.();
+      voiceAbortRef.current = true;
+      voiceAssistantKeepAliveRef.current = false;
+      try {
+        recognitionRef.current?.abort?.();
+      } catch {
+        recognitionRef.current?.stop?.();
+      }
       setIsListening(false);
       setVoiceMode(null);
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
@@ -798,6 +1106,29 @@ export default function ChatbotWidget() {
   }, [isOpen, resetPanelBounds]);
 
   useEffect(() => {
+    if (panelPhase !== "opening") return undefined;
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const timer = window.setTimeout(() => setPanelPhase("open"), prefersReduced ? 0 : 240);
+    return () => window.clearTimeout(timer);
+  }, [panelPhase]);
+
+  useEffect(() => {
+    return () => {
+      if (closePanelTimerRef.current) {
+        window.clearTimeout(closePanelTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const prev = prevIdentityRef.current;
+    prevIdentityRef.current = userIdentityKey;
+    if (userIdentityKey && (!prev || prev === userIdentityKey)) {
+      return;
+    }
+    restoringSessionRef.current = false;
     setCapabilities(null);
     setMessages([]);
     activeSessionIdRef.current = "";
@@ -809,7 +1140,7 @@ export default function ChatbotWidget() {
     setDeleteConfirmTarget(null);
     setRenamingSessionId("");
     setRenameError("");
-  }, [token, storedRole]);
+  }, [userIdentityKey]);
 
   useEffect(() => {
     if (!isVisible || !isOpen || capabilities) return;
@@ -836,6 +1167,50 @@ export default function ChatbotWidget() {
   }, [isVisible, isOpen, capabilities, storedRole]);
 
   useEffect(() => {
+    if (!isVisible || !isOpen || !activeSessionStorageKey) return undefined;
+    if (activeSessionIdRef.current || restoringSessionRef.current) return undefined;
+
+    let savedSid = "";
+    try {
+      savedSid = window.sessionStorage.getItem(activeSessionStorageKey) || "";
+    } catch {
+      savedSid = "";
+    }
+    if (!savedSid || ["offline-session", "rate-limited", "rejected", "cancelled"].includes(savedSid)) {
+      return undefined;
+    }
+
+    restoringSessionRef.current = true;
+    let cancelled = false;
+    fetchChatHistory(savedSid)
+      .then((loaded) => {
+        if (cancelled) return;
+        if (!loaded) {
+          try {
+            window.sessionStorage.removeItem(activeSessionStorageKey);
+          } catch {
+            // Ignore storage errors
+          }
+          return;
+        }
+        if (activeSessionIdRef.current) return;
+        activeSessionIdRef.current = loaded.sessionId;
+        setSessionId(loaded.sessionId);
+        if (loaded.messages.length > 0) {
+          setMessages(loaded.messages);
+          setConversationAnimKey((k) => k + 1);
+        }
+      })
+      .catch(() => {
+        // Ignore transient restore failures
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isVisible, isOpen, activeSessionStorageKey]);
+
+  useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isSending, isOpen]);
 
@@ -856,24 +1231,59 @@ export default function ChatbotWidget() {
   }, [input, isOpen]);
 
   const handleOpen = useCallback(() => {
+    if (closePanelTimerRef.current) {
+      window.clearTimeout(closePanelTimerRef.current);
+      closePanelTimerRef.current = null;
+    }
     resetPanelBounds();
     setShowSidebar(false);
     setInteractionMode(null);
     activeGestureRef.current = null;
+    setPanelPhase("opening");
     setIsOpen(true);
   }, [resetPanelBounds]);
 
   const handleClose = useCallback(() => {
-    setIsOpen(false);
-    setShowSidebar(false);
-    setDeleteConfirmTarget(null);
-    setRenamingSessionId("");
-    setRenameError("");
+    if (!isOpen || panelPhase === "closing") return;
+    if (closePanelTimerRef.current) {
+      window.clearTimeout(closePanelTimerRef.current);
+      closePanelTimerRef.current = null;
+    }
+    voiceAbortRef.current = true;
+    voiceAssistantKeepAliveRef.current = false;
+    try {
+      recognitionRef.current?.abort?.();
+    } catch {
+      recognitionRef.current?.stop?.();
+    }
+    setIsListening(false);
+    setVoiceMode(null);
     setInteractionMode(null);
     activeGestureRef.current = null;
-    resetPanelBounds();
-    setTimeout(() => fabRef.current?.focus(), 30);
-  }, [resetPanelBounds]);
+
+    const finalizeClose = () => {
+      closePanelTimerRef.current = null;
+      setIsOpen(false);
+      setPanelPhase("closed");
+      setShowSidebar(false);
+      setDeleteConfirmTarget(null);
+      setRenamingSessionId("");
+      setRenameError("");
+      resetPanelBounds();
+      setTimeout(() => fabRef.current?.focus(), 30);
+    };
+
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (prefersReduced) {
+      finalizeClose();
+      return;
+    }
+
+    setPanelPhase("closing");
+    closePanelTimerRef.current = window.setTimeout(finalizeClose, 190);
+  }, [isOpen, panelPhase, resetPanelBounds]);
 
   const handlePanelKeyDown = (e) => {
     if (e.key === "Escape") {
@@ -1320,28 +1730,14 @@ export default function ChatbotWidget() {
     if (!deleteConfirmTarget || isDeletingConfirm) return;
     setIsDeletingConfirm(true);
     try {
-      if (deleteConfirmTarget.kind === "session") {
-        const targetSessionId = deleteConfirmTarget.session.sessionId;
+      const targetSessionId = deleteConfirmTarget.session?.sessionId;
+      if (targetSessionId) {
         await deleteChatSession(targetSessionId);
         setSessions((prev) => prev.filter((item) => item.sessionId !== targetSessionId));
         if (activeSessionIdRef.current === targetSessionId || sessionId === targetSessionId) {
           handleNewChat();
         }
         announce("Conversation deleted");
-      } else if (deleteConfirmTarget.kind === "message") {
-        const targetMsg = deleteConfirmTarget.message;
-        const activeSid = activeSessionIdRef.current || sessionId;
-        if (targetMsg.messageId && activeSid) {
-          await deleteChatMessage(activeSid, targetMsg.messageId);
-        }
-        setMessages((prev) => prev.filter((item) => item.id !== targetMsg.id));
-        if (activeTouchMsgId === targetMsg.id) {
-          setActiveTouchMsgId("");
-        }
-        if (activeSid) {
-          fetchChatSessions(30).then(setSessions).catch(() => {});
-        }
-        announce("Message deleted");
       }
       setDeleteConfirmTarget(null);
     } catch {
@@ -1529,15 +1925,39 @@ export default function ChatbotWidget() {
     startSpeechCapture("assistant");
   };
 
-  const handleCopyMessage = async (msgId, text) => {
+  const handleCopyMessage = useCallback(async (msgId, text) => {
+    const plain = String(text || "");
+    let copied = false;
     try {
-      await navigator.clipboard?.writeText(String(text || ""));
-      setCopiedId(msgId);
-      setTimeout(() => setCopiedId(""), 1600);
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(plain);
+        copied = true;
+      }
     } catch {
-      // Ignore clipboard failures
+      // Fallback below
     }
-  };
+
+    if (!copied && typeof document !== "undefined") {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = plain;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand("copy");
+        document.body.removeChild(ta);
+      } catch {
+        // Ignore fallback failure
+      }
+    }
+
+    if (copied || plain) {
+      setCopiedId(msgId);
+      setTimeout(() => setCopiedId((prev) => (prev === msgId ? "" : prev)), 1600);
+    }
+  }, []);
 
   const handleShareMessage = async (msgId, text) => {
     const content = String(text || "").trim();
@@ -1567,8 +1987,6 @@ export default function ChatbotWidget() {
   };
 
   const groupedSessions = useMemo(() => groupSessionsForSidebar(sessions), [sessions]);
-
-  if (!isVisible) return null;
 
   const handleToggleSidebar = async () => {
     const next = !showSidebar;
@@ -1601,6 +2019,14 @@ export default function ChatbotWidget() {
     setActiveTouchMsgId("");
     activeSessionIdRef.current = loaded.sessionId;
     setSessionId(loaded.sessionId);
+    if (activeSessionStorageKey) {
+      try {
+        window.sessionStorage.setItem(activeSessionStorageKey, loaded.sessionId);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    setConversationAnimKey((k) => k + 1);
     setMessages(
       loaded.messages.length > 0
         ? loaded.messages
@@ -1619,17 +2045,32 @@ export default function ChatbotWidget() {
   };
 
   const handleNewChat = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    isSendingRef.current = false;
+    setIsSending(false);
     handleCancelEditMessage();
     handleCancelRenameSession();
     setActiveTouchMsgId("");
     activeSessionIdRef.current = "";
     setSessionId("");
+    restoringSessionRef.current = true;
+    if (activeSessionStorageKey) {
+      try {
+        window.sessionStorage.removeItem(activeSessionStorageKey);
+      } catch {
+        // Ignore storage errors
+      }
+    }
     setConfirmStates({});
     setAttachments([]);
     stopSpeakingVoice();
     if (latestBoundsRef.current.width < 540) {
       setShowSidebar(false);
     }
+    setConversationAnimKey((k) => k + 1);
     setMessages([
       {
         id: "welcome",
@@ -1715,12 +2156,32 @@ export default function ChatbotWidget() {
     await handleSend(trimmed, { editUserTurnIndex: userTurnIndex, baseMessages });
   };
 
+  const handleStopGeneration = useCallback(() => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    isSendingRef.current = false;
+    setIsSending(false);
+    announce("Response generation cancelled");
+  }, [announce]);
+
+  const handleToggleTouchMessage = useCallback((msgId) => {
+    setActiveTouchMsgId((prev) => (prev === msgId ? "" : msgId));
+  }, []);
+
   const handleSend = async (textToSend, options = {}) => {
     const trimmed = String(textToSend ?? input).trim();
     const hasCustomBase = Array.isArray(options.baseMessages);
     const baseMessages = hasCustomBase ? options.baseMessages : messages;
     const currentAttachments = hasCustomBase ? [] : attachments;
     if ((!trimmed && currentAttachments.length === 0) || isSendingRef.current || isSending) return;
+
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     isSendingRef.current = true;
     const wasNewConversation = !activeSessionIdRef.current && !sessionId;
@@ -1778,6 +2239,7 @@ export default function ChatbotWidget() {
             campusName: selectedCampus?.name || selectedCampus?.campusName || undefined,
             academicYearId: Number(selectedAcademicYear?.id ?? selectedAcademicYear?.academicYearId ?? selectedAcademicYearId) || undefined,
             academicYearName: selectedAcademicYear?.name || selectedAcademicYear?.yearName || selectedAcademicYear?.label || undefined,
+            boardId: Number(selectedBoard?.id ?? selectedBoard?.boardId) || undefined,
             boardName: selectedBoard?.name || selectedBoard?.boardName || undefined,
             screenSummary: captureActiveScreenSummary() || undefined,
           },
@@ -1806,15 +2268,37 @@ export default function ChatbotWidget() {
               },
             ];
           });
-        }
+        },
+        controller.signal
       );
 
-      if (result.sessionId && !result.rateLimited) {
+      if (result?.aborted) {
+        return;
+      }
+
+      const isValidServerSession =
+        Boolean(result.sessionId) &&
+        !result.isSyntheticSession &&
+        !result.rateLimited &&
+        !result.rejected &&
+        !["offline-session", "rate-limited", "rejected", "cancelled"].includes(result.sessionId);
+
+      if (isValidServerSession) {
         activeSessionIdRef.current = result.sessionId;
         setSessionId(result.sessionId);
+        if (activeSessionStorageKey) {
+          try {
+            window.sessionStorage.setItem(activeSessionStorageKey, result.sessionId);
+          } catch {
+            // Ignore storage errors
+          }
+        }
         if (showSidebar || wasNewConversation) {
           fetchChatSessions(30).then(setSessions).catch(() => {});
         }
+      } else if (wasNewConversation) {
+        activeSessionIdRef.current = "";
+        setSessionId("");
       }
 
       const finalBotMsg = {
@@ -1856,6 +2340,9 @@ export default function ChatbotWidget() {
         setVoiceStatus("");
       }
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
       isSendingRef.current = false;
       setIsSending(false);
     }
@@ -1877,6 +2364,8 @@ export default function ChatbotWidget() {
       handleSend();
     }
   };
+
+  if (!isVisible) return null;
 
   const headerTitle = capabilities?.personaTitle || "CampusAI Copilot";
   const hasComposerContent = Boolean(input.trim()) || attachments.length > 0;
@@ -2002,7 +2491,9 @@ export default function ChatbotWidget() {
 
       {isOpen && (
         <section
-          className={`cms-chatbot-panel ${interactionMode ? "is-interacting" : ""}`}
+          className={`cms-chatbot-panel ${interactionMode ? "is-interacting" : ""} ${
+            panelPhase === "opening" ? "is-opening" : panelPhase === "closing" ? "is-closing" : ""
+          }`}
           style={{
             left: `${panelBounds.left}px`,
             top: `${panelBounds.top}px`,
@@ -2095,9 +2586,6 @@ export default function ChatbotWidget() {
 
                 <div className="cms-chatbot-sidebar-section-head">
                   <span>Previous Conversations</span>
-                  {loadingSessions && groupedSessions.length > 0 && (
-                    <Loader2 size={12} className="cms-chatbot-spinner" aria-label="Refreshing conversations" />
-                  )}
                 </div>
 
                 {sharedSessionTitle && (
@@ -2267,271 +2755,64 @@ export default function ChatbotWidget() {
             </aside>
 
             <div className="cms-chatbot-main">
-              <div className="cms-chatbot-messages">
-                {messages.map((msg, msgIndex) => {
-                  const isWelcomeMsg = msg.id === "welcome";
-                  const formattedTime = formatMessageTimestamp(msg.createdAt);
-                  const associatedPrompt = getAssociatedPromptForMessage(messages, msgIndex);
-                  const shareTargetKey = `${msg.id}-share`;
-                  const isTouchActionsOpen = activeTouchMsgId === msg.id;
+              <div key={conversationAnimKey} className="cms-chatbot-messages cms-chatbot-conv-enter">
+                {(() => {
+                  let lastDateKey = "";
+                  return messages.map((msg) => {
+                    const isWelcomeMsg = msg.id === "welcome";
+                    const dateKey = !isWelcomeMsg ? getLocalDateKey(msg.createdAt) : "";
+                    const dateLabel =
+                      dateKey && dateKey !== lastDateKey ? formatDateSeparatorLabel(msg.createdAt) : "";
+                    if (dateKey) {
+                      lastDateKey = dateKey;
+                    }
 
-                  return (
-                    <div
-                      key={msg.id}
-                      className={`cms-chatbot-msg ${
-                        msg.role === "user" ? "cms-chatbot-msg-user" : "cms-chatbot-msg-assistant"
-                      } ${isTouchActionsOpen ? "is-actions-open" : ""}`}
-                      onClick={(e) => {
-                        if (isWelcomeMsg || editingMsgId === msg.id) return;
-                        if (e.target.closest("button, a, input, textarea")) return;
-                        setActiveTouchMsgId((prev) => (prev === msg.id ? "" : msg.id));
-                      }}
-                    >
-                      {msg.role === "user" && editingMsgId === msg.id ? (
-                        <div className="cms-chatbot-edit-box">
-                          <textarea
-                            className="cms-chatbot-edit-textarea"
-                            value={editingText}
-                            onChange={(e) => setEditingText(e.target.value)}
-                            rows={Math.min(6, Math.max(2, editingText.split("\n").length))}
-                            autoFocus
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter" && !e.shiftKey) {
-                                e.preventDefault();
-                                handleSaveEditedMessage(msg);
-                              } else if (e.key === "Escape") {
-                                e.preventDefault();
-                                handleCancelEditMessage();
-                              }
-                            }}
-                            aria-label="Edit previous message"
-                          />
-                          <div className="cms-chatbot-edit-actions">
-                            <button
-                              type="button"
-                              className="cms-chatbot-edit-cancel-btn"
-                              onClick={handleCancelEditMessage}
-                            >
-                              Cancel
-                            </button>
-                            <button
-                              type="button"
-                              className="cms-chatbot-edit-save-btn"
-                              disabled={!editingText.trim() || isSending}
-                              onClick={() => handleSaveEditedMessage(msg)}
-                            >
-                              Save &amp; Send
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="cms-chatbot-markdown">
-                          <ReactMarkdown
-                            remarkPlugins={[remarkGfm]}
-                            urlTransform={sanitizeMarkdownUrl}
-                            components={MARKDOWN_COMPONENTS}
-                          >
-                            {String(msg.content || "")}
-                          </ReactMarkdown>
-                        </div>
-                      )}
-
-                      {msg.usedWebSearch && (
-                        <div className="cms-chatbot-action-pill" style={{ marginRight: 6 }}>
-                          <Globe size={12} />
-                          <span>Web Grounded</span>
-                        </div>
-                      )}
-
-                      {Array.isArray(msg.citations) && msg.citations.length > 0 && (
-                        <div className="cms-chatbot-citations" aria-label="Web sources">
-                          {msg.citations.map((c, cIdx) => (
-                            <a
-                              key={cIdx}
-                              href={c.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="cms-chatbot-citation-link"
-                              title={c.publishedDate ? `${c.source} • ${c.publishedDate}` : c.source}
-                            >
-                              <Globe size={11} />
-                              <span>{c.title || c.source}</span>
-                            </a>
-                          ))}
-                        </div>
-                      )}
-
-                      {Array.isArray(msg.dataSourcesUsed) && msg.dataSourcesUsed.length > 0 && (
-                        <div className="cms-chatbot-action-pill" style={{ marginRight: 6 }}>
-                          <Sparkles size={12} />
-                          <span>Live CMS: {msg.dataSourcesUsed.join(", ")}</span>
-                        </div>
-                      )}
-
-                      {Array.isArray(msg.actions) &&
-                        msg.actions.map((act, idx) => {
-                          if (act.type === "CONFIRM_ACTION") {
-                            const p = act.payload || {};
-                            const actionKey = `${msg.id}-${p.actionId || idx}`;
-                            const state = confirmStates[actionKey] || { status: "pending", message: "" };
-                            return (
-                              <div key={actionKey} className="cms-chatbot-confirm-card">
-                                <div className="cms-chatbot-confirm-head">
-                                  <ShieldCheck size={15} />
-                                  <strong>{p.title || "Confirm Action"}</strong>
-                                </div>
-                                {p.summary && <p className="cms-chatbot-confirm-summary">{p.summary}</p>}
-                                {Array.isArray(p.details) && p.details.length > 0 && (
-                                  <ul className="cms-chatbot-confirm-details">
-                                    {p.details.map((line, dIdx) => (
-                                      <li key={dIdx}>{line}</li>
-                                    ))}
-                                  </ul>
-                                )}
-                                {state.status === "pending" && (
-                                  <div className="cms-chatbot-confirm-buttons">
-                                    <button
-                                      type="button"
-                                      className="cms-chatbot-confirm-btn"
-                                      onClick={() => handleConfirmAction(actionKey, p)}
-                                    >
-                                      Confirm
-                                    </button>
-                                    <button
-                                      type="button"
-                                      className="cms-chatbot-cancel-btn"
-                                      onClick={() => handleCancelAction(actionKey)}
-                                    >
-                                      Cancel
-                                    </button>
-                                  </div>
-                                )}
-                                {state.status === "executing" && (
-                                  <div className="cms-chatbot-confirm-status">
-                                    <Loader2 size={14} className="animate-spin" /> Submitting...
-                                  </div>
-                                )}
-                                {state.status === "confirmed" && (
-                                  <div className="cms-chatbot-confirm-status is-success">
-                                    <CheckCircle2 size={14} /> {state.message}
-                                  </div>
-                                )}
-                                {state.status === "failed" && (
-                                  <div className="cms-chatbot-confirm-status is-error">
-                                    <AlertCircle size={14} /> {state.message}
-                                  </div>
-                                )}
-                                {state.status === "cancelled" && (
-                                  <div className="cms-chatbot-confirm-status is-muted">
-                                    {state.message}
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          }
-                          return renderActionBadge(act, idx);
-                        })}
-
-                      {!isWelcomeMsg && editingMsgId !== msg.id && (
-                        <div className="cms-chatbot-msg-meta-row">
-                          {formattedTime ? (
-                            <time
-                              className="cms-chatbot-msg-time"
-                              dateTime={String(msg.createdAt)}
-                              title={formattedTime}
-                            >
-                              {formattedTime}
-                            </time>
-                          ) : (
-                            <span />
-                          )}
-
+                    return (
+                      <React.Fragment key={msg.id}>
+                        {dateLabel && (
                           <div
-                            className="cms-chatbot-msg-actions"
-                            role="toolbar"
-                            aria-label="Message actions"
+                            className="cms-chatbot-date-separator"
+                            role="separator"
+                            aria-label={dateLabel}
                           >
-                            <button
-                              type="button"
-                              className="cms-chatbot-msg-action-btn"
-                              onClick={() => handleCopyMessage(msg.id, msg.content)}
-                              title="Copy message"
-                              aria-label="Copy message"
-                            >
-                              {copiedId === msg.id ? <Check size={12} /> : <Copy size={12} />}
-                              <span>{copiedId === msg.id ? "Copied" : "Copy"}</span>
-                            </button>
-
-                            {associatedPrompt && (
-                              <button
-                                type="button"
-                                className="cms-chatbot-msg-action-btn"
-                                onClick={() => handleShareMessage(shareTargetKey, associatedPrompt)}
-                                title="Share prompt"
-                                aria-label="Share prompt"
-                              >
-                                {sharedId === shareTargetKey ? <Check size={12} /> : <Share2 size={12} />}
-                                <span>{sharedId === shareTargetKey ? "Shared" : "Share"}</span>
-                              </button>
-                            )}
-
-                            {msg.role === "user" && (
-                              <button
-                                type="button"
-                                className="cms-chatbot-msg-action-btn"
-                                disabled={isSending}
-                                onClick={() => handleStartEditMessage(msg)}
-                                title="Edit message"
-                                aria-label="Edit message"
-                              >
-                                <Pencil size={12} />
-                                <span>Edit</span>
-                              </button>
-                            )}
-
-                            {msg.role === "assistant" && (
-                              <button
-                                type="button"
-                                className="cms-chatbot-msg-action-btn"
-                                onClick={() => handleSpeakMessage(msg.id, msg.content)}
-                                title={isVoiceSpeaking && speakingMsgId === msg.id ? "Stop voice" : "Read response aloud"}
-                                aria-label={isVoiceSpeaking && speakingMsgId === msg.id ? "Stop voice" : "Read response aloud"}
-                              >
-                                {isVoiceSpeaking && speakingMsgId === msg.id ? (
-                                  <VolumeX size={12} />
-                                ) : (
-                                  <Volume2 size={12} />
-                                )}
-                                <span>{isVoiceSpeaking && speakingMsgId === msg.id ? "Stop" : "Voice"}</span>
-                              </button>
-                            )}
-
-                            <button
-                              type="button"
-                              className="cms-chatbot-msg-action-btn is-danger"
-                              disabled={isSending}
-                              onClick={() => setDeleteConfirmTarget({ kind: "message", message: msg })}
-                              title="Delete message"
-                              aria-label="Delete message"
-                            >
-                              <Trash2 size={12} />
-                              <span>Delete</span>
-                            </button>
+                            <span>{dateLabel}</span>
                           </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                        )}
+                        <ChatMessageItem
+                          msg={msg}
+                          isWelcomeMsg={isWelcomeMsg}
+                          isEditing={msg.role === "user" && editingMsgId === msg.id}
+                          editingText={editingMsgId === msg.id ? editingText : ""}
+                          setEditingText={setEditingText}
+                          isCopied={copiedId === msg.id}
+                          isShared={sharedId === `${msg.id}-share`}
+                          isSpeakingThis={isVoiceSpeaking && speakingMsgId === msg.id}
+                          isTouchActionsOpen={activeTouchMsgId === msg.id}
+                          isSending={isSending}
+                          confirmStates={confirmStates}
+                          onToggleTouch={handleToggleTouchMessage}
+                          onStartEdit={handleStartEditMessage}
+                          onCancelEdit={handleCancelEditMessage}
+                          onSaveEdit={handleSaveEditedMessage}
+                          onCopy={handleCopyMessage}
+                          onShare={handleShareMessage}
+                          onSpeak={handleSpeakMessage}
+                          onConfirmAction={handleConfirmAction}
+                          onCancelAction={handleCancelAction}
+                        />
+                      </React.Fragment>
+                    );
+                  });
+                })()}
 
-                  {isSending && !messages.some((m) => m.id?.startsWith("bot-") && m === messages[messages.length - 1]) && (
-                    <div className="cms-chatbot-msg cms-chatbot-msg-assistant cms-chatbot-thinking-bubble" role="status" aria-live="polite">
-                      <Loader2 size={16} className="cms-chatbot-spinner" aria-hidden="true" />
-                      <span>Thinking...</span>
-                    </div>
-                  )}
-                  <div ref={bottomRef} />
-                </div>
+                {isSending && !messages.some((m) => m.id?.startsWith("bot-") && m === messages[messages.length - 1]) && (
+                  <div className="cms-chatbot-msg cms-chatbot-msg-assistant cms-chatbot-thinking-bubble" role="status" aria-live="polite">
+                    <Loader2 size={16} className="cms-chatbot-spinner" aria-hidden="true" />
+                    <span>Thinking...</span>
+                  </div>
+                )}
+                <div ref={bottomRef} />
+              </div>
 
                 {voiceMode === "assistant" && (
                   <div className="cms-chatbot-jarvis-bar" role="status" aria-live="polite">
@@ -2699,7 +2980,17 @@ export default function ChatbotWidget() {
                           <Mic size={16} />
                         </button>
 
-                        {voicePromptActive ? (
+                        {isSending ? (
+                          <button
+                            type="button"
+                            className="cms-chatbot-stop-btn"
+                            onClick={handleStopGeneration}
+                            title="Stop generating"
+                            aria-label="Stop generating"
+                          >
+                            <Square size={12} fill="currentColor" />
+                          </button>
+                        ) : voicePromptActive ? (
                           <button
                             type="button"
                             className="cms-chatbot-voice-btn is-active"
@@ -2770,25 +3061,12 @@ export default function ChatbotWidget() {
                       <AlertTriangle size={18} />
                     </span>
                     <div className="cms-chatbot-dialog-heading">
-                      <h4 id="cms-chatbot-delete-dialog-title">
-                        {deleteConfirmTarget.kind === "session"
-                          ? "Delete conversation?"
-                          : "Delete message?"}
-                      </h4>
+                      <h4 id="cms-chatbot-delete-dialog-title">Delete conversation?</h4>
                       <p id="cms-chatbot-delete-dialog-desc">
-                        {deleteConfirmTarget.kind === "session"
-                          ? `This will permanently delete "${deleteConfirmTarget.session?.title || "this conversation"}" and all of its messages.`
-                          : "This will permanently remove this message from the conversation history."}
+                        {`This will permanently delete "${deleteConfirmTarget.session?.title || "this conversation"}" and all of its messages.`}
                       </p>
                     </div>
                   </div>
-
-                  {deleteConfirmTarget.kind === "message" && deleteConfirmTarget.message?.content && (
-                    <div className="cms-chatbot-dialog-preview">
-                      {String(deleteConfirmTarget.message.content).slice(0, 140)}
-                      {String(deleteConfirmTarget.message.content).length > 140 ? "..." : ""}
-                    </div>
-                  )}
 
                   <div className="cms-chatbot-dialog-actions">
                     <button

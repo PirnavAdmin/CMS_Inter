@@ -184,6 +184,16 @@ export function FacultyProvider({ children }) {
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [profileStep, setProfileStep] = useState(1);
 
+  useEffect(() => {
+    if (!location.pathname.includes("/profile")) return;
+    const params = new URLSearchParams(location.search || "");
+    const rawStep = parseInt(params.get("step") || "", 10);
+    if (Number.isFinite(rawStep) && rawStep >= 1 && rawStep <= 6) {
+      setProfileStep(rawStep);
+      setIsEditingProfile(true);
+    }
+  }, [location.pathname, location.search]);
+
   // Synchronize profile data with authenticated user and fetch full staff record if available
   const fetchStaffProfileSafe = useCallback(() => {
     const authUser = getAuthUser();

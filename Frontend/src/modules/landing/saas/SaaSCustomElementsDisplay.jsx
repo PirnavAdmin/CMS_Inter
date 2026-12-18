@@ -1,19 +1,27 @@
 import React from "react";
-import { Sparkles, FileText, MessageSquare, Image as ImageIcon } from "lucide-react";
+import { FileText, MessageSquare } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
 
 export default function SaaSCustomElementsDisplay({ items = [], className = "" }) {
+  const shouldReduce = useReducedMotion();
   if (!Array.isArray(items) || items.length === 0) return null;
 
   return (
-    <div className={`saas-custom-elements-container ${className}`}>
+    <motion.div
+      className={`saas-custom-elements-container ${className}`}
+      initial={shouldReduce ? false : { opacity: 0, y: 16 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.12 }}
+      transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+    >
       <div className="saas-custom-grid">
         {items.map((item, idx) => {
           if (!item) return null;
           if (item.type === "field") {
             return (
-              <div key={item.id || idx} className="saas-custom-field-card saas-reveal">
+              <div key={item.id || idx} className="saas-custom-field-card">
                 <span className="saas-custom-field-label">
-                  <FileText size={14} className="saas-custom-icon" />
+                  <FileText size={14} className="saas-custom-icon" aria-hidden="true" />
                   {item.label || "Information"}
                 </span>
                 <span className="saas-custom-field-value">{item.value || "—"}</span>
@@ -23,9 +31,9 @@ export default function SaaSCustomElementsDisplay({ items = [], className = "" }
 
           if (item.type === "message") {
             return (
-              <div key={item.id || idx} className="saas-custom-message-card saas-reveal">
+              <div key={item.id || idx} className="saas-custom-message-card">
                 <div className="saas-custom-msg-header">
-                  <MessageSquare size={16} className="saas-custom-icon" />
+                  <MessageSquare size={16} className="saas-custom-icon" aria-hidden="true" />
                   <h4>{item.label || "Important Note"}</h4>
                 </div>
                 <p>{item.value}</p>
@@ -35,7 +43,7 @@ export default function SaaSCustomElementsDisplay({ items = [], className = "" }
 
           if (item.type === "image") {
             return (
-              <div key={item.id || idx} className="saas-custom-image-card saas-reveal">
+              <div key={item.id || idx} className="saas-custom-image-card">
                 {item.value && (
                   <img
                     src={item.value}
@@ -54,6 +62,6 @@ export default function SaaSCustomElementsDisplay({ items = [], className = "" }
           return null;
         })}
       </div>
-    </div>
+    </motion.div>
   );
 }

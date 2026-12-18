@@ -186,6 +186,55 @@ namespace CollegeManagement.API.DTOs.LandingPage
                 if (demoBtn != null && demoBtn.Length > 0 && (demoBtn.Length < 2 || demoBtn.Length > 40))
                     results.Add(new ValidationResult("Demo CTA label must be between 2 and 40 characters.", new[] { nameof(HeaderBrandJson) }));
 
+                if (root.TryGetProperty("navLabels", out var navEl) && navEl.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var navProp in new[] { "overview", "modules", "specialties", "faq" })
+                    {
+                        var navLabel = GetOptionalString(navEl, navProp);
+                        if (navLabel != null && navLabel.Length > 0 && (navLabel.Length < 2 || navLabel.Length > 30))
+                            results.Add(new ValidationResult($"Navigation label '{navProp}' must be between 2 and 30 characters.", new[] { nameof(HeaderBrandJson) }));
+                    }
+                }
+
+                if (root.TryGetProperty("hero", out var heroEl) && heroEl.ValueKind == JsonValueKind.Object)
+                {
+                    var orbImg = GetOptionalString(heroEl, "orbImageUrl");
+                    if (!string.IsNullOrWhiteSpace(orbImg) && (orbImg.Length > 500 || !ImageUrlRegex.IsMatch(orbImg)))
+                        results.Add(new ValidationResult("Hero orb image URL must be a valid image URL (max 500 chars).", new[] { nameof(HeaderBrandJson) }));
+
+                    foreach (var (prop, maxLen) in new[]
+                    {
+                        ("orbBadgeTopTitle", 40),
+                        ("orbBadgeTopSub", 50),
+                        ("orbBadgeBottomTitle", 40),
+                        ("orbBadgeBottomSub", 50)
+                    })
+                    {
+                        var bVal = GetOptionalString(heroEl, prop);
+                        if (bVal != null && bVal.Length > 0 && (bVal.Length < 2 || bVal.Length > maxLen))
+                            results.Add(new ValidationResult($"Hero orb badge field '{prop}' must be between 2 and {maxLen} characters.", new[] { nameof(HeaderBrandJson) }));
+                    }
+
+                    if (heroEl.TryGetProperty("highlightsStrip", out var hlEl) && hlEl.ValueKind == JsonValueKind.Array)
+                    {
+                        int hlIdx = 0;
+                        foreach (var hl in hlEl.EnumerateArray())
+                        {
+                            if (++hlIdx > 5)
+                            {
+                                results.Add(new ValidationResult("At most 5 highlights strip items are allowed.", new[] { nameof(HeaderBrandJson) }));
+                                break;
+                            }
+                            var hTitle = GetOptionalString(hl, "title") ?? string.Empty;
+                            var hSub = GetOptionalString(hl, "subtitle") ?? string.Empty;
+                            if (hTitle.Length < 2 || hTitle.Length > 35)
+                                results.Add(new ValidationResult($"Highlight #{hlIdx} title must be between 2 and 35 characters.", new[] { nameof(HeaderBrandJson) }));
+                            if (hSub.Length < 2 || hSub.Length > 55)
+                                results.Add(new ValidationResult($"Highlight #{hlIdx} subtitle must be between 2 and 55 characters.", new[] { nameof(HeaderBrandJson) }));
+                        }
+                    }
+                }
+
                 if (root.TryGetProperty("contact", out var contactEl) && contactEl.ValueKind == JsonValueKind.Object)
                 {
                     var waNumber = GetOptionalString(contactEl, "whatsappNumber");

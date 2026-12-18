@@ -57,8 +57,13 @@ export const CORE_FIELD_RULES = {
   subtitle: { tab: "hero", label: "Hero Subtext", required: true, min: 15, max: 600 },
   heroDemoCtaText: { tab: "hero", label: "Hero Primary Demo Button", required: true, min: 2, max: 40 },
   primaryCtaText: { tab: "hero", label: "Hero Explore Button", required: true, min: 2, max: 50 },
-  heroStageTitleSuffix: { tab: "hero", label: "3D Stage Card Title", required: true, min: 3, max: 80 },
-  heroStageSubtitle: { tab: "hero", label: "3D Stage Card Subtitle", required: true, min: 5, max: 180 },
+  orbImageUrl: { tab: "hero", label: "Hero Orb Center Image URL", required: false, max: 500, isImageUrl: true },
+  orbBadgeTopTitle: { tab: "hero", label: "Orb Top Badge Title", required: true, min: 2, max: 40 },
+  orbBadgeTopSub: { tab: "hero", label: "Orb Top Badge Subtitle", required: true, min: 2, max: 50 },
+  orbBadgeBottomTitle: { tab: "hero", label: "Orb Bottom Badge Title", required: true, min: 2, max: 40 },
+  orbBadgeBottomSub: { tab: "hero", label: "Orb Bottom Badge Subtitle", required: true, min: 2, max: 50 },
+  heroStageTitleSuffix: { tab: "hero", label: "Orb Core Fallback Title", required: true, min: 3, max: 80 },
+  heroStageSubtitle: { tab: "hero", label: "Orb Core Subtitle", required: true, min: 5, max: 180 },
 
   modulesEyebrow: { tab: "modules", label: "Modules Eyebrow", required: true, min: 2, max: 60 },
   modulesHeading: { tab: "modules", label: "Modules Section Heading", required: true, min: 5, max: 150 },
@@ -115,8 +120,14 @@ const TAB_FIELD_KEYS = {
     "heroDemoCtaText",
     "primaryCtaText",
     "heroBullets",
+    "orbImageUrl",
+    "orbBadgeTopTitle",
+    "orbBadgeTopSub",
+    "orbBadgeBottomTitle",
+    "orbBadgeBottomSub",
     "heroStageTitleSuffix",
     "heroStageSubtitle",
+    "highlightsStrip",
   ],
   modules: [
     "modulesEyebrow",
@@ -190,8 +201,22 @@ export function buildFormStateFromNormalized(norm) {
     heroDemoCtaText: n.hero.demoCtaText || "Book a Demo",
     primaryCtaText: n.hero.ctaText,
     heroBullets,
+    orbImageUrl: n.hero.orbImageUrl ?? "",
+    orbBadgeTopTitle: n.hero.orbBadgeTopTitle || DEFAULT_SAAS_LANDING_CONFIG.hero.orbBadgeTopTitle,
+    orbBadgeTopSub: n.hero.orbBadgeTopSub || DEFAULT_SAAS_LANDING_CONFIG.hero.orbBadgeTopSub,
+    orbBadgeBottomTitle: n.hero.orbBadgeBottomTitle || DEFAULT_SAAS_LANDING_CONFIG.hero.orbBadgeBottomTitle,
+    orbBadgeBottomSub: n.hero.orbBadgeBottomSub || DEFAULT_SAAS_LANDING_CONFIG.hero.orbBadgeBottomSub,
     heroStageTitleSuffix: n.hero.stageTitleSuffix || DEFAULT_SAAS_LANDING_CONFIG.hero.stageTitleSuffix,
     heroStageSubtitle: n.hero.stageSubtitle || DEFAULT_SAAS_LANDING_CONFIG.hero.stageSubtitle,
+    highlightsStrip: (
+      Array.isArray(n.hero.highlightsStrip) && n.hero.highlightsStrip.length > 0
+        ? n.hero.highlightsStrip
+        : DEFAULT_SAAS_LANDING_CONFIG.hero.highlightsStrip
+    ).map((h, idx) => ({
+      id: h?.id || `hl-${idx + 1}`,
+      title: String(h?.title || ""),
+      subtitle: String(h?.subtitle || ""),
+    })),
 
     modulesEyebrow: mod.eyebrow || DEFAULT_SAAS_LANDING_CONFIG.modules.eyebrow,
     modulesHeading: mod.heading || DEFAULT_SAAS_LANDING_CONFIG.modules.heading,
@@ -394,6 +419,27 @@ export function validateEntireConfig(cfg) {
   });
   Object.assign(errors, heroRes.errors);
   Object.assign(tabByKey, heroRes.tabByKey);
+
+  // Hero green highlights strip (2..5 items)
+  const hlStrip = Array.isArray(cfg.highlightsStrip) ? cfg.highlightsStrip : [];
+  tabByKey.highlightsStrip_list = "hero";
+  if (hlStrip.length < 2) {
+    errors.highlightsStrip_list = "At least 2 highlights strip items are required.";
+  } else if (hlStrip.length > 5) {
+    errors.highlightsStrip_list = "Maximum 5 highlights strip items are allowed.";
+  }
+  hlStrip.forEach((item, idx) => {
+    const tKey = `hl_${idx}_title`;
+    const sKey = `hl_${idx}_sub`;
+    tabByKey[tKey] = "hero";
+    tabByKey[sKey] = "hero";
+    const t = String(item?.title ?? "").trim();
+    const s = String(item?.subtitle ?? "").trim();
+    if (!t) errors[tKey] = `Highlight #${idx + 1} title is required.`;
+    else if (t.length < 2 || t.length > 35) errors[tKey] = `Highlight #${idx + 1} title must be 2–35 characters.`;
+    if (!s) errors[sKey] = `Highlight #${idx + 1} subtitle is required.`;
+    else if (s.length < 2 || s.length > 55) errors[sKey] = `Highlight #${idx + 1} subtitle must be 2–55 characters.`;
+  });
 
   // Module tab uniqueness + per-module dynamic capability bullets (1..5)
   const seenModTitles = new Set();
@@ -607,8 +653,18 @@ export function buildSavePayload(config) {
       demoCtaText: config.heroDemoCtaText.trim(),
       ctaText: config.primaryCtaText.trim(),
       trustBullets: (config.heroBullets || []).map((b) => String(b ?? "").trim()).filter(Boolean),
+      orbImageUrl: String(config.orbImageUrl ?? "").trim(),
+      orbBadgeTopTitle: String(config.orbBadgeTopTitle ?? "").trim(),
+      orbBadgeTopSub: String(config.orbBadgeTopSub ?? "").trim(),
+      orbBadgeBottomTitle: String(config.orbBadgeBottomTitle ?? "").trim(),
+      orbBadgeBottomSub: String(config.orbBadgeBottomSub ?? "").trim(),
       stageTitleSuffix: config.heroStageTitleSuffix.trim(),
       stageSubtitle: config.heroStageSubtitle.trim(),
+      highlightsStrip: (config.highlightsStrip || []).map((item, idx) => ({
+        id: item.id || `hl-${idx + 1}`,
+        title: String(item.title ?? "").trim(),
+        subtitle: String(item.subtitle ?? "").trim(),
+      })),
     },
     modules: modulesPayload,
     specialtiesSection: {
@@ -671,6 +727,7 @@ export function buildSavePayload(config) {
     landingDescription: config.subtitle.trim(),
     footerDescription: config.footerTagline.trim(),
     headerLogo: config.brandLogoUrl.trim(),
+    heroImage: String(config.orbImageUrl ?? "").trim(),
     contactEmail: config.contactEmail.trim(),
     contactPhone: config.contactPhone.trim(),
     contactAddress: config.contactAddress.trim(),
