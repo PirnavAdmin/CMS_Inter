@@ -5140,6 +5140,23 @@ export default function AdmissionPage() {
       setErrors((e) => ({ ...e, program: undefined, feeStructure: undefined }));
       return;
     }
+    if (name === "hallTicket") {
+      const rawText = String(val ?? "").toUpperCase();
+      const cleaned = rawText.slice(0, 30);
+      const trimmed = cleaned.trim();
+      const hasInvalidChars = rawText !== "" && !/^[A-Za-z0-9/-]*$/.test(rawText);
+      const tooLong = rawText.length > 30;
+      const badFormat = trimmed !== "" && !/^[A-Za-z0-9/-]{3,30}$/.test(trimmed);
+      setValues((v) => ({ ...v, hallTicket: cleaned }));
+      setErrors((e) => ({
+        ...e,
+        hallTicket:
+          hasInvalidChars || tooLong || badFormat
+            ? "Hall Ticket Number must be 3 to 30 alphanumeric characters (hyphens and slashes allowed)."
+            : undefined,
+      }));
+      return;
+    }
     setValues((v) => ({
       ...v,
       [name]: sanitizeValue(field, val),
@@ -6248,13 +6265,22 @@ export default function AdmissionPage() {
               errors={errors}
               onChange={setValue}
               onBlur={(name) => {
-                if (name !== "dob") return;
-                setErrors((currentErrors) => ({
-                  ...currentErrors,
-                  dob: values.dob && isTodayOrFutureDate(values.dob)
-                    ? "Enter a valid date of birth before today"
-                    : undefined,
-                }));
+                if (name === "dob") {
+                  setErrors((currentErrors) => ({
+                    ...currentErrors,
+                    dob: values.dob && isTodayOrFutureDate(values.dob)
+                      ? "Enter a valid date of birth before today"
+                      : undefined,
+                  }));
+                } else if (name === "hallTicket") {
+                  const ht = String(values.hallTicket ?? "").trim();
+                  setErrors((currentErrors) => ({
+                    ...currentErrors,
+                    hallTicket: ht && !/^[A-Za-z0-9/-]{3,30}$/.test(ht)
+                      ? "Hall Ticket Number must be 3 to 30 alphanumeric characters (hyphens and slashes allowed)."
+                      : undefined,
+                  }));
+                }
               }}
               onFileChange={setFileValue}
               onFileRemove={removeFileValue}
