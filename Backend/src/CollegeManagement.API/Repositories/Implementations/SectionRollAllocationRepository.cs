@@ -329,6 +329,38 @@ namespace CollegeManagement.API.Repositories.Implementations
         // UPDATE STUDENT ALLOCATION
         // =========================================================
 
+        public async Task<(int CampusId, int BoardId, int AcademicYearId, int AcademicLevelId, int GroupId, int? ProgramId, string? RollNo)?> GetStudentAllocationContextAsync(
+            int studentId,
+            CancellationToken cancellationToken = default)
+        {
+            await EnsureConnectionOpenAsync(cancellationToken);
+
+            var student = await Connection.QueryFirstOrDefaultAsync<dynamic>(
+                new CommandDefinition(
+                    "sp_GetStudentById",
+                    new { p_StudentId = studentId },
+                    commandType: CommandType.StoredProcedure,
+                    cancellationToken: cancellationToken));
+
+            if (student == null ||
+                student.AcademicYearId == null ||
+                student.AcademicLevelId == null ||
+                student.GroupId == null)
+            {
+                return null;
+            }
+
+            return (
+                CampusId: student.CampusId == null ? 0 : (int)student.CampusId,
+                BoardId: student.BoardId == null ? 0 : (int)student.BoardId,
+                AcademicYearId: (int)student.AcademicYearId,
+                AcademicLevelId: (int)student.AcademicLevelId,
+                GroupId: (int)student.GroupId,
+                ProgramId: student.ProgramId == null ? (int?)null : (int)student.ProgramId,
+                RollNo: student.RollNo?.ToString()
+            );
+        }
+
         public async Task<object> UpdateAllocationAsync(
             int studentId,
             UpdateStudentAllocationRequest request,
@@ -385,12 +417,9 @@ namespace CollegeManagement.API.Repositories.Implementations
                 ? null
                 : request.RollNo.Trim();
 
-            if (programChanged)
-            {
-                desiredRoll = (await NextRollNo(academicYearId, academicLevelId, targetGroupId, cancellationToken)).ToString();
-            }
-
-            if (string.IsNullOrWhiteSpace(desiredRoll))
+            // When group/program changes and no series-generated RollNo was supplied,
+            // clear the old roll number instead of falling back to plain numeric NextRollNo().
+            if (!programChanged && string.IsNullOrWhiteSpace(desiredRoll))
             {
                 desiredRoll = student.RollNo?.ToString();
             }
@@ -419,38 +448,6 @@ namespace CollegeManagement.API.Repositories.Implementations
                 programId = request.ProgramId,
                 rollNo = desiredRoll
             };
-        }
-
-        // =========================================================
-        // GET NEXT ROLL NUMBER (100% Stored Procedure)
-        // =========================================================
-
-        private async Task<int> NextRollNo(
-            int academicYearId,
-            int academicLevelId,
-            int groupId,
-            CancellationToken cancellationToken = default)
-        {
-            await EnsureConnectionOpenAsync(cancellationToken);
-
-            var rolls = await Connection.QueryAsync<string>(
-                new CommandDefinition(
-                    "sp_GetMaxRollNumber",
-                    new
-                    {
-                        p_AcademicYearId = academicYearId,
-                        p_AcademicLevelId = academicLevelId,
-                        p_GroupId = groupId
-                    },
-                    commandType: CommandType.StoredProcedure,
-                    cancellationToken: cancellationToken));
-
-            var maxRoll = rolls
-                .Select(x => int.TryParse(x, out var value) ? value : 0)
-                .DefaultIfEmpty(0)
-                .Max();
-
-            return maxRoll + 1;
         }
 
         // =========================================================

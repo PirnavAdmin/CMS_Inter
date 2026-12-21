@@ -380,6 +380,59 @@
   text-transform: uppercase;
 }
 
+.sp-sidebar nav button.sp-nav-group-btn {
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 12px 6px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  border-radius: 8px;
+  color: var(--cms-sidebar-group-color, var(--cms-sidebar-group, var(--cms-muted)));
+  transition: background-color 0.16s ease;
+}
+
+.sp-sidebar nav button.sp-nav-group-btn:hover {
+  background-color: rgba(124, 58, 237, 0.06);
+}
+
+.sp-sidebar nav button.sp-nav-group-btn h2 {
+  padding: 0;
+  text-align: left;
+}
+
+.sp-nav-group-chevron {
+  flex-shrink: 0;
+  opacity: 0.72;
+  transition: transform 0.2s ease;
+}
+
+.sp-nav-group-btn.is-open .sp-nav-group-chevron {
+  transform: rotate(180deg);
+}
+
+.sp-nav-group-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.22s ease, opacity 0.18s ease;
+}
+
+.sp-nav-group-panel.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.sp-nav-group-panel-inner {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .sp-sidebar-note { color: #DBEAFE; }
 
 .sp-sidebar nav a {
@@ -543,13 +596,13 @@
 .sp-profile-menu>button {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 42px;
-  max-width: 195px;
-  min-width: 0;
-  padding: 4px 10px 4px 5px;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  min-height: 38px;
+  padding: 2px;
   border: 1px solid var(--sp-border);
-  border-radius: 999px;
+  border-radius: 50%;
   background: var(--sp-surface);
   color: var(--sp-text);
   box-shadow: 0 2px 7px rgba(28, 36, 22, .04);
@@ -5390,8 +5443,14 @@
   }
 
   .sp-sidebar-collapsed .sp-sidebar nav h2,
+  .sp-sidebar-collapsed .sp-sidebar nav .sp-nav-group-btn,
   .sp-sidebar-collapsed .sp-sidebar nav a>span {
     display: none;
+  }
+
+  .sp-sidebar-collapsed .sp-sidebar nav .sp-nav-group-panel {
+    grid-template-rows: 1fr;
+    opacity: 1;
   }
 
   .sp-sidebar-collapsed .sp-sidebar nav {

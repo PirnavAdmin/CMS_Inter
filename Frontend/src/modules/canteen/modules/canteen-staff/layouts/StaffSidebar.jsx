@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import {
   Utensils,
@@ -15,6 +15,7 @@ import {
   CalendarDays,
   User,
   Settings,
+  ChevronDown,
 } from 'lucide-react';
 import styles from '../../../styles/layout.module.css';
 import { STAFF_NAV_CONFIG, STAFF_APP_CONFIG } from '../constants/staffNavigation';
@@ -39,6 +40,7 @@ const ICON_MAP = {
 
 export const StaffSidebar = ({ isOpen, onClose }) => {
   const { pathname } = useLocation();
+  const [openGroups, setOpenGroups] = useState({});
   const { activeOutletName, selectedOutletObj, outletsLoading } = useStaffOutlet();
   const { user } = useAuth();
   const brandTitle = user?.collegeName || STAFF_APP_CONFIG.institutionName;
@@ -80,10 +82,61 @@ export const StaffSidebar = ({ isOpen, onClose }) => {
 
         {/* Navigation links matching Admin Sidebar */}
         <nav className={styles.sidebarNav}>
-          {STAFF_NAV_CONFIG.filter((group) => group.items && group.items.length > 0).map((group) => (
+          {(() => {
+            const dashItem = STAFF_NAV_CONFIG.flatMap((g) => g.items || []).find((item) => item.id === 'dashboard' || item.label?.toLowerCase() === 'dashboard');
+            if (!dashItem) return null;
+            const DashIcon = ICON_MAP[dashItem.icon] || LayoutDashboard;
+            return (
+              <NavLink
+                to={dashItem.path}
+                end
+                onClick={onClose}
+                className={`${styles.navItem} ${activeItem?.id === dashItem.id ? styles.navItemActive : ''}`}
+                title={dashItem.description}
+                style={{ marginTop: 4 }}
+              >
+                <DashIcon className={styles.navIcon} />
+                <span style={{ flex: 1 }}>{dashItem.label}</span>
+              </NavLink>
+            );
+          })()}
+          {STAFF_NAV_CONFIG.map((group) => {
+            const groupItems = (group.items || []).filter((item) => item.id !== 'dashboard' && item.label?.toLowerCase() !== 'dashboard');
+            if (groupItems.length === 0) return null;
+            const hasActive = groupItems.some((item) => activeItem?.id === item.id);
+            const isGroupOpen = openGroups[group.group] !== undefined ? openGroups[group.group] : hasActive;
+            return (
             <div key={group.group} className={styles.navGroup}>
-              <div className={styles.navGroupLabel}>{group.group}</div>
-              {group.items.map((item) => {
+              <button
+                type="button"
+                className={styles.navGroupLabel}
+                aria-expanded={isGroupOpen}
+                onClick={() => setOpenGroups((prev) => ({ ...prev, [group.group]: !isGroupOpen }))}
+                style={{
+                  width: '100%',
+                  background: 'none',
+                  border: 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  paddingRight: 8,
+                }}
+              >
+                <span>{group.group}</span>
+                <ChevronDown size={13} style={{ transform: isGroupOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s ease' }} />
+              </button>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateRows: isGroupOpen ? '1fr' : '0fr',
+                  opacity: isGroupOpen ? 1 : 0,
+                  transition: 'grid-template-rows 0.22s ease, opacity 0.18s ease',
+                }}
+              >
+                <div style={{ overflow: 'hidden', minHeight: 0 }}>
+              {groupItems.map((item) => {
                 const IconComponent = ICON_MAP[item.icon] || ClipboardList;
 
                 return (
@@ -112,8 +165,11 @@ export const StaffSidebar = ({ isOpen, onClose }) => {
                   </NavLink>
                 );
               })}
+                </div>
+              </div>
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         {/* Live Outlet Footer */}

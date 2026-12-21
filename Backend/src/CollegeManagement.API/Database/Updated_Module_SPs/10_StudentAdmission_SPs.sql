@@ -776,6 +776,7 @@ proc_label: BEGIN
     DECLARE v_StudentFeeId INT;
     DECLARE v_FeePaymentPlanId INT;
     DECLARE v_TotalAmount DECIMAL(18,2) DEFAULT 0.00;
+    DECLARE v_CourseFeeTotal DECIMAL(18,2) DEFAULT 0.00;
     DECLARE v_InstallmentAmount DECIMAL(18,2) DEFAULT 0.00;
     DECLARE v_LastInstallmentAmount DECIMAL(18,2) DEFAULT 0.00;
 
@@ -1142,6 +1143,31 @@ proc_label: BEGIN
           WHERE sfc.StudentFeeId = v_StudentFeeId AND sfc.FeeStructureComponentId = fsc.FeeStructureComponentId
       );
 
+    -- Compute discounted Course Fee payable (excluding admission fee and optional fees)
+    SELECT COALESCE(SUM(sfc.PayableAmount), 0.00)
+    INTO v_CourseFeeTotal
+    FROM `StudentFeeComponents` sfc
+    INNER JOIN `FeeStructureComponents` fsc ON fsc.FeeStructureComponentId = sfc.FeeStructureComponentId
+    INNER JOIN `FeeTypes` ft ON ft.FeeTypeId = fsc.FeeTypeId
+    WHERE sfc.StudentFeeId = v_StudentFeeId
+      AND fsc.IsMandatory = 1
+      AND LOWER(TRIM(ft.FeeTypeName)) LIKE '%course%';
+
+    IF v_CourseFeeTotal <= 0 THEN
+        SELECT COALESCE(SUM(sfc.PayableAmount), 0.00)
+        INTO v_CourseFeeTotal
+        FROM `StudentFeeComponents` sfc
+        INNER JOIN `FeeStructureComponents` fsc ON fsc.FeeStructureComponentId = sfc.FeeStructureComponentId
+        INNER JOIN `FeeTypes` ft ON ft.FeeTypeId = fsc.FeeTypeId
+        WHERE sfc.StudentFeeId = v_StudentFeeId
+          AND fsc.IsMandatory = 1
+          AND LOWER(TRIM(ft.FeeTypeName)) NOT LIKE '%admission%';
+    END IF;
+
+    IF v_CourseFeeTotal <= 0 THEN
+        SET v_CourseFeeTotal = v_TotalAmount;
+    END IF;
+
     SELECT `FeePaymentPlanId` INTO v_FeePaymentPlanId
     FROM `FeePaymentPlans`
     WHERE `StudentFeeId` = v_StudentFeeId AND `IsActive` = 1
@@ -1150,7 +1176,7 @@ proc_label: BEGIN
     IF v_FeePaymentPlanId IS NULL THEN
         IF v_PaymentPlan = 'Schedule Payment' THEN
             INSERT INTO `FeePaymentPlans` (StudentFeeId, PlanName, TotalAmount, NumberOfInstallments, IsActive)
-            VALUES (v_StudentFeeId, 'Schedule Payment', v_TotalAmount, 4, 1);
+            VALUES (v_StudentFeeId, 'Schedule Payment', v_CourseFeeTotal, 4, 1);
         ELSE
             INSERT INTO `FeePaymentPlans` (StudentFeeId, PlanName, TotalAmount, NumberOfInstallments, IsActive)
             VALUES (v_StudentFeeId, 'Full Payment', v_TotalAmount, 1, 1);
@@ -1159,8 +1185,8 @@ proc_label: BEGIN
     END IF;
 
     IF v_PaymentPlan = 'Schedule Payment' THEN
-        SET v_InstallmentAmount = ROUND(v_TotalAmount / 4, 2);
-        SET v_LastInstallmentAmount = v_TotalAmount - (v_InstallmentAmount * 3);
+        SET v_InstallmentAmount = FLOOR(v_CourseFeeTotal / 4);
+        SET v_LastInstallmentAmount = v_CourseFeeTotal - (v_InstallmentAmount * 3);
 
         INSERT INTO `FeeInstallments` (FeePaymentPlanId, InstallmentNumber, Amount, PaidAmount, BalanceAmount, DueDate, Status)
         SELECT v_FeePaymentPlanId, 1, v_InstallmentAmount, 0.00, v_InstallmentAmount, DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 1 MONTH), 'Pending'

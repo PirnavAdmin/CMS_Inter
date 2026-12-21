@@ -18,8 +18,10 @@ import { getReports, getProfile } from "../../../api/transportDriverApi.js";
 import { SkeletonPage } from "../../../shared/components/Ui.jsx";
 import { useDriverData } from "../DriverDataContext.jsx";
 import { unwrapDriverData, formatTime12Hour } from "../data/driverData.js";
+import { useAcademicContext } from "../../../context/AcademicContext.jsx";
 
 export default function DriverReportsPage() {
+  const { selectedAcademicYearId, selectedAcademicYear } = useAcademicContext();
   const [filterType, setFilterType] = useState("All");
   const [searchTerm, setSearchTerm] = useState("");
   const [tripLogs, setTripLogs] = useState([]);
@@ -37,7 +39,7 @@ export default function DriverReportsPage() {
           setLoading(true);
         }
         const results = await Promise.allSettled([
-          getReports().then(unwrapDriverData),
+          getReports(selectedAcademicYearId ? { academicYearId: selectedAcademicYearId } : undefined).then(unwrapDriverData),
           getProfile().then(unwrapDriverData),
         ]);
 
@@ -70,7 +72,7 @@ export default function DriverReportsPage() {
     return () => {
       isMounted = false;
     };
-  }, [contextProfile]);
+  }, [contextProfile, selectedAcademicYearId]);
 
   const filteredLogs = useMemo(() => {
     return tripLogs.filter((log) => {
@@ -204,7 +206,7 @@ export default function DriverReportsPage() {
         <div className="dp-rss-item">
           <small>Reporting Month</small>
           <strong>November 2026</strong>
-          <span>Academic Year 2026-27</span>
+          <span>{selectedAcademicYear?.academicYear || selectedAcademicYear?.yearName || selectedAcademicYear?.name || "Academic Year"}</span>
         </div>
       </div>
 

@@ -197,6 +197,9 @@ namespace CollegeManagement.API.DTOs.Roles
             { "non-teaching-department", "Department & Designation" },
             { "receptionist-help-support", "Settings" },
             { "non-teaching-support", "Settings" },
+            { "non-teaching-academic-calendar", "Holiday Management" },
+            { "non-teaching-canteen-wallet", "Dashboard" },
+            { "driver-academic-calendar", "Holiday Management" },
 
             // Canteen Portal Aliases
             { "canteen-management", "Canteen Management" },

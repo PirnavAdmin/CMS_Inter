@@ -23,7 +23,7 @@ import { campusContentDefaults } from "@/modules/admin/AdminSettings/campusConte
 
 import ThreeDIcon from "@/components/common/ThreeDIcon.jsx";
 import { Skeleton } from "@/shared/components/Ui.jsx";
-import { CheckCircle2, Circle, Lock, Clock, ShieldCheck, UserCheck, Phone, Mail, Headphones } from "lucide-react";
+import { CheckCircle2, Circle, Lock, Clock, ShieldCheck, UserCheck, Phone, Mail, Headphones, ChevronDown } from "lucide-react";
 
 export const generatedSidebarIcons = {
   staffAttendance: { src: managementIconsSprite, position: "50% 0%" },
@@ -134,6 +134,7 @@ export default function FacultySidebar() {
     };
   }, [authUser?.campusId, profileData?.campusId]);
 
+  const [openNavGroups, setOpenNavGroups] = useState({});
   const navGroups = ["MAIN", "ACADEMICS", "HR & FINANCE", "CAMPUS SERVICES", "ADMINISTRATION"];
 
   return (
@@ -399,8 +400,32 @@ export default function FacultySidebar() {
             </div>
           </div>
         ) : (
-          navGroups.map((grp) => {
-            const groupItems = NAV_ITEMS.filter((n) => n.group === grp);
+          <>
+            {(() => {
+              const dashboardItem = NAV_ITEMS.find(
+                (n) => n.id === "dashboard" && (!permissionByModule[n.id] || permissions.includes(permissionByModule[n.id]))
+              );
+              if (!dashboardItem) return null;
+              const active = activeModule === dashboardItem.id;
+              return (
+                <button
+                  type="button"
+                  className={`cms-nav-link ${active ? "is-active" : ""}`}
+                  style={{ marginTop: 4 }}
+                  onClick={() => {
+                    setActiveModule(dashboardItem.id);
+                    if (window.innerWidth <= 768) setSidebarOpen(false);
+                  }}
+                >
+                  <SidebarIcon icon={dashboardItem.icon} />
+                  <span className="cms-nav-label">
+                    <span>{dashboardItem.label}</span>
+                  </span>
+                </button>
+              );
+            })()}
+            {navGroups.map((grp) => {
+            const groupItems = NAV_ITEMS.filter((n) => n.group === grp && n.id !== "dashboard");
             const items = groupItems.filter(
               (n) => !permissionByModule[n.id] || permissions.includes(permissionByModule[n.id])
             );
@@ -426,9 +451,21 @@ export default function FacultySidebar() {
             }
 
             if (!items.length) return null;
+            const hasActiveItem = items.some((item) => activeModule === item.id);
+            const isGroupOpen = openNavGroups[grp] !== undefined ? openNavGroups[grp] : hasActiveItem;
             return (
               <div key={grp}>
-                <div className="cms-nav-group">{grp}</div>
+                <button
+                  type="button"
+                  className={`cms-nav-group ${isGroupOpen ? "is-open" : ""}`}
+                  aria-expanded={isGroupOpen}
+                  onClick={() => setOpenNavGroups((prev) => ({ ...prev, [grp]: !isGroupOpen }))}
+                >
+                  <span>{grp}</span>
+                  <ChevronDown size={13} className="cms-nav-group-chevron" />
+                </button>
+                <div className={`cms-nav-group-panel ${isGroupOpen ? "is-open" : ""}`}>
+                  <div className="cms-nav-group-panel-inner">
                 {items.map((item) => {
                   const active = activeModule === item.id;
                   return (
@@ -448,9 +485,12 @@ export default function FacultySidebar() {
                     </button>
                   );
                 })}
+                  </div>
+                </div>
               </div>
             );
-          })
+          })}
+          </>
         )}
       </nav>
     </aside>

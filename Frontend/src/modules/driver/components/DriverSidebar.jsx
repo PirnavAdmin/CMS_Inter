@@ -1,20 +1,19 @@
 import CampusBrandImage from "@/shared/components/CampusBrandImage.jsx";
-import React from "react";
-import { X, LogOut } from "lucide-react";
+import React, { useState } from "react";
+import { ChevronDown } from "lucide-react";
 import pirnavLogo from "@/assets/pirnav-colleges-logo.png";
+import pirnavCollegeCrest from "@/assets/pirnav-college-crest.png";
 import ThreeDIcon from "@/components/common/ThreeDIcon.jsx";
-import { useDriverData } from "../DriverDataContext.jsx";
 import { useEffectivePermissions } from "@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js";
 
-export default function DriverSidebar({ activeTab, onSelectTab, onLogout, open, onClose }) {
-  const { driverProfile } = useDriverData();
+export default function DriverSidebar({ activeTab, onSelectTab, navOpen = true, onClose }) {
   const { canView, loading, permissions } = useEffectivePermissions();
+  const [openNavGroups, setOpenNavGroups] = useState({});
 
   const menuSections = [
     {
       title: "DAILY OPERATIONS",
       items: [
-        { id: "home", label: "Dashboard", icon: "dashboard", moduleKey: "dashboard" },
         { id: "trips", label: "Today's Trips", icon: "transport", moduleKey: "transport" },
         { id: "route", label: "My Route & Stops", icon: "campus", moduleKey: "transport" },
         { id: "gps", label: "Live Navigation", icon: "campus", moduleKey: "transport" },
@@ -33,6 +32,12 @@ export default function DriverSidebar({ activeTab, onSelectTab, onLogout, open, 
       ],
     },
     {
+      title: "CAMPUS SERVICES",
+      items: [
+        { id: "canteen", label: "Canteen", icon: "fee-management" },
+      ],
+    },
+    {
       title: "ACCOUNT",
       items: [
         { id: "profile", label: "Driver Profile", icon: "staff", moduleKey: "profile" },
@@ -42,22 +47,29 @@ export default function DriverSidebar({ activeTab, onSelectTab, onLogout, open, 
   ];
 
   return (
-    <aside className={`dp-sidebar ${open ? "is-open" : ""}`}>
-      <div className="dp-sidebar-brand">
-        <div className="dp-brand-logo-wrap">
-          <CampusBrandImage src={pirnavLogo} alt="Pirnav College" className="dp-brand-logo" />
-        </div>
-        <button type="button" className="dp-sidebar-close-btn" onClick={onClose} aria-label="Close sidebar">
-          <X size={18} />
+    <aside className={`cms-sidebar ${navOpen ? "is-open" : ""}`}>
+      <div className="cms-brand">
+        <CampusBrandImage src={pirnavLogo} alt="Pirnav Colleges" className="cms-brand-logo" />
+        <img className="cms-brand-crest" src={pirnavCollegeCrest} alt="Pirnav Colleges" />
+      </div>
+
+      <nav className="cms-nav" aria-label="Driver portal navigation">
+        <button
+          type="button"
+          title={navOpen ? undefined : "Dashboard"}
+          className={`cms-nav-link ${activeTab === "home" ? "is-active" : ""}`}
+          style={{ marginTop: 4 }}
+          onClick={() => {
+            onSelectTab("home");
+            if (onClose) onClose();
+          }}
+        >
+          <span className="cms-nav-icon">
+            <ThreeDIcon name="dashboard" size={20} />
+          </span>
+          <span className="cms-nav-label">Dashboard</span>
         </button>
-      </div>
 
-      <div className="dp-sidebar-subbrand">
-        <span className="dp-portal-tag">DRIVER PORTAL</span>
-        <span className="dp-portal-desc">Transport Management</span>
-      </div>
-
-      <nav className="dp-sidebar-nav">
         {menuSections.map((section) => {
           const visibleItems = section.items.filter((item) => {
             if (!item.moduleKey || item.moduleKey === "dashboard") return true;
@@ -65,49 +77,52 @@ export default function DriverSidebar({ activeTab, onSelectTab, onLogout, open, 
             return canView(item.moduleKey, item.screenKey || null);
           });
           if (!visibleItems.length) return null;
-          return (
-            <div key={section.title} className="dp-nav-section-group">
-              <div className="dp-nav-section-title">{section.title}</div>
-              {visibleItems.map((item) => {
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={`dp-nav-item ${isActive ? "is-active" : ""}`}
-                  onClick={() => {
-                    onSelectTab(item.id);
-                    if (onClose) onClose();
-                  }}
-                >
-                  <ThreeDIcon name={item.icon} size={20} className="dp-nav-icon" />
-                  <span>{item.label}</span>
-                  {isActive && <span className="dp-active-indicator" />}
-                </button>
-              );
-            })}
-          </div>
-        );
-      })}
-      </nav>
 
-      <div className="dp-sidebar-footer">
-        <div className="dp-sidebar-driver-mini">
-          <div className="dp-mini-avatar">{driverProfile.initials}</div>
-          <div className="dp-mini-info">
-            <strong>{driverProfile.name}</strong>
-            <small>{driverProfile.employeeId} · {driverProfile.assignedVehicle}</small>
-          </div>
-        </div>
-        <button
-          type="button"
-          className="dp-nav-item dp-logout-btn"
-          onClick={onLogout}
-        >
-          <LogOut size={17} className="dp-nav-icon" />
-          <span>Sign Out</span>
-        </button>
-      </div>
+          const hasActiveItem = visibleItems.some((item) => activeTab === item.id);
+          const isGroupOpen =
+            openNavGroups[section.title] !== undefined ? openNavGroups[section.title] : hasActiveItem;
+
+          return (
+            <div key={section.title}>
+              <button
+                type="button"
+                className={`cms-nav-group ${isGroupOpen ? "is-open" : ""}`}
+                aria-expanded={isGroupOpen}
+                onClick={() =>
+                  setOpenNavGroups((prev) => ({ ...prev, [section.title]: !isGroupOpen }))
+                }
+              >
+                <span>{section.title}</span>
+                <ChevronDown size={13} className="cms-nav-group-chevron" />
+              </button>
+              <div className={`cms-nav-group-panel ${isGroupOpen ? "is-open" : ""}`}>
+                <div className="cms-nav-group-panel-inner">
+                  {visibleItems.map((item) => {
+                    const isActive = activeTab === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        title={navOpen ? undefined : item.label}
+                        className={`cms-nav-link ${isActive ? "is-active" : ""}`}
+                        onClick={() => {
+                          onSelectTab(item.id);
+                          if (onClose) onClose();
+                        }}
+                      >
+                        <span className="cms-nav-icon">
+                          <ThreeDIcon name={item.icon} size={20} />
+                        </span>
+                        <span className="cms-nav-label">{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </nav>
     </aside>
   );
 }

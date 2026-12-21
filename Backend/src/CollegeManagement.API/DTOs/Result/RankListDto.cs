@@ -2,7 +2,7 @@ namespace CollegeManagement.API.DTOs.Result
 {
     public class RankListDto
     {
-        public int Rank { get; set; }
+        public int? Rank { get; set; }
         public int StudentId { get; set; }
         public string StudentName { get; set; } = string.Empty;
         public string Student { get => StudentName; set => StudentName = value; }

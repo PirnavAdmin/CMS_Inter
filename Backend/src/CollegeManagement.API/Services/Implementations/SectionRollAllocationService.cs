@@ -177,49 +177,22 @@ namespace CollegeManagement.API.Services.Implementations
             var preview = await _repository.PreviewRollNumberAllocationAsync(filter, cancellationToken);
             if (preview == null || preview.Students.Count == 0) return 0;
 
-            var group = await _groupService.GetByIdAsync(request.GroupId);
-            var groupCode = group?.GroupCode ?? "";
-
-            var campusCode = "";
-            string? campusName = null;
-            if (request.CampusId.HasValue && request.CampusId.Value > 0)
-            {
-                var campus = await _campusService.GetCampusByIdAsync(request.CampusId.Value);
-                campusCode = campus?.CampusCode ?? "";
-                campusName = campus?.CampusName;
-            }
             var rollSeriesDto = await _numberSeriesService.GetSeriesByCodeAsync("ROLL_NO", request.CampusId);
-            if (string.IsNullOrWhiteSpace(campusCode) && !string.IsNullOrWhiteSpace(rollSeriesDto?.Prefix))
-            {
-                campusCode = rollSeriesDto.Prefix;
-            }
-
-            var meta = await _repository.GetContextMetadataAsync(
-                request.AcademicYearId, request.BoardId, request.AcademicLevelId, request.GroupId, request.ProgramId, cancellationToken);
+            var contextDto = await BuildRollNumberContextAsync(
+                request.CampusId,
+                request.BoardId,
+                request.AcademicYearId,
+                request.AcademicLevelId,
+                request.GroupId,
+                request.ProgramId,
+                rollSeriesDto?.Prefix,
+                cancellationToken);
 
             foreach (var student in preview.Students)
             {
                 var rollResult = await _numberSeriesService.GenerateNextNumberAsync(
                     "ROLL_NO",
-                    new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
-                    {
-                        CampusId = request.CampusId,
-                        CampusCode = campusCode,
-                        Campus = campusName,
-                        GroupCode = meta.GroupCode ?? groupCode,
-                        BoardId = request.BoardId,
-                        AcademicYearId = request.AcademicYearId,
-                        GroupId = request.GroupId,
-                        ProgramId = request.ProgramId,
-                        AcademicLevelId = request.AcademicLevelId,
-                        BoardCode = meta.BoardCode,
-                        LevelCode = meta.LevelCode,
-                        AcademicYear = meta.Year,
-                        Board = meta.Board,
-                        Level = meta.Level,
-                        Group = meta.Group,
-                        Program = meta.Program
-                    },
+                    contextDto,
                     request.CampusId);
 
                 if (rollResult == null || string.IsNullOrEmpty(rollResult.GeneratedNumber))
@@ -254,7 +227,95 @@ namespace CollegeManagement.API.Services.Implementations
             if (request.SectionId <= 0)
                 throw new ArgumentException("Invalid SectionId.");
 
+            var studentCtx = await _repository.GetStudentAllocationContextAsync(studentId, cancellationToken);
+            if (studentCtx.HasValue)
+            {
+                var ctx = studentCtx.Value;
+                var targetGroupId = request.GroupId ?? ctx.GroupId;
+                var programOrGroupChanged = ctx.ProgramId != request.ProgramId || ctx.GroupId != targetGroupId;
+
+                if (programOrGroupChanged && string.IsNullOrWhiteSpace(request.RollNo))
+                {
+                    int? campusId = ctx.CampusId > 0 ? ctx.CampusId : null;
+                    var subCode = $"ROLL_NO|{campusId}|{ctx.BoardId}|{ctx.AcademicYearId}|{ctx.AcademicLevelId}|{targetGroupId}|{request.ProgramId}";
+                    var levelZeroCode = $"ROLL_NO|{campusId}|{ctx.BoardId}|{ctx.AcademicYearId}|0|{targetGroupId}|{request.ProgramId}";
+
+                    var seriesDto = await _numberSeriesService.GetSeriesByCodeAsync(subCode, campusId)
+                                    ?? (ctx.AcademicLevelId > 0 ? await _numberSeriesService.GetSeriesByCodeAsync(levelZeroCode, campusId) : null)
+                                    ?? await _numberSeriesService.GetSeriesByCodeAsync("ROLL_NO", campusId);
+
+                    if (seriesDto != null && !string.IsNullOrWhiteSpace(seriesDto.FormatPattern))
+                    {
+                        var numberCtx = await BuildRollNumberContextAsync(
+                            campusId,
+                            ctx.BoardId,
+                            ctx.AcademicYearId,
+                            ctx.AcademicLevelId,
+                            targetGroupId,
+                            request.ProgramId,
+                            seriesDto.Prefix,
+                            cancellationToken);
+
+                        var rollResult = await _numberSeriesService.GenerateNextNumberAsync("ROLL_NO", numberCtx, campusId);
+                        if (rollResult != null && !string.IsNullOrWhiteSpace(rollResult.GeneratedNumber))
+                        {
+                            request.RollNo = rollResult.GeneratedNumber;
+                        }
+                    }
+                }
+            }
+
             return await _repository.UpdateAllocationAsync(studentId, request, cancellationToken);
+        }
+
+        private async Task<CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto> BuildRollNumberContextAsync(
+            int? campusId,
+            int boardId,
+            int academicYearId,
+            int academicLevelId,
+            int groupId,
+            int programId,
+            string? fallbackPrefix,
+            CancellationToken cancellationToken)
+        {
+            var group = await _groupService.GetByIdAsync(groupId);
+            var groupCode = group?.GroupCode ?? "";
+
+            var campusCode = "";
+            string? campusName = null;
+            if (campusId.HasValue && campusId.Value > 0)
+            {
+                var campus = await _campusService.GetCampusByIdAsync(campusId.Value);
+                campusCode = campus?.CampusCode ?? "";
+                campusName = campus?.CampusName;
+            }
+            if (string.IsNullOrWhiteSpace(campusCode) && !string.IsNullOrWhiteSpace(fallbackPrefix))
+            {
+                campusCode = fallbackPrefix;
+            }
+
+            var meta = await _repository.GetContextMetadataAsync(
+                academicYearId, boardId, academicLevelId, groupId, programId, cancellationToken);
+
+            return new CollegeManagement.API.DTOs.Settings.GenerateNumberSeriesRequestDto
+            {
+                CampusId = campusId,
+                CampusCode = campusCode,
+                Campus = campusName,
+                GroupCode = meta.GroupCode ?? groupCode,
+                BoardId = boardId,
+                AcademicYearId = academicYearId,
+                GroupId = groupId,
+                ProgramId = programId,
+                AcademicLevelId = academicLevelId,
+                BoardCode = meta.BoardCode,
+                LevelCode = meta.LevelCode,
+                AcademicYear = meta.Year,
+                Board = meta.Board,
+                Level = meta.Level,
+                Group = meta.Group,
+                Program = meta.Program
+            };
         }
 
         // =========================================================

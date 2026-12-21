@@ -183,16 +183,13 @@ export const DashboardPage = () => {
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <h2 style={{ margin: 0, fontSize: '21px', fontWeight: 700, color: 'var(--text-primary)' }}>
-            Connection Unavailable
+            Something went wrong
           </h2>
           <p style={{ margin: 0, fontSize: '14px', lineHeight: 1.6, color: 'var(--text-secondary)' }}>
-            Unable to connect to the server. Please check your internet connection and try again.
+            {isOffline
+              ? 'You appear to be offline. Please check your internet connection and try again.'
+              : 'Unable to load dashboard data right now. Please try again.'}
           </p>
-          {error && error !== 'Unable to connect to the server. Please check your internet connection and try again.' && (
-            <p style={{ margin: '4px 0 0 0', fontSize: '12.5px', color: 'var(--color-danger-text, #dc2626)', fontWeight: 600 }}>
-              {error}
-            </p>
-          )}
         </div>
 
         <div

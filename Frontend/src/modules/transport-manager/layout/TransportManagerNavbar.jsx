@@ -530,14 +530,10 @@ export default function TransportManagerNavbar({ onOpenThemePalette }) {
             type="button"
             className="cms-profile-btn"
             onClick={() => setProfileDropOpen((p) => !p)}
-            aria-label="User Profile Menu"
+            aria-label={profile?.fullName || profile?.name || "User Profile Menu"}
+            title={profile?.fullName || profile?.name || "Transport Manager"}
           >
-            <TransparentAvatar size={34} className="cms-avatar" style={{ color: "var(--cms-primary, #7c3aed)" }} />
-            <div className="cms-profile-meta">
-              <strong>{profile?.fullName || profile?.name || "muzan kibutsuzi"}</strong>
-              <span>Transport Manager</span>
-            </div>
-            <ChevronDown size={14} className="cms-profile-arrow" />
+            <TransparentAvatar size={32} className="cms-avatar" style={{ color: "var(--cms-primary, #7c3aed)" }} />
           </button>
 
           {profileDropOpen && (

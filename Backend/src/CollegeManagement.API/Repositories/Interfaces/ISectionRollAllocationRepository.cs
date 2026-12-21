@@ -47,6 +47,10 @@ namespace CollegeManagement.API.Repositories.Interfaces
         // UPDATE STUDENT ALLOCATION
         // =====================================================
 
+        Task<(int CampusId, int BoardId, int AcademicYearId, int AcademicLevelId, int GroupId, int? ProgramId, string? RollNo)?> GetStudentAllocationContextAsync(
+            int studentId,
+            CancellationToken cancellationToken = default);
+
         Task<object> UpdateAllocationAsync(
             int studentId,
             UpdateStudentAllocationRequest request,

@@ -81,8 +81,8 @@ namespace CollegeManagement.API.Services.Implementations.Transport
         public Task<bool> MarkNotificationsAsReadAsync(int staffId, CancellationToken ct = default) =>
             _repository.MarkNotificationsAsReadAsync(staffId, ct);
 
-        public Task<object?> GetDashboardDataAsync(int staffId, int campusId = 0, CancellationToken ct = default) =>
-            _repository.GetDashboardDataAsync(staffId, campusId, ct);
+        public Task<object?> GetDashboardDataAsync(int staffId, int campusId = 0, int? academicYearId = null, CancellationToken ct = default) =>
+            _repository.GetDashboardDataAsync(staffId, campusId, academicYearId, ct);
 
         public Task<object?> GetRouteDetailsAsync(int staffId, CancellationToken ct = default) =>
             _repository.GetRouteDetailsAsync(staffId, ct);
@@ -194,8 +194,8 @@ namespace CollegeManagement.API.Services.Implementations.Transport
             return await _repository.EndTripAsync(tripId, staffId, ct);
         }
 
-        public Task<object> GetRouteStudentsAsync(int staffId, CancellationToken ct = default) =>
-            _repository.GetRouteStudentsAsync(staffId, ct);
+        public Task<object> GetRouteStudentsAsync(int staffId, int? academicYearId = null, CancellationToken ct = default) =>
+            _repository.GetRouteStudentsAsync(staffId, academicYearId, ct);
 
         public async Task<bool> UpdateStudentAttendanceAsync(long studentId, long tripId, string status, CancellationToken ct = default)
         {
@@ -295,7 +295,7 @@ namespace CollegeManagement.API.Services.Implementations.Transport
             return await _repository.UpdateGpsLocationAsync(staffId, lat, lng, speed, heading, ct);
         }
 
-        public Task<object> GetReportsAsync(int staffId, CancellationToken ct = default) =>
-            _repository.GetReportsAsync(staffId, ct);
+        public Task<object> GetReportsAsync(int staffId, int? academicYearId = null, CancellationToken ct = default) =>
+            _repository.GetReportsAsync(staffId, academicYearId, ct);
     }
 }

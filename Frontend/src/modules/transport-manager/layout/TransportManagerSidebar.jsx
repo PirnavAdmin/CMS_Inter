@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import CampusBrandImage from "@/shared/components/CampusBrandImage.jsx";
 import pirnavCollegesLogo from "@/assets/pirnav-colleges-logo.png";
@@ -10,7 +10,7 @@ import holidayManagementIcon from "@/assets/sidebar-3d/holiday-management.svg";
 import reimbursementIcon from "@/assets/sidebar-3d/reimbursement.svg";
 import managementIconsSprite from "@/assets/sidebar-3d/management-icons-sprite.png";
 import generalSettingsIcon from "@/assets/sidebar-3d/general-settings.svg";
-import { Route as RouteIcon } from "lucide-react";
+import { Route as RouteIcon, ChevronDown } from "lucide-react";
 import { useTransportManager } from "../TransportManagerContext.jsx";
 import { useEffectivePermissions } from "@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js";
 
@@ -134,6 +134,7 @@ export const NAV_GROUPS = [
 ];
 
 export default function TransportManagerSidebar() {
+  const [openNavGroups, setOpenNavGroups] = useState({});
   const { sidebarOpen, sidebarCollapsed, closeSidebar } = useTransportManager();
   const { canView, loading, permissions } = useEffectivePermissions();
   const location = useLocation();
@@ -162,10 +163,48 @@ export default function TransportManagerSidebar() {
 
         {/* Navigation List */}
         <nav className="cms-nav">
-          {visibleGroups.map((group) => (
+          {(() => {
+            const dashboardItem = visibleGroups.flatMap((g) => g.items).find((item) => item.to === "/transport-manager/overview");
+            if (!dashboardItem) return null;
+            const isActive = location.pathname === "/transport-manager" || location.pathname === "/transport-manager/overview";
+            return (
+              <NavLink
+                to={dashboardItem.to}
+                onClick={() => {
+                  if (window.innerWidth <= 1024) closeSidebar();
+                }}
+                className={`cms-nav-link ${isActive ? "is-active" : ""}`}
+                style={{ marginTop: 4 }}
+              >
+                <SidebarIcon icon={dashboardItem.icon} />
+                <span className="cms-nav-label">{dashboardItem.label}</span>
+                <span className="tm-sidebar-tooltip">{dashboardItem.label}</span>
+              </NavLink>
+            );
+          })()}
+          {visibleGroups.map((group) => {
+            const groupItems = group.items.filter((item) => item.to !== "/transport-manager/overview");
+            if (!groupItems.length) return null;
+            const hasActiveItem = groupItems.some((item) =>
+              item.to === "/transport-manager/overview"
+                ? location.pathname === "/transport-manager" || location.pathname === "/transport-manager/overview"
+                : location.pathname.startsWith(item.to)
+            );
+            const isGroupOpen = openNavGroups[group.label] !== undefined ? openNavGroups[group.label] : hasActiveItem;
+            return (
             <div key={group.label} className="cms-nav-group-wrap">
-              <div className="cms-nav-group">{group.label}</div>
-              {group.items.map((item) => {
+              <button
+                type="button"
+                className={`cms-nav-group ${isGroupOpen ? "is-open" : ""}`}
+                aria-expanded={isGroupOpen}
+                onClick={() => setOpenNavGroups((prev) => ({ ...prev, [group.label]: !isGroupOpen }))}
+              >
+                <span>{group.label}</span>
+                <ChevronDown size={13} className="cms-nav-group-chevron" />
+              </button>
+              <div className={`cms-nav-group-panel ${isGroupOpen ? "is-open" : ""}`}>
+                <div className="cms-nav-group-panel-inner">
+              {groupItems.map((item) => {
                 const isActive =
                   item.to === "/transport-manager/overview"
                     ? location.pathname === "/transport-manager" ||
@@ -187,8 +226,11 @@ export default function TransportManagerSidebar() {
                   </NavLink>
                 );
               })}
+                </div>
+              </div>
             </div>
-          ))}
+            );
+          })}
         </nav>
 
       </aside>

@@ -369,7 +369,8 @@ DROP PROCEDURE IF EXISTS `sp_GetDriverDashboardData`;
 DELIMITER //
 CREATE PROCEDURE `sp_GetDriverDashboardData`(
     IN p_StaffId INT,
-    IN p_CampusId INT
+    IN p_CampusId INT,
+    IN p_AcademicYearId INT
 )
 BEGIN
     DECLARE v_DriverId BIGINT;
@@ -417,9 +418,12 @@ BEGIN
         (
             SELECT COUNT(*)
             FROM StudentTransportAssignments sta
+            INNER JOIN Students st ON sta.StudentId = st.StudentId
             WHERE sta.RouteId = tva.RouteId
               AND sta.Status = 1
               AND sta.IsDeleted = 0
+              AND st.IsDeleted = 0
+              AND (p_AcademicYearId IS NULL OR p_AcademicYearId <= 0 OR st.AcademicYearId = p_AcademicYearId)
         )                                                        AS AssignedStudents,
         s.FirstName                                             AS DriverFirstName,
         s.LastName                                              AS DriverLastName,
@@ -618,7 +622,8 @@ DELIMITER ;
 DROP PROCEDURE IF EXISTS `sp_GetDriverRouteStudents`;
 DELIMITER //
 CREATE PROCEDURE `sp_GetDriverRouteStudents`(
-    IN p_StaffId INT
+    IN p_StaffId INT,
+    IN p_AcademicYearId INT
 )
 BEGIN
     DECLARE v_DriverId BIGINT;
@@ -653,6 +658,7 @@ BEGIN
         WHERE sta.RouteId = v_RouteId
           AND sta.Status = 1 
           AND sta.IsDeleted = 0
+          AND (p_AcademicYearId IS NULL OR p_AcademicYearId <= 0 OR st.AcademicYearId = p_AcademicYearId)
         ORDER BY pp.SequenceNo ASC, st.StudentName ASC;
     ELSE
         SELECT 
@@ -772,7 +778,8 @@ DELIMITER ;
 DROP PROCEDURE IF EXISTS `sp_GetDriverReports`;
 DELIMITER //
 CREATE PROCEDURE `sp_GetDriverReports`(
-    IN p_StaffId INT
+    IN p_StaffId INT,
+    IN p_AcademicYearId INT
 )
 BEGIN
     DECLARE v_DriverId BIGINT;
@@ -794,8 +801,15 @@ BEGIN
         'Completed on schedule' AS DriverNotes
     FROM TransportTrips t
     LEFT JOIN TransportRoutes r ON t.RouteId = r.RouteId
+    LEFT JOIN AcademicYears ay ON ay.AcademicYearId = p_AcademicYearId
     WHERE (t.DriverId = v_DriverId OR t.DriverId = p_StaffId)
       AND t.IsDeleted = 0
+      AND (
+          p_AcademicYearId IS NULL
+          OR p_AcademicYearId <= 0
+          OR ay.AcademicYearId IS NULL
+          OR (t.TripDate >= ay.StartDate AND t.TripDate <= ay.EndDate)
+      )
     ORDER BY t.TripDate DESC, t.TripId DESC
     LIMIT 50;
 END //
