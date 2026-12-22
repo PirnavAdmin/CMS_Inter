@@ -2949,11 +2949,18 @@ export default function SectionManagementPage() {
                             </label>
                             <input
                               type="text"
+                              maxLength={60}
                               value={bulkRoomForm.building}
                               placeholder="e.g. Block A"
                               onChange={(e) => {
-                                setBulkRoomForm((f) => ({ ...f, building: e.target.value }));
-                                setRoomFieldErrors((err) => ({ ...err, building: null }));
+                                const v = e.target.value;
+                                setBulkRoomForm((f) => ({ ...f, building: v }));
+                                const trimmed = v.trim();
+                                if (trimmed && (!/^[A-Za-z0-9\s\-&().]+$/.test(trimmed) || !/[A-Za-z0-9]/.test(trimmed))) {
+                                  setRoomFieldErrors((err) => ({ ...err, building: "Block Name may only contain letters, numbers, spaces, hyphens, &, (), and periods" }));
+                                } else {
+                                  setRoomFieldErrors((err) => ({ ...err, building: null }));
+                                }
                               }}
                             />
                             {roomFieldErrors.building && <span className="cms-field-error">{roomFieldErrors.building}</span>}
@@ -2965,11 +2972,18 @@ export default function SectionManagementPage() {
                             </label>
                             <input
                               type="text"
+                              maxLength={20}
                               value={bulkRoomForm.floor}
                               placeholder="e.g. 1"
                               onChange={(e) => {
-                                setBulkRoomForm((f) => ({ ...f, floor: e.target.value }));
-                                setRoomFieldErrors((err) => ({ ...err, floor: null }));
+                                const v = e.target.value;
+                                setBulkRoomForm((f) => ({ ...f, floor: v }));
+                                const trimmed = v.trim();
+                                if (trimmed && (!/^[A-Za-z0-9\s\-]+$/.test(trimmed) || !/[A-Za-z0-9]/.test(trimmed))) {
+                                  setRoomFieldErrors((err) => ({ ...err, floor: "Floor may only contain letters, numbers, spaces, and hyphens" }));
+                                } else {
+                                  setRoomFieldErrors((err) => ({ ...err, floor: null }));
+                                }
                               }}
                             />
                             {roomFieldErrors.floor && <span className="cms-field-error">{roomFieldErrors.floor}</span>}
@@ -2981,12 +2995,19 @@ export default function SectionManagementPage() {
                             </label>
                             <input
                               type="text"
+                              maxLength={50}
                               value={bulkRoomForm.startRoomNo}
                               placeholder="e.g. Block A-101"
                               onChange={(e) => {
-                                setBulkRoomForm((f) => ({ ...f, startRoomNo: e.target.value }));
+                                const v = e.target.value;
+                                setBulkRoomForm((f) => ({ ...f, startRoomNo: v }));
                                 setBulkRoomPage(1);
-                                setRoomFieldErrors((err) => ({ ...err, startRoomNo: null }));
+                                const trimmed = v.trim();
+                                if (trimmed && (!/^[A-Za-z0-9\s\-/]+$/.test(trimmed) || !/[A-Za-z0-9]/.test(trimmed))) {
+                                  setRoomFieldErrors((err) => ({ ...err, startRoomNo: "Room No may only contain letters, numbers, spaces, hyphens, and slashes" }));
+                                } else {
+                                  setRoomFieldErrors((err) => ({ ...err, startRoomNo: null }));
+                                }
                               }}
                               onBlur={prepareBulkRoomAllocations}
                             />

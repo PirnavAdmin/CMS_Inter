@@ -3262,6 +3262,7 @@ export default function AdmissionPage() {
   const [initialDraft] = useState(readAdmissionDraft);
   const requestedView = searchParams.get("view") || "list";
   const requestedAdmissionId = searchParams.get("admissionId") || "";
+  const requestedGender = (searchParams.get("gender") || "").trim().toLowerCase();
   const requestsOpen = requestedView === "requests";
   const formRequested = ["new", "form", "fee", "preview"].includes(requestedView);
   const step = requestedView === "preview" ? PREVIEW_STEP_INDEX
@@ -3905,9 +3906,10 @@ export default function AdmissionPage() {
         row.values?.groupName,
       );
       const matchesStatus = !filters.status || normalizeAdmissionStatus(row.status) === filters.status;
-      return matchesSearch && matchesYear && matchesGroup && matchesStatus;
+      const matchesGender = !requestedGender || String(row.gender || row.values?.gender || "").trim().toLowerCase() === requestedGender;
+      return matchesSearch && matchesYear && matchesGroup && matchesStatus && matchesGender;
     });
-  }, [academicYearFilterOptions, admissionYearDisplay, contextScopedAdmissions, filters.group, filters.status, filters.year, groupFilterOptions, search]);
+  }, [academicYearFilterOptions, admissionYearDisplay, contextScopedAdmissions, filters.group, filters.status, filters.year, groupFilterOptions, requestedGender, search]);
   const totalPages = Math.max(1, Math.ceil(displayedAdmissions.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const pagedAdmissions = displayedAdmissions.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -5264,6 +5266,23 @@ export default function AdmissionPage() {
       setErrors((e) => ({ ...e, program: undefined, feeStructure: undefined }));
       return;
     }
+    if (name === "hallTicket") {
+      const rawText = String(val ?? "").toUpperCase();
+      const cleaned = rawText.slice(0, 30);
+      const trimmed = cleaned.trim();
+      const hasInvalidChars = rawText !== "" && !/^[A-Za-z0-9/-]*$/.test(rawText);
+      const tooLong = rawText.length > 30;
+      const badFormat = trimmed !== "" && !/^[A-Za-z0-9/-]{3,30}$/.test(trimmed);
+      setValues((v) => ({ ...v, hallTicket: cleaned }));
+      setErrors((e) => ({
+        ...e,
+        hallTicket:
+          hasInvalidChars || tooLong || badFormat
+            ? "Hall Ticket Number must be 3 to 30 alphanumeric characters (hyphens and slashes allowed)."
+            : undefined,
+      }));
+      return;
+    }
     setValues((v) => ({
       ...v,
       [name]: sanitizeValue(field, val),
@@ -6404,7 +6423,24 @@ export default function AdmissionPage() {
               values={values}
               errors={errors}
               onChange={setValue}
-              onBlur={validateAdmissionFieldOnBlur}
+              onBlur={(name) => {
+                if (name === "dob") {
+                  setErrors((currentErrors) => ({
+                    ...currentErrors,
+                    dob: values.dob && isTodayOrFutureDate(values.dob)
+                      ? "Enter a valid date of birth before today"
+                      : undefined,
+                  }));
+                } else if (name === "hallTicket") {
+                  const ht = String(values.hallTicket ?? "").trim();
+                  setErrors((currentErrors) => ({
+                    ...currentErrors,
+                    hallTicket: ht && !/^[A-Za-z0-9/-]{3,30}$/.test(ht)
+                      ? "Hall Ticket Number must be 3 to 30 alphanumeric characters (hyphens and slashes allowed)."
+                      : undefined,
+                  }));
+                }
+              }}
               onFileChange={setFileValue}
               onFileRemove={removeFileValue}
               inputRefs={fileInputRefs}

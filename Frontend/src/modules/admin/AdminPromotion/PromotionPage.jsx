@@ -539,13 +539,16 @@ export default function PromotionPage({ screen = "promotion" }) {
     const levelValue = setup[prefix === "from" ? "fromLevel" : "toLevel"];
     const programValue = setup[prefix === "from" ? "program" : "toProgram"];
     const boardValue = setup.board || asString(selectedBoardId);
-    const yearValue = setup.fromYear || asString(selectedAcademicYearId);
+    const yearValue = prefix === "to"
+      ? (setup.toYear || asString(nextAcademicYearObj?.value || selectedAcademicYearId))
+      : (setup.fromYear || asString(selectedAcademicYearId));
     return masters.sections.filter((section) => (!section.group || section.group === groupValue || section.group === groupLabel)
       && (!section.level || section.level === levelValue)
       && (!programValue || !section.program || section.program === asString(programValue))
       && (!section.board || section.board === asString(boardValue))
-      && (!section.year || section.year === asString(yearValue)));
-  }, [masters.groups, masters.sections, selectedAcademicYearId, selectedBoardId, setup]);
+      && (!section.year || section.year === asString(yearValue))
+      && (!activeCampusId || !section.campus || section.campus === asString(activeCampusId)));
+  }, [activeCampusId, masters.groups, masters.sections, nextAcademicYearObj?.value, selectedAcademicYearId, selectedBoardId, setup]);
 
   // Form fields for Source - Board & From Academic Year are REMOVED as they come from the Navbar!
   const sourceFields = useMemo(() => [
@@ -715,6 +718,7 @@ export default function PromotionPage({ screen = "promotion" }) {
     targetAcademicLevel: academicLevelLabel(setup.toLevel),
     targetGroupId: numericId(setup.toGroup),
     targetProgramId: numericId(setup.toProgram),
+    targetSectionId: sectionsFor("to").find((s) => s.value === setup.toSection || s.label === setup.toSection)?.id || undefined,
     targetSection: setup.toSection,
     studentIds: selectedStudents.map((student) => numericId(student.id)).filter(Boolean),
   };
@@ -2115,16 +2119,17 @@ function SinglePromotionScreen({ masters, preselectedStudent, allStudents = [], 
   const targetYearLabel = masters.years.find((year) => year.value === asString(target.year))?.label;
   const targetSections = useMemo(() => {
     const groupLabel = masters.groups.find((group) => group.value === asString(target.group))?.label || targetGroup?.label;
-    const yearValue = asString(selectedAcademicYear?.value || selectedAcademicYearId);
+    const yearValue = asString(target.year || selectedAcademicYear?.value || selectedAcademicYearId);
     const sections = (masters.sections || []).filter((section) =>
       (!section.group || section.group === asString(target.group) || section.group === groupLabel)
       && (!section.level || section.level === asString(target.level))
       && (!target.program || !section.program || section.program === asString(target.program))
       && (!section.board || section.board === asString(selectedBoardId))
       && (!section.year || section.year === yearValue)
+      && (!campusId || !section.campus || section.campus === asString(campusId))
     ).map((section) => option(section.label || section.value));
     return uniqueOptions(sections);
-  }, [masters.groups, masters.sections, selectedAcademicYear?.value, selectedAcademicYearId, selectedBoardId, target.group, target.level, target.program, targetGroup?.label]);
+  }, [campusId, masters.groups, masters.sections, selectedAcademicYear?.value, selectedAcademicYearId, selectedBoardId, target.group, target.level, target.program, target.year, targetGroup?.label]);
 
   // Auto-default Target Destination (Level, Group, Program) based on selected student
   useEffect(() => {
@@ -2249,6 +2254,13 @@ function SinglePromotionScreen({ masters, preselectedStudent, allStudents = [], 
     setError("");
     try {
       const targetLevel = masters.levels.find((level) => level.value === asString(target.level))?.label || asString(target.level);
+      const matchedTargetSection = (masters.sections || []).find((section) =>
+        (section.value === target.section || section.label === target.section)
+        && (!section.year || section.year === asString(target.year))
+        && (!section.level || section.level === asString(target.level))
+        && (!section.group || section.group === asString(target.group))
+        && (!campusId || !section.campus || section.campus === asString(campusId))
+      );
       await promoteSingleStudent(currentStudent.id, {
         ...promotionFeePayload(singleFeePreview.data, feeConfig),
         campusId: numericId(campusId),
@@ -2257,6 +2269,7 @@ function SinglePromotionScreen({ masters, preselectedStudent, allStudents = [], 
         targetAcademicLevel: targetLevel,
         targetGroupId: numericId(target.group),
         targetProgramId: numericId(target.program),
+        targetSectionId: matchedTargetSection?.id || undefined,
         targetSection: target.section,
         targetMedium: target.medium,
       });

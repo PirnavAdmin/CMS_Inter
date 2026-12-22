@@ -120,7 +120,7 @@ export function useConfirmDialog() {
 export function Field({ field = {}, value, error, onChange, onBlur }) {
   const [reveal, setReveal] = useState(false);
   if (!field || typeof field !== "object") return null;
-  const { name = "", label = "", type = "text", options = [], required = false, placeholder = "", full = false, disabled = false, min, max, step, autoComplete } = field;
+  const { name = "", label = "", type = "text", options = [], required = false, placeholder = "", full = false, disabled = false, min, max, step, maxLength, inputMode, autoComplete } = field;
   const id = `f-${name}`;
   const isPassword = type === "password";
   const safeOpts = Array.isArray(options) ? options : [];
@@ -188,6 +188,8 @@ export function Field({ field = {}, value, error, onChange, onBlur }) {
           min={min}
           max={max}
           step={step}
+          maxLength={maxLength}
+          inputMode={inputMode}
           onKeyDown={(e) => {
             if (type === "number" && Number(min) >= 0 && (e.key === "-" || e.key === "Subtract" || e.key === "e" || e.key === "E")) {
               e.preventDefault();

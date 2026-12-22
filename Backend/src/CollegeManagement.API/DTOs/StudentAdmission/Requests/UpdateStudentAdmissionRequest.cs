@@ -151,6 +151,8 @@ namespace CollegeManagement.API.DTOs.StudentAdmission
         public string? HostelRoom { get; set; }
         public int? BedId { get; set; }
         public string? HostelBed { get; set; }
+        [StringLength(30, ErrorMessage = "Hall Ticket Number cannot exceed 30 characters.")]
+        [RegularExpression(@"^[A-Za-z0-9/-]{3,30}$", ErrorMessage = "Hall Ticket Number must be 3 to 30 alphanumeric characters (hyphens and slashes allowed).")]
         public string? HallTicketNumber { get; set; }
     }
 }
