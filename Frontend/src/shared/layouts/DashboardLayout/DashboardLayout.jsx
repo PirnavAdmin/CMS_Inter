@@ -741,6 +741,8 @@ export default function DashboardLayout({
   contentClassName = "",
   topSelectorsSlot = null,
   extraSelectorsSlot = null,
+  compactExtraSummary = null,
+  compactExtraSlot = null,
 }) {
   const { ready, navOpen, setNavOpen, facultyOpen, setFacultyOpen } = useSidebar();
   const {
@@ -1413,9 +1415,9 @@ export default function DashboardLayout({
                       <Building2 size={15} color="var(--cms-primary)" />
                     </div>
                     <div className="cms-academic-btn-text">
-                      <span className="cms-academic-btn-label">Campus &amp; Year</span>
+                      <span className="cms-academic-btn-label">{compactExtraSummary ? "Context" : "Campus & Year"}</span>
                       <span className="cms-academic-btn-value">
-                        {(selectedCampus?.code || selectedCampus?.name || "Campus")} • {(selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code || "Year")}
+                        {(selectedCampus?.code || selectedCampus?.name || "Campus")} • {(selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code || "Year")}{compactExtraSummary}
                       </span>
                     </div>
                     <ChevronDown size={12} className="cms-academic-btn-arrow" />
@@ -1576,6 +1578,7 @@ export default function DashboardLayout({
                             </div>
                           )}
                         </div>
+                        {typeof compactExtraSlot === "function" ? compactExtraSlot(() => setContextModalOpen(false)) : compactExtraSlot}
                       </div>
                       {contextModalCanScrollDown && (
                         <button

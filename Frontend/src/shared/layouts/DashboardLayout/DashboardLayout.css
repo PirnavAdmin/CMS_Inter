@@ -2226,7 +2226,7 @@ html[data-theme="dark"][data-theme-palette="plum"],
 }
 
 /* Use the combined context control only when the available header width is small. */
-@container (max-width: 1000px) {
+@container (max-width: 820px) {
   .cms-academic-selectors {
     display: none;
   }
@@ -2237,7 +2237,7 @@ html[data-theme="dark"][data-theme-palette="plum"],
   }
 
   .cms-context-compact-btn {
-    max-width: 195px;
+    max-width: 240px;
     min-width: 0;
     flex: 0 1 auto;
   }
@@ -2248,7 +2248,7 @@ html[data-theme="dark"][data-theme-palette="plum"],
   }
 }
 
-@container (min-width: 1001px) and (max-width: 1400px) {
+@container (min-width: 821px) and (max-width: 1400px) {
   .cms-search-wrap {
     flex: 1 1 150px;
     min-width: 100px;
@@ -2374,7 +2374,7 @@ html[data-theme="dark"][data-theme-palette="plum"],
   font-size: 11.5px;
 }
 
-@media (max-width: 1320px) {
+@media (max-width: 1040px) {
   .cms-topbar {
     padding: 6px 14px;
     gap: 8px;
@@ -2387,7 +2387,7 @@ html[data-theme="dark"][data-theme-palette="plum"],
     position: relative;
   }
   .cms-context-compact-btn {
-    max-width: 195px;
+    max-width: 240px;
     min-width: 0;
     flex: 0 1 auto;
   }

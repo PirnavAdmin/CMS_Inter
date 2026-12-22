@@ -184,4 +184,120 @@ export function CanteenNavbarOutletPill({ allowSwitch = false, alignRight = fals
   );
 }
 
+export function CanteenCompactOutletSummary({ allowSwitch = false }) {
+  const { user } = useAuth();
+  const {
+    selectedOutlet,
+    selectedOutletObj,
+    myAssignedOutlet,
+    myAssignedOutletLoaded,
+    isRestrictedToAssignedOutlet,
+  } = useCanteensContext();
+
+  const isFixedOutlet = !allowSwitch || isRestrictedToAssignedOutlet;
+  const assignedName =
+    myAssignedOutlet?.name ||
+    myAssignedOutlet?.outletName ||
+    user?.outletName ||
+    user?.assignedOutlet?.name ||
+    '';
+
+  const outletName = isFixedOutlet
+    ? (selectedOutletObj?.name || assignedName || (myAssignedOutletLoaded ? 'No Outlet' : 'Loading...'))
+    : (
+      selectedOutletObj?.name ||
+      (selectedOutlet === 'ALL' ? 'All Outlets' : '') ||
+      myAssignedOutlet?.name ||
+      user?.outletName ||
+      user?.assignedOutlet?.name ||
+      'Main Canteen'
+    );
+
+  return <> • {outletName}</>;
+}
+
+export function CanteenCompactOutletSection({ allowSwitch = false, onClose }) {
+  const { user } = useAuth();
+  const {
+    canteens = [],
+    authorizedOutlets,
+    selectedOutlet,
+    setSelectedOutlet,
+    selectedOutletObj,
+    myAssignedOutlet,
+    myAssignedOutletLoaded,
+    isRestrictedToAssignedOutlet,
+  } = useCanteensContext();
+
+  const switchableOutlets =
+    Array.isArray(authorizedOutlets) && authorizedOutlets.length > 0
+      ? authorizedOutlets
+      : canteens;
+  const hasScopedOutlets =
+    Array.isArray(authorizedOutlets) &&
+    canteens.length > 0 &&
+    authorizedOutlets.length < canteens.length;
+
+  const isFixedOutlet = !allowSwitch || isRestrictedToAssignedOutlet;
+  const assignedName =
+    myAssignedOutlet?.name ||
+    myAssignedOutlet?.outletName ||
+    user?.outletName ||
+    user?.assignedOutlet?.name ||
+    '';
+
+  const fixedOutletName =
+    selectedOutletObj?.name || assignedName || (myAssignedOutletLoaded ? 'No Outlet Assigned' : 'Loading...');
+
+  const canSwitch = Boolean(allowSwitch && !isRestrictedToAssignedOutlet && switchableOutlets.length > 0);
+
+  return (
+    <div className="cms-context-modal-section">
+      <div className="cms-academic-panel-header">Select Canteen Outlet</div>
+      <div className="cms-academic-panel-list">
+        {!canSwitch ? (
+          <div className="cms-academic-panel-item is-selected" style={{ cursor: 'default' }}>
+            <span className="cms-academic-item-name">{fixedOutletName}</span>
+            <CheckCircle2 size={15} className="cms-academic-check" />
+          </div>
+        ) : (
+          <>
+            {!hasScopedOutlets && (
+              <button
+                type="button"
+                className={`cms-academic-panel-item ${selectedOutlet === 'ALL' ? 'is-selected' : ''}`}
+                onClick={() => {
+                  setSelectedOutlet('ALL');
+                  onClose?.();
+                }}
+              >
+                <span className="cms-academic-item-name">All Campus Outlets</span>
+                {selectedOutlet === 'ALL' && <CheckCircle2 size={15} className="cms-academic-check" />}
+              </button>
+            )}
+            {switchableOutlets.map((c) => {
+              const cid = String(c.outletId ?? c.id);
+              const isSelected = String(selectedOutlet) === cid;
+              return (
+                <button
+                  key={cid}
+                  type="button"
+                  className={`cms-academic-panel-item ${isSelected ? 'is-selected' : ''}`}
+                  onClick={() => {
+                    setSelectedOutlet(cid);
+                    onClose?.();
+                  }}
+                >
+                  <span className="cms-academic-item-name">{c.name}</span>
+                  {isSelected && <CheckCircle2 size={15} className="cms-academic-check" />}
+                </button>
+              );
+            })}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default CanteenNavbarOutletPill;

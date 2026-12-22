@@ -4,7 +4,7 @@ import DashboardLayout from '@/shared/layouts/DashboardLayout/DashboardLayout.js
 import { getAuthUser } from '@/modules/auth/authStorage.js';
 import { isCanteenManagerRole } from '@/routes/ProtectedRoute.jsx';
 import { CanteenProviders } from '../app/providers/CanteenProviders';
-import { CanteenNavbarOutletPill } from '../components/common/CanteenNavbarOutletPill';
+import { CanteenNavbarOutletPill, CanteenCompactOutletSummary, CanteenCompactOutletSection } from '../components/common/CanteenNavbarOutletPill';
 import { FacultyProvider } from '@/modules/faculty/FacultyContext.jsx';
 import './AdminCanteenRoutes.css';
 
@@ -79,6 +79,8 @@ export default function AdminCanteenRoutes({ managerPortal = false }) {
         profilePath={isManagerRoute ? '/canteen-manager/profile' : '/admin-dashboard/settings/my-profile'}
         showBoardSelector={!isManagerRoute}
         extraSelectorsSlot={isManagerRoute ? <CanteenNavbarOutletPill allowSwitch /> : null}
+        compactExtraSummary={isManagerRoute ? <CanteenCompactOutletSummary allowSwitch /> : null}
+        compactExtraSlot={isManagerRoute ? (closeModal) => <CanteenCompactOutletSection allowSwitch onClose={closeModal} /> : null}
         actions={!isManagerRoute ? <CanteenNavbarOutletPill allowSwitch alignRight /> : null}
         hidePageHeader={isManagerRoute}
       >
