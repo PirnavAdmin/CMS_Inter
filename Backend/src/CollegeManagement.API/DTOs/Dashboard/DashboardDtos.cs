@@ -118,6 +118,7 @@ public class DashboardSummaryResponseDto
     public decimal StaffVsLastYearPercentage { get; set; }
 
     // Growth Metrics (vs last year)
+    public bool HasPriorAcademicYear { get; set; }
     public decimal StudentsVsLastYearPercentage { get; set; }
     public int LastYearTotalStudents { get; set; }
     public decimal TeachingStaffVsLastYearPercentage { get; set; }

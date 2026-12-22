@@ -599,9 +599,9 @@
   min-height: 60px;
   min-width: 0;
   flex: 1 1 auto;
-  display: flex;
-  align-items: stretch;
-  justify-content: center;
+  display: block;
+  overflow-y: hidden;
+  scrollbar-width: thin;
   position: relative;
 }
 
@@ -639,10 +639,42 @@
 .dashboard-student-chip {
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 1px 4px;
-  border-radius: 4px;
+  gap: 5px;
+  padding: 3px 6px;
+  border-radius: 6px;
   background: var(--cms-subtle);
+  border: 1px solid var(--cms-border, rgba(111, 132, 78, 0.22));
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+  user-select: none;
+  box-shadow: 0 1px 3px rgba(49, 61, 31, 0.05);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 0.2s ease,
+              border-color 0.2s ease;
+}
+
+.dashboard-student-chip:hover {
+  background: color-mix(in srgb, var(--cms-surface, #ffffff) 92%, var(--cms-subtle, #f1f4e2));
+  border-color: color-mix(in srgb, var(--cms-primary, #6F8400) 65%, var(--cms-border, rgba(111, 132, 78, 0.22)));
+  transform: translateY(-2.5px);
+  box-shadow: 0 8px 20px rgba(49, 61, 31, 0.12), 0 2px 6px rgba(49, 61, 31, 0.06);
+}
+
+.dashboard-student-chip.chip-total:hover {
+  border-color: #22a447;
+  box-shadow: 0 8px 20px rgba(34, 164, 71, 0.16), 0 2px 6px rgba(34, 164, 71, 0.08);
+}
+
+.dashboard-student-chip.chip-boys:hover {
+  border-color: #2563eb;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.16), 0 2px 6px rgba(37, 99, 235, 0.08);
+}
+
+.dashboard-student-chip.chip-girls:hover {
+  border-color: #e11d62;
+  box-shadow: 0 8px 20px rgba(225, 29, 98, 0.16), 0 2px 6px rgba(225, 29, 98, 0.08);
 }
 
 .dashboard-student-chip .chip-icon {
@@ -1781,36 +1813,53 @@
   min-height: 0 !important;
   max-height: 100% !important;
   overflow-y: auto !important;
-  gap: 2px !important;
-  padding-right: 2px !important;
+  gap: 6px !important;
+  padding: 2px 4px 2px 0 !important;
   scrollbar-width: thin !important;
 }
 
 .dashboard-cards-grid :is(.dashboard-holiday-card, .dashboard-exams-card) .dashboard-info-item {
-  padding: 2px 5px !important;
-  min-height: 25px !important;
-  font-size: 9px !important;
+  padding: 7px 10px !important;
+  min-height: 44px !important;
+  gap: 9px !important;
+  align-items: center !important;
+  font-size: 11px !important;
+  border-radius: 8px !important;
 }
 
 .dashboard-cards-grid :is(.dashboard-holiday-card, .dashboard-exams-card) .dashboard-list-icon {
-  width: 17px !important;
-  height: 17px !important;
-  flex: 0 0 17px !important;
+  width: 26px !important;
+  height: 26px !important;
+  flex: 0 0 26px !important;
+  border-radius: 7px !important;
+}
+
+.dashboard-cards-grid :is(.dashboard-holiday-card, .dashboard-exams-card) .dashboard-info-content {
+  gap: 3px !important;
 }
 
 .dashboard-cards-grid :is(.dashboard-holiday-card, .dashboard-exams-card) .dashboard-info-content strong {
-  font-size: 9px !important;
-  line-height: 1.1 !important;
+  font-size: 11.5px !important;
+  line-height: 1.25 !important;
+}
+
+.dashboard-cards-grid :is(.dashboard-holiday-card, .dashboard-exams-card) :is(.dashboard-holiday-meta, .dashboard-exam-meta) {
+  font-size: 10px !important;
+  line-height: 1.25 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
 }
 
 .dashboard-cards-grid :is(.dashboard-holiday-card, .dashboard-exams-card) :is(.holiday-type-pill, .exam-type-pill) {
-  font-size: 7.5px !important;
-  padding: 0 3px !important;
+  font-size: 8.5px !important;
+  padding: 1.5px 6px !important;
 }
 
 .dashboard-cards-grid :is(.dashboard-holiday-card, .dashboard-exams-card) :is(.dashboard-days-badge, .holiday-badge, .exam-badge) {
-  font-size: 8px !important;
-  padding: 1px 4px !important;
+  font-size: 9.5px !important;
+  padding: 2px 7px !important;
+  white-space: nowrap !important;
 }
 
 /* Donut cards: Prominent, clear, beautifully centered circle and text */
@@ -1928,16 +1977,16 @@
 .dashboard-cards-grid .dashboard-students-chips {
   display: grid !important;
   grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  gap: 3px !important;
-  padding-top: 2px !important;
+  gap: 5px !important;
+  padding-top: 4px !important;
   border-top: 1px solid var(--cms-border) !important;
   margin-top: auto !important;
   flex-shrink: 0 !important;
 }
 
 .dashboard-cards-grid .dashboard-student-chip {
-  padding: 1px 3px !important;
-  gap: 3px !important;
+  padding: 3px 6px !important;
+  gap: 5px !important;
 }
 
 .dashboard-cards-grid .dashboard-student-chip .chip-icon {

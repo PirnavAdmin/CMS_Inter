@@ -3262,6 +3262,7 @@ export default function AdmissionPage() {
   const [initialDraft] = useState(readAdmissionDraft);
   const requestedView = searchParams.get("view") || "list";
   const requestedAdmissionId = searchParams.get("admissionId") || "";
+  const requestedGender = (searchParams.get("gender") || "").trim().toLowerCase();
   const requestsOpen = requestedView === "requests";
   const formRequested = ["new", "form", "fee", "preview"].includes(requestedView);
   const step = requestedView === "preview" ? PREVIEW_STEP_INDEX
@@ -3905,9 +3906,10 @@ export default function AdmissionPage() {
         row.values?.groupName,
       );
       const matchesStatus = !filters.status || normalizeAdmissionStatus(row.status) === filters.status;
-      return matchesSearch && matchesYear && matchesGroup && matchesStatus;
+      const matchesGender = !requestedGender || String(row.gender || row.values?.gender || "").trim().toLowerCase() === requestedGender;
+      return matchesSearch && matchesYear && matchesGroup && matchesStatus && matchesGender;
     });
-  }, [academicYearFilterOptions, admissionYearDisplay, contextScopedAdmissions, filters.group, filters.status, filters.year, groupFilterOptions, search]);
+  }, [academicYearFilterOptions, admissionYearDisplay, contextScopedAdmissions, filters.group, filters.status, filters.year, groupFilterOptions, requestedGender, search]);
   const totalPages = Math.max(1, Math.ceil(displayedAdmissions.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const pagedAdmissions = displayedAdmissions.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);

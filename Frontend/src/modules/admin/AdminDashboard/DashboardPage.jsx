@@ -319,10 +319,16 @@ function resolveKpiMetric(summaryData, cardKey, rawCurrentKeys, rawPrevKeys, raw
   let rawGrowth = cardObj?.growthPercentage ?? cardObj?.GrowthPercentage ?? cardObj?.percentageChange ?? cardObj?.PercentageChange ?? metric(summaryData, rawPctKeys);
   let status = String(cardObj?.growthStatus ?? cardObj?.GrowthStatus ?? cardObj?.status ?? cardObj?.Status ?? "").toUpperCase();
 
-  // If there is no prior academic year student enrollment baseline recorded (initial academic year), all cards must show NEW
-  const noPriorAcademicYear = Number(summaryData?.lastYearTotalStudents ?? 0) === 0;
+  const hasPriorAcademicYear =
+    summaryData?.hasPriorAcademicYear === true ||
+    summaryData?.HasPriorAcademicYear === true ||
+    Number(summaryData?.lastYearTotalStudents ?? 0) > 0 ||
+    Number(summaryData?.lastYearTeachingStaff ?? 0) > 0 ||
+    Number(summaryData?.lastYearNonTeachingStaff ?? 0) > 0 ||
+    Number(summaryData?.lastYearTotalGroups ?? 0) > 0 ||
+    Number(summaryData?.lastYearTotalSections ?? 0) > 0;
 
-  if (noPriorAcademicYear || Number(previous) === 0) {
+  if (!hasPriorAcademicYear) {
     previous = 0;
     rawGrowth = null;
     status = "NEW";
@@ -335,13 +341,21 @@ function resolveKpiMetric(summaryData, cardKey, rawCurrentKeys, rawPrevKeys, raw
   let badge = "—";
   let label = "vs last year";
 
-  if (status === "NEW" || numPrevious === 0 || noPriorAcademicYear) {
+  if (!hasPriorAcademicYear) {
     if (numCurrent === 0) {
       badge = "No Data";
       label = "No records";
     } else {
       badge = "NEW";
       label = "First recorded year";
+    }
+  } else if (numPrevious === 0) {
+    if (numCurrent === 0) {
+      badge = "No Data";
+      label = "No records";
+    } else {
+      badge = "NEW";
+      label = "vs last year";
     }
   } else {
     // When prior academic year exists and had operational enrollment (> 0), calculate percentage difference
@@ -1616,6 +1630,21 @@ export default function DashboardPage() {
     return finalData;
   }, [overviewState.data, selectedAcademicYear]);
 
+  // Default Admission Overview scroll position to the latest 5 months (ending at present month)
+  useEffect(() => {
+    const el = overviewContainerRef.current;
+    if (!el || !overviewChartData || overviewChartData.length <= 5) return;
+    const rafId = requestAnimationFrame(() => {
+      if (overviewContainerRef.current) {
+        overviewContainerRef.current.scrollLeft = Math.max(
+          0,
+          overviewContainerRef.current.scrollWidth - overviewContainerRef.current.clientWidth
+        );
+      }
+    });
+    return () => cancelAnimationFrame(rafId);
+  }, [overviewChartData]);
+
   // Dynamic Y-Axis scale calculation based on student admission numbers
   const { yMax, yTicks } = useMemo(() => {
     if (!overviewChartData || overviewChartData.length === 0) {
@@ -2050,8 +2079,20 @@ export default function DashboardPage() {
                 <div
                   ref={overviewContainerRef}
                   className="dashboard-chart dashboard-area-chart-wrap"
+                  style={{
+                    overflowX: overviewChartData.length > 5 ? "auto" : "hidden",
+                    overflowY: "hidden",
+                    width: "100%",
+                  }}
                 >
-                  <div style={{ width: "100%", height: "100%", minWidth: 0, position: "relative" }}>
+                  <div
+                    style={{
+                      width: overviewChartData.length > 5 ? `${(overviewChartData.length / 5) * 100}%` : "100%",
+                      minWidth: "100%",
+                      height: "100%",
+                      position: "relative",
+                    }}
+                  >
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={overviewChartData} margin={{ top: 10, right: 10, left: -6, bottom: 2 }}>
                         <defs>
@@ -2067,7 +2108,7 @@ export default function DashboardPage() {
                           axisLine={{ stroke: "var(--cms-border, #cbd5e1)", strokeWidth: 1 }}
                           height={20}
                           tick={{ fontSize: 10, fontWeight: 700, fill: "var(--cms-text, #334155)", dy: 2 }}
-                          interval={overviewXAxisInterval}
+                          interval={overviewChartData.length > 5 ? 0 : overviewXAxisInterval}
                           minTickGap={10}
                           padding={{ left: 16, right: 16 }}
                         />
@@ -2095,27 +2136,27 @@ export default function DashboardPage() {
                   </div>
                 </div>
                 <div className="dashboard-students-chips">
-                  <div className="dashboard-student-chip chip-total">
+                  <Link to="/admin-dashboard/admission" className="dashboard-student-chip chip-total">
                     <span className="chip-icon"><Users size={15} /></span>
                     <div>
                       <strong>{formatNumber(overviewState.data?.totalAdmissions ?? overviewState.data?.totalStudents ?? 0)}</strong>
                       <small>Total Admissions</small>
                     </div>
-                  </div>
-                  <div className="dashboard-student-chip chip-boys">
+                  </Link>
+                  <Link to="/admin-dashboard/admission?gender=Male" className="dashboard-student-chip chip-boys">
                     <span className="chip-icon"><Users size={15} /></span>
                     <div>
                       <strong>{formatNumber(overviewState.data?.boysCount ?? 0)}</strong>
                       <small>Boys</small>
                     </div>
-                  </div>
-                  <div className="dashboard-student-chip chip-girls">
+                  </Link>
+                  <Link to="/admin-dashboard/admission?gender=Female" className="dashboard-student-chip chip-girls">
                     <span className="chip-icon"><Users size={15} /></span>
                     <div>
                       <strong>{formatNumber(overviewState.data?.girlsCount ?? 0)}</strong>
                       <small>Girls</small>
                     </div>
-                  </div>
+                  </Link>
                 </div>
                 <div className="dashboard-card-footer">
                   <Link to="/admin-dashboard/admission" className="dashboard-footer-btn">
@@ -2186,27 +2227,27 @@ export default function DashboardPage() {
                   </div>
                 </div>
                 <div className="dashboard-students-chips">
-                  <div className="dashboard-student-chip chip-total">
+                  <Link to="/admin-dashboard/students" className="dashboard-student-chip chip-total">
                     <span className="chip-icon"><Users size={15} /></span>
                     <div>
                       <strong>{formatNumber(groupStats.totalStudents)}</strong>
                       <small>Total Students</small>
                     </div>
-                  </div>
-                  <div className="dashboard-student-chip chip-boys">
+                  </Link>
+                  <Link to="/admin-dashboard/students?gender=Male" className="dashboard-student-chip chip-boys">
                     <span className="chip-icon"><Users size={15} /></span>
                     <div>
                       <strong>{formatNumber(groupStats.boys)}</strong>
                       <small>Boys</small>
                     </div>
-                  </div>
-                  <div className="dashboard-student-chip chip-girls">
+                  </Link>
+                  <Link to="/admin-dashboard/students?gender=Female" className="dashboard-student-chip chip-girls">
                     <span className="chip-icon"><Users size={15} /></span>
                     <div>
                       <strong>{formatNumber(groupStats.girls)}</strong>
                       <small>Girls</small>
                     </div>
-                  </div>
+                  </Link>
                 </div>
                 <div className="dashboard-card-footer">
                   <Link to="/admin-dashboard/courses" className="dashboard-footer-btn">
