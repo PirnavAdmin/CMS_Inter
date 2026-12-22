@@ -289,6 +289,8 @@ namespace CollegeManagement.API.DTOs.Promotion
 
         public string? TargetProgram { get; set; }
 
+        public int? TargetSectionId { get; set; }
+
         [Required]
         [MaxLength(50)]
         public string TargetSection { get; set; } = string.Empty;

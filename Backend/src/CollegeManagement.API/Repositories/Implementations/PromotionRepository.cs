@@ -185,6 +185,15 @@ namespace CollegeManagement.API.Repositories.Implementations
                 return response;
             }
 
+            var resolvedTargetSectionId = await ResolveTargetSectionIdAsync(
+                request.TargetAcademicYearId,
+                request.TargetGroupId,
+                request.TargetAcademicLevelId,
+                request.TargetBoardId,
+                request.TargetSectionId,
+                request.TargetSection,
+                cancellationToken);
+
             // Atomic batch execution via JSON stored procedure
             var idsJson = JsonSerializer.Serialize(eligibleIds);
             var command = new CommandDefinition(
@@ -198,7 +207,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                     p_TargetAcademicLevelId = request.TargetAcademicLevelId,
                     p_TargetAcademicLevel = request.TargetAcademicLevel,
                     p_TargetGroupId = request.TargetGroupId,
-                    p_TargetSectionId = request.TargetSectionId,
+                    p_TargetSectionId = resolvedTargetSectionId,
                     p_TargetSection = request.TargetSection,
                     p_TargetMedium = request.TargetMedium,
                     p_PromotedBy = string.IsNullOrWhiteSpace(performedBy) ? "System" : performedBy
@@ -212,6 +221,73 @@ namespace CollegeManagement.API.Repositories.Implementations
             response.FailedCount = response.TotalRequested - response.PromotedCount;
 
             return response;
+        }
+
+        private async Task<int?> ResolveTargetSectionIdAsync(
+            int targetAcademicYearId,
+            int targetGroupId,
+            int? targetAcademicLevelId,
+            int? targetBoardId,
+            int? targetSectionId,
+            string? targetSection,
+            CancellationToken cancellationToken)
+        {
+            if (targetSectionId.HasValue && targetSectionId.Value > 0)
+            {
+                var verifiedId = await Connection.ExecuteScalarAsync<int?>(
+                    new CommandDefinition(@"
+                        SELECT SectionId
+                        FROM `Sections`
+                        WHERE SectionId = @SectionId
+                          AND AcademicYearId = @TargetAcademicYearId
+                          AND (IsActive = 1 OR IsActive IS NULL)
+                        LIMIT 1;",
+                        new { SectionId = targetSectionId.Value, TargetAcademicYearId = targetAcademicYearId },
+                        cancellationToken: cancellationToken));
+
+                if (!verifiedId.HasValue)
+                {
+                    throw new CollegeManagement.API.Exceptions.ValidationException(
+                        "Selected destination section does not belong to the target academic year.");
+                }
+
+                return verifiedId.Value;
+            }
+
+            if (!string.IsNullOrWhiteSpace(targetSection))
+            {
+                var resolvedId = await Connection.ExecuteScalarAsync<int?>(
+                    new CommandDefinition(@"
+                        SELECT SectionId
+                        FROM `Sections`
+                        WHERE AcademicYearId = @TargetAcademicYearId
+                          AND LOWER(TRIM(SectionName)) = LOWER(TRIM(@SectionName))
+                          AND (IsActive = 1 OR IsActive IS NULL)
+                          AND (@TargetGroupId <= 0 OR GroupId = @TargetGroupId)
+                          AND (@TargetBoardId IS NULL OR @TargetBoardId <= 0 OR BoardId = @TargetBoardId)
+                          AND (@TargetAcademicLevelId IS NULL OR @TargetAcademicLevelId <= 0 OR AcademicLevelId = @TargetAcademicLevelId)
+                        ORDER BY SectionId DESC
+                        LIMIT 1;",
+                        new
+                        {
+                            TargetAcademicYearId = targetAcademicYearId,
+                            SectionName = targetSection,
+                            TargetGroupId = targetGroupId,
+                            TargetBoardId = targetBoardId,
+                            TargetAcademicLevelId = targetAcademicLevelId
+                        },
+                        cancellationToken: cancellationToken));
+
+                if (!resolvedId.HasValue)
+                {
+                    throw new CollegeManagement.API.Exceptions.ValidationException(
+                        $"Destination section '{targetSection}' does not exist in the target academic year.");
+                }
+
+                return resolvedId.Value;
+            }
+
+            return null;
         }
 
         // ============================================================
@@ -347,6 +423,15 @@ namespace CollegeManagement.API.Repositories.Implementations
                 throw new CollegeManagement.API.Exceptions.ValidationException(reason);
             }
 
+            var resolvedTargetSectionId = await ResolveTargetSectionIdAsync(
+                request.TargetAcademicYearId,
+                request.TargetGroupId,
+                null,
+                request.TargetBoardId,
+                request.TargetSectionId,
+                request.TargetSection,
+                cancellationToken);
+
             var batchId = Guid.NewGuid().ToString("N");
             var promoteCommand = new CommandDefinition(
                 "sp_PromoteSingleStudent",
@@ -361,7 +446,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                     p_FromClassId = student.AcademicLevelId != null ? (int)student.AcademicLevelId : 0,
                     p_ToClassId = student.AcademicLevelId != null ? (int)student.AcademicLevelId : 0,
                     p_FromSectionId = student.SectionId != null ? (int?)student.SectionId : null,
-                    p_ToSectionId = (int?)null,
+                    p_ToSectionId = resolvedTargetSectionId,
                     p_FromGroupId = sourceGroupId,
                     p_ToGroupId = request.TargetGroupId,
                     p_FromAcademicLevel = sourceLevel,

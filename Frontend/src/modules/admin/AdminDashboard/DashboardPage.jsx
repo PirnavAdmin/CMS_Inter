@@ -1476,9 +1476,60 @@ export default function DashboardPage() {
     },
   ];
 
-  // Admission Overview container ref and responsive width tracking
+  // Admission Overview & Group Distribution container refs for pinned Y-axis & smooth drag/wheel panning
   const overviewContainerRef = useRef(null);
+  const groupContainerRef = useRef(null);
   const [overviewWidth, setOverviewWidth] = useState(0);
+  const [isDraggingOverview, setIsDraggingOverview] = useState(false);
+  const [isDraggingGroup, setIsDraggingGroup] = useState(false);
+
+  const attachHorizontalPan = useCallback((el, setDragging) => {
+    if (!el) return () => {};
+    let isDown = false;
+    let startX = 0;
+    let startScrollLeft = 0;
+
+    const onWheel = (e) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        el.scrollLeft += e.deltaY;
+      }
+    };
+
+    const onMouseDown = (e) => {
+      if (e.button !== 0 || el.scrollWidth <= el.clientWidth) return;
+      isDown = true;
+      startX = e.pageX - el.offsetLeft;
+      startScrollLeft = el.scrollLeft;
+      setDragging(true);
+    };
+
+    const onMouseMove = (e) => {
+      if (!isDown) return;
+      e.preventDefault();
+      const x = e.pageX - el.offsetLeft;
+      el.scrollLeft = startScrollLeft - (x - startX);
+    };
+
+    const stopDrag = () => {
+      if (!isDown) return;
+      isDown = false;
+      setDragging(false);
+    };
+
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("mouseup", stopDrag);
+
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("mouseup", stopDrag);
+    };
+  }, []);
 
   useEffect(() => {
     const el = overviewContainerRef.current;
@@ -1734,6 +1785,9 @@ export default function DashboardPage() {
       fill: GROUP_COLORS[index % GROUP_COLORS.length],
     }));
   }, [groupState.data]);
+
+  useEffect(() => attachHorizontalPan(overviewContainerRef.current, setIsDraggingOverview), [attachHorizontalPan, overviewChartData?.length]);
+  useEffect(() => attachHorizontalPan(groupContainerRef.current, setIsDraggingGroup), [attachHorizontalPan, groupChartData?.length]);
 
   // Dynamic Y-Axis scale calculation for Students by Group (Matching Admission Overview: step of 10 for clean spacing)
   const { groupYMax, groupYTicks } = useMemo(() => {
@@ -2076,63 +2130,72 @@ export default function DashboardPage() {
               <ErrorState message={overviewState.error} onRetry={fetchStudentsOverview} />
             ) : (
               <div className="dashboard-card-body">
-                <div
-                  ref={overviewContainerRef}
-                  className="dashboard-chart dashboard-area-chart-wrap"
-                  style={{
-                    overflowX: overviewChartData.length > 5 ? "auto" : "hidden",
-                    overflowY: "hidden",
-                    width: "100%",
-                  }}
-                >
+                <div className="dashboard-chart dashboard-area-chart-wrap">
                   <div
-                    style={{
-                      width: overviewChartData.length > 5 ? `${(overviewChartData.length / 5) * 100}%` : "100%",
-                      minWidth: "100%",
-                      height: "100%",
-                      position: "relative",
-                    }}
+                    className="dashboard-chart-pinned-yaxis"
+                    style={{ width: yMax >= 1000 ? 40 : yMax >= 100 ? 34 : 28 }}
+                    aria-hidden="true"
                   >
                     <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={overviewChartData} margin={{ top: 10, right: 10, left: -6, bottom: 2 }}>
-                        <defs>
-                          <linearGradient id="admissionGradient" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="var(--cms-primary, #22a447)" stopOpacity={0.35} />
-                            <stop offset="100%" stopColor="var(--cms-primary, #22a447)" stopOpacity={0.02} />
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--cms-border, #e2e8f0)" />
-                        <XAxis
-                          dataKey="period"
-                          tickLine={false}
-                          axisLine={{ stroke: "var(--cms-border, #cbd5e1)", strokeWidth: 1 }}
-                          height={20}
-                          tick={{ fontSize: 10, fontWeight: 700, fill: "var(--cms-text, #334155)", dy: 2 }}
-                          interval={overviewChartData.length > 5 ? 0 : overviewXAxisInterval}
-                          minTickGap={10}
-                          padding={{ left: 16, right: 16 }}
-                        />
+                      <AreaChart data={[{ _x: "", _y: yMax }]} margin={{ top: 10, right: 0, left: 0, bottom: 2 }}>
+                        <XAxis dataKey="_x" height={20} tick={false} tickLine={false} axisLine={false} />
                         <YAxis
                           domain={[0, yMax]}
                           ticks={yTicks}
                           interval={0}
                           allowDecimals={false}
-                          width={yMax >= 1000 ? 36 : yMax >= 100 ? 30 : 26}
+                          width={yMax >= 1000 ? 40 : yMax >= 100 ? 34 : 28}
                           tickLine={false}
                           axisLine={{ stroke: "var(--cms-border, #cbd5e1)", strokeWidth: 1 }}
                           tick={{ fontSize: 9.5, fill: "var(--cms-muted, #64748b)" }}
                         />
-                        <Tooltip formatter={(val) => [formatNumber(val), "Students Admitted"]} />
-                        <Area
-                          type="monotone"
-                          dataKey="studentsJoined"
-                          stroke="var(--cms-primary, #22a447)"
-                          strokeWidth={2.5}
-                          fill="url(#admissionGradient)"
-                          dot={{ r: 3, fill: "var(--cms-primary, #22a447)" }}
-                        />
                       </AreaChart>
                     </ResponsiveContainer>
+                  </div>
+                  <div
+                    ref={overviewContainerRef}
+                    className={`dashboard-chart-scroll-area${overviewChartData.length > 5 ? " is-scrollable" : ""}${isDraggingOverview ? " is-dragging" : ""}`}
+                  >
+                    <div
+                      style={{
+                        width: overviewChartData.length > 5 ? `${(overviewChartData.length / 5) * 100}%` : "100%",
+                        minWidth: "100%",
+                        height: "100%",
+                        position: "relative",
+                      }}
+                    >
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={overviewChartData} margin={{ top: 10, right: 12, left: 0, bottom: 2 }}>
+                          <defs>
+                            <linearGradient id="admissionGradient" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor="var(--cms-primary, #22a447)" stopOpacity={0.35} />
+                              <stop offset="100%" stopColor="var(--cms-primary, #22a447)" stopOpacity={0.02} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--cms-border, #e2e8f0)" />
+                          <XAxis
+                            dataKey="period"
+                            tickLine={false}
+                            axisLine={{ stroke: "var(--cms-border, #cbd5e1)", strokeWidth: 1 }}
+                            height={20}
+                            tick={{ fontSize: 10, fontWeight: 700, fill: "var(--cms-text, #334155)", dy: 2 }}
+                            interval={overviewChartData.length > 5 ? 0 : overviewXAxisInterval}
+                            minTickGap={10}
+                            padding={{ left: 16, right: 16 }}
+                          />
+                          <YAxis hide domain={[0, yMax]} ticks={yTicks} />
+                          <Tooltip formatter={(val) => [formatNumber(val), "Students Admitted"]} />
+                          <Area
+                            type="monotone"
+                            dataKey="studentsJoined"
+                            stroke="var(--cms-primary, #22a447)"
+                            strokeWidth={2.5}
+                            fill="url(#admissionGradient)"
+                            dot={{ r: 3, fill: "var(--cms-primary, #22a447)" }}
+                          />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
                   </div>
                 </div>
                 <div className="dashboard-students-chips">
@@ -2186,44 +2249,61 @@ export default function DashboardPage() {
               <ErrorState message={groupState.error} onRetry={fetchGroupDistribution} />
             ) : (
               <div className="dashboard-card-body">
-                <div className="dashboard-chart dashboard-bar-chart-wrap" style={{ overflowX: groupChartData.length > 5 ? "auto" : "visible", width: "100%" }}>
-                  <div style={{ width: groupChartData.length > 5 ? `${Math.max(100, Math.round((groupChartData.length / 5) * 100))}%` : "100%", minWidth: "100%", height: "100%" }}>
+                <div className="dashboard-chart dashboard-bar-chart-wrap">
+                  <div
+                    className="dashboard-chart-pinned-yaxis"
+                    style={{ width: groupYMax >= 1000 ? 40 : groupYMax >= 100 ? 34 : 28 }}
+                    aria-hidden="true"
+                  >
                     <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={groupChartData} margin={{ top: 10, right: 10, left: -6, bottom: 2 }}>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--cms-border, #e2e8f0)" />
-                        <XAxis
-                          dataKey="name"
-                          tickLine={false}
-                          axisLine={{ stroke: "var(--cms-border, #cbd5e1)", strokeWidth: 1 }}
-                          height={20}
-                          tick={{ fontSize: 10, fontWeight: 700, fill: "var(--cms-text, #334155)", dy: 2 }}
-                          interval={0}
-                        />
+                      <BarChart data={[{ _x: "", _y: groupYMax }]} margin={{ top: 10, right: 0, left: 0, bottom: 2 }}>
+                        <XAxis dataKey="_x" height={20} tick={false} tickLine={false} axisLine={false} />
                         <YAxis
                           domain={[0, groupYMax]}
                           ticks={groupYTicks}
                           interval={0}
                           allowDecimals={false}
-                          width={26}
+                          width={groupYMax >= 1000 ? 40 : groupYMax >= 100 ? 34 : 28}
                           tickLine={false}
                           axisLine={{ stroke: "var(--cms-border, #cbd5e1)", strokeWidth: 1 }}
                           tick={{ fontSize: 9.5, fill: "var(--cms-muted, #64748b)" }}
                         />
-                        <Tooltip content={<CustomBarTooltip />} />
-                        <Bar dataKey="value" maxBarSize={38} radius={[4, 4, 0, 0]}>
-                          <LabelList
-                            dataKey="value"
-                            position="top"
-                            formatter={(val) => (val > 0 ? val : "0")}
-                            style={{ fontSize: 10.5, fontWeight: 800, fill: "var(--cms-text, #334155)" }}
-                            offset={4}
-                          />
-                          {groupChartData.map((entry, index) => (
-                            <Cell key={entry.name || index} fill={entry.fill || GROUP_COLORS[index % GROUP_COLORS.length]} />
-                          ))}
-                        </Bar>
                       </BarChart>
                     </ResponsiveContainer>
+                  </div>
+                  <div
+                    ref={groupContainerRef}
+                    className={`dashboard-chart-scroll-area${groupChartData.length > 5 ? " is-scrollable" : ""}${isDraggingGroup ? " is-dragging" : ""}`}
+                  >
+                    <div style={{ width: groupChartData.length > 5 ? `${(groupChartData.length / 5) * 100}%` : "100%", minWidth: "100%", height: "100%" }}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <BarChart data={groupChartData} margin={{ top: 10, right: 12, left: 0, bottom: 2 }}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--cms-border, #e2e8f0)" />
+                          <XAxis
+                            dataKey="name"
+                            tickLine={false}
+                            axisLine={{ stroke: "var(--cms-border, #cbd5e1)", strokeWidth: 1 }}
+                            height={20}
+                            tick={{ fontSize: 10, fontWeight: 700, fill: "var(--cms-text, #334155)", dy: 2 }}
+                            interval={0}
+                          />
+                          <YAxis hide domain={[0, groupYMax]} ticks={groupYTicks} />
+                          <Tooltip content={<CustomBarTooltip />} />
+                          <Bar dataKey="value" maxBarSize={38} radius={[4, 4, 0, 0]}>
+                            <LabelList
+                              dataKey="value"
+                              position="top"
+                              formatter={(val) => (val > 0 ? val : "0")}
+                              style={{ fontSize: 10.5, fontWeight: 800, fill: "var(--cms-text, #334155)" }}
+                              offset={4}
+                            />
+                            {groupChartData.map((entry, index) => (
+                              <Cell key={entry.name || index} fill={entry.fill || GROUP_COLORS[index % GROUP_COLORS.length]} />
+                            ))}
+                          </Bar>
+                        </BarChart>
+                      </ResponsiveContainer>
+                    </div>
                   </div>
                 </div>
                 <div className="dashboard-students-chips">
