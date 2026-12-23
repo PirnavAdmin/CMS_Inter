@@ -122,6 +122,8 @@ namespace CollegeManagement.API.DTOs.Promotion
 
     public class PromotionConfiguration
     {
+        public int? CampusId { get; set; }
+
         public int SourceAcademicYearId { get; set; }
 
         public int? SourceBoardId { get; set; }
