@@ -627,13 +627,26 @@ builder.Services.AddAuthentication(options =>
             int claimedCollegeId = int.TryParse(collegeIdClaim?.Value, out int cid) ? cid : 0;
 
             var cache = context.HttpContext.RequestServices.GetService<IMemoryCache>();
-            var cacheKey = $"user_active_status:{claimedCollegeId}:{userId}";
+            var cacheKey = CollegeManagement.API.Helpers.RbacCacheKeys.UserActiveStatus(claimedCollegeId, userId);
+            var roleCacheKey = CollegeManagement.API.Helpers.RbacCacheKeys.UserRoleId(claimedCollegeId, userId);
+            var claimedRole = principal.FindFirst(ClaimTypes.Role)?.Value
+                           ?? principal.FindFirst("role")?.Value;
 
-            if (cache != null && cache.TryGetValue(cacheKey, out bool cachedIsActive))
+            if (cache != null
+                && cache.TryGetValue(cacheKey, out bool cachedIsActive)
+                && cache.TryGetValue(roleCacheKey, out string? cachedRoleName))
             {
                 if (!cachedIsActive)
                 {
                     context.Fail("Account is inactive. Please contact your administrator.");
+                    return;
+                }
+                if (!string.IsNullOrWhiteSpace(claimedRole)
+                    && !string.IsNullOrWhiteSpace(cachedRoleName)
+                    && !string.Equals(claimedRole.Trim(), cachedRoleName.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Fail("Your role has changed. Please sign in again.");
+                    return;
                 }
                 return;
             }
@@ -661,17 +674,27 @@ builder.Services.AddAuthentication(options =>
             {
                 await using var conn = new MySqlConnection(connStr);
                 await conn.OpenAsync(context.HttpContext.RequestAborted);
-                await using var cmd = new MySqlCommand("SELECT IsActive FROM Users WHERE UserId = @UserId LIMIT 1", conn);
+                await using var cmd = new MySqlCommand(
+                    "SELECT u.IsActive, r.RoleName FROM Users u LEFT JOIN Roles r ON r.RoleId = u.RoleId WHERE u.UserId = @UserId LIMIT 1",
+                    conn);
                 cmd.Parameters.AddWithValue("@UserId", userId);
-                var result = await cmd.ExecuteScalarAsync(context.HttpContext.RequestAborted);
+                await using var reader = await cmd.ExecuteReaderAsync(context.HttpContext.RequestAborted);
 
-                if (result != null && result != DBNull.Value)
+                if (await reader.ReadAsync(context.HttpContext.RequestAborted))
                 {
-                    bool isActive = Convert.ToBoolean(result);
+                    bool isActive = !reader.IsDBNull(0) && Convert.ToBoolean(reader.GetValue(0));
+                    string dbRoleName = reader.IsDBNull(1) ? string.Empty : reader.GetString(1);
                     cache?.Set(cacheKey, isActive, TimeSpan.FromSeconds(60));
+                    cache?.Set(roleCacheKey, dbRoleName, TimeSpan.FromSeconds(60));
                     if (!isActive)
                     {
                         context.Fail("Account is inactive. Please contact your administrator.");
+                    }
+                    else if (!string.IsNullOrWhiteSpace(claimedRole)
+                        && !string.IsNullOrWhiteSpace(dbRoleName)
+                        && !string.Equals(claimedRole.Trim(), dbRoleName.Trim(), StringComparison.OrdinalIgnoreCase))
+                    {
+                        context.Fail("Your role has changed. Please sign in again.");
                     }
                 }
             }

@@ -85,6 +85,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// Retrieves only modules configured/applicable for a specific role.
         /// </summary>
         [HttpGet("{roleId:int}/modules")]
+        [Authorize(Roles = "Super Admin,Admin")]
         public async Task<IActionResult> GetRoleModules(int roleId)
         {
             try
@@ -111,12 +112,20 @@ namespace CollegeManagement.API.Controllers.V1
         {
             try
             {
-                var success = await _roleManagementService.SetModulesForRoleAsync(roleId, request);
+                var success = await _roleManagementService.SetModulesForRoleAsync(roleId, request, IsActingSuperAdmin());
+                if (_realtimeEventService != null)
+                {
+                    await _realtimeEventService.PublishDomainChangeAsync("Roles", "ModulesUpdated", null, roleId.ToString());
+                }
                 return Ok(new { success = true, message = "Role modules configured successfully" });
             }
             catch (KeyNotFoundException ex)
             {
                 return NotFound(new { success = false, message = ex.Message });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { success = false, message = ex.Message });
             }
             catch (Exception ex)
             {
@@ -168,10 +177,19 @@ namespace CollegeManagement.API.Controllers.V1
         {
             try
             {
-                var role = await _roleManagementService.UpdateRoleAsync(id, request);
+                var role = await _roleManagementService.UpdateRoleAsync(id, request, IsActingSuperAdmin());
                 if (role == null) return NotFound(new { success = false, message = "Role not found" });
 
+                if (_realtimeEventService != null)
+                {
+                    await _realtimeEventService.PublishDomainChangeAsync("Roles", "Updated", null, id.ToString());
+                }
+
                 return Ok(new { success = true, data = role });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { success = false, message = ex.Message });
             }
             catch (Exception ex)
             {
@@ -189,7 +207,7 @@ namespace CollegeManagement.API.Controllers.V1
         {
             try
             {
-                var success = await _roleManagementService.DeleteRoleAsync(id);
+                var success = await _roleManagementService.DeleteRoleAsync(id, IsActingSuperAdmin());
                 if (!success) return NotFound(new { success = false, message = "Role not found" });
 
                 if (_realtimeEventService != null)
@@ -198,6 +216,10 @@ namespace CollegeManagement.API.Controllers.V1
                 }
 
                 return Ok(new { success = true, message = "Role deleted successfully" });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { success = false, message = ex.Message });
             }
             catch (InvalidOperationException ex)
             {
@@ -247,20 +269,22 @@ namespace CollegeManagement.API.Controllers.V1
         {
             try
             {
-                bool actingIsSuperAdmin = User.IsInRole("Super Admin")
-                    || User.HasClaim(c => (c.Type == ClaimTypes.Role || c.Type == "role")
-                        && string.Equals(c.Value, "Super Admin", StringComparison.OrdinalIgnoreCase));
+                bool actingIsSuperAdmin = IsActingSuperAdmin();
                 if (roleId == 1 && !actingIsSuperAdmin)
                 {
                     return StatusCode(403, new { success = false, message = "Only Super Admin can modify Super Admin role permissions." });
                 }
 
-                var success = await _roleManagementService.UpdateRolePermissionsAsync(roleId, request);
+                var success = await _roleManagementService.UpdateRolePermissionsAsync(roleId, request, actingIsSuperAdmin);
                 if (_realtimeEventService != null)
                 {
                     await _realtimeEventService.PublishDomainChangeAsync("Roles", "PermissionsUpdated", null, roleId.ToString());
                 }
                 return Ok(new { success = true, message = "Permissions updated successfully" });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { success = false, message = ex.Message });
             }
             catch (KeyNotFoundException ex)
             {
@@ -323,12 +347,16 @@ namespace CollegeManagement.API.Controllers.V1
         {
             try
             {
-                var success = await _roleManagementService.AssignUserRoleAsync(userId, request.RoleId, request.RoleCode);
+                var success = await _roleManagementService.AssignUserRoleAsync(userId, request.RoleId, request.RoleCode, IsActingSuperAdmin());
                 if (_realtimeEventService != null)
                 {
                     await _realtimeEventService.PublishDomainChangeAsync("Roles", "UserAssigned", null, userId.ToString());
                 }
                 return Ok(new { success = true, message = "Role assigned successfully" });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { success = false, message = ex.Message });
             }
             catch (KeyNotFoundException ex)
             {
@@ -350,12 +378,16 @@ namespace CollegeManagement.API.Controllers.V1
         {
             try
             {
-                var success = await _roleManagementService.RemoveUserRoleAsync(userId, roleCode);
+                var success = await _roleManagementService.RemoveUserRoleAsync(userId, roleCode, IsActingSuperAdmin());
                 if (_realtimeEventService != null)
                 {
                     await _realtimeEventService.PublishDomainChangeAsync("Roles", "UserRemoved", null, userId.ToString());
                 }
                 return Ok(new { success = true, message = "Role removed successfully" });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { success = false, message = ex.Message });
             }
             catch (KeyNotFoundException ex)
             {
@@ -424,8 +456,16 @@ namespace CollegeManagement.API.Controllers.V1
             try
             {
                 int? currentAdminId = GetCurrentUserId();
-                var success = await _roleManagementService.SaveUserPermissionOverridesAsync(userId, request, currentAdminId);
+                var success = await _roleManagementService.SaveUserPermissionOverridesAsync(userId, request, currentAdminId, IsActingSuperAdmin());
+                if (_realtimeEventService != null)
+                {
+                    await _realtimeEventService.PublishDomainChangeAsync("Roles", "UserOverridesUpdated", null, userId.ToString());
+                }
                 return Ok(new { success = true, message = "User permission overrides saved successfully" });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { success = false, message = ex.Message });
             }
             catch (KeyNotFoundException ex)
             {
@@ -446,8 +486,16 @@ namespace CollegeManagement.API.Controllers.V1
         {
             try
             {
-                var success = await _roleManagementService.ResetUserPermissionOverridesAsync(userId);
+                var success = await _roleManagementService.ResetUserPermissionOverridesAsync(userId, IsActingSuperAdmin());
+                if (_realtimeEventService != null)
+                {
+                    await _realtimeEventService.PublishDomainChangeAsync("Roles", "UserOverridesReset", null, userId.ToString());
+                }
                 return Ok(new { success = true, message = "User permission overrides reset to role defaults" });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { success = false, message = ex.Message });
             }
             catch (KeyNotFoundException ex)
             {
@@ -475,9 +523,7 @@ namespace CollegeManagement.API.Controllers.V1
             try
             {
                 int? actingUserId = GetCurrentUserId();
-                bool actingIsSuperAdmin = User.IsInRole("Super Admin")
-                    || User.HasClaim(c => (c.Type == ClaimTypes.Role || c.Type == "role")
-                        && string.Equals(c.Value, "Super Admin", StringComparison.OrdinalIgnoreCase));
+                bool actingIsSuperAdmin = IsActingSuperAdmin();
 
                 var result = await _roleManagementService.UpdateUserStatusAsync(
                     userId,
@@ -529,7 +575,7 @@ namespace CollegeManagement.API.Controllers.V1
 
                 var permissions = await _roleManagementService.GetUserPermissionsAsync(currentUserId.Value);
                 var formattedPermissions = permissions
-                    .Where(p => p.CanView && p.Actions != null && p.Actions.Any())
+                    .Where(p => p.Actions != null && p.Actions.Any())
                     .Select(p => new
                     {
                         module = p.ModuleId,
@@ -563,6 +609,13 @@ namespace CollegeManagement.API.Controllers.V1
         #endregion
 
         #region Helpers
+
+        private bool IsActingSuperAdmin()
+        {
+            return User.IsInRole("Super Admin")
+                || User.HasClaim(c => (c.Type == ClaimTypes.Role || c.Type == "role")
+                    && string.Equals(c.Value, "Super Admin", StringComparison.OrdinalIgnoreCase));
+        }
 
         private int? GetCurrentUserId()
         {
