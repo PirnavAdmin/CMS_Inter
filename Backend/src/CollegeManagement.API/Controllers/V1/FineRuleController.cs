@@ -1,5 +1,7 @@
 using CollegeManagement.API.DTOs;
+using CollegeManagement.API.Filters;
 using CollegeManagement.API.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Mvc;
 using System.Threading.Tasks;
@@ -10,6 +12,7 @@ namespace CollegeManagement.API.Controllers.V1
     [Route("api/v1/fee-setup/fine-rules")]
     [EnableCors("AllowFrontend")]
     [Produces("application/json")]
+    [Authorize]
     public class FineRuleController : ControllerBase
     {
         private readonly IFineRuleService _fineRuleService;
@@ -20,6 +23,8 @@ namespace CollegeManagement.API.Controllers.V1
         }
 
         [HttpPost]
+        [Authorize(Roles = "Super Admin,Admin,Principal,Accounts,Accountant")]
+        [RequirePermission("fee-management", "create")]
         public async Task<IActionResult> CreateFineRule([FromBody] CreateFineRuleRequest request)
         {
             var id = await _fineRuleService.CreateAsync(request);
@@ -27,6 +32,7 @@ namespace CollegeManagement.API.Controllers.V1
         }
 
         [HttpGet]
+        [RequirePermission("fee-management", "view")]
         public async Task<IActionResult> GetAllFineRules([FromQuery] int? campusId, [FromQuery] int? boardId, [FromQuery] int? academicYearId)
         {
             var result = await _fineRuleService.GetAllAsync(campusId, boardId, academicYearId);
@@ -34,6 +40,7 @@ namespace CollegeManagement.API.Controllers.V1
         }
 
         [HttpGet("{id}")]
+        [RequirePermission("fee-management", "view")]
         public async Task<IActionResult> GetFineRuleById(int id)
         {
             var result = await _fineRuleService.GetByIdAsync(id);
@@ -42,6 +49,8 @@ namespace CollegeManagement.API.Controllers.V1
         }
 
         [HttpPut("{id}")]
+        [Authorize(Roles = "Super Admin,Admin,Principal,Accounts,Accountant")]
+        [RequirePermission("fee-management", "edit")]
         public async Task<IActionResult> UpdateFineRule(int id, [FromBody] UpdateFineRuleRequest request)
         {
             var success = await _fineRuleService.UpdateAsync(id, request);
@@ -50,6 +59,8 @@ namespace CollegeManagement.API.Controllers.V1
         }
 
         [HttpDelete("{id}")]
+        [Authorize(Roles = "Super Admin,Admin,Principal,Accounts,Accountant")]
+        [RequirePermission("fee-management", "delete")]
         public async Task<IActionResult> DeleteFineRule(int id)
         {
             var success = await _fineRuleService.DeleteAsync(id);

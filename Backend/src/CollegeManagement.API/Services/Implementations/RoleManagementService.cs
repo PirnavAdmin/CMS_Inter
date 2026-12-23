@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Roles;
+using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Models;
 using CollegeManagement.API.Models.Faculty;
 using CollegeManagement.API.Repositories.Interfaces;
@@ -118,7 +119,11 @@ namespace CollegeManagement.API.Services.Implementations
                 else
                 {
                     var codeBase = "DEP_" + Regex.Replace(normDeptName.ToUpper(), @"[^A-Z0-9]", "_").Trim('_');
-                    if (codeBase.Length > 20) codeBase = codeBase.Substring(0, 20);
+                    if (codeBase.Length > 15) codeBase = codeBase.Substring(0, 15);
+                    if (await _context.Departments.AnyAsync(d => d.DepartmentCode == codeBase))
+                    {
+                        codeBase = $"{codeBase}_{Guid.NewGuid().ToString("N").Substring(0, 4).ToUpperInvariant()}";
+                    }
                     var newDept = new Department
                     {
                         DepartmentName = normDeptName,
@@ -192,6 +197,7 @@ namespace CollegeManagement.API.Services.Implementations
 
             // Fetch newly saved role with department and designation navigation
             var savedRole = await _roleRepository.GetByIdAsync(role.RoleId) ?? role;
+            await SafeAuditLogAsync("CreateRole", $"Role:{savedRole.RoleId}", $"Created role '{savedRole.RoleName}' (StaffType={savedRole.StaffType}).");
 
             return new RoleResponse
             {
@@ -210,14 +216,21 @@ namespace CollegeManagement.API.Services.Implementations
             };
         }
 
-        public async Task<RoleResponse?> UpdateRoleAsync(int id, UpdateRoleRequest request)
+        public async Task<RoleResponse?> UpdateRoleAsync(int id, UpdateRoleRequest request, bool actingIsSuperAdmin = false)
         {
             var role = await _roleRepository.GetByIdAsync(id);
             if (role == null) return null;
 
-            if (role.RoleName != request.RoleName && await _roleRepository.RoleExistsAsync(request.RoleName))
+            if (IsSuperAdminRole(role) && !actingIsSuperAdmin)
             {
-                throw new InvalidOperationException($"Role '{request.RoleName}' already exists.");
+                throw new UnauthorizedAccessException("Only a Super Admin can modify the Super Admin role.");
+            }
+
+            var trimmedRoleName = request.RoleName.Trim();
+            if (!string.Equals(role.RoleName.Trim(), trimmedRoleName, StringComparison.OrdinalIgnoreCase)
+                && await _roleRepository.RoleExistsAsync(trimmedRoleName))
+            {
+                throw new InvalidOperationException($"Role '{trimmedRoleName}' already exists.");
             }
 
             int? departmentId = request.DepartmentId ?? role.DepartmentId;
@@ -237,7 +250,11 @@ namespace CollegeManagement.API.Services.Implementations
                 else
                 {
                     var codeBase = "DEP_" + Regex.Replace(normDeptName.ToUpper(), @"[^A-Z0-9]", "_").Trim('_');
-                    if (codeBase.Length > 20) codeBase = codeBase.Substring(0, 20);
+                    if (codeBase.Length > 15) codeBase = codeBase.Substring(0, 15);
+                    if (await _context.Departments.AnyAsync(d => d.DepartmentCode == codeBase))
+                    {
+                        codeBase = $"{codeBase}_{Guid.NewGuid().ToString("N").Substring(0, 4).ToUpperInvariant()}";
+                    }
                     var newDept = new Department
                     {
                         DepartmentName = normDeptName,
@@ -290,6 +307,8 @@ namespace CollegeManagement.API.Services.Implementations
             await _roleRepository.UpdateAsync(role);
 
             var savedRole = await _roleRepository.GetByIdAsync(role.RoleId) ?? role;
+            RbacCacheKeys.BumpPermissionVersion(_memoryCache);
+            await SafeAuditLogAsync("UpdateRole", $"Role:{savedRole.RoleId}", $"Updated role '{savedRole.RoleName}' (IsActive={savedRole.IsActive}, StaffType={savedRole.StaffType}).");
 
             return new RoleResponse
             {
@@ -308,10 +327,15 @@ namespace CollegeManagement.API.Services.Implementations
             };
         }
 
-        public async Task<bool> DeleteRoleAsync(int id)
+        public async Task<bool> DeleteRoleAsync(int id, bool actingIsSuperAdmin = false)
         {
             var role = await _roleRepository.GetByIdAsync(id);
             if (role == null) return false;
+
+            if (IsSuperAdminRole(role) && !actingIsSuperAdmin)
+            {
+                throw new UnauthorizedAccessException("Only a Super Admin can delete the Super Admin role.");
+            }
 
             if (role.IsSystemRole)
             {
@@ -319,6 +343,8 @@ namespace CollegeManagement.API.Services.Implementations
             }
 
             await _roleRepository.DeleteAsync(id);
+            RbacCacheKeys.BumpPermissionVersion(_memoryCache);
+            await SafeAuditLogAsync("DeleteRole", $"Role:{id}", $"Deleted role '{role.RoleName}'.", "Warning");
             return true;
         }
 
@@ -380,7 +406,7 @@ namespace CollegeManagement.API.Services.Implementations
             };
         }
 
-        public async Task<bool> UpdateRolePermissionsAsync(int roleId, UpdateRolePermissionsRequest request)
+        public async Task<bool> UpdateRolePermissionsAsync(int roleId, UpdateRolePermissionsRequest request, bool actingIsSuperAdmin = false)
         {
             var role = await _roleRepository.GetByIdAsync(roleId);
             if (role == null)
@@ -388,24 +414,19 @@ namespace CollegeManagement.API.Services.Implementations
                 throw new KeyNotFoundException($"Role with ID {roleId} was not found.");
             }
 
+            if (IsSuperAdminRole(role) && !actingIsSuperAdmin)
+            {
+                throw new UnauthorizedAccessException("Only a Super Admin can modify Super Admin role permissions.");
+            }
+
             var normalizedModules = request.GetNormalizedModules();
 
             // Enforce dependencies: Add/Edit/Delete require View
-            foreach (var item in normalizedModules)
-            {
-                if (item.CanAdd || item.CanEdit || item.CanDelete)
-                {
-                    item.CanView = true;
-                }
-                if (!item.CanView)
-                {
-                    item.CanAdd = false;
-                    item.CanEdit = false;
-                    item.CanDelete = false;
-                }
-            }
+            EnforceViewDependency(normalizedModules);
 
             await _permissionRepository.UpdateRolePermissionsAsync(roleId, normalizedModules);
+            RbacCacheKeys.BumpPermissionVersion(_memoryCache);
+            await SafeAuditLogAsync("UpdateRolePermissions", $"Role:{roleId}", $"Updated permissions for role '{role.RoleName}' ({normalizedModules.Count} entries).");
             return true;
         }
 
@@ -429,12 +450,18 @@ namespace CollegeManagement.API.Services.Implementations
             return await _permissionRepository.GetUserPermissionsAsync(userId);
         }
 
-        public async Task<bool> AssignUserRoleAsync(int userId, int? roleId, string? roleCode = null)
+        public async Task<bool> AssignUserRoleAsync(int userId, int? roleId, string? roleCode = null, bool actingIsSuperAdmin = false)
         {
             var user = await _userRepository.GetByIdAsync(userId);
             if (user == null)
             {
                 throw new KeyNotFoundException($"User with ID {userId} was not found.");
+            }
+
+            var currentRole = user.RoleId > 0 ? await _roleRepository.GetByIdAsync(user.RoleId) : null;
+            if (IsSuperAdminRole(currentRole) && !actingIsSuperAdmin)
+            {
+                throw new UnauthorizedAccessException("Only a Super Admin can reassign a Super Admin account.");
             }
 
             int resolvedRoleId = roleId ?? 0;
@@ -463,15 +490,26 @@ namespace CollegeManagement.API.Services.Implementations
                 throw new KeyNotFoundException($"Role with ID {resolvedRoleId} was not found.");
             }
 
+            if (IsSuperAdminRole(role) && !actingIsSuperAdmin)
+            {
+                throw new UnauthorizedAccessException("Only a Super Admin can assign the Super Admin role.");
+            }
+
             var assigned = await _permissionRepository.AssignUserRoleAsync(userId, resolvedRoleId);
             if (assigned && user.StaffId.HasValue && user.StaffId.Value > 0)
             {
                 await _userRepository.UpdateRoleByStaffIdAsync(user.StaffId.Value, resolvedRoleId);
             }
+            if (assigned)
+            {
+                RbacCacheKeys.InvalidateUserSessionCache(_memoryCache, user.CollegeId, userId);
+                RbacCacheKeys.BumpPermissionVersion(_memoryCache);
+                await SafeAuditLogAsync("AssignUserRole", $"User:{userId}", $"Assigned role '{role.RoleName}' (ID={resolvedRoleId}) to user '{user.FullName}' (previous role='{currentRole?.RoleName ?? "None"}').", "Warning");
+            }
             return assigned;
         }
 
-        public async Task<bool> RemoveUserRoleAsync(int userId, string? roleCode = null)
+        public async Task<bool> RemoveUserRoleAsync(int userId, string? roleCode = null, bool actingIsSuperAdmin = false)
         {
             var user = await _userRepository.GetByIdAsync(userId);
             if (user == null)
@@ -479,23 +517,45 @@ namespace CollegeManagement.API.Services.Implementations
                 throw new KeyNotFoundException($"User with ID {userId} was not found.");
             }
 
-            return await _permissionRepository.RemoveUserRoleAsync(userId);
+            var currentRole = user.RoleId > 0 ? await _roleRepository.GetByIdAsync(user.RoleId) : null;
+            if (IsSuperAdminRole(currentRole) && !actingIsSuperAdmin)
+            {
+                throw new UnauthorizedAccessException("Only a Super Admin can remove the Super Admin role from an account.");
+            }
+
+            var removed = await _permissionRepository.RemoveUserRoleAsync(userId);
+            if (removed)
+            {
+                RbacCacheKeys.InvalidateUserSessionCache(_memoryCache, user.CollegeId, userId);
+                RbacCacheKeys.BumpPermissionVersion(_memoryCache);
+                await SafeAuditLogAsync("RemoveUserRole", $"User:{userId}", $"Removed role '{currentRole?.RoleName ?? "Unknown"}' from user '{user.FullName}'.", "Warning");
+            }
+            return removed;
         }
 
-        public async Task<bool> SaveUserPermissionOverridesAsync(int userId, SaveUserPermissionOverridesRequest request, int? adminUserId = null)
+        public async Task<bool> SaveUserPermissionOverridesAsync(int userId, SaveUserPermissionOverridesRequest request, int? adminUserId = null, bool actingIsSuperAdmin = false)
         {
             var user = await _userRepository.GetByIdAsync(userId);
             if (user == null)
             {
                 throw new KeyNotFoundException($"User with ID {userId} was not found.");
+            }
+
+            var targetRole = user.RoleId > 0 ? await _roleRepository.GetByIdAsync(user.RoleId) : null;
+            if (IsSuperAdminRole(targetRole) && !actingIsSuperAdmin)
+            {
+                throw new UnauthorizedAccessException("Only a Super Admin can modify permission overrides for a Super Admin account.");
             }
 
             var normalizedOverrides = request.GetNormalizedOverrides();
+            EnforceViewDependency(normalizedOverrides);
             await _permissionRepository.SaveUserPermissionOverridesAsync(userId, normalizedOverrides, adminUserId, request.Notes);
+            RbacCacheKeys.BumpPermissionVersion(_memoryCache);
+            await SafeAuditLogAsync("SaveUserPermissionOverrides", $"User:{userId}", $"Saved {normalizedOverrides.Count} permission override entries for user '{user.FullName}'.");
             return true;
         }
 
-        public async Task<bool> ResetUserPermissionOverridesAsync(int userId)
+        public async Task<bool> ResetUserPermissionOverridesAsync(int userId, bool actingIsSuperAdmin = false)
         {
             var user = await _userRepository.GetByIdAsync(userId);
             if (user == null)
@@ -503,7 +563,16 @@ namespace CollegeManagement.API.Services.Implementations
                 throw new KeyNotFoundException($"User with ID {userId} was not found.");
             }
 
-            return await _permissionRepository.ResetUserPermissionOverridesAsync(userId);
+            var targetRole = user.RoleId > 0 ? await _roleRepository.GetByIdAsync(user.RoleId) : null;
+            if (IsSuperAdminRole(targetRole) && !actingIsSuperAdmin)
+            {
+                throw new UnauthorizedAccessException("Only a Super Admin can reset permission overrides for a Super Admin account.");
+            }
+
+            var reset = await _permissionRepository.ResetUserPermissionOverridesAsync(userId);
+            RbacCacheKeys.BumpPermissionVersion(_memoryCache);
+            await SafeAuditLogAsync("ResetUserPermissionOverrides", $"User:{userId}", $"Reset permission overrides to role defaults for user '{user.FullName}'.");
+            return reset;
         }
 
         public List<object> GetModulesMetadata()
@@ -777,7 +846,8 @@ namespace CollegeManagement.API.Services.Implementations
             await _permissionRepository.UpdateUserActiveStatusAsync(userId, isActive);
 
             var updatedAt = DateTime.UtcNow;
-            _memoryCache.Set($"user_active_status:{userId}", isActive, TimeSpan.FromSeconds(60));
+            RbacCacheKeys.SetUserActiveStatus(_memoryCache, target.CollegeId, userId, isActive, TimeSpan.FromSeconds(60));
+            RbacCacheKeys.BumpPermissionVersion(_memoryCache);
 
             if (!isActive)
             {
@@ -826,7 +896,7 @@ namespace CollegeManagement.API.Services.Implementations
             };
         }
 
-        public async Task<bool> SetModulesForRoleAsync(int roleId, UpdateRoleModulesRequest request)
+        public async Task<bool> SetModulesForRoleAsync(int roleId, UpdateRoleModulesRequest request, bool actingIsSuperAdmin = false)
         {
             var role = await _roleRepository.GetByIdAsync(roleId);
             if (role == null)
@@ -834,7 +904,56 @@ namespace CollegeManagement.API.Services.Implementations
                 throw new KeyNotFoundException($"Role with ID {roleId} was not found.");
             }
 
-            return await _permissionRepository.SetRoleModulesAsync(roleId, request.Modules);
+            if (IsSuperAdminRole(role) && !actingIsSuperAdmin)
+            {
+                throw new UnauthorizedAccessException("Only a Super Admin can modify modules for the Super Admin role.");
+            }
+
+            var ok = await _permissionRepository.SetRoleModulesAsync(roleId, request.Modules);
+            RbacCacheKeys.BumpPermissionVersion(_memoryCache);
+            await SafeAuditLogAsync("SetRoleModules", $"Role:{roleId}", $"Updated applicable modules for role '{role.RoleName}' ({request.Modules?.Count ?? 0} modules).");
+            return ok;
+        }
+
+        private static bool IsSuperAdminRole(Role? role)
+        {
+            if (role == null) return false;
+            return role.RoleId == 1 || string.Equals(role.RoleName?.Trim(), "Super Admin", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static void EnforceViewDependency(List<ModulePermissionUpdateItem> items)
+        {
+            foreach (var item in items)
+            {
+                if (item.CanAdd || item.CanEdit || item.CanDelete)
+                {
+                    item.CanView = true;
+                }
+                if (!item.CanView)
+                {
+                    item.CanAdd = false;
+                    item.CanEdit = false;
+                    item.CanDelete = false;
+                }
+            }
+        }
+
+        private async Task SafeAuditLogAsync(string action, string target, string details, string severity = "Info")
+        {
+            try
+            {
+                await _auditLoggingService.LogAsync(
+                    action: action,
+                    module: "Roles & Permissions",
+                    target: target,
+                    severity: severity,
+                    status: "Success",
+                    details: details);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to log audit entry for {Action} on {Target}.", action, target);
+            }
         }
     }
 }

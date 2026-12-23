@@ -2,12 +2,14 @@ using System;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Threading.Tasks;
+using CollegeManagement.API.Helpers;
 using CollegeManagement.API.Repositories.Interfaces;
 using System.Linq;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 
 namespace CollegeManagement.API.Filters
@@ -40,17 +42,20 @@ namespace CollegeManagement.API.Filters
         private readonly string _action;
         private readonly IPermissionRepository _permissionRepository;
         private readonly ILogger<RequirePermissionFilter> _logger;
+        private readonly IMemoryCache? _memoryCache;
 
         public RequirePermissionFilter(
             string module,
             string action,
             IPermissionRepository permissionRepository,
-            ILogger<RequirePermissionFilter> logger)
+            ILogger<RequirePermissionFilter> logger,
+            IMemoryCache? memoryCache = null)
         {
             _module = module ?? throw new ArgumentNullException(nameof(module));
             _action = string.IsNullOrWhiteSpace(action) ? "auto" : action;
             _permissionRepository = permissionRepository ?? throw new ArgumentNullException(nameof(permissionRepository));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            _memoryCache = memoryCache;
         }
 
         public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
@@ -114,10 +119,15 @@ namespace CollegeManagement.API.Filters
                 var httpMethod = context.HttpContext.Request.Method.ToUpperInvariant();
                 var path = context.HttpContext.Request.Path.Value?.ToLowerInvariant() ?? "";
 
-                // Endpoints that use POST for searching/filtering/exporting/readiness are viewing operations
+                // Endpoints that use POST for searching/filtering/exporting/readiness are viewing operations;
+                // state-transition POST endpoints map to edit rather than create.
                 if (httpMethod == "POST" && (path.EndsWith("/search") || path.EndsWith("/filter") || path.EndsWith("/export") || path.EndsWith("/dropdown") || path.EndsWith("/readiness") || path.EndsWith("/preview")))
                 {
                     resolvedAction = "view";
+                }
+                else if (httpMethod == "POST" && (path.EndsWith("/approve") || path.EndsWith("/reject") || path.EndsWith("/verify") || path.EndsWith("/lock") || path.EndsWith("/unlock") || path.EndsWith("/publish") || path.EndsWith("/unpublish") || path.EndsWith("/assign") || path.EndsWith("/remove") || path.EndsWith("/status") || path.EndsWith("/sync")))
+                {
+                    resolvedAction = "edit";
                 }
                 else
                 {
@@ -134,8 +144,23 @@ namespace CollegeManagement.API.Filters
 
             try
             {
-                // 5. Verify permission in DB: User -> Role -> RoleModules -> Permissions (with User Overrides)
-                bool hasPermission = await _permissionRepository.HasModulePermissionAsync(userId, _module, resolvedAction);
+                // 5. Verify permission with short-TTL versioned cache: User -> Role -> RoleModules -> Permissions (with User Overrides)
+                var collegeIdClaim = context.HttpContext.User.FindFirst("CollegeId") ?? context.HttpContext.User.FindFirst("collegeId");
+                int collegeId = int.TryParse(collegeIdClaim?.Value, out int cid) ? cid : 0;
+                long permVersion = RbacCacheKeys.GetPermissionVersion(_memoryCache);
+                string cacheKey = RbacCacheKeys.PermissionCheck(collegeId, userId, _module, resolvedAction, permVersion);
+
+                bool hasPermission;
+                if (_memoryCache != null && _memoryCache.TryGetValue(cacheKey, out bool cachedPermission))
+                {
+                    hasPermission = cachedPermission;
+                }
+                else
+                {
+                    hasPermission = await _permissionRepository.HasModulePermissionAsync(userId, _module, resolvedAction);
+                    _memoryCache?.Set(cacheKey, hasPermission, TimeSpan.FromSeconds(60));
+                }
+
                 if (!hasPermission)
                 {
                     _logger.LogWarning("Forbidden: User {UserId} denied '{Action}' on module '{Module}'.", userId, resolvedAction, _module);

@@ -126,11 +126,7 @@ export function isTransportManagerRole(role, user) {
       return true;
     }
     const designation = String(user.designation || user.Designation || user.designationName || "").trim().toLowerCase();
-    if (designation.includes("transport")) {
-      return true;
-    }
-    const department = String(user.department || user.Department || user.departmentName || "").trim().toLowerCase();
-    if (department.includes("transport")) {
+    if (designation.includes("transport manager") || designation.includes("transport officer") || designation.includes("transport coordinator") || designation.includes("transport incharge")) {
       return true;
     }
     if (user.roleType === "transport_manager") {
@@ -377,9 +373,20 @@ function isAccountantRole(role) {
   return normalized.includes("accountant") || normalized.includes("accounting") || normalized === "finance";
 }
 
+const ADMIN_ROLE_TOKENS = new Set([
+  "admin",
+  "administrator",
+  "super_admin",
+  "superadmin",
+  "college_admin",
+  "college_administrator",
+  "system_admin",
+  "system_administrator",
+]);
+
 function isAdminRole(role) {
-  const normalized = String(role || "").trim().toLowerCase();
-  return normalized === "admin" || normalized.includes("admin");
+  const norm = normalizeRoleToken(role);
+  return ADMIN_ROLE_TOKENS.has(norm);
 }
 
 function isStudentRole(role) {

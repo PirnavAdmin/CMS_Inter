@@ -428,7 +428,8 @@ namespace CollegeManagement.API.Repositories.Implementations
                        COALESCE(u.Email, '') AS Email,
                        u.RoleId,
                        COALESCE(r.RoleName, '') AS RoleName,
-                       u.IsActive
+                       u.IsActive,
+                       u.CollegeId
                 FROM Users u
                 LEFT JOIN Roles r ON r.RoleId = u.RoleId
                 WHERE u.UserId = @UserId

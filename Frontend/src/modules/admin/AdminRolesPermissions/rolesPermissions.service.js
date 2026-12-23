@@ -206,21 +206,15 @@ export function transformBackendPermissionsToMatrix(rawPermissions = []) {
 }
 
 export async function getRoles(filters = {}) {
-  try {
-    const response = await apiClient.get(apiEndpoints.roles.cards, { params: filters });
-    const payload = response?.data?.data || response?.data || [];
-    if (Array.isArray(payload) && payload.length > 0) {
-      payload.forEach(cacheRoleIdMapping);
-      const normalizedRoles = payload.map(normalizeRole);
-      normalizedRoles.forEach(cacheRoleIdMapping);
-      return apiResult(sortRolesByPriority(normalizedRoles), "api");
-    }
-  } catch (err) {
-    console.warn("Live getRoles failed, falling back to cached/seed data:", err?.message);
+  const response = await apiClient.get(apiEndpoints.roles.cards, { params: filters });
+  const payload = response?.data?.data || response?.data || [];
+  if (Array.isArray(payload)) {
+    payload.forEach(cacheRoleIdMapping);
+    const normalizedRoles = payload.map(normalizeRole);
+    normalizedRoles.forEach(cacheRoleIdMapping);
+    return apiResult(sortRolesByPriority(normalizedRoles), "api");
   }
-
-  const counts = roleCounts();
-  return apiResult(sortRolesByPriority(mockRoles.map((role) => ({ ...role, assignedUserCount: counts.get(role.code) ?? role.assignedUserCount }))), "fallback");
+  throw new Error("Invalid roles response received from server.");
 }
 
 export async function getRoleById(roleId) {
@@ -428,45 +422,23 @@ export function getRoleEligibleModules(roleCode, catalog = ALL_PERMISSION_MODULE
 
 export async function getRolePermissions(roleId, roleCode) {
   const targetId = resolveRoleIdParam(roleId, roleCode);
-  try {
-    const response = await apiClient.get(apiEndpoints.roles.permissions(targetId));
-    const matrixData = response?.data?.data?.permissions || response?.data?.data || response?.data;
-    // An empty array is a valid saved state: it means every permission is off.
-    // Do not replace it with frontend defaults after a successful API response.
-    if (Array.isArray(matrixData)) {
-      return apiResult(transformBackendPermissionsToMatrix(matrixData), "api");
-    }
-  } catch (err) {
-    console.warn("Live getRolePermissions failed, falling back:", err?.message);
+  const response = await apiClient.get(apiEndpoints.roles.permissions(targetId));
+  const matrixData = response?.data?.data?.permissions || response?.data?.data || response?.data;
+  // An empty array is a valid saved state: it means every permission is off.
+  // Do not replace it with frontend defaults or mock data.
+  if (Array.isArray(matrixData)) {
+    return apiResult(transformBackendPermissionsToMatrix(matrixData), "api");
   }
-
-  // Fallback: build default permissions from catalog
-  const normalizedRoleCode = normalizeRoleCode(roleCode || roleId);
-  const isSuper = normalizedRoleCode === "SUPER_ADMIN" || normalizedRoleCode === "ADMIN";
-  const defaultPayload = ALL_PERMISSION_MODULES.map((module) => {
-    const actions = isSuper
-      ? [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE]
-      : [ACTIONS.VIEW];
-    const screens = (module.screens || []).map((s) => ({
-      screenId: s.id,
-      screenName: s.name,
-      actions: isSuper ? [ACTIONS.VIEW, ACTIONS.CREATE, ACTIONS.EDIT, ACTIONS.DELETE] : [ACTIONS.VIEW],
-    }));
-    return {
-      module: module.id,
-      actions,
-      screens,
-    };
-  });
-
-  return apiResult(defaultPayload, "fallback");
+  throw new Error("Invalid permissions matrix received from server.");
 }
 
 export async function updateRolePermissions(roleId, payload) {
   const targetId = resolveRoleIdParam(roleId);
   const normalized = normalizePermissionPayload(payload?.permissions || payload || []);
 
-  // Format flattened input items with screenId for backend DTO
+  // Format flattened input items with screenId for backend DTO.
+  // Do NOT append a redundant module-level row (screenId: "") when child screens exist,
+  // because that triggers unintended cascade behavior in stored procedures.
   const permissionsInput = [];
   normalized.forEach((mod) => {
     if (mod.screens && mod.screens.length > 0) {
@@ -477,13 +449,6 @@ export async function updateRolePermissions(roleId, payload) {
           screenName: scr.screenName || scr.screenId,
           actions: scr.actions,
         });
-      });
-      // Also include module-level summary record so module-level permissions are preserved in DB
-      permissionsInput.push({
-        module: mod.module,
-        screenId: "",
-        screenName: "",
-        actions: mod.actions,
       });
     } else {
       permissionsInput.push({
@@ -520,32 +485,23 @@ export async function updateRolePermissions(roleId, payload) {
 
 export async function getRoleMembers(roleId, roleCode, filters = {}) {
   const targetId = resolveRoleIdParam(roleId, roleCode);
-  try {
-    const response = await apiClient.get(apiEndpoints.roles.members(targetId), { params: filters });
-    const members = response?.data?.data || response?.data;
-    if (Array.isArray(members)) {
-      return apiResult(members.map(normalizeUserAssignment), "api");
-    }
-  } catch (err) {
-    console.warn("Live getRoleMembers failed, using fallback:", err?.message);
+  const response = await apiClient.get(apiEndpoints.roles.members(targetId), { params: filters });
+  const members = response?.data?.data || response?.data;
+  if (Array.isArray(members)) {
+    return apiResult(members.map(normalizeUserAssignment), "api");
   }
-  const normalizedCode = normalizeRoleCode(roleCode || roleId);
-  return apiResult(mockAssignments.filter((user) => (user.roleCodes || []).includes(normalizedCode)), "fallback");
+  throw new Error("Invalid role members response received from server.");
 }
 
 export async function getUserPermissions(userId, roleCode) {
-  try {
-    const response = await apiClient.get(apiEndpoints.roles.userPermissions(userId));
-    const matrixData = response?.data?.data?.permissions || response?.data?.data || response?.data;
-    // An empty response is an intentional "no permissions" state, not a
-    // failed request that should fall back to another role's permissions.
-    if (Array.isArray(matrixData)) {
-      return apiResult(transformBackendPermissionsToMatrix(matrixData), "api");
-    }
-  } catch (err) {
-    console.warn("Live getUserPermissions failed:", err?.message);
+  const response = await apiClient.get(apiEndpoints.roles.userPermissions(userId));
+  const matrixData = response?.data?.data?.permissions || response?.data?.data || response?.data;
+  // An empty response is an intentional "no permissions" state, not a
+  // failed request that should fall back to another role's permissions.
+  if (Array.isArray(matrixData)) {
+    return apiResult(transformBackendPermissionsToMatrix(matrixData), "api");
   }
-  return getRolePermissions(roleCode || "UNASSIGNED", roleCode);
+  throw new Error(`Invalid user permissions response for user ${userId} (role=${roleCode || "unknown"}).`);
 }
 
 export async function getUserRoleDetails(userId) {
@@ -574,13 +530,6 @@ export async function updateUserPermissions(userId, payload) {
           screenName: scr.screenName || scr.screenId,
           actions: scr.actions,
         });
-      });
-      // Also include module-level summary record so module-level permissions are preserved in DB
-      permissionsInput.push({
-        module: mod.module,
-        screenId: "",
-        screenName: "",
-        actions: mod.actions,
       });
     } else {
       permissionsInput.push({

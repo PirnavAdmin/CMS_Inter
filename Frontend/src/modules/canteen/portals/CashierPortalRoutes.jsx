@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import DashboardLayout from '@/shared/layouts/DashboardLayout/DashboardLayout.jsx';
 import { CanteenProviders } from '../app/providers/CanteenProviders';
 import { AssignedOutletGuard } from '../components/common/AssignedOutletGuard';
-import { CanteenNavbarOutletPill } from '../components/common/CanteenNavbarOutletPill';
+import { CanteenNavbarOutletPill, CanteenCompactOutletSummary, CanteenCompactOutletSection } from '../components/common/CanteenNavbarOutletPill';
 import { FacultyProvider } from '@/modules/faculty/FacultyContext.jsx';
 import CashierDashboardPage from '../modules/cashier/pages/CashierDashboardPage';
 import CashierReportsPage from '../modules/cashier/pages/CashierReportsPage';
@@ -49,6 +49,8 @@ export default function CashierPortalRoutes() {
         settingsPath="/cashier-dashboard/settings"
         showBoardSelector={false}
         extraSelectorsSlot={<CanteenNavbarOutletPill allowSwitch={false} />}
+        compactExtraSummary={<CanteenCompactOutletSummary allowSwitch={false} />}
+        compactExtraSlot={(closeModal) => <CanteenCompactOutletSection allowSwitch={false} onClose={closeModal} />}
         hidePageHeader
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', width: '100%', paddingBottom: '24px' }}>
