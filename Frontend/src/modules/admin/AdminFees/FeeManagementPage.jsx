@@ -5012,7 +5012,7 @@ export default function FeeManagementPage({ initialTab = TABS[0], initialSetupTa
       apiClient.get(apiEndpoints.boards.getAcademicLevels),
       apiClient.get(apiEndpoints.groups.getAll, { params: { isActive: true } }).catch(() => apiClient.get(apiEndpoints.groups.dropdown)),
       apiClient.get(apiEndpoints.programs.getAll),
-      apiClient.get(apiEndpoints.transport.routes, { params: cleanParams({ PageNumber: 1, PageSize: 1000, campusId: selectedCampusValue }) }),
+      apiClient.get(apiEndpoints.transport.routes, { params: cleanParams({ PageNumber: 1, PageSize: 100, campusId: selectedCampusValue }) }),
       apiClient.get(apiEndpoints.hostel.fees),
       apiClient.get(apiEndpoints.hostel.blocks),
       apiClient.get(apiEndpoints.hostel.roomTypes),
