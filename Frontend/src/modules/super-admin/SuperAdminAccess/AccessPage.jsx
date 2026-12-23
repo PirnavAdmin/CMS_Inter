@@ -19,13 +19,57 @@ function AccessPageContent({ section = "users" }) {
   const [params, setParams] = useSearchParams();
   const accessModule = section === "roles-permissions";
   const tab = params.get("tab") === "permissions" ? "permissions" : "roles";
-  const permissionRole = roles.includes(params.get("role")) ? params.get("role") : "SuperAdmin";
+  const [liveRoles, setLiveRoles] = useState([]);
+  const roleOptions = liveRoles.length > 0
+    ? liveRoles.map((r) => r.roleName || r.name).filter(Boolean)
+    : roles;
+  const permissionRole = roleOptions.includes(params.get("role")) ? params.get("role") : (roleOptions[0] || "SuperAdmin");
   const selectTab = (value) => setParams((current) => { const next = new URLSearchParams(current); next.set("tab", value); return next; });
+
+  const [liveMatrix, setLiveMatrix] = useState([]);
+  const [matrixLoading, setMatrixLoading] = useState(false);
 
   const [collegeId, setCollegeId] = useState("");
   const [role, setRole] = useState("");
   const [status, setStatus] = useState("");
   const [selectedUser, setSelectedUser] = useState(null);
+
+  useEffect(() => {
+    if (!accessModule) return;
+    let active = true;
+    superAdminApi.getRoles()
+      .then((list) => {
+        if (active && Array.isArray(list) && list.length > 0) {
+          setLiveRoles(list);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [accessModule]);
+
+  const selectedRoleCard = liveRoles.find((r) => (r.roleName || r.name) === permissionRole);
+
+  useEffect(() => {
+    if (!accessModule || tab !== "permissions" || !selectedRoleCard?.roleId) {
+      setLiveMatrix([]);
+      return;
+    }
+    let active = true;
+    setMatrixLoading(true);
+    superAdminApi.getRolePermissions(selectedRoleCard.roleId)
+      .then((matrix) => {
+        if (active && Array.isArray(matrix)) {
+          setLiveMatrix(matrix);
+        }
+      })
+      .catch(() => {
+        if (active) setLiveMatrix([]);
+      })
+      .finally(() => {
+        if (active) setMatrixLoading(false);
+      });
+    return () => { active = false; };
+  }, [accessModule, tab, selectedRoleCard?.roleId]);
 
   const accountStatus = (user) => user.status || (user.active ? "Active" : "Inactive");
   const userRows = data.users.map((user) => ({
@@ -71,16 +115,20 @@ function AccessPageContent({ section = "users" }) {
   };
 
   const title = { users: "Global Users", "roles-permissions": "Roles & Permissions" }[section] || "Global Directory";
-  const roleRows = roles.map((roleName) => ({
-    id: roleName,
-    name: roleName,
-    scope: roleName === "SuperAdmin" ? "Platform" : "College",
-    access: roleName === "SuperAdmin"
-      ? "Manage platform colleges, subscription tiers and global configuration"
-      : roleName === "CollegeAdmin"
-      ? "Manage assigned college campuses, academic staff, students and modules"
-      : "Campus operations: Assigned college modules and student actions only"
-  }));
+  const roleRows = (liveRoles.length > 0 ? liveRoles : roles.map((roleName) => ({ roleName }))).map((item) => {
+    const roleName = item.roleName || item.name || String(item.id || "");
+    const isPlatform = roleName === "Super Admin" || roleName === "SuperAdmin";
+    return {
+      id: item.roleId || roleName,
+      name: roleName,
+      scope: isPlatform ? "Platform" : "College",
+      access: item.description || (isPlatform
+        ? "Manage platform colleges, subscription tiers and global configuration"
+        : roleName === "CollegeAdmin" || roleName === "Admin"
+        ? "Manage assigned college campuses, academic staff, students and modules"
+        : "Campus operations: Assigned college modules and student actions only")
+    };
+  });
 
   return (
     <div className="sa-page">
@@ -145,7 +193,7 @@ function AccessPageContent({ section = "users" }) {
                         return next;
                       })}
                     >
-                      {roles.map((item) => <option key={item}>{item}</option>)}
+                      {roleOptions.map((item) => <option key={item}>{item}</option>)}
                     </select>
                   </label>
                   <div>
@@ -160,13 +208,23 @@ function AccessPageContent({ section = "users" }) {
                 </section>
 
                 <SuperAdminTable
-                  key={permissionRole}
-                  title="Permission Scope Matrix"
+                  key={`${permissionRole}-${liveMatrix.length}`}
+                  title={matrixLoading ? "Loading Permission Matrix..." : "Permission Scope Matrix"}
                   searchPlaceholder="Search categories..."
-                  rows={[
-                    ...["Colleges Management", "Subscription Plans", "B2B Billing", "Platform Settings", "Audit Logs"].map((name) => ({ id: "platform-" + name, name, scope: "Platform" })),
-                    ...MODULES.map((name) => ({ id: "college-" + name, name, scope: "College" })),
-                  ]}
+                  rows={liveMatrix.length > 0
+                    ? liveMatrix.map((m, idx) => ({
+                        id: m.subModule || m.module || `mod-${idx}`,
+                        name: m.subModule || m.module || m.moduleName,
+                        scope: m.categoryLabel || m.module || "College",
+                        view: Boolean(m.canView ?? m.view),
+                        add: Boolean(m.canAdd ?? m.add ?? m.canCreate),
+                        edit: Boolean(m.canEdit ?? m.edit),
+                        delete: Boolean(m.canDelete ?? m.delete),
+                      }))
+                    : [
+                        ...["Colleges Management", "Subscription Plans", "B2B Billing", "Platform Settings", "Audit Logs"].map((name) => ({ id: "platform-" + name, name, scope: "Platform" })),
+                        ...MODULES.map((name) => ({ id: "college-" + name, name, scope: "College" })),
+                      ]}
                   columns={[
                     { key: "name", label: "Functional Area" },
                     { key: "scope", label: "Boundary Scope", render: (row) => <SuperAdminBadge value={row.scope}/> },
@@ -175,7 +233,9 @@ function AccessPageContent({ section = "users" }) {
                       label: action[0].toUpperCase() + action.slice(1),
                       render: (row) => (
                         <span className="sa-permission-status">
-                          {row.scope === (permissionRole === "SuperAdmin" ? "Platform" : "College") ? "Authorized" : "Out of Scope"}
+                          {liveMatrix.length > 0
+                            ? (row[action] ? "Authorized" : "Restricted")
+                            : (row.scope === (permissionRole === "SuperAdmin" || permissionRole === "Super Admin" ? "Platform" : "College") ? "Authorized" : "Out of Scope")}
                         </span>
                       )
                     }))

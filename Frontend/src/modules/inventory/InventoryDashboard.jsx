@@ -26,8 +26,8 @@ export default function InventoryDashboard() {
     <InventoryDataProvider>
       <InventoryLayout>
         <Routes>
-          <Route path="leave" element={<ProtectedRoute requiredModule="staff-leave-management"><InventoryLeavePage /></ProtectedRoute>} />
-          <Route path="payslips" element={<ProtectedRoute requiredModule="payroll"><InventoryPayslipsPage /></ProtectedRoute>} />
+          <Route path="leave" element={<ProtectedRoute requiredModule="my-leave"><InventoryLeavePage /></ProtectedRoute>} />
+          <Route path="payslips" element={<ProtectedRoute requiredModule="my-payslips"><InventoryPayslipsPage /></ProtectedRoute>} />
           <Route path="academic-calendar" element={<StaffPortalAcademicCalendar />} />
           <Route index element={<InventoryHomePage />} />
           <Route path="items" element={<ProtectedRoute requiredModule="inventory-management"><InventoryItemsPage /></ProtectedRoute>} />

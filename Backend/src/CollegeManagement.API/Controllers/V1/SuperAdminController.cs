@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Security.Claims;
 using System.Threading.Tasks;
 using Asp.Versioning;
+using CollegeManagement.API.DTOs.Roles;
 using CollegeManagement.API.DTOs.SuperAdmin;
 using CollegeManagement.API.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -22,11 +23,16 @@ namespace CollegeManagement.API.Controllers.V1
     {
         private readonly ISuperAdminService _service;
         private readonly ILogger<SuperAdminController> _logger;
+        private readonly IRoleManagementService? _roleManagementService;
 
-        public SuperAdminController(ISuperAdminService service, ILogger<SuperAdminController> logger)
+        public SuperAdminController(
+            ISuperAdminService service,
+            ILogger<SuperAdminController> logger,
+            IRoleManagementService? roleManagementService = null)
         {
             _service = service;
             _logger = logger;
+            _roleManagementService = roleManagementService;
         }
 
         private string GetCurrentUserName() =>
@@ -606,6 +612,47 @@ namespace CollegeManagement.API.Controllers.V1
                     tenant = "No college tenant assigned"
                 }
             });
+        }
+        #endregion
+
+        #region 15. Roles & Permissions (Section 3.6)
+        [HttpGet("roles")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetRoles([FromQuery] int? campusId = null, [FromQuery] int? boardId = null, [FromQuery] int? academicYearId = null)
+        {
+            if (_roleManagementService == null)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Role management service is not available." });
+            }
+
+            var cards = await _roleManagementService.GetRoleCardsAsync(campusId, boardId, academicYearId);
+            return Ok(new { success = true, data = cards });
+        }
+
+        [HttpGet("roles/{roleId:int}/permissions")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetRolePermissions(int roleId, [FromQuery] int? userId = null)
+        {
+            if (_roleManagementService == null)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Role management service is not available." });
+            }
+
+            var matrix = await _roleManagementService.GetRolePermissionMatrixAsync(roleId, userId);
+            return Ok(new { success = true, data = matrix });
+        }
+
+        [HttpPut("roles/{roleId:int}/permissions")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        public async Task<IActionResult> UpdateRolePermissions(int roleId, [FromBody] UpdateRolePermissionsRequest request)
+        {
+            if (_roleManagementService == null)
+            {
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { success = false, message = "Role management service is not available." });
+            }
+
+            var updated = await _roleManagementService.UpdateRolePermissionsAsync(roleId, request, actingIsSuperAdmin: true);
+            return Ok(new { success = updated, message = updated ? "Role permissions updated." : "No changes applied." });
         }
         #endregion
     }

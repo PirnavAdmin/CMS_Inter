@@ -19,6 +19,7 @@ namespace CollegeManagement.API.Controllers.V1
     [Route("api/v1/academic-years")]
     [Produces("application/json")]
     [Authorize]
+    [CollegeManagement.API.Filters.RequirePermission("board-academic-year")]
     public class AcademicYearsController : ControllerBase
     {
         private readonly IAcademicYearService _service;
@@ -80,6 +81,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// Retrieves academic years with search, status filtering, and pagination support.
         /// </summary>
         [HttpGet]
+        [CollegeManagement.API.Filters.BypassPermission]
         public async Task<ActionResult> GetPaged([FromQuery] AcademicYearSearchRequestDto request)
         {
             var ownedCampuses = await GetTenantOwnedCampusIdsAsync();
@@ -165,6 +167,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// Retrieves all currently active academic years.
         /// </summary>
         [HttpGet("active")]
+        [CollegeManagement.API.Filters.BypassPermission]
         public async Task<ActionResult> GetActive([FromQuery] int? campusId = null, [FromQuery] int? boardId = null)
         {
             var ownedCampuses = await GetTenantOwnedCampusIdsAsync();
@@ -208,6 +211,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// Retrieves an academic year by its unique identifier.
         /// </summary>
         [HttpGet("{id}")]
+        [CollegeManagement.API.Filters.BypassPermission]
         public async Task<ActionResult> GetById(int id)
         {
             var ownedCampuses = await GetTenantOwnedCampusIdsAsync();

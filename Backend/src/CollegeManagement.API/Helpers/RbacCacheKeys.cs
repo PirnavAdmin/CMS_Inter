@@ -20,8 +20,10 @@ namespace CollegeManagement.API.Helpers
         public static string UserRoleId(int collegeId, int userId)
             => $"user_role_id:{collegeId}:{userId}";
 
-        public static string PermissionCheck(int collegeId, int userId, string module, string action, long version)
-            => $"rbac:perm:{version}:{collegeId}:{userId}:{module.Trim().ToLowerInvariant()}:{action.Trim().ToLowerInvariant()}";
+        public static string PermissionCheck(int collegeId, int userId, string module, string action, long version, string? screenCode = null)
+            => string.IsNullOrWhiteSpace(screenCode)
+                ? $"rbac:perm:{version}:{collegeId}:{userId}:{module.Trim().ToLowerInvariant()}:{action.Trim().ToLowerInvariant()}"
+                : $"rbac:perm:{version}:{collegeId}:{userId}:{module.Trim().ToLowerInvariant()}:{screenCode.Trim().ToLowerInvariant()}:{action.Trim().ToLowerInvariant()}";
 
         public static long GetPermissionVersion(IMemoryCache? cache)
         {

@@ -413,6 +413,68 @@ namespace CollegeManagement.API.Tests
                     "Verified 'College Admin' does not exist in database");
 
                 // ===================================================================================
+                // PART 4B: PHASE 2 & 3 RBAC HARDENING & SELF-SERVICE TESTS (TESTS 32 - 36)
+                // ===================================================================================
+                Console.ForegroundColor = ConsoleColor.Yellow;
+                Console.WriteLine("\n--- [PART 4B] PHASE 2 & 3 RBAC HARDENING (TESTS 32 - 36) ---");
+                Console.ResetColor();
+
+                // Test 32: Self-service permissions are seeded separately from Admin modules
+                var selfServiceCount = await dbConnection.ExecuteScalarAsync<int>(
+                    @"SELECT COUNT(*) FROM Permissions
+                      WHERE PermissionCode IN (
+                          'overview.my_profile.view',
+                          'staff.my_attendance.view',
+                          'staff.my_leave.view',
+                          'finance.my_payslips.view',
+                          'academic.calendar_view.view',
+                          'academic.holidays_view.view'
+                      )");
+                AssertTrue(selfServiceCount == 6,
+                    "Test 32: Canonical self-service permissions are seeded separately from Admin modules",
+                    $"Found {selfServiceCount}/6 self-service permissions");
+
+                // Test 33: ModuleKeyAliases isolates self-service keys from Admin payroll/attendance
+                var myAttendanceCanonical = await dbConnection.ExecuteScalarAsync<string?>(
+                    "SELECT CanonicalSubModule FROM ModuleKeyAliases WHERE AliasKey = 'my-attendance'");
+                var myPayslipsCanonical = await dbConnection.ExecuteScalarAsync<string?>(
+                    "SELECT CanonicalSubModule FROM ModuleKeyAliases WHERE AliasKey = 'my-payslips'");
+                AssertTrue(myAttendanceCanonical == "My Attendance" && myPayslipsCanonical == "My Payslips",
+                    "Test 33: ModuleKeyAliases isolates self-service keys ('my-attendance', 'my-payslips')",
+                    $"my-attendance='{myAttendanceCanonical}', my-payslips='{myPayslipsCanonical}'");
+
+                // Test 34: RequirePermissionAttribute supports screenCode and decorates sensitive admin controllers
+                var reqPermCtor = typeof(CollegeManagement.API.Filters.RequirePermissionAttribute)
+                    .GetConstructor(new[] { typeof(string), typeof(string), typeof(string) });
+                var auditAttr = typeof(AuditLogsController).GetCustomAttribute<CollegeManagement.API.Filters.RequirePermissionAttribute>();
+                var numSeriesAttr = typeof(NumberSeriesController).GetCustomAttribute<CollegeManagement.API.Filters.RequirePermissionAttribute>();
+                var promoAttr = typeof(PromotionsController).GetCustomAttribute<CollegeManagement.API.Filters.RequirePermissionAttribute>();
+                AssertTrue(reqPermCtor != null && auditAttr != null && numSeriesAttr != null && promoAttr != null,
+                    "Test 34: RequirePermissionAttribute supports screenCode and decorates AuditLogs, NumberSeries, Promotions",
+                    $"ctor={reqPermCtor != null}, audit={auditAttr != null}, numSeries={numSeriesAttr != null}, promo={promoAttr != null}");
+
+                // Test 35: SuperAdminController exposes role matrix endpoints
+                var saGetRoles = typeof(SuperAdminController).GetMethod("GetRoles");
+                var saGetPerms = typeof(SuperAdminController).GetMethod("GetRolePermissions");
+                var saUpdatePerms = typeof(SuperAdminController).GetMethod("UpdateRolePermissions");
+                AssertTrue(saGetRoles != null && saGetPerms != null && saUpdatePerms != null,
+                    "Test 35: SuperAdminController exposes GetRoles, GetRolePermissions, UpdateRolePermissions",
+                    $"GetRoles={saGetRoles != null}, GetRolePermissions={saGetPerms != null}, UpdateRolePermissions={saUpdatePerms != null}");
+
+                // Test 36: IPermissionRepository exposes screenCode-aware HasModulePermissionAsync
+                var hasModPermMethod = typeof(IPermissionRepository).GetMethod("HasModulePermissionAsync");
+                var hasModPermParams = hasModPermMethod?.GetParameters();
+                AssertTrue(hasModPermParams != null && hasModPermParams.Length == 4 && hasModPermParams[3].Name == "screenCode",
+                    "Test 36: IPermissionRepository.HasModulePermissionAsync accepts optional screenCode",
+                    $"ParamCount={hasModPermParams?.Length}");
+
+                // Test 37: ModuleKeyResolver.SubModuleMap initializes without duplicate key exceptions
+                var resolvedDriverCal = CollegeManagement.API.DTOs.Roles.ModuleKeyResolver.ResolveToSubModule("driver-academic-calendar");
+                AssertTrue(resolvedDriverCal == "Holiday Management",
+                    "Test 37: ModuleKeyResolver.SubModuleMap initializes cleanly without duplicate keys",
+                    $"Resolved='{resolvedDriverCal}'");
+
+                // ===================================================================================
                 // PART 5: DATABASE SAFETY & INVARIANCE (TESTS 26 - 31)
                 // ===================================================================================
                 Console.ForegroundColor = ConsoleColor.Yellow;

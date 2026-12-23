@@ -44,6 +44,52 @@ namespace CollegeManagement.API.Repositories.Implementations
             return conn;
         }
 
+        private (int? CollegeId, bool IsSuperAdmin) GetCallerTenantContext()
+        {
+            var user = _httpContextAccessor?.HttpContext?.User;
+            if (user?.Identity?.IsAuthenticated != true)
+            {
+                return (null, false);
+            }
+
+            var role = user.FindFirst("role")?.Value
+                ?? user.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value
+                ?? string.Empty;
+            bool isSuperAdmin = user.IsInRole("Super Admin")
+                || user.IsInRole("SuperAdmin")
+                || string.Equals(role, "Super Admin", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(role, "SuperAdmin", StringComparison.OrdinalIgnoreCase);
+
+            var cidClaim = user.FindFirst("CollegeId")?.Value ?? user.FindFirst("collegeId")?.Value;
+            int? collegeId = int.TryParse(cidClaim, out int cid) && cid > 0 ? cid : null;
+            return (collegeId, isSuperAdmin);
+        }
+
+        private async Task EnsureUserBelongsToTenantAsync(DbConnection conn, int targetUserId)
+        {
+            var (callerCollegeId, isSuperAdmin) = GetCallerTenantContext();
+            if (isSuperAdmin || !callerCollegeId.HasValue || callerCollegeId.Value <= 0)
+            {
+                return;
+            }
+
+            var targetCollegeId = await conn.ExecuteScalarAsync<int?>(@"
+                SELECT COALESCE(
+                    NULLIF(u.CollegeId, 0),
+                    (SELECT c.CollegeId FROM `Staff` st INNER JOIN `Campuses` c ON c.CampusId = st.CampusId WHERE st.Id = u.StaffId LIMIT 1),
+                    (SELECT c.CollegeId FROM `Students` stu INNER JOIN `Campuses` c ON c.CampusId = stu.CampusId WHERE stu.StudentId = u.StudentId LIMIT 1)
+                )
+                FROM `Users` u
+                WHERE u.UserId = @UserId
+                LIMIT 1;",
+                new { UserId = targetUserId });
+
+            if (!targetCollegeId.HasValue || targetCollegeId.Value != callerCollegeId.Value)
+            {
+                throw new UnauthorizedAccessException("Cannot access or modify a user belonging to a different college tenant.");
+            }
+        }
+
         public async Task<List<RoleCardDto>> GetRoleCardsAsync(int? campusId = null, int? boardId = null, int? academicYearId = null)
         {
             var conn = await GetOpenConnectionAsync();
@@ -177,6 +223,8 @@ namespace CollegeManagement.API.Repositories.Implementations
         public async Task<UserRoleDetailsDto?> GetUserRoleDetailsAsync(int userId)
         {
             var conn = await GetOpenConnectionAsync();
+            await EnsureUserBelongsToTenantAsync(conn, userId);
+
             using var multi = await conn.QueryMultipleAsync(
                 "sp_GetUserRoleDetails",
                 new { p_UserId = userId },
@@ -219,12 +267,29 @@ namespace CollegeManagement.API.Repositories.Implementations
             parameters.Add("p_BoardId", boardId);
             parameters.Add("p_AcademicYearId", academicYearId);
 
-            var result = await conn.QueryAsync<UserRoleAssignmentDto>(
+            var result = (await conn.QueryAsync<UserRoleAssignmentDto>(
                 "sp_GetRoleMembers",
                 parameters,
-                commandType: CommandType.StoredProcedure);
+                commandType: CommandType.StoredProcedure)).ToList();
 
-            return result.ToList();
+            var (callerCollegeId, isSuperAdmin) = GetCallerTenantContext();
+            if (!isSuperAdmin && callerCollegeId.HasValue && callerCollegeId.Value > 0 && result.Count > 0)
+            {
+                var allowedUserIds = (await conn.QueryAsync<int>(@"
+                    SELECT u.UserId
+                    FROM `Users` u
+                    LEFT JOIN `Staff` st ON st.Id = u.StaffId
+                    LEFT JOIN `Students` stu ON stu.StudentId = u.StudentId
+                    LEFT JOIN `Campuses` c1 ON c1.CampusId = st.CampusId
+                    LEFT JOIN `Campuses` c2 ON c2.CampusId = stu.CampusId
+                    WHERE u.UserId IN @UserIds
+                      AND COALESCE(NULLIF(u.CollegeId, 0), c1.CollegeId, c2.CollegeId) = @CollegeId;",
+                    new { UserIds = result.Select(r => r.UserId).Distinct().ToList(), CollegeId = callerCollegeId.Value })).ToHashSet();
+
+                result = result.Where(r => allowedUserIds.Contains(r.UserId)).ToList();
+            }
+
+            return result;
         }
 
         public async Task<List<ModulePermissionMatrixDto>> GetUserPermissionsAsync(int userId)
@@ -235,6 +300,7 @@ namespace CollegeManagement.API.Repositories.Implementations
         public async Task<bool> AssignUserRoleAsync(int userId, int roleId)
         {
             var conn = await GetOpenConnectionAsync();
+            await EnsureUserBelongsToTenantAsync(conn, userId);
             var rows = await conn.ExecuteScalarAsync<int>(
                 "sp_AssignUserRole",
                 new { p_UserId = userId, p_RoleId = roleId },
@@ -246,6 +312,7 @@ namespace CollegeManagement.API.Repositories.Implementations
         public async Task<bool> RemoveUserRoleAsync(int userId)
         {
             var conn = await GetOpenConnectionAsync();
+            await EnsureUserBelongsToTenantAsync(conn, userId);
             var rows = await conn.ExecuteScalarAsync<int>(
                 "sp_RemoveUserRole",
                 new { p_UserId = userId },
@@ -259,6 +326,7 @@ namespace CollegeManagement.API.Repositories.Implementations
             if (overrides == null || overrides.Count == 0) return;
 
             var conn = await GetOpenConnectionAsync();
+            await EnsureUserBelongsToTenantAsync(conn, userId);
             var payload = overrides.Select(m => new
             {
                 SubModule = m.SubModule,
@@ -286,6 +354,7 @@ namespace CollegeManagement.API.Repositories.Implementations
         public async Task<bool> ResetUserPermissionOverridesAsync(int userId)
         {
             var conn = await GetOpenConnectionAsync();
+            await EnsureUserBelongsToTenantAsync(conn, userId);
             var rows = await conn.ExecuteScalarAsync<int>(
                 "sp_ResetUserPermissionOverrides",
                 new { p_UserId = userId },
@@ -465,9 +534,25 @@ namespace CollegeManagement.API.Repositories.Implementations
             return affected > 0;
         }
 
-        public async Task<bool> HasModulePermissionAsync(int userId, string moduleIdentifier, string action)
+        public async Task<bool> HasModulePermissionAsync(int userId, string moduleIdentifier, string action, string? screenCode = null)
         {
             var conn = await GetOpenConnectionAsync();
+            if (!string.IsNullOrWhiteSpace(screenCode))
+            {
+                var screenResult = await conn.ExecuteScalarAsync<int?>(
+                    "sp_CheckUserModuleScreenAction",
+                    new
+                    {
+                        p_UserId = userId,
+                        p_ModuleIdentifier = moduleIdentifier,
+                        p_ScreenCode = screenCode.Trim(),
+                        p_Action = action ?? "View"
+                    },
+                    commandType: CommandType.StoredProcedure);
+
+                return screenResult == 1;
+            }
+
             var result = await conn.ExecuteScalarAsync<int?>(
                 "sp_CheckUserModuleAction",
                 new
