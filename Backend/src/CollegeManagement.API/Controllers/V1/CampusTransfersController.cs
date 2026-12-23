@@ -18,6 +18,7 @@ namespace CollegeManagement.API.Controllers.V1
     [Route("api/v{version:apiVersion}/promotions/campus-transfers")]
     [Route("api/v1/promotions/campus-transfers")]
     [Authorize]
+    [CollegeManagement.API.Filters.RequirePermission("campus-transfers")]
     public class CampusTransfersController : ControllerBase
     {
         private readonly ICampusTransferService _service;

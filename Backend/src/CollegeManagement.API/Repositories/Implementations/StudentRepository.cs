@@ -92,6 +92,7 @@ namespace CollegeManagement.API.Repositories
 
             var totalCount = await multi.ReadFirstAsync<int>();
             var items = (await multi.ReadAsync<StudentListItemDto>()).ToList();
+            await ReconcilePromotedSectionsAsync(items, academicYearId);
 
             return new PagedResult<StudentListItemDto>
             {
@@ -161,7 +162,9 @@ namespace CollegeManagement.API.Repositories
                 commandType: CommandType.StoredProcedure);
 
             await multi.ReadFirstAsync<int>();
-            return (await multi.ReadAsync<StudentListItemDto>()).ToList();
+            var items = (await multi.ReadAsync<StudentListItemDto>()).ToList();
+            await ReconcilePromotedSectionsAsync(items, academicYearId);
+            return items;
         }
 
         // =========================================================
@@ -172,13 +175,124 @@ namespace CollegeManagement.API.Repositories
         {
             var connection = Connection;
 
-            return await connection.QueryFirstOrDefaultAsync<StudentResponse>(
+            var student = await connection.QueryFirstOrDefaultAsync<StudentResponse>(
                 "sp_GetStudentById",
                 new
                 {
                     p_StudentId = studentId
                 },
                 commandType: CommandType.StoredProcedure);
+
+            if (student != null)
+            {
+                await ReconcilePromotedSectionAsync(student);
+            }
+
+            return student;
+        }
+
+        private async Task ReconcilePromotedSectionsAsync(IList<StudentListItemDto> items, int? requestedAcademicYearId)
+        {
+            if (items == null || items.Count == 0) return;
+
+            var studentIds = items.Select(x => x.StudentId).Distinct().ToList();
+            var rows = (await Connection.QueryAsync<dynamic>(@"
+                SELECT
+                    s.StudentId,
+                    s.AcademicYearId AS StudentAcademicYearId,
+                    sec.AcademicYearId AS SectionAcademicYearId,
+                    COALESCE(secTarget.SectionId, 0) AS TargetSectionId,
+                    secTarget.SectionName AS TargetSectionName
+                FROM `Students` s
+                LEFT JOIN `Sections` sec ON sec.SectionId = s.SectionId
+                LEFT JOIN `PromotionHistories` ph ON ph.Id = (
+                    SELECT ph2.Id
+                    FROM `PromotionHistories` ph2
+                    WHERE ph2.StudentId = s.StudentId
+                      AND ph2.ToAcademicYearId = COALESCE(@RequestedAcademicYearId, s.AcademicYearId)
+                      AND (ph2.IsRolledBack = 0 OR ph2.IsRolledBack IS NULL)
+                    ORDER BY ph2.Id DESC
+                    LIMIT 1
+                )
+                LEFT JOIN `Sections` secTarget ON secTarget.SectionId = COALESCE(
+                    NULLIF(ph.ToSectionId, 0),
+                    (
+                        SELECT sec2.SectionId
+                        FROM `Sections` sec2
+                        WHERE sec2.AcademicYearId = COALESCE(@RequestedAcademicYearId, s.AcademicYearId)
+                          AND LOWER(TRIM(sec2.SectionName)) = LOWER(TRIM(ph.ToSection))
+                          AND (sec2.IsActive = 1 OR sec2.IsActive IS NULL)
+                          AND (s.GroupId IS NULL OR s.GroupId <= 0 OR sec2.GroupId = s.GroupId OR sec2.GroupId IS NULL)
+                        ORDER BY sec2.SectionId DESC
+                        LIMIT 1
+                    )
+                ) AND secTarget.AcademicYearId = COALESCE(@RequestedAcademicYearId, s.AcademicYearId)
+                WHERE s.StudentId IN @StudentIds;",
+                new { StudentIds = studentIds, RequestedAcademicYearId = requestedAcademicYearId })).ToDictionary(r => (int)r.StudentId);
+
+            foreach (var item in items)
+            {
+                if (!rows.TryGetValue(item.StudentId, out var info)) continue;
+                int targetSecId = info.TargetSectionId != null ? Convert.ToInt32(info.TargetSectionId) : 0;
+                string? targetSecName = info.TargetSectionName as string;
+                int? stuAy = info.StudentAcademicYearId != null ? (int?)Convert.ToInt32(info.StudentAcademicYearId) : item.AcademicYearId;
+                int? secAy = info.SectionAcademicYearId != null ? (int?)Convert.ToInt32(info.SectionAcademicYearId) : null;
+
+                if (targetSecId > 0 && (secAy == null || secAy != (requestedAcademicYearId ?? stuAy)))
+                {
+                    item.SectionId = targetSecId;
+                    item.SectionName = targetSecName;
+                }
+            }
+        }
+
+        private async Task ReconcilePromotedSectionAsync(StudentResponse student)
+        {
+            var info = await Connection.QueryFirstOrDefaultAsync<dynamic>(@"
+                SELECT
+                    s.AcademicYearId AS StudentAcademicYearId,
+                    sec.AcademicYearId AS SectionAcademicYearId,
+                    COALESCE(secTarget.SectionId, 0) AS TargetSectionId,
+                    secTarget.SectionName AS TargetSectionName
+                FROM `Students` s
+                LEFT JOIN `Sections` sec ON sec.SectionId = s.SectionId
+                LEFT JOIN `PromotionHistories` ph ON ph.Id = (
+                    SELECT ph2.Id
+                    FROM `PromotionHistories` ph2
+                    WHERE ph2.StudentId = s.StudentId
+                      AND ph2.ToAcademicYearId = s.AcademicYearId
+                      AND (ph2.IsRolledBack = 0 OR ph2.IsRolledBack IS NULL)
+                    ORDER BY ph2.Id DESC
+                    LIMIT 1
+                )
+                LEFT JOIN `Sections` secTarget ON secTarget.SectionId = COALESCE(
+                    NULLIF(ph.ToSectionId, 0),
+                    (
+                        SELECT sec2.SectionId
+                        FROM `Sections` sec2
+                        WHERE sec2.AcademicYearId = s.AcademicYearId
+                          AND LOWER(TRIM(sec2.SectionName)) = LOWER(TRIM(ph.ToSection))
+                          AND (sec2.IsActive = 1 OR sec2.IsActive IS NULL)
+                          AND (s.GroupId IS NULL OR s.GroupId <= 0 OR sec2.GroupId = s.GroupId OR sec2.GroupId IS NULL)
+                        ORDER BY sec2.SectionId DESC
+                        LIMIT 1
+                    )
+                ) AND secTarget.AcademicYearId = s.AcademicYearId
+                WHERE s.StudentId = @StudentId
+                LIMIT 1;",
+                new { StudentId = student.StudentId });
+
+            if (info == null) return;
+            int targetSecId = info.TargetSectionId != null ? Convert.ToInt32(info.TargetSectionId) : 0;
+            string? targetSecName = info.TargetSectionName as string;
+            int? stuAy = info.StudentAcademicYearId != null ? (int?)Convert.ToInt32(info.StudentAcademicYearId) : student.AcademicYearId;
+            int? secAy = info.SectionAcademicYearId != null ? (int?)Convert.ToInt32(info.SectionAcademicYearId) : null;
+
+            if (targetSecId > 0 && (secAy == null || secAy != stuAy))
+            {
+                student.SectionId = targetSecId;
+                student.SectionName = targetSecName;
+            }
         }
 
         // =========================================================

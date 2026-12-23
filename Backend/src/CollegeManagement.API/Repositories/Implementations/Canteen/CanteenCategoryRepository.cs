@@ -117,7 +117,30 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             }
             catch
             {
-                return new Dictionary<int, (int, int)>();
+                var linkedCounts = await _dbContext.CanteenMenuItems
+                    .AsNoTracking()
+                    .Where(m => m.CampusId == campusId)
+                    .GroupBy(m => m.CategoryId)
+                    .Select(g => new { CategoryId = g.Key, Count = g.Count() })
+                    .ToDictionaryAsync(x => x.CategoryId, x => x.Count);
+
+                var orderCounts = await (
+                    from oi in _dbContext.CanteenOrderItems.AsNoTracking()
+                    join m in _dbContext.CanteenMenuItems.AsNoTracking() on oi.MenuItemId equals m.MenuItemId
+                    where m.CampusId == campusId
+                    group oi by m.CategoryId into g
+                    select new { CategoryId = g.Key, Count = g.Count() }
+                ).ToDictionaryAsync(x => x.CategoryId, x => x.Count);
+
+                var fallback = new Dictionary<int, (int, int)>();
+                foreach (var catId in linkedCounts.Keys.Union(orderCounts.Keys))
+                {
+                    fallback[catId] = (
+                        linkedCounts.GetValueOrDefault(catId, 0),
+                        orderCounts.GetValueOrDefault(catId, 0)
+                    );
+                }
+                return fallback;
             }
         }
     }

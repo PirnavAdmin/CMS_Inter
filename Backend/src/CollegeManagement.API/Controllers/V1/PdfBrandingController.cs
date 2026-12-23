@@ -14,6 +14,7 @@ namespace CollegeManagement.API.Controllers.V1;
 [Route("api/v{version:apiVersion}/settings/college-branding")]
 [EnableCors("AllowFrontend")]
 [Authorize]
+[CollegeManagement.API.Filters.RequirePermission("settings")]
 [Produces("application/json")]
 public class PdfBrandingController : ControllerBase
 {

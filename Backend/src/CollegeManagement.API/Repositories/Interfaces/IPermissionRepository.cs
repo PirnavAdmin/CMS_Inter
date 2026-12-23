@@ -20,7 +20,7 @@ namespace CollegeManagement.API.Repositories.Interfaces
         Task<bool> HasPermissionAsync(int userId, string permissionCode);
         Task<List<RoleModuleDto>> GetRoleModulesAsync(int roleId);
         Task<bool> SetRoleModulesAsync(int roleId, List<string> moduleIdentifiers);
-        Task<bool> HasModulePermissionAsync(int userId, string moduleIdentifier, string action);
+        Task<bool> HasModulePermissionAsync(int userId, string moduleIdentifier, string action, string? screenCode = null);
         Task<List<string>> GetApplicableSubModulesForRoleAsync(int roleId);
         Task<UserStatusInfoDto?> GetUserStatusInfoAsync(int userId);
         Task<int> CountOtherActiveAdminsAsync(int excludeUserId);

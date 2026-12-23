@@ -145,10 +145,10 @@ export const CartDrawer = ({
   // Effective selected outlet
   const effectiveOutletId = useMemo(() => {
     if (cashierMode) return user?.outletId ?? user?.assignedOutletId ?? user?.canteenOutletId ?? user?.assignedOutlet?.outletId ?? user?.assignedOutlet?.id;
-    if (selectedOutletId) return selectedOutletId;
+    if (selectedOutletId && selectedOutletId !== 'ALL') return selectedOutletId;
     if (cartItems.length > 0 && cartItems[0].item?.outletId) return cartItems[0].item.outletId;
     if (outlets.length > 0) return outlets[0].outletId || outlets[0].id;
-    return 1;
+    return null;
   }, [cashierMode, user, selectedOutletId, cartItems, outlets]);
 
   const upiUri = useMemo(() => {

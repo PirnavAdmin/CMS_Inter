@@ -211,7 +211,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                     i.Unit,
                     i.ReorderLevel,
                     CASE 
-                        WHEN i.ExpiryDate IS NOT NULL AND i.ExpiryDate < CURDATE() THEN 'Expired'
+                        WHEN i.ExpiryDate IS NOT NULL AND i.ExpiryDate < @TodayIst THEN 'Expired'
                         WHEN i.AvailableQuantity <= 0 THEN 'Out of Stock'
                         WHEN i.AvailableQuantity <= i.ReorderLevel THEN 'Low Stock'
                         ELSE COALESCE(i.Status, 'Low Stock')
@@ -220,13 +220,13 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                 LEFT JOIN `CanteenOutlets` co ON i.OutletId = co.OutletId
                 WHERE i.CampusId = @CampusId
                   AND (@OutletId IS NULL OR @OutletId <= 0 OR i.OutletId = @OutletId)
-                  AND (i.AvailableQuantity <= i.ReorderLevel OR i.Status IN ('Low Stock', 'Out of Stock', 'Expired') OR (i.ExpiryDate IS NOT NULL AND i.ExpiryDate <= CURDATE()))
+                  AND (i.AvailableQuantity <= i.ReorderLevel OR i.Status IN ('Low Stock', 'Out of Stock', 'Expired') OR (i.ExpiryDate IS NOT NULL AND i.ExpiryDate <= @TodayIst))
                 ORDER BY i.AvailableQuantity ASC
                 LIMIT 20;";
 
             return await connection.QueryAsync<StockAlertDto>(
                 sql,
-                new { CampusId = campusId, OutletId = outletId });
+                new { CampusId = campusId, OutletId = outletId, TodayIst = Helpers.Canteen.IndianTime.Today });
         }
 
         public async Task<IEnumerable<OutletSalesDto>> GetOutletSalesAsync(int campusId)

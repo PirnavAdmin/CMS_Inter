@@ -1,4 +1,5 @@
 using Asp.Versioning;
+using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Canteen.Payments;
 using CollegeManagement.API.DTOs.Canteen.Settings;
 using CollegeManagement.API.Helpers.Canteen;
@@ -19,17 +20,20 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         private readonly ICanteenSettingsService _settingsService;
         private readonly ICanteenOrderRepository _orderRepository;
         private readonly ICanteenAuditService _auditService;
+        private readonly AppDbContext _dbContext;
         private readonly ILogger<CanteenPaymentsController> _logger;
 
         public CanteenPaymentsController(
             ICanteenSettingsService settingsService,
             ICanteenOrderRepository orderRepository,
             ICanteenAuditService auditService,
+            AppDbContext dbContext,
             ILogger<CanteenPaymentsController> logger)
         {
             _settingsService = settingsService;
             _orderRepository = orderRepository;
             _auditService = auditService;
+            _dbContext = dbContext;
             _logger = logger;
         }
 
@@ -49,7 +53,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         /// <summary>
         /// Creates a payment intent for dynamic UPI QR generation or Gateway checkout.
         /// </summary>
-        [AllowAnonymous]
+        [Authorize]
         [HttpPost("create-intent")]
         public async Task<IActionResult> CreateIntent([FromBody] CreatePaymentIntentRequestDto dto)
         {
@@ -142,12 +146,32 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 return NotFound(CanteenApiResponse<string>.ErrorResponse($"Order '{dto.OrderId}' not found."));
             }
 
+            if (User.IsOutletRestrictedRole())
+            {
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue || order.OutletId != liveOutletId.Value)
+                {
+                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You are not authorized to verify payments for this outlet."));
+                }
+            }
+
+            if (string.Equals(order.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(order.Status, "Refunded", StringComparison.OrdinalIgnoreCase))
+            {
+                return BadRequest(CanteenApiResponse<string>.ErrorResponse($"Cannot verify payment for a {order.Status} order."));
+            }
+
             var payment = order.Payments?.FirstOrDefault() ?? new CanteenPaymentTransaction
             {
                 OrderId = order.OrderId,
                 Method = "UPI",
                 Amount = order.TotalAmount
             };
+
+            if (string.Equals(payment.Status, "Paid", StringComparison.OrdinalIgnoreCase))
+            {
+                return BadRequest(CanteenApiResponse<string>.ErrorResponse("Payment for this order is already marked as Paid."));
+            }
 
             payment.Status = "Paid";
             payment.PaidAt = DateTime.UtcNow;
@@ -162,9 +186,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
 
             await _orderRepository.UpdatePaymentTransactionAsync(payment);
 
-            var verifier = !string.IsNullOrWhiteSpace(dto.VerifiedBy)
-                ? dto.VerifiedBy
-                : (User.Identity?.Name ?? "Cashier/Admin");
+            var verifier = User.ResolveUserName();
             var verificationNote = !string.IsNullOrWhiteSpace(dto.Note)
                 ? dto.Note
                 : $"UPI payment (Ref: {payment.TransactionId}) verified by {verifier}; sent to kitchen.";

@@ -253,6 +253,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
     const campusKey = Number(selectedCampusId) || undefined;
     const boardKey = Number(selectedBoardId) || undefined;
     const yearKey = effectiveYearId;
@@ -361,14 +362,18 @@ export default function Dashboard() {
         }
       })
     ).then(async (responses) => {
+      if (!active) return;
+
       const values = Object.fromEntries(responses.map(([key, value]) => [key, value]));
       const failures = Object.fromEntries(responses.filter(([, , error]) => error).map(([key, , error]) => [key, error]));
 
       const completed = records(values.exams).filter((exam) => /completed/i.test(String(exam.status || "")));
       const readiness = await Promise.all(
         completed.map(async (exam) => {
+          if (!active) return null;
           try {
             const response = await api.get("/api/v1/results/readiness", {
+              signal: controller.signal,
               params: {
                 ...params,
                 examId: exam.examinationId || exam.id,
@@ -379,24 +384,27 @@ export default function Dashboard() {
             });
             return { ...exam, ...payload(response) };
           } catch {
-            failures.readiness = "Readiness could not be loaded for all completed examinations.";
+            if (active) {
+              failures.readiness = "Readiness could not be loaded for all completed examinations.";
+            }
             return null;
           }
         })
       );
 
+      if (!active) return;
+
       values.readyExams = readiness.filter((exam) => exam?.canGenerateResults === true);
 
-      if (active) {
-        setData(values);
-        setErrors(failures);
-        setLoading(false);
-        setLastUpdated(formattedTimestamp());
-      }
+      setData(values);
+      setErrors(failures);
+      setLoading(false);
+      setLastUpdated(formattedTimestamp());
     });
 
     return () => {
       active = false;
+      controller.abort();
     };
   }, [selectedCampusId, selectedBoardId, effectiveYearId, refresh]);
 

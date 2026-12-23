@@ -21,10 +21,10 @@ namespace CollegeManagement.API.Filters
     [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true, Inherited = true)]
     public class RequirePermissionAttribute : TypeFilterAttribute
     {
-        public RequirePermissionAttribute(string module, string action = "auto")
+        public RequirePermissionAttribute(string module, string action = "auto", string? screenCode = null)
             : base(typeof(RequirePermissionFilter))
         {
-            Arguments = new object[] { module, action };
+            Arguments = new object[] { module, action, screenCode ?? string.Empty };
         }
     }
 
@@ -40,9 +40,27 @@ namespace CollegeManagement.API.Filters
     {
         private readonly string _module;
         private readonly string _action;
+        private readonly string? _screenCode;
         private readonly IPermissionRepository _permissionRepository;
         private readonly ILogger<RequirePermissionFilter> _logger;
         private readonly IMemoryCache? _memoryCache;
+
+        [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
+        public RequirePermissionFilter(
+            string module,
+            string action,
+            string? screenCode,
+            IPermissionRepository permissionRepository,
+            ILogger<RequirePermissionFilter> logger,
+            IMemoryCache? memoryCache = null)
+        {
+            _module = module ?? throw new ArgumentNullException(nameof(module));
+            _action = string.IsNullOrWhiteSpace(action) ? "auto" : action;
+            _screenCode = string.IsNullOrWhiteSpace(screenCode) ? null : screenCode.Trim();
+            _permissionRepository = permissionRepository ?? throw new ArgumentNullException(nameof(permissionRepository));
+            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+            _memoryCache = memoryCache;
+        }
 
         public RequirePermissionFilter(
             string module,
@@ -50,12 +68,8 @@ namespace CollegeManagement.API.Filters
             IPermissionRepository permissionRepository,
             ILogger<RequirePermissionFilter> logger,
             IMemoryCache? memoryCache = null)
+            : this(module, action, null, permissionRepository, logger, memoryCache)
         {
-            _module = module ?? throw new ArgumentNullException(nameof(module));
-            _action = string.IsNullOrWhiteSpace(action) ? "auto" : action;
-            _permissionRepository = permissionRepository ?? throw new ArgumentNullException(nameof(permissionRepository));
-            _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-            _memoryCache = memoryCache;
         }
 
         public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
@@ -82,12 +96,11 @@ namespace CollegeManagement.API.Filters
                 return;
             }
 
-            // 2. Unrestricted bypass for platform Super Admin, Admin, and Principal
+            // 2. Unrestricted bypass for platform Super Admin only (aligned with sp_CheckUserModuleAction)
             if (context.HttpContext.User.IsInRole("Super Admin")
-                || context.HttpContext.User.IsInRole("Admin")
-                || context.HttpContext.User.IsInRole("Principal")
+                || context.HttpContext.User.IsInRole("SuperAdmin")
                 || context.HttpContext.User.HasClaim(c => (c.Type == ClaimTypes.Role || c.Type == "role")
-                    && (c.Value == "Super Admin" || c.Value == "Admin" || c.Value == "Principal")))
+                    && (c.Value == "Super Admin" || c.Value == "SuperAdmin")))
             {
                 return;
             }
@@ -148,7 +161,7 @@ namespace CollegeManagement.API.Filters
                 var collegeIdClaim = context.HttpContext.User.FindFirst("CollegeId") ?? context.HttpContext.User.FindFirst("collegeId");
                 int collegeId = int.TryParse(collegeIdClaim?.Value, out int cid) ? cid : 0;
                 long permVersion = RbacCacheKeys.GetPermissionVersion(_memoryCache);
-                string cacheKey = RbacCacheKeys.PermissionCheck(collegeId, userId, _module, resolvedAction, permVersion);
+                string cacheKey = RbacCacheKeys.PermissionCheck(collegeId, userId, _module, resolvedAction, permVersion, _screenCode);
 
                 bool hasPermission;
                 if (_memoryCache != null && _memoryCache.TryGetValue(cacheKey, out bool cachedPermission))
@@ -157,7 +170,7 @@ namespace CollegeManagement.API.Filters
                 }
                 else
                 {
-                    hasPermission = await _permissionRepository.HasModulePermissionAsync(userId, _module, resolvedAction);
+                    hasPermission = await _permissionRepository.HasModulePermissionAsync(userId, _module, resolvedAction, _screenCode);
                     _memoryCache?.Set(cacheKey, hasPermission, TimeSpan.FromSeconds(60));
                 }
 

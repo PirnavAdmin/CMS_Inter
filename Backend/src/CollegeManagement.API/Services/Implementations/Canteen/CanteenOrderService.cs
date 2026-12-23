@@ -190,15 +190,26 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 await _walletService.EnsureSufficientBalanceForOrderAsync(dto.UserId.Value, campusId, 1, totalAmount);
             }
 
+            bool isCashierOrAdmin = string.Equals(dto.CustomerRole, "Admin", StringComparison.OrdinalIgnoreCase) ||
+                                    string.Equals(dto.CustomerRole, "Cashier", StringComparison.OrdinalIgnoreCase) ||
+                                    string.Equals(dto.CustomerRole, "Canteen Manager", StringComparison.OrdinalIgnoreCase);
+
+            if (!isCashierOrAdmin &&
+                !string.IsNullOrWhiteSpace(dto.PaymentMethod) &&
+                dto.PaymentMethod.Contains("UPI", StringComparison.OrdinalIgnoreCase))
+            {
+                var utrDigits = new string((dto.PaymentReference ?? string.Empty).Where(char.IsDigit).ToArray());
+                if (utrDigits.Length != 12)
+                {
+                    throw new InvalidOperationException("A valid 12-digit UPI Reference Number (UTR) is required for UPI payments.");
+                }
+            }
+
             foreach (var (menuItemId, quantity) in pendingCapacityDeductions)
             {
                 // Deduct menu remaining capacity atomically via Stored Procedure
                 await _menuRepository.DeductCapacityAsync(menuItemId, quantity);
             }
-
-            bool isCashierOrAdmin = string.Equals(dto.CustomerRole, "Admin", StringComparison.OrdinalIgnoreCase) ||
-                                    string.Equals(dto.CustomerRole, "Cashier", StringComparison.OrdinalIgnoreCase) ||
-                                    string.Equals(dto.CustomerRole, "Canteen Manager", StringComparison.OrdinalIgnoreCase);
 
             bool isCash = !string.IsNullOrWhiteSpace(dto.PaymentMethod) &&
                           (dto.PaymentMethod.Contains("Cash", StringComparison.OrdinalIgnoreCase) ||
@@ -270,17 +281,6 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             else
             {
                 initialTxnId = $"TXN-{Guid.NewGuid().ToString("N")[..12].ToUpper()}";
-            }
-
-            if (!isCashierOrAdmin &&
-                !string.IsNullOrWhiteSpace(dto.PaymentMethod) &&
-                dto.PaymentMethod.Contains("UPI", StringComparison.OrdinalIgnoreCase))
-            {
-                var utrDigits = new string((dto.PaymentReference ?? string.Empty).Where(char.IsDigit).ToArray());
-                if (utrDigits.Length != 12)
-                {
-                    throw new InvalidOperationException("A valid 12-digit UPI Reference Number (UTR) is required for UPI payments.");
-                }
             }
 
             var orderNotes = dto.Notes?.Trim();
@@ -487,6 +487,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 throw new InvalidOperationException($"Invalid status transition from '{order.Status}' to '{dto.Status}'. Permitted next states: {string.Join(", ", allowed)}.");
             }
 
+            var previousStatus = order.Status;
             order.Status = targetStatus;
             var now = DateTime.UtcNow;
 
@@ -563,7 +564,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 "UPDATE_ORDER_STATUS",
                 "CanteenOrder",
                 updated.OrderId,
-                $"CanteenOrder status transitioned from '{order.Status}' to '{dto.Status}'."
+                $"CanteenOrder status transitioned from '{previousStatus}' to '{dto.Status}'."
             );
 
             // Dispatch CanteenOrder Status Update Notifications

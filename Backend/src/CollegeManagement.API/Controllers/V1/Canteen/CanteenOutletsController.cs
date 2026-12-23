@@ -9,6 +9,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
 {
     [ApiController]
     [ApiVersion("1.0")]
+    [Authorize]
     [Route("api/v{version:apiVersion}/canteen-outlets")]
     [Produces("application/json")]
     [Tags("Canteen Outlets")]
@@ -29,6 +30,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         /// Retrieves active CMS staff members holding canteen-related roles (Canteen Admin, Canteen Staff/Chef, Cashier)
         /// </summary>
         [HttpGet("staff-options")]
+        [Authorize(Policy = "RequireCanteenAdmin")]
         [ProducesResponseType(typeof(CanteenApiResponse<IEnumerable<CanteenStaffOptionDto>>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetStaffOptions()
         {

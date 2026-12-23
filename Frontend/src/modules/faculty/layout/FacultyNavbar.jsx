@@ -302,20 +302,36 @@ export default function FacultyNavbar() {
     return availableAcademicYears[0] || null;
   }, [selectedAcademicYear, availableAcademicYears]);
 
+  const syncedCampusPairRef = useRef("");
+  const syncedBoardPairRef = useRef("");
+  const syncedYearPairRef = useRef("");
+
   // Sync initial selections back to contexts if they were null or out of assigned scope
   useEffect(() => {
-    if (activeCampus && String(selectedCampus?.id ?? selectedCampus?.campusId) !== String(activeCampus.id ?? activeCampus.campusId)) {
+    const nextId = activeCampus?.id ?? activeCampus?.campusId;
+    const currentId = selectedCampus?.id ?? selectedCampus?.campusId;
+    if (nextId !== undefined && nextId !== null && String(nextId) !== String(currentId)) {
+      const pairKey = `${String(currentId ?? "")}|${String(nextId)}`;
+      if (syncedCampusPairRef.current === pairKey) return;
+      syncedCampusPairRef.current = pairKey;
       if (setSelectedCampus) setSelectedCampus(activeCampus);
       try {
         const colId = getAuthUser()?.collegeId;
         const cKey = colId ? `cms_selected_campus_id_c${colId}` : "cms_selected_campus_id";
-        localStorage.setItem(cKey, String(activeCampus.id ?? activeCampus.campusId));
+        localStorage.setItem(cKey, String(nextId));
       } catch {}
+    } else if (nextId !== undefined && nextId !== null) {
+      syncedCampusPairRef.current = `${String(nextId)}|${String(nextId)}`;
     }
   }, [activeCampus, selectedCampus, setSelectedCampus]);
 
   useEffect(() => {
-    if (activeBoard && String(selectedBoard?.id ?? selectedBoard?.boardId) !== String(activeBoard.id ?? activeBoard.boardId)) {
+    const nextId = activeBoard?.id ?? activeBoard?.boardId;
+    const currentId = selectedBoard?.id ?? selectedBoard?.boardId;
+    if (nextId !== undefined && nextId !== null && String(nextId) !== String(currentId)) {
+      const pairKey = `${String(currentId ?? "")}|${String(nextId)}`;
+      if (syncedBoardPairRef.current === pairKey) return;
+      syncedBoardPairRef.current = pairKey;
       if (academicSetSelectedBoard) academicSetSelectedBoard(activeBoard);
       if (facultySetSelectedBoard) facultySetSelectedBoard(activeBoard);
       try {
@@ -323,11 +339,18 @@ export default function FacultyNavbar() {
         const bKey = colId ? `cms_selected_board_c${colId}` : "cms_selected_board";
         localStorage.setItem(bKey, JSON.stringify(activeBoard));
       } catch {}
+    } else if (nextId !== undefined && nextId !== null) {
+      syncedBoardPairRef.current = `${String(nextId)}|${String(nextId)}`;
     }
   }, [activeBoard, selectedBoard, academicSetSelectedBoard, facultySetSelectedBoard]);
 
   useEffect(() => {
-    if (activeAcademicYear && String(selectedAcademicYear?.id ?? selectedAcademicYear?.academicYearId) !== String(activeAcademicYear.id ?? activeAcademicYear.academicYearId)) {
+    const nextId = activeAcademicYear?.id ?? activeAcademicYear?.academicYearId;
+    const currentId = selectedAcademicYear?.id ?? selectedAcademicYear?.academicYearId;
+    if (nextId !== undefined && nextId !== null && String(nextId) !== String(currentId)) {
+      const pairKey = `${String(currentId ?? "")}|${String(nextId)}`;
+      if (syncedYearPairRef.current === pairKey) return;
+      syncedYearPairRef.current = pairKey;
       if (academicSetSelectedAcademicYear) academicSetSelectedAcademicYear(activeAcademicYear);
       if (facultySetSelectedAcademicYear) facultySetSelectedAcademicYear(activeAcademicYear);
       try {
@@ -335,6 +358,8 @@ export default function FacultyNavbar() {
         const yKey = colId ? `cms_selected_academic_year_c${colId}` : "cms_selected_academic_year";
         localStorage.setItem(yKey, JSON.stringify(activeAcademicYear));
       } catch {}
+    } else if (nextId !== undefined && nextId !== null) {
+      syncedYearPairRef.current = `${String(nextId)}|${String(nextId)}`;
     }
   }, [activeAcademicYear, selectedAcademicYear, academicSetSelectedAcademicYear, facultySetSelectedAcademicYear]);
 

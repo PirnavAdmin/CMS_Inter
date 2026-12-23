@@ -430,6 +430,16 @@ namespace CollegeManagement.API.Services.Implementations
                 {
                     user.CollegeId = _tenantContext.CollegeId;
                 }
+                if ((!user.CollegeId.HasValue || user.CollegeId.Value <= 0) && assignedCampusIds.Count > 0)
+                {
+                    var campusCollegeId = await connection.ExecuteScalarAsync<int?>(
+                        "SELECT CollegeId FROM Campuses WHERE CampusId = @CampusId LIMIT 1;",
+                        new { CampusId = assignedCampusIds[0] });
+                    if (campusCollegeId.HasValue && campusCollegeId.Value > 0)
+                    {
+                        user.CollegeId = campusCollegeId.Value;
+                    }
+                }
 
                 string? collegeName = null;
                 string? collegeLogo = null;

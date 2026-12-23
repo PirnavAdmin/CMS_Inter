@@ -158,7 +158,8 @@ export const OrderHistoryPage = () => {
     return orders.filter(order => {
       const query = searchQuery.trim().toLowerCase();
       const matchesSearch = !query ||
-        order.id.toLowerCase().includes(query) ||
+        String(order.id ?? '').toLowerCase().includes(query) ||
+        String(order.token ?? '').toLowerCase().includes(query) ||
         (order.outletName && order.outletName.toLowerCase().includes(query)) ||
         (order.payment?.transactionId && order.payment.transactionId.toLowerCase().includes(query)) ||
         (order.refundDetails?.refundId && order.refundDetails.refundId.toLowerCase().includes(query)) ||

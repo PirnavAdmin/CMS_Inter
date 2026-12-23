@@ -9,6 +9,7 @@ namespace CollegeManagement.API.Controllers.V1
     [Route("api/v1/users")]
     [ApiController]
     [Authorize(Roles = "Super Admin,Admin")]
+    [CollegeManagement.API.Filters.RequirePermission("roles-permissions")]
     public class UserManagementController : ControllerBase
     {
         private readonly IUserManagementService _userManagementService;

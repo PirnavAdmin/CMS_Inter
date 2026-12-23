@@ -45,6 +45,7 @@ namespace CollegeManagement.API.Filters
         private readonly AppDbContext _db;
         private readonly IJwtTokenHelper _jwtTokenHelper;
         private readonly ITenantSecurityService _securityService;
+        private readonly ITenantContext _tenantContext;
         private readonly IMemoryCache _cache;
         private readonly ILogger<TenantIsolationActionFilter> _logger;
 
@@ -52,12 +53,14 @@ namespace CollegeManagement.API.Filters
             AppDbContext db,
             IJwtTokenHelper jwtTokenHelper,
             ITenantSecurityService securityService,
+            ITenantContext tenantContext,
             IMemoryCache cache,
             ILogger<TenantIsolationActionFilter> logger)
         {
             _db = db;
             _jwtTokenHelper = jwtTokenHelper;
             _securityService = securityService;
+            _tenantContext = tenantContext;
             _cache = cache;
             _logger = logger;
         }
@@ -86,6 +89,20 @@ namespace CollegeManagement.API.Filters
             }
 
             int? collegeId = _jwtTokenHelper.GetCollegeId(user);
+            if ((!collegeId.HasValue || collegeId.Value <= 0) && _tenantContext?.CollegeId is > 0)
+            {
+                collegeId = _tenantContext.CollegeId;
+            }
+            if (!collegeId.HasValue || collegeId.Value <= 0)
+            {
+                var staffIdClaim = user.FindFirst("StaffId")?.Value;
+                if (int.TryParse(staffIdClaim, out int sid) && sid > 0)
+                {
+                    collegeId = await _db.Database.GetDbConnection().ExecuteScalarAsync<int?>(
+                        "SELECT c.CollegeId FROM `Staff` st INNER JOIN `Campuses` c ON c.CampusId = st.CampusId WHERE st.Id = @StaffId LIMIT 1;",
+                        new { StaffId = sid });
+                }
+            }
             if (!collegeId.HasValue || collegeId.Value <= 0)
             {
                 _logger.LogWarning("Cross-tenant block: Authenticated user has missing or invalid CollegeId on {Controller}", controllerName);

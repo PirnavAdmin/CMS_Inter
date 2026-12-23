@@ -10,6 +10,7 @@ namespace CollegeManagement.API.Controllers.V1
     [Route("api/v{version:apiVersion}/audit-logs")]
     [Route("api/v{version:apiVersion}/settings/audit-logs")]
     [Authorize(Roles = "Super Admin,Admin,Principal")]
+    [CollegeManagement.API.Filters.RequirePermission("audit-logs")]
     public class AuditLogsController : ControllerBase
     {
         private readonly IAuditLogRepository _auditLogRepository;

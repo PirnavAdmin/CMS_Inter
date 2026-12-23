@@ -326,8 +326,8 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
 
         public async Task<string?> ValidateChefAssignmentAsync(int campusId, string? adminContactJson, int? excludeOutletId = null)
         {
-            var (chefLabels, _) = ExtractStaffLabelsFromJson(adminContactJson);
-            if (chefLabels.Count == 0) return null;
+            var (chefLabels, cashierLabels) = ExtractStaffLabelsFromJson(adminContactJson);
+            if (chefLabels.Count == 0 && cashierLabels.Count == 0) return null;
 
             var staffOptions = (await GetCanteenStaffOptionsAsync(campusId)).ToList();
             var otherOutlets = await _context.CanteenOutlets
@@ -337,7 +337,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                          && (!excludeOutletId.HasValue || o.OutletId != excludeOutletId.Value))
                 .ToListAsync();
 
-            var activeDbChefAssignments = await (
+            var activeDbAssignments = await (
                 from a in _context.CanteenStaffAssignments.AsNoTracking()
                 join o in _context.CanteenOutlets.AsNoTracking() on a.OutletId equals o.OutletId
                 where a.CampusId == campusId
@@ -345,8 +345,7 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                    && o.Code != "WH-01"
                    && (!excludeOutletId.HasValue || a.OutletId != excludeOutletId.Value)
                    && a.Role != null
-                   && (a.Role.ToLower().Contains("chef") || a.Role.ToLower().Contains("cook") || a.Role.ToLower().Contains("kitchen"))
-                select new { a.UserId, o.OutletId, o.Name }
+                select new { a.UserId, a.Role, o.OutletId, o.Name }
             ).ToListAsync();
 
             foreach (var rawChef in chefLabels)
@@ -357,7 +356,9 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                 var matchedOption = FindMatchingStaffOption(staffOptions, rawChef);
                 if (matchedOption?.UserId > 0)
                 {
-                    var dbConflict = activeDbChefAssignments.FirstOrDefault(a => a.UserId == matchedOption.UserId.Value);
+                    var dbConflict = activeDbAssignments.FirstOrDefault(a =>
+                        a.UserId == matchedOption.UserId.Value &&
+                        (a.Role.ToLower().Contains("chef") || a.Role.ToLower().Contains("cook") || a.Role.ToLower().Contains("kitchen")));
                     if (dbConflict != null)
                     {
                         return $"Chef '{matchedOption.FullName}' is already assigned to outlet '{dbConflict.Name}'. One chef cannot be assigned to two outlets.";
@@ -371,6 +372,34 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                     {
                         var displayChef = matchedOption?.FullName ?? StripRoleSuffix(rawChef);
                         return $"Chef '{displayChef}' is already assigned to outlet '{other.Name}'. One chef cannot be assigned to two outlets.";
+                    }
+                }
+            }
+
+            foreach (var rawCashier in cashierLabels)
+            {
+                var cashierKey = NormalizeStaffNameKey(rawCashier);
+                if (string.IsNullOrEmpty(cashierKey)) continue;
+
+                var matchedOption = FindMatchingStaffOption(staffOptions, rawCashier);
+                if (matchedOption?.UserId > 0)
+                {
+                    var dbConflict = activeDbAssignments.FirstOrDefault(a =>
+                        a.UserId == matchedOption.UserId.Value &&
+                        a.Role.ToLower().Contains("cashier"));
+                    if (dbConflict != null)
+                    {
+                        return $"Cashier '{matchedOption.FullName}' is already assigned to outlet '{dbConflict.Name}'. One cashier cannot be assigned to two outlets.";
+                    }
+                }
+
+                foreach (var other in otherOutlets)
+                {
+                    var (_, otherCashiers) = ExtractStaffLabelsFromJson(other.AdminContactJson);
+                    if (otherCashiers.Any(oc => NormalizeStaffNameKey(oc) == cashierKey))
+                    {
+                        var displayCashier = matchedOption?.FullName ?? StripRoleSuffix(rawCashier);
+                        return $"Cashier '{displayCashier}' is already assigned to outlet '{other.Name}'. One cashier cannot be assigned to two outlets.";
                     }
                 }
             }

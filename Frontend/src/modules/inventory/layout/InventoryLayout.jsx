@@ -20,8 +20,8 @@ const menu = [
   ["orders", "Purchase Orders", "orders", "inventory-management"],
   ["returns", "Returns", "returns", "inventory-management"],
   ["reports", "Reports", "reports-analytics", "inventory-management"],
-  ["leave", "Leave Management", "staff-leave", "staff-leave-management"],
-  ["payslips", "My Payslips", "payroll", "payroll"],
+  ["leave", "Leave Management", "staff-leave", "my-leave"],
+  ["payslips", "My Payslips", "payroll", "my-payslips"],
   ["academic-calendar", "Academic Calendar", "timetable"],
   ["notifications", "Notifications", "notifications", "dashboard"],
   ["profile", "Profile", "staff", "profile"],
@@ -48,8 +48,11 @@ export default function InventoryLayout({ children }) {
       : 0);
 
   const { canView, loading: permsLoading, permissions } = useEffectivePermissions();
-  const visibleMenu = menu.filter(([, , , moduleKey]) => {
-    if (!moduleKey || moduleKey === "dashboard") return true;
+  // Personal self-service items stay accessible to authenticated Inventory staff
+  // (backend endpoints continue enforcing real data-level authorization).
+  const SELF_SERVICE_PATHS = new Set(["", "leave", "payslips", "academic-calendar", "notifications", "profile"]);
+  const visibleMenu = menu.filter(([path, , , moduleKey]) => {
+    if (SELF_SERVICE_PATHS.has(path) || !moduleKey || moduleKey === "dashboard") return true;
     if (permsLoading && (!Array.isArray(permissions) || permissions.length === 0)) return false;
     return canView(moduleKey);
   });

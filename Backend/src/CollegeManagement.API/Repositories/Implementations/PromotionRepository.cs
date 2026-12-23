@@ -185,16 +185,39 @@ namespace CollegeManagement.API.Repositories.Implementations
                 return response;
             }
 
-            var resolvedTargetSectionId = await ResolveTargetSectionIdAsync(
-                request.TargetAcademicYearId,
-                request.TargetGroupId,
+            int? effectiveCampusId = request.CampusId;
+            if (!effectiveCampusId.HasValue || effectiveCampusId.Value <= 0)
+            {
+                effectiveCampusId = await Connection.ExecuteScalarAsync<int?>(new CommandDefinition(
+                    "SELECT CampusId FROM `Students` WHERE StudentId = @StudentId LIMIT 1;",
+                    new { StudentId = eligibleIds[0] },
+                    cancellationToken: cancellationToken));
+            }
+
+            var resolvedTargetLevelId = await ResolveTargetAcademicLevelIdAsync(
                 request.TargetAcademicLevelId,
+                request.TargetAcademicLevel,
                 request.TargetBoardId,
+                cancellationToken);
+
+            var resolvedTargetSectionId = await ResolveTargetSectionIdAsync(
+                effectiveCampusId,
+                request.TargetBoardId,
+                request.TargetAcademicYearId,
+                resolvedTargetLevelId,
+                request.TargetGroupId,
+                request.TargetProgramId,
                 request.TargetSectionId,
                 request.TargetSection,
                 cancellationToken);
 
-            // Atomic batch execution via JSON stored procedure
+            // Atomic batch execution via JSON stored procedure inside a DB transaction
+            if (Connection.State != ConnectionState.Open)
+            {
+                Connection.Open();
+            }
+
+            using var transaction = Connection.BeginTransaction();
             var idsJson = JsonSerializer.Serialize(eligibleIds);
             var command = new CommandDefinition(
                 "sp_PromoteStudents",
@@ -204,7 +227,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                     p_PromotionBatchId = response.PromotionBatchId,
                     p_TargetAcademicYearId = request.TargetAcademicYearId,
                     p_TargetBoardId = request.TargetBoardId,
-                    p_TargetAcademicLevelId = request.TargetAcademicLevelId,
+                    p_TargetAcademicLevelId = resolvedTargetLevelId,
                     p_TargetAcademicLevel = request.TargetAcademicLevel,
                     p_TargetGroupId = request.TargetGroupId,
                     p_TargetSectionId = resolvedTargetSectionId,
@@ -212,10 +235,30 @@ namespace CollegeManagement.API.Repositories.Implementations
                     p_TargetMedium = request.TargetMedium,
                     p_PromotedBy = string.IsNullOrWhiteSpace(performedBy) ? "System" : performedBy
                 },
+                transaction: transaction,
                 commandType: CommandType.StoredProcedure,
                 cancellationToken: cancellationToken);
 
             await Connection.ExecuteAsync(command);
+
+            await Connection.ExecuteAsync(new CommandDefinition(@"
+                UPDATE `Students`
+                SET `SectionId` = COALESCE(@TargetSectionId, `SectionId`),
+                    `AcademicLevelId` = COALESCE(@TargetAcademicLevelId, `AcademicLevelId`),
+                    `ProgramId` = COALESCE(@TargetProgramId, `ProgramId`),
+                    `UpdatedAt` = CURRENT_TIMESTAMP(6)
+                WHERE `StudentId` IN @StudentIds;",
+                new
+                {
+                    TargetSectionId = resolvedTargetSectionId,
+                    TargetAcademicLevelId = resolvedTargetLevelId,
+                    TargetProgramId = request.TargetProgramId,
+                    StudentIds = eligibleIds
+                },
+                transaction: transaction,
+                cancellationToken: cancellationToken));
+
+            transaction.Commit();
 
             response.PromotedCount = eligibleIds.Count;
             response.FailedCount = response.TotalRequested - response.PromotedCount;
@@ -223,11 +266,40 @@ namespace CollegeManagement.API.Repositories.Implementations
             return response;
         }
 
-        private async Task<int?> ResolveTargetSectionIdAsync(
-            int targetAcademicYearId,
-            int targetGroupId,
+        private async Task<int?> ResolveTargetAcademicLevelIdAsync(
             int? targetAcademicLevelId,
+            string? targetAcademicLevel,
             int? targetBoardId,
+            CancellationToken cancellationToken)
+        {
+            if (targetAcademicLevelId.HasValue && targetAcademicLevelId.Value > 0)
+            {
+                return targetAcademicLevelId.Value;
+            }
+
+            if (string.IsNullOrWhiteSpace(targetAcademicLevel))
+            {
+                return null;
+            }
+
+            return await Connection.ExecuteScalarAsync<int?>(new CommandDefinition(@"
+                SELECT AcademicLevelId
+                FROM `AcademicLevels`
+                WHERE LOWER(TRIM(LevelName)) = LOWER(TRIM(@LevelName))
+                  AND (@BoardId IS NULL OR @BoardId <= 0 OR BoardId = @BoardId OR BoardId IS NULL)
+                ORDER BY CASE WHEN BoardId = @BoardId THEN 0 ELSE 1 END, AcademicLevelId ASC
+                LIMIT 1;",
+                new { LevelName = targetAcademicLevel, BoardId = targetBoardId },
+                cancellationToken: cancellationToken));
+        }
+
+        private async Task<int?> ResolveTargetSectionIdAsync(
+            int? campusId,
+            int? targetBoardId,
+            int targetAcademicYearId,
+            int? targetAcademicLevelId,
+            int targetGroupId,
+            int? targetProgramId,
             int? targetSectionId,
             string? targetSection,
             CancellationToken cancellationToken)
@@ -241,14 +313,28 @@ namespace CollegeManagement.API.Repositories.Implementations
                         WHERE SectionId = @SectionId
                           AND AcademicYearId = @TargetAcademicYearId
                           AND (IsActive = 1 OR IsActive IS NULL)
+                          AND (@CampusId IS NULL OR @CampusId <= 0 OR CampusId = @CampusId OR CampusId IS NULL)
+                          AND (@TargetBoardId IS NULL OR @TargetBoardId <= 0 OR BoardId = @TargetBoardId OR BoardId IS NULL)
+                          AND (@TargetAcademicLevelId IS NULL OR @TargetAcademicLevelId <= 0 OR AcademicLevelId = @TargetAcademicLevelId OR AcademicLevelId IS NULL)
+                          AND (@TargetGroupId <= 0 OR GroupId = @TargetGroupId OR GroupId IS NULL)
+                          AND (@TargetProgramId IS NULL OR @TargetProgramId <= 0 OR ProgramId = @TargetProgramId OR ProgramId IS NULL)
                         LIMIT 1;",
-                        new { SectionId = targetSectionId.Value, TargetAcademicYearId = targetAcademicYearId },
+                        new
+                        {
+                            SectionId = targetSectionId.Value,
+                            TargetAcademicYearId = targetAcademicYearId,
+                            CampusId = campusId,
+                            TargetBoardId = targetBoardId,
+                            TargetAcademicLevelId = targetAcademicLevelId,
+                            TargetGroupId = targetGroupId,
+                            TargetProgramId = targetProgramId
+                        },
                         cancellationToken: cancellationToken));
 
                 if (!verifiedId.HasValue)
                 {
                     throw new CollegeManagement.API.Exceptions.ValidationException(
-                        "Selected destination section does not belong to the target academic year.");
+                        "Selected destination section does not exist or does not belong to the target scope.");
                 }
 
                 return verifiedId.Value;
@@ -263,18 +349,22 @@ namespace CollegeManagement.API.Repositories.Implementations
                         WHERE AcademicYearId = @TargetAcademicYearId
                           AND LOWER(TRIM(SectionName)) = LOWER(TRIM(@SectionName))
                           AND (IsActive = 1 OR IsActive IS NULL)
-                          AND (@TargetGroupId <= 0 OR GroupId = @TargetGroupId)
-                          AND (@TargetBoardId IS NULL OR @TargetBoardId <= 0 OR BoardId = @TargetBoardId)
-                          AND (@TargetAcademicLevelId IS NULL OR @TargetAcademicLevelId <= 0 OR AcademicLevelId = @TargetAcademicLevelId)
+                          AND (@CampusId IS NULL OR @CampusId <= 0 OR CampusId = @CampusId OR CampusId IS NULL)
+                          AND (@TargetGroupId <= 0 OR GroupId = @TargetGroupId OR GroupId IS NULL)
+                          AND (@TargetBoardId IS NULL OR @TargetBoardId <= 0 OR BoardId = @TargetBoardId OR BoardId IS NULL)
+                          AND (@TargetAcademicLevelId IS NULL OR @TargetAcademicLevelId <= 0 OR AcademicLevelId = @TargetAcademicLevelId OR AcademicLevelId IS NULL)
+                          AND (@TargetProgramId IS NULL OR @TargetProgramId <= 0 OR ProgramId = @TargetProgramId OR ProgramId IS NULL)
                         ORDER BY SectionId DESC
                         LIMIT 1;",
                         new
                         {
                             TargetAcademicYearId = targetAcademicYearId,
                             SectionName = targetSection,
+                            CampusId = campusId,
                             TargetGroupId = targetGroupId,
                             TargetBoardId = targetBoardId,
-                            TargetAcademicLevelId = targetAcademicLevelId
+                            TargetAcademicLevelId = targetAcademicLevelId,
+                            TargetProgramId = targetProgramId
                         },
                         cancellationToken: cancellationToken));
 
@@ -287,7 +377,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                 return resolvedId.Value;
             }
 
-            return null;
+            throw new CollegeManagement.API.Exceptions.ValidationException("Target section is required.");
         }
 
         // ============================================================
@@ -346,6 +436,12 @@ namespace CollegeManagement.API.Repositories.Implementations
                 throw new InvalidOperationException("Promotion has already been rolled back.");
             }
 
+            if (Connection.State != ConnectionState.Open)
+            {
+                Connection.Open();
+            }
+
+            using var rollbackTx = Connection.BeginTransaction();
             var rollbackCommand = new CommandDefinition(
                 "sp_RollbackPromotionRecord",
                 new
@@ -354,10 +450,24 @@ namespace CollegeManagement.API.Repositories.Implementations
                     p_RollbackBy = string.IsNullOrWhiteSpace(performedBy) ? "System" : performedBy,
                     p_Reason = request.Reason
                 },
+                transaction: rollbackTx,
                 commandType: CommandType.StoredProcedure,
                 cancellationToken: cancellationToken);
 
             await Connection.ExecuteAsync(rollbackCommand);
+
+            await Connection.ExecuteAsync(new CommandDefinition(@"
+                UPDATE `Students` s
+                INNER JOIN `PromotionHistories` ph ON ph.StudentId = s.StudentId AND ph.Id = @PromotionId
+                SET s.AcademicLevelId = CASE WHEN ph.FromClassId > 0 THEN ph.FromClassId ELSE s.AcademicLevelId END,
+                    s.GroupId = CASE WHEN ph.FromGroupId > 0 THEN ph.FromGroupId ELSE s.GroupId END,
+                    s.BoardId = CASE WHEN ph.FromBoardId > 0 THEN ph.FromBoardId ELSE s.BoardId END,
+                    s.UpdatedAt = CURRENT_TIMESTAMP(6);",
+                new { PromotionId = request.PromotionId },
+                transaction: rollbackTx,
+                cancellationToken: cancellationToken));
+
+            rollbackTx.Commit();
 
             return new RollbackResponse
             {
@@ -423,15 +533,30 @@ namespace CollegeManagement.API.Repositories.Implementations
                 throw new CollegeManagement.API.Exceptions.ValidationException(reason);
             }
 
-            var resolvedTargetSectionId = await ResolveTargetSectionIdAsync(
-                request.TargetAcademicYearId,
-                request.TargetGroupId,
+            int? studentCampusId = student.CampusId != null ? Convert.ToInt32(student.CampusId) : (int?)null;
+            var resolvedTargetLevelId = await ResolveTargetAcademicLevelIdAsync(
                 null,
+                request.TargetAcademicLevel,
                 request.TargetBoardId,
+                cancellationToken);
+
+            var resolvedTargetSectionId = await ResolveTargetSectionIdAsync(
+                studentCampusId,
+                request.TargetBoardId,
+                request.TargetAcademicYearId,
+                resolvedTargetLevelId,
+                request.TargetGroupId,
+                request.TargetProgramId,
                 request.TargetSectionId,
                 request.TargetSection,
                 cancellationToken);
 
+            if (Connection.State != ConnectionState.Open)
+            {
+                Connection.Open();
+            }
+
+            using var singleTx = Connection.BeginTransaction();
             var batchId = Guid.NewGuid().ToString("N");
             var promoteCommand = new CommandDefinition(
                 "sp_PromoteSingleStudent",
@@ -444,7 +569,7 @@ namespace CollegeManagement.API.Repositories.Implementations
                     p_FromAcademicYearId = sourceYearId,
                     p_ToAcademicYearId = request.TargetAcademicYearId,
                     p_FromClassId = student.AcademicLevelId != null ? (int)student.AcademicLevelId : 0,
-                    p_ToClassId = student.AcademicLevelId != null ? (int)student.AcademicLevelId : 0,
+                    p_ToClassId = resolvedTargetLevelId ?? (student.AcademicLevelId != null ? (int)student.AcademicLevelId : 0),
                     p_FromSectionId = student.SectionId != null ? (int?)student.SectionId : null,
                     p_ToSectionId = resolvedTargetSectionId,
                     p_FromGroupId = sourceGroupId,
@@ -456,10 +581,30 @@ namespace CollegeManagement.API.Repositories.Implementations
                     p_PromotedBy = string.IsNullOrWhiteSpace(performedBy) ? "System" : performedBy,
                     p_TargetMedium = request.TargetMedium
                 },
+                transaction: singleTx,
                 commandType: CommandType.StoredProcedure,
                 cancellationToken: cancellationToken);
 
             await Connection.ExecuteAsync(promoteCommand);
+
+            await Connection.ExecuteAsync(new CommandDefinition(@"
+                UPDATE `Students`
+                SET `SectionId` = COALESCE(@TargetSectionId, `SectionId`),
+                    `AcademicLevelId` = COALESCE(@TargetAcademicLevelId, `AcademicLevelId`),
+                    `ProgramId` = COALESCE(@TargetProgramId, `ProgramId`),
+                    `UpdatedAt` = CURRENT_TIMESTAMP(6)
+                WHERE `StudentId` = @StudentId;",
+                new
+                {
+                    TargetSectionId = resolvedTargetSectionId,
+                    TargetAcademicLevelId = resolvedTargetLevelId,
+                    TargetProgramId = request.TargetProgramId,
+                    StudentId = studentId
+                },
+                transaction: singleTx,
+                cancellationToken: cancellationToken));
+
+            singleTx.Commit();
 
             var historyList = await GetHistoryAsync(
                 new PromotionHistoryQuery

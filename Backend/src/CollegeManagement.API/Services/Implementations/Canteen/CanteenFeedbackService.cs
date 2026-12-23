@@ -1,4 +1,4 @@
-﻿using CollegeManagement.API.DTOs.Canteen.Feedback;
+using CollegeManagement.API.DTOs.Canteen.Feedback;
 using CollegeManagement.API.Models.Canteen;
 using CollegeManagement.API.Repositories.Interfaces.Canteen;
 using CollegeManagement.API.Services.Interfaces.Canteen;
@@ -134,7 +134,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             History = f.History.Select(h => new FeedbackHistoryDto
             {
                 Status = h.Status,
-                Timestamp = h.Timestamp.ToString("hh:mm tt"),
+                Timestamp = Helpers.Canteen.IndianTime.ToIst(h.Timestamp).ToString("hh:mm tt"),
                 Note = h.Note
             }).ToList()
         };
