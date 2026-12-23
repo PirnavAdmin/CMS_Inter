@@ -657,13 +657,14 @@ export default function ProtectedRoute({
 
   const redirectToHomeOrDeny = (blockedModule) => {
     const homePath = resolveHomePortalPath(role, user, livePermissions);
+    const deniedLabel = Array.isArray(requiredModule) ? requiredModule[0] : requiredModule;
     if (
       !homePath ||
       location.pathname === homePath ||
       location.pathname.startsWith(`${homePath}/`) ||
       (requireAdmin && (homePath === "/admin-dashboard" || homePath === "/dashboard"))
     ) {
-      return <AccessDeniedView module={blockedModule || requiredModule || "this resource"} screen={requiredScreen} action={requiredAction} />;
+      return <AccessDeniedView module={blockedModule || deniedLabel || "this resource"} screen={requiredScreen} action={requiredAction} />;
     }
     return <Navigate to={homePath} replace />;
   };
@@ -787,7 +788,7 @@ export default function ProtectedRoute({
   if (requiredModule && !isSuperAdmin) {
     const hasPermission = can(requiredModule, requiredAction, livePermissions, user, requiredScreen);
     if (!hasPermission) {
-      return <AccessDeniedView module={requiredModule} screen={requiredScreen} action={requiredAction} />;
+      return <AccessDeniedView module={Array.isArray(requiredModule) ? requiredModule[0] : requiredModule} screen={requiredScreen} action={requiredAction} />;
     }
   }
 
