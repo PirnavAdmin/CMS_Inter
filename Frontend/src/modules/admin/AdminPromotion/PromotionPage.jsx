@@ -825,9 +825,11 @@ export default function PromotionPage({ screen = "promotion" }) {
         campusId: numericId(activeCampusId),
         targetBoardId: numericId(setup.board || selectedBoardId),
         targetAcademicYearId: numericId(setup.toYear || nextAcademicYearObj?.value),
+        targetAcademicLevelId: numericId(setup.toLevel),
         targetAcademicLevel: academicLevelLabel(setup.toLevel),
         targetGroupId: numericId(setup.toGroup),
         targetProgramId: numericId(setup.toProgram),
+        targetSectionId: feePreviewParams.targetSectionId,
         targetSection: setup.toSection,
       });
       setIndividualStudent(null);
