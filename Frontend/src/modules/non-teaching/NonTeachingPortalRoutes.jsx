@@ -58,7 +58,7 @@ export default function NonTeachingPortalRoutes() {
         <Route
           path="attendance"
           element={
-            <ProtectedRoute requiredModule="staff-attendance" requiredScreen="my-attendance">
+            <ProtectedRoute requiredModule={["my-attendance", "staff-attendance"]} requiredScreen="my-attendance">
               <Suspense fallback={<PortalLoadingFallback />}>
                 <NonTeachingAttendance />
               </Suspense>
@@ -69,7 +69,7 @@ export default function NonTeachingPortalRoutes() {
         <Route
           path="leave"
           element={
-            <ProtectedRoute requiredModule="staff-leave-management" requiredScreen="staff-leave">
+            <ProtectedRoute requiredModule={["my-leave", "staff-leave-management"]} requiredScreen="staff-leave">
               <Suspense fallback={<PortalLoadingFallback />}>
                 <NonTeachingLeave />
               </Suspense>
@@ -90,7 +90,7 @@ export default function NonTeachingPortalRoutes() {
         <Route
           path="payslip"
           element={
-            <ProtectedRoute requiredModule="payroll">
+            <ProtectedRoute requiredModule={["my-payslips", "payroll"]}>
               <Suspense fallback={<PortalLoadingFallback />}>
                 <NonTeachingPayslip />
               </Suspense>

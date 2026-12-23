@@ -598,6 +598,9 @@ const SETTINGS_SCREENS = Object.freeze([
 ]);
 
 export function can(moduleKey, actionKey = ACTIONS.VIEW, permissions, user = getAuthUser(), screenKey = null) {
+  if (Array.isArray(moduleKey)) {
+    return moduleKey.some((key) => can(key, actionKey, permissions, user, screenKey));
+  }
   if (hasRole("SUPER_ADMIN", user)) return true;
   let normMod = normalizeModuleKey(moduleKey);
   const normAct = normalizeActionKey(actionKey);
