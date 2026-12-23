@@ -125,7 +125,7 @@ export function FacultyPortalContent() {
   return (
     <ErrorBoundary>
       <Routes>
-        <Route path="/" element={<FacultyDashboard />}>
+        <Route element={<FacultyDashboard />}>
           <Route index element={<OnboardingRoute><PermissionRoute permission={routePermissions[""]} moduleName="Faculty Dashboard"><FacultyDashboardHome /></PermissionRoute></OnboardingRoute>} />
           <Route path="profile" element={<PermissionRoute permission={routePermissions["profile"]} moduleName="My Profile"><FacultyProfile /></PermissionRoute>} />
           <Route path="timetable" element={<OnboardingRoute><PermissionRoute permission={routePermissions["timetable"]} moduleName="Timetable"><FacultyTimetable /></PermissionRoute></OnboardingRoute>} />

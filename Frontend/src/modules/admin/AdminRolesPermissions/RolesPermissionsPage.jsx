@@ -2136,7 +2136,28 @@ function UserRoleDetailsPanel({
   const isUserAccountActive = user?.isActive !== undefined && user?.isActive !== null
     ? Boolean(user.isActive)
     : String(user?.status || "Active").trim().toLowerCase() !== "inactive";
-  const permissionMap = useMemo(() => new Map((permissions || []).map((row) => [row.module, row.actions || []])), [permissions]);
+  const permissionIndex = useMemo(() => {
+    const actionsByKey = new Map();
+    const rowsByKey = new Map();
+    (permissions || []).forEach((row) => {
+      const rawKey = String(row?.module || "").trim();
+      if (!rawKey) return;
+      const lowerKey = rawKey.toLowerCase();
+      const normKey = normalizeModuleKey(rawKey);
+      const actions = Array.isArray(row.actions) ? row.actions : [];
+      actionsByKey.set(rawKey, actions);
+      actionsByKey.set(lowerKey, actions);
+      if (normKey) actionsByKey.set(normKey, actions);
+      rowsByKey.set(rawKey, row);
+      rowsByKey.set(lowerKey, row);
+      if (normKey) rowsByKey.set(normKey, row);
+    });
+    return { actionsByKey, rowsByKey };
+  }, [permissions]);
+  const eligibleModules = useMemo(
+    () => (assignedRoleCode ? getRoleEligibleModules(assignedRoleCode, modules) : modules),
+    [assignedRoleCode, modules]
+  );
 
   return (
     <div className="rbac-user-detail-view">
@@ -2215,11 +2236,44 @@ function UserRoleDetailsPanel({
                 <span>Module / Screen</span>
                 {MATRIX_ACTION_COLUMNS.map((action) => <span key={action.key}>{action.label}</span>)}
               </div>
-              {modules.map((module) => {
-                const modActions = permissionMap.get(module.id) || [];
+              {eligibleModules.map((module) => {
+                const lookupKeys = [
+                  module.permissionKey,
+                  module.id,
+                  ...(module.legacyPermissionKeys || []),
+                ].filter(Boolean);
+                const modActions = [...new Set(lookupKeys.flatMap((key) => {
+                  const lower = String(key).trim().toLowerCase();
+                  const norm = normalizeModuleKey(lower);
+                  return (
+                    permissionIndex.actionsByKey.get(key) ||
+                    permissionIndex.actionsByKey.get(lower) ||
+                    permissionIndex.actionsByKey.get(norm) ||
+                    []
+                  );
+                }))];
                 const modScreens = module.screens || [];
-                const moduleRow = (permissions || []).find((p) => p.module === module.id);
-                const screenMap = new Map((moduleRow?.screens || []).map((s) => [s.screenId, s.actions || []]));
+                const moduleRow = lookupKeys
+                  .map((key) => {
+                    const lower = String(key).trim().toLowerCase();
+                    const norm = normalizeModuleKey(lower);
+                    return (
+                      permissionIndex.rowsByKey.get(key) ||
+                      permissionIndex.rowsByKey.get(lower) ||
+                      permissionIndex.rowsByKey.get(norm)
+                    );
+                  })
+                  .find(Boolean);
+                const screenMap = new Map();
+                (moduleRow?.screens || []).forEach((s) => {
+                  const sActions = s.actions || [];
+                  if (s.screenId) {
+                    screenMap.set(s.screenId, sActions);
+                    screenMap.set(String(s.screenId).trim().toLowerCase(), sActions);
+                    const normScreen = normalizeModuleKey(s.screenId);
+                    if (normScreen) screenMap.set(normScreen, sActions);
+                  }
+                });
 
                 return (
                   <div key={module.id} className="rbac-detail-module-group">
@@ -3033,7 +3087,9 @@ function UserRoleAssignment({ roles, modules, contextFilters, onRoleAssignmentsC
       "--rbac-submenu-max-height": `${submenuMaxHeight}px`,
     };
     const currentRoleCode = (activeMenu.user.roleCodes || [])[0];
-    const removeDisabled = !currentRoleCode || ROLE_CODES_HIDDEN_FROM_ASSIGNMENT.has(normalizeRoleCode(currentRoleCode)) || savingUserId === activeMenu.user.id;
+    const isProtectedAssignedRole = Boolean(currentRoleCode) && ROLE_CODES_HIDDEN_FROM_ASSIGNMENT.has(normalizeRoleCode(currentRoleCode));
+    const assignDisabled = isProtectedAssignedRole || savingUserId === activeMenu.user.id;
+    const removeDisabled = !currentRoleCode || isProtectedAssignedRole || savingUserId === activeMenu.user.id;
     const statusAction = getStatusActionState(activeMenu.user);
 
     return createPortal(
@@ -3043,9 +3099,17 @@ function UserRoleAssignment({ roles, modules, contextFilters, onRoleAssignmentsC
             type="button"
             role="menuitem"
             className="rbac-action-menu-item"
-            onMouseEnter={() => setAssignMenuOpen(true)}
-            onFocus={() => setAssignMenuOpen(true)}
-            onClick={() => setAssignMenuOpen((open) => !open)}
+            disabled={assignDisabled}
+            title={isProtectedAssignedRole ? "System administrator roles cannot be reassigned" : undefined}
+            onMouseEnter={() => {
+              if (!assignDisabled) setAssignMenuOpen(true);
+            }}
+            onFocus={() => {
+              if (!assignDisabled) setAssignMenuOpen(true);
+            }}
+            onClick={() => {
+              if (!assignDisabled) setAssignMenuOpen((open) => !open);
+            }}
           >
             <UserPlus size={16} aria-hidden="true" />
             <span>Assign Role</span>
@@ -3098,7 +3162,7 @@ function UserRoleAssignment({ roles, modules, contextFilters, onRoleAssignmentsC
           </button>
         </div>
 
-        {assignMenuOpen ? (
+        {assignMenuOpen && !assignDisabled ? (
           <div
             className="rbac-role-submenu"
             style={submenuStyle}
@@ -3810,7 +3874,7 @@ export default function RolesPermissionsPage() {
           </div>
         ) : null}
 
-        {!loading && !error && activeTab === "assignments" ? <UserRoleAssignment roles={manageableRoles} modules={modules} contextFilters={activeContextFilters} onRoleAssignmentsChanged={refreshRoleCounts} /> : null}
+        {!loading && !error && activeTab === "assignments" ? <UserRoleAssignment roles={manageableRoles} modules={moduleCatalog} contextFilters={activeContextFilters} onRoleAssignmentsChanged={refreshRoleCounts} /> : null}
         {membersDialogOpen ? (
           <RoleMembersDialog
             role={membersRole}
