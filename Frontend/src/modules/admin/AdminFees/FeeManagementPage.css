@@ -366,7 +366,21 @@
   font-size: 13px;
 }
 
-:is(.cms-content, .cms-fee-shared-page):has(> .cms-fee-tabs) .cms-table .num, .cms-fee-table .num { text-align: right; }
+:is(.cms-content, .cms-fee-shared-page):has(> .cms-fee-tabs) .cms-table th.num,
+:is(.cms-content, .cms-fee-shared-page):has(> .cms-fee-tabs) .cms-table td.num,
+:is(.cms-content, .cms-fee-shared-page):has(> .cms-fee-tabs) .cms-table .num,
+.cms-fee-table th.num,
+.cms-fee-table td.num,
+.cms-fee-table .num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:is(.cms-content, .cms-fee-shared-page):has(> .cms-fee-tabs) .cms-table th,
+:is(.cms-content, .cms-fee-shared-page):has(> .cms-fee-tabs) .cms-table td {
+  padding: 9px 12px;
+  vertical-align: middle;
+}
 :is(.cms-content, .cms-fee-shared-page):has(> .cms-fee-tabs) .cms-table-wrap { max-width: 100%; overflow-x: auto; }
 :is(.cms-content, .cms-fee-shared-page):has(> .cms-fee-tabs) .cms-table { min-width: max-content; }
 :is(.cms-content, .cms-fee-shared-page):has(> .cms-fee-tabs) .cms-table .cms-fee-actions-col {
