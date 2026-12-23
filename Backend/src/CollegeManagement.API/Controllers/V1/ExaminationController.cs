@@ -622,7 +622,7 @@ namespace CollegeManagement.API.Controllers.V1
         [HttpGet("{examinationId:int}/schedules")]
         [ProducesResponseType(typeof(IEnumerable<ExamScheduleResponse>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        [Authorize(Roles = "Admin,Teacher,Faculty,Teaching Staff,Staff,Student,Parent,Examination Cell,Principal")]
+        [Authorize]
         [BypassPermission]
         public async Task<ActionResult<IEnumerable<ExamScheduleResponse>>> GetExamSchedules(
             [FromRoute] int examinationId)
