@@ -783,14 +783,18 @@ export const staffOrderService = {
     }
 
     const query = String(tokenOrIdInput).trim();
-    const params = { token: query };
+    let orderData = null;
     if (targetOrderId) {
-      params.orderId = targetOrderId;
+      const response = await apiClient.get(API_ENDPOINTS.ORDERS.BY_ID(targetOrderId));
+      orderData = response?.data ?? response;
+    } else {
+      const response = await apiClient.get(API_ENDPOINTS.ORDERS.BASE, { searchTerm: query });
+      const list = Array.isArray(response?.data) ? response.data : (Array.isArray(response) ? response : []);
+      orderData = list.find((o) =>
+        String(o.token || '').toLowerCase() === query.toLowerCase() ||
+        String(o.orderId || o.id || '').toLowerCase() === query.toLowerCase()
+      ) || list[0] || null;
     }
-
-    const response = await apiClient.get(API_ENDPOINTS.ORDERS.VERIFY_PICKUP, params);
-    const raw = response?.data ?? response;
-    const orderData = raw?.order ?? raw;
 
     if (!orderData || (typeof orderData === 'object' && Object.keys(orderData).length === 0)) {
       throw new Error(`No matching order found for token/ID "${tokenOrIdInput}". Please check the customer's receipt.`);

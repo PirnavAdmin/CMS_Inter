@@ -47,6 +47,12 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
   const [statusFilter, setStatusFilter] = useState('Pending');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(timer);
+  }, [search]);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
   const [loading, setLoading] = useState(true);
@@ -73,8 +79,8 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
     setLoading(true);
     try {
       const [topUpList, walletList] = await Promise.all([
-        walletService.getTopUpRequests({ status: statusFilter, search }),
-        walletService.getAllWallets({ search, userCategory: categoryFilter }),
+        walletService.getTopUpRequests({ status: statusFilter, search: debouncedSearch }),
+        walletService.getAllWallets({ search: debouncedSearch, userCategory: categoryFilter }),
       ]);
       setTopUps(topUpList);
       setWallets(walletList);
@@ -83,7 +89,7 @@ export const WalletManagementPage = ({ cashierMode = false }) => {
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, categoryFilter, search]);
+  }, [statusFilter, categoryFilter, debouncedSearch]);
 
   useEffect(() => {
     loadData();

@@ -32,12 +32,8 @@ export const paymentService = {
    * Check real-time payment status for dynamic QR code polling
    */
   checkStatus: async (orderId) => {
-    try {
-      const response = await apiClient.get(API_ENDPOINTS.PAYMENTS.STATUS(orderId));
-      return response?.data ?? response;
-    } catch {
-      return { status: 'Pending' };
-    }
+    const response = await apiClient.get(API_ENDPOINTS.PAYMENTS.STATUS(orderId));
+    return response?.data ?? response;
   },
 
   /**
