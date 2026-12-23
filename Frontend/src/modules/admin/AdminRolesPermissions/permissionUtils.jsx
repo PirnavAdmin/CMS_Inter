@@ -612,14 +612,17 @@ export function can(moduleKey, actionKey = ACTIONS.VIEW, permissions, user = get
   // Administrators have full access (except Enquiry Management above)
   if (hasRole("ADMIN", user)) return true;
 
+  // Baseline dashboard and own-profile view for any authenticated user
+  // (must run before rawSource length check so populated permission arrays never hide My Profile).
+  if (normAct === ACTIONS.VIEW && (normMod === "dashboard" || normMod === "profile")) {
+    return true;
+  }
+
   const rawSource = permissions ?? user?.permissions ?? user?.rolePermissions;
 
-  // If permissions are not an array or empty, only allow baseline dashboard/profile view.
-  // Never silently grant privileged modules (payroll, settings, etc.) on an empty permission list.
+  // If permissions are not an array or empty, deny unconfigured modules.
+  // Never silently grant privileged admin modules (payroll, settings, etc.) on an empty permission list.
   if (!Array.isArray(rawSource) || rawSource.length === 0) {
-    if (normAct === ACTIONS.VIEW && (normMod === "dashboard" || normMod === "profile")) {
-      return true;
-    }
     return false;
   }
 

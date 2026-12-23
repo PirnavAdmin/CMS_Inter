@@ -535,6 +535,7 @@ export function AccessDeniedView({ module, screen, action }) {
 export default function ProtectedRoute({
   children,
   requireAdmin = false,
+  requireStrictAdmin = false,
   requireStudent = false,
   requireParent = false,
   requireAccountant = false,
@@ -638,6 +639,12 @@ export default function ProtectedRoute({
   const canAccessDashboardParentRoute = Boolean(
     requireAdmin && !isStudent && !isParent && (isAdmin || isPrincipal || isExplicitlyAllowedModule || hasGrantedDashboardAccess),
   );
+
+  // Strict Admin / Super Admin gate (matches backend [Authorize(Roles = "Super Admin,Admin")]).
+  // Cannot be bypassed by canAccessDashboardParentRoute or incidental module grants.
+  if (requireStrictAdmin && !isSuperAdmin && !isAdmin) {
+    return <AccessDeniedView module={requiredModule || "roles-permissions"} screen={requiredScreen || "role-management"} action={requiredAction} />;
+  }
 
   // Wait for initial permission/profile load before prematurely denying or routing to /admin-dashboard.
   if (isWaitingForInitialPermissions && (needsStaffProfileHydration || requiredModule || (requireAdmin && !isAdmin && !isPrincipal && !isStudent && !isParent))) {

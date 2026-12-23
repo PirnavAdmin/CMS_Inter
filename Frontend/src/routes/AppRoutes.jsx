@@ -459,7 +459,7 @@ export default function AppRoutes() {
           <Route path="/admin-dashboard/settings/audit-logs" element={<Suspense fallback={<SettingsFallback />}><AuditLogsPage /></Suspense>} />
         </Route>
 
-        <Route element={<ProtectedRoute requiredModule="roles-permissions" requiredScreen="role-management" />}>
+        <Route element={<ProtectedRoute requireStrictAdmin requiredModule="roles-permissions" requiredScreen="role-management" />}>
           <Route path="/admin-dashboard/settings/roles-permissions" element={<Suspense fallback={<SettingsFallback />}><RolesPermissionsPage /></Suspense>} />
         </Route>
 

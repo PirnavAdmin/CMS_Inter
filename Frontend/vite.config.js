@@ -1035,12 +1035,13 @@ function examCellShieldPlugin(apiBaseUrl) {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  const apiBaseUrl = (env.VITE_API_BASE_URL || " https://getting-iodize-mom.ngrok-free.dev").trim().replace(/\/+$/, "");
+  const apiBaseUrl = (env.VITE_API_BASE_URL || "https://getting-iodize-mom.ngrok-free.dev").trim().replace(/\/+$/, "");
   const isHttpsApi = apiBaseUrl.startsWith("https://");
 
   return {
     plugins: [react(), examCellShieldPlugin(apiBaseUrl)],
     resolve: {
+      dedupe: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime"],
       alias: {
         "@": normalizePath(path.resolve(__dirname, "./src")),
         ...(!fs.existsSync(path.resolve(__dirname, "node_modules/framer-motion"))
@@ -1049,7 +1050,14 @@ export default defineConfig(({ mode }) => {
       },
     },
     optimizeDeps: {
-      include: ["@microsoft/signalr"],
+      include: [
+        "@microsoft/signalr",
+        "react",
+        "react-dom",
+        "react/jsx-runtime",
+        "react/jsx-dev-runtime",
+        "framer-motion",
+      ],
     },
     build: {
       chunkSizeWarningLimit: 1000,

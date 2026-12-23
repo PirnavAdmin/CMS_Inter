@@ -4,7 +4,7 @@ import AuthLayout from "@/layouts/AuthLayout.jsx";
 import { Field, useForm } from "@/components/common/Ui.jsx";
 import { getApiErrorMessage } from "@/api/axios.js";
 import { clearPasswordResetContext, loginUser } from "@/features/auth/services/authService.js";
-import { getCurrentUserPermissions } from "@/features/rolesPermissions/rolesPermissions.service.js";
+import { getCurrentUserPermissions } from "@/modules/admin/AdminRolesPermissions/rolesPermissions.service.js";
 import { clearAuthSession, saveAuthSession } from "@/features/authStorage.js";
 import { syncUserTheme } from "@/hooks/useTheme.js";
 import { isExamCellRole } from "@/modules/exam-cell/navigation.js";
