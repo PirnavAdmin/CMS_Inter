@@ -155,6 +155,17 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                 var targetId = created?.MenuItemId ?? item.MenuItemId;
                 if (targetId > 0)
                 {
+                    if (item.DiscountPercent > 0)
+                    {
+                        await connection.ExecuteAsync(
+                            "UPDATE `CanteenMenuItems` SET `DiscountPercent` = @DiscountPercent WHERE `MenuItemId` = @MenuItemId;",
+                            new { item.DiscountPercent, MenuItemId = targetId });
+                        if (created != null)
+                        {
+                            created.DiscountPercent = item.DiscountPercent;
+                        }
+                    }
+
                     if (item.Variants != null && item.Variants.Any())
                     {
                         foreach (var v in item.Variants)

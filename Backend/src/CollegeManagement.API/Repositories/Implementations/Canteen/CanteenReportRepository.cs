@@ -154,6 +154,10 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
                 case "last_7_days":
                 case "7days":
                     return (IndianTime.ToUtc(todayIst.AddDays(-6)), IndianTime.ToUtc(todayIst.AddDays(1).AddTicks(-1)));
+                case "this_week":
+                case "week":
+                    var daysSinceMonday = todayIst.DayOfWeek == DayOfWeek.Sunday ? 6 : (int)todayIst.DayOfWeek - 1;
+                    return (IndianTime.ToUtc(todayIst.AddDays(-daysSinceMonday)), IndianTime.ToUtc(todayIst.AddDays(1).AddTicks(-1)));
                 case "month_to_date":
                 case "mtd":
                 case "this_month":

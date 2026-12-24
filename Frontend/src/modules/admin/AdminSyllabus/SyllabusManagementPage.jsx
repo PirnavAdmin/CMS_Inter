@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Plus, Pencil, Eye, Trash2, Copy, CheckCircle, BookOpen, Clock, ListChecks, AlertTriangle, Layers, ArrowUp, ArrowDown, RefreshCw, FileText, X, ChevronDown, ChevronRight, UploadCloud } from "lucide-react";
 import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
@@ -95,6 +95,76 @@ function TeachingPlanGroups({ result, page, setPage, renderActions }) {
         })}
       </section>)}
       {!rows.length && <p className="cms-syllabus-plan-empty">No matching teaching plans.</p>}
+    </div>
+    <div className="cms-syllabus-pagination"><button className="cms-btn cms-btn-ghost" disabled={current <= 1} onClick={() => setPage(current - 1)}>Previous</button><span>Page {current} of {totalPages}</span><button className="cms-btn cms-btn-ghost" disabled={current >= totalPages} onClick={() => setPage(current + 1)}>Next</button></div>
+  </>;
+}
+function ProgressTrackingGroups({ result, page, setPage, renderActions }) {
+  const [expandedSubjects, setExpandedSubjects] = useState(() => new Set());
+  const [expandedChapters, setExpandedChapters] = useState(() => new Set());
+  const [topicCache, setTopicCache] = useState({});
+  const [topicErrors, setTopicErrors] = useState({});
+  const rows = result?.items || [];
+  const programs = new Map();
+  rows.forEach((row) => {
+    const programKey = String(row.programId ?? row.programName ?? "program");
+    const subjectKey = String(row.subjectId ?? row.subjectName ?? "subject");
+    if (!programs.has(programKey)) programs.set(programKey, { name: row.programName || "Program not specified", subjects: new Map() });
+    const program = programs.get(programKey);
+    if (!program.subjects.has(subjectKey)) program.subjects.set(subjectKey, { name: row.subjectName || "Subject not specified", rows: [] });
+    program.subjects.get(subjectKey).rows.push(row);
+  });
+  const totalPages = Math.max(1, result?.totalPages || 1);
+  const current = result?.pageNumber || page;
+  const toggle = (setter, key) => setter((previous) => {
+    const next = new Set(previous);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+  const expandChapter = async (row, key) => {
+    const willExpand = !expandedChapters.has(key);
+    toggle(setExpandedChapters, key);
+    const planId = row.teachingPlanId;
+    if (!willExpand || topicCache[planId] || topicErrors[planId]) return;
+    try {
+      const plan = await syllabusApi.plan(planId);
+      setTopicCache((previous) => ({ ...previous, [planId]: ordered(plan.topics) }));
+    } catch (err) {
+      setTopicErrors((previous) => ({ ...previous, [planId]: message(err) }));
+    }
+  };
+  return <>
+    <div className="cms-syllabus-plan-programs">
+      {[...programs.entries()].map(([programKey, program]) => <section className="cms-syllabus-plan-program" key={programKey}>
+        <header><Layers size={17} /><h3>{program.name}</h3><span>{program.subjects.size} {program.subjects.size === 1 ? "subject" : "subjects"}</span></header>
+        {[...program.subjects.entries()].map(([subjectKey, subject]) => {
+          const subjectGroupKey = `${programKey}:${subjectKey}`;
+          const expanded = expandedSubjects.has(subjectGroupKey);
+          return <article className="cms-syllabus-plan-subject" key={subjectGroupKey}>
+            <button type="button" className="cms-syllabus-plan-subject-toggle" aria-expanded={expanded} onClick={() => toggle(setExpandedSubjects, subjectGroupKey)}>
+              {expanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+              <strong>{subject.name}</strong><span>{subject.rows.length} {subject.rows.length === 1 ? "chapter" : "chapters"}</span>
+            </button>
+            {expanded && <div className="cms-table-wrap"><table className="cms-table"><thead><tr>{["Chapter", "Section", "Faculty", "Topics", "Completed", "Planned", "Actual", "Progress", "Status", "Actions"].map((label) => <th key={label}>{label}</th>)}</tr></thead><tbody>
+              {subject.rows.map((row) => {
+                const chapterKey = `${subjectGroupKey}:${row.teachingPlanId}`;
+                const chapterExpanded = expandedChapters.has(chapterKey);
+                const topics = topicCache[row.teachingPlanId];
+                return <Fragment key={chapterKey}>
+                  <tr key={chapterKey}>
+                    <td><button type="button" className="cms-syllabus-progress-chapter-toggle" aria-expanded={chapterExpanded} onClick={() => expandChapter(row, chapterKey)}>{chapterExpanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}{row.chapterName || "—"}</button></td>
+                    <td>{row.sectionName || "—"}</td><td>{row.facultyName || "—"}</td><td>{row.topicCount ?? 0}</td><td>{row.completedTopicCount ?? 0}</td><td>{date(row.plannedCompletionDate)}</td><td>{date(row.actualCompletionDate) || "—"}</td><td><Bar value={row.progressPercentage} /></td><td>{row.displayStatus || row.status || "—"}</td><td>{renderActions(row)}</td>
+                  </tr>
+                  {chapterExpanded && <tr className="cms-syllabus-progress-topic-row" key={`${chapterKey}:topics`}><td colSpan={10}>
+                    {topicErrors[row.teachingPlanId] ? <p className="cms-syllabus-plan-empty">Could not load topics: {topicErrors[row.teachingPlanId]}</p> : !topics ? <p className="cms-syllabus-plan-empty">Loading topics…</p> : topics.length ? <ol>{topics.map((topic) => <li key={topic.topicId}>{topic.topicName}{topic.isCompleted ? <span> · Completed</span> : null}</li>)}</ol> : <p className="cms-syllabus-plan-empty">No topics are configured for this chapter.</p>}
+                  </td></tr>}
+                </Fragment>;
+              })}
+            </tbody></table></div>}
+          </article>;
+        })}
+      </section>)}
+      {!rows.length && <p className="cms-syllabus-plan-empty">No matching progress records.</p>}
     </div>
     <div className="cms-syllabus-pagination"><button className="cms-btn cms-btn-ghost" disabled={current <= 1} onClick={() => setPage(current - 1)}>Previous</button><span>Page {current} of {totalPages}</span><button className="cms-btn cms-btn-ghost" disabled={current >= totalPages} onClick={() => setPage(current + 1)}>Next</button></div>
   </>;
@@ -328,7 +398,7 @@ function Workspace({ scope, names }) {
   }, [editorMode, editorId]);
   const filterProgramValid = (lookup.data.programs || []).some((row) => String(row.id) === String(filters.programId));
   const filterSubjectValid = filterProgramValid && (lookup.data.subjects || []).some((row) => String(row.id) === String(filters.subjectId));
-  const query = JSON.stringify(clean({ ...scope, ...Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, key === "programId" && !filterProgramValid ? null : ["subjectId", "sectionId", "facultyStaffId"].includes(key) && !filterSubjectValid ? null : key.endsWith("Id") ? id(value) : value])), pageNumber: page, pageSize: tab === "teaching-plan" ? 100 : 5, ...(tab === "setup" ? { search: searchTerm } : {}) }));
+  const query = JSON.stringify(clean({ ...scope, ...Object.fromEntries(Object.entries(filters).map(([key, value]) => [key, key === "programId" && !filterProgramValid ? null : ["subjectId", "sectionId", "facultyStaffId"].includes(key) && !filterSubjectValid ? null : key.endsWith("Id") ? id(value) : value])), pageNumber: page, pageSize: ["teaching-plan", "progress"].includes(tab) ? 100 : 5, ...(tab === "setup" ? { search: searchTerm } : {}) }));
   const requestQuery = tab === "overview" ? JSON.stringify({ ...scope, sectionPage, sectionPageSize: 5, delayedPage: delayPage, delayedPageSize: 5 }) : query;
   const dataKey = tab + ":" + requestQuery;
   const scopeKey = JSON.stringify(scope);
@@ -545,7 +615,7 @@ function Workspace({ scope, names }) {
     {tab !== "overview" && <div className="cms-card" aria-busy={loading}><div className="cms-card-head"><h2>{tabs.find(([key]) => key === tab)?.[1]}</h2>{loading && <span className="cms-syllabus-refresh-status" role="status">{data ? "Updating results…" : "Loading…"}</span>}{tab === "setup" && <button className="cms-btn cms-btn-primary" onClick={beginAddSyllabus}><Plus size={15} /> Add Syllabus</button>}{tab === "teaching-plan" && <button className="cms-btn cms-btn-primary" onClick={() => { setError(""); setPlanForm({ ...blank(), syllabusId: "", chapterId: "", plannedStartDate: "", plannedCompletionDate: "", estimatedPeriods: "", remarks: "", allChapters: false, chapterPeriods: {}, completedChapterIds: [] }); }}><Plus size={15} /> Add Teaching Plan</button>}</div><div className="cms-card-body">{tab === "setup" && <label className="cms-field cms-syllabus-search">Search<input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search syllabus or subject" /></label>}{lookup.error && <p className="cms-alert cms-alert-error">{lookup.error}</p>}<Filters values={filters} setValues={(fn) => { setFilters(fn); setPage(1); }} lookup={lookup.data} plan={tab !== "setup"} filter />
       {data && tab === "setup" && <Table page={page} setPage={setPage} result={data} columns={[{ label: "Subject", key: "subjectName" }, { label: "Academic Level", key: "academicLevelName" }, { label: "Group", key: "groupName" }, { label: "Program", key: "programName" }, { label: "Version", key: "version" }, { label: "Chapters", key: "chapterCount" }, { label: "Topics", key: "topicCount" }, { label: "Periods", key: "totalEstimatedPeriods" }, { label: "Last Updated", key: "lastUpdated" }, { label: "Status", key: "status" }, { label: "Actions", render: (r) => action(r, "syllabus") }]} />}
       {data && tab === "teaching-plan" && <><Cards items={[["Total Teaching Plans", k.totalTeachingPlans], ["Not Started", k.notStartedCount], ["In Progress", k.inProgressCount], ["Completed", k.completedCount], ["Delayed", k.delayedCount]]} /><TeachingPlanGroups page={page} setPage={setPage} result={data.plans} renderActions={(row) => action(row, "plan")} /></>}
-      {data && tab === "progress" && <><Cards items={[["Total Planned Chapters", k.totalPlannedChapters], ["Completed", k.completedCount], ["In Progress", k.inProgressCount], ["Not Started", k.notStartedCount], ["Overall Completion", (k.overallCompletionPercentage ?? 0) + "%"]]} /><Table page={page} setPage={setPage} result={data.items} columns={[{ label: "No.", key: "chapterSequenceNo" }, { label: "Chapter", key: "chapterName" }, { label: "Subject", key: "subjectName" }, { label: "Section", key: "sectionName" }, { label: "Faculty", key: "facultyName" }, { label: "Topics", key: "topicCount" }, { label: "Completed", key: "completedTopicCount" }, { label: "Planned", key: "plannedCompletionDate" }, { label: "Actual", key: "actualCompletionDate" }, { label: "Progress", render: (r) => <Bar value={r.progressPercentage} /> }, { label: "Status", render: (r) => r.displayStatus || r.status }, { label: "Actions", render: (r) => <button className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => open("progress", r.teachingPlanId)}>Update Progress</button> }]} /></>}
+      {data && tab === "progress" && <><Cards items={[["Total Planned Chapters", k.totalPlannedChapters], ["Completed", k.completedCount], ["In Progress", k.inProgressCount], ["Not Started", k.notStartedCount], ["Overall Completion", (k.overallCompletionPercentage ?? 0) + "%"]]} /><ProgressTrackingGroups page={page} setPage={setPage} result={data.items} renderActions={(row) => <button className="cms-btn cms-btn-ghost" disabled={busy} onClick={() => open("progress", row.teachingPlanId)}>Update Progress</button>} /></>}
     </div></div>}
   </div>
   {view && <Modal title={view.type === "syllabus" ? "Syllabus Details" : "Teaching Plan"} onClose={() => setView(null)}>{view.type === "syllabus" ? <><h3>{view.row.title}</h3><p>{names.campus} · {names.board} · {names.year}</p><p>{view.row.academicLevelName} · {view.row.groupName} · {view.row.programName} · {view.row.subjectName}</p><p>{view.row.version} · {view.row.status}</p><p>{view.row.description}</p><p>Reference: {view.row.textbookReference || "—"}</p>{ordered(view.row.chapters).map((c) => <details key={c.chapterId}><summary>{c.chapterName} · {c.estimatedPeriods} periods</summary><p>{c.description}</p><ol>{ordered(c.topics).map((t) => <li key={t.topicId}>{t.topicName} {t.description}</li>)}</ol></details>)}{view.row.hasPdf && <p>{view.row.pdfFileName} <button className="cms-btn cms-btn-ghost" onClick={() => pdfAction(view.row, true)}>Preview</button><button className="cms-btn cms-btn-ghost" onClick={() => pdfAction(view.row, false)}>Download</button></p>}</> : <><p>{view.row.subjectName} · {view.row.chapterName} · {view.row.sectionName} · {view.row.facultyName}</p><p>{date(view.row.plannedStartDate)} to {date(view.row.plannedCompletionDate)} · {view.row.estimatedPeriods} periods</p><Bar value={view.row.progressPercentage} /><p>{view.row.remarks}</p></>}</Modal>}

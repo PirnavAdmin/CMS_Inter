@@ -26,6 +26,7 @@ namespace CollegeManagement.API.Controllers.V1
     [ApiVersion("1.0")]
     [Route("api/v{version:apiVersion}/boards")]
     [Authorize]
+    [CollegeManagement.API.Filters.RequirePermission("board-academic-year")]
     [Produces("application/json")]
     public class BoardController : ControllerBase
     {
@@ -114,6 +115,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// <response code="200">Boards searched successfully.</response>
         /// <response code="500">Internal server error.</response>
         [HttpGet]
+        [CollegeManagement.API.Filters.BypassPermission]
         [ProducesResponseType(typeof(PagedResult<BoardListResponse>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<PagedResult<BoardListResponse>>> SearchBoards([FromQuery] BoardSearchRequest request)
@@ -164,6 +166,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// <response code="200">Active boards retrieved successfully.</response>
         /// <response code="500">Internal server error.</response>
         [HttpGet("active")]
+        [CollegeManagement.API.Filters.BypassPermission]
         [ProducesResponseType(typeof(IEnumerable<BoardListResponse>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<IEnumerable<BoardListResponse>>> GetActiveBoards()
@@ -197,6 +200,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// <response code="404">Board not found.</response>
         /// <response code="500">Internal server error.</response>
         [HttpGet("{boardId:int}")]
+        [CollegeManagement.API.Filters.BypassPermission]
         [ProducesResponseType(typeof(BoardResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]

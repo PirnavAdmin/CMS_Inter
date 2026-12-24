@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { createPortal } from "react-dom";
-import PdfBrandingHeader from "@/components/common/PdfBrandingHeader.jsx";
 import {
   AlertTriangle,
   ArrowRight,
@@ -1900,18 +1898,83 @@ function TransportContextPage({ navigation, onNavigate }) {
   const [dashboardMetrics, setDashboardMetrics] = useState(null);
   const [reportApiRows, setReportApiRows] = useState({});
   const [reportLoading, setReportLoading] = useState(false);
-  const [printPayload, setPrintPayload] = useState(null);
 
   const showToast = useCallback((message, type = "success") => setToast({ message, type }), []);
-  const preparePrint = (report) => {
-    setPrintPayload(report);
-    window.setTimeout(() => window.print(), 80);
+  const escapePrintHtml = (value) => String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+  const preparePrint = async (report) => {
+    try {
+      const { resolvePdfCollegeBranding, buildPrintBrandingHeaderHtml } = await import("@/utils/pdfBranding.js");
+      const branding = await resolvePdfCollegeBranding({ campusId: Number(selectedCampusId) || null });
+      const subtitle = `${report.section} / ${report.subsection}${report.subtitle ? ` — ${report.subtitle}` : ""}`;
+      const brandHeaderHtml = buildPrintBrandingHeaderHtml(branding, {
+        documentTitle: "Transport Management",
+        documentSubtitle: subtitle,
+        borderColor: "#7a8f00",
+        accentColor: "#5d7000",
+      });
+      const metaParts = [
+        report.query?.trim() ? `<span>Search: ${escapePrintHtml(report.query.trim())}</span>` : "",
+        ...(report.filters || []).map((filter) => `<span>${escapePrintHtml(filter.label)}: ${escapePrintHtml(filter.value)}</span>`),
+        `<span>Matching records: ${report.rows?.length || 0}</span>`,
+        `<span>Screen page: ${report.page || 1} of ${report.totalPages || 1}</span>`,
+      ].filter(Boolean).join("");
+      const headCells = report.rows?.length
+        ? report.columns.map((column) => `<th>${escapePrintHtml(column.label)}</th>`).join("")
+        : "<th>Records</th>";
+      const bodyRows = report.rows?.length
+        ? report.rows.map((row) => `<tr>${report.columns.map((column) => `<td>${escapePrintHtml(getColumnValue(row, column))}</td>`).join("")}</tr>`).join("")
+        : "<tr><td>No records found.</td></tr>";
+
+      const frame = document.createElement("iframe");
+      frame.title = "Transport Management print preview";
+      frame.setAttribute("aria-hidden", "true");
+      Object.assign(frame.style, { position: "fixed", width: "1px", height: "1px", left: "-10000px", top: "0", border: "0" });
+      frame.onload = () => {
+        const target = frame.contentWindow;
+        if (!target) { frame.remove(); return; }
+        target.addEventListener("afterprint", () => frame.remove(), { once: true });
+        target.requestAnimationFrame(() => target.requestAnimationFrame(() => {
+          try { target.focus(); target.print(); }
+          catch (err) { frame.remove(); showToast(`Print failed: ${err?.message || "Unknown error"}`, "error"); }
+        }));
+      };
+      frame.srcdoc = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapePrintHtml(`${branding?.collegeName || "CMS"} - ${report.subsection || "Transport Management"}`)}</title>
+  <style>
+    @page { size: landscape; margin: 0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 14mm; color: #20251b; background: #fff; font-family: Arial, sans-serif; font-size: 10pt; }
+    .cms-transport-print-header { margin-bottom: 14px; }
+    .cms-transport-print-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 12px; color: #414739; font-size: 9pt; }
+    table { width: 100%; border-collapse: collapse; table-layout: auto; }
+    th, td { padding: 7px 8px; border: 1px solid #bfc5b3; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+    th { background: #eff2e5 !important; color: #28301c; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    tr { break-inside: avoid; }
+  </style>
+</head>
+<body>
+  <header class="cms-transport-print-header">${brandHeaderHtml}</header>
+  <div class="cms-transport-print-meta">${metaParts}</div>
+  <table>
+    <thead><tr>${headCells}</tr></thead>
+    <tbody>${bodyRows}</tbody>
+  </table>
+</body>
+</html>`;
+      document.body.appendChild(frame);
+    } catch (err) {
+      showToast(`Print failed: ${err?.message || "Unable to prepare print preview."}`, "error");
+    }
   };
-  const clearPrintPayload = () => setPrintPayload(null);
-  useEffect(() => {
-    window.addEventListener("afterprint", clearPrintPayload);
-    return () => window.removeEventListener("afterprint", clearPrintPayload);
-  }, []);
   const showErrorToast = useCallback((message) => {
     const normalizedMessage = String(message || "An unexpected server error occurred.");
     const now = Date.now();
@@ -5052,31 +5115,6 @@ function TransportContextPage({ navigation, onNavigate }) {
         type={toast.type}
         onClose={() => setToast({ message: "", type: "success" })}
       />
-      {printPayload ? createPortal(
-        <div className="cms-transport-print-root">
-          <header className="cms-transport-print-header">
-            <PdfBrandingHeader
-              documentTitle="Transport Management"
-              documentSubtitle={`${printPayload.section} / ${printPayload.subsection}${printPayload.subtitle ? ` — ${printPayload.subtitle}` : ""}`}
-            />
-          </header>
-          <div className="cms-transport-print-meta">
-            {printPayload.query.trim() ? <span>Search: {printPayload.query.trim()}</span> : null}
-            {printPayload.filters.map((filter) => <span key={filter.label}>{filter.label}: {filter.value}</span>)}
-            <span>Matching records: {printPayload.rows.length}</span>
-            <span>Screen page: {printPayload.page} of {printPayload.totalPages}</span>
-          </div>
-          <table>
-            <thead><tr>{printPayload.rows.length ? printPayload.columns.map((column) => <th key={column.key}>{column.label}</th>) : <th>Records</th>}</tr></thead>
-            <tbody>
-              {printPayload.rows.length ? printPayload.rows.map((row, rowIndex) => <tr key={`${row.id ?? "print-row"}-${rowIndex}`}>
-                {printPayload.columns.map((column) => <td key={column.key}>{getColumnValue(row, column)}</td>)}
-              </tr>) : <tr><td>No records found.</td></tr>}
-            </tbody>
-          </table>
-        </div>,
-        document.body,
-      ) : null}
     </DashboardLayout>
   );
 }

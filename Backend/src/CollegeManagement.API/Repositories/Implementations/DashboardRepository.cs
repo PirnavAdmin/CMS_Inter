@@ -389,24 +389,165 @@ public class DashboardRepository : IDashboardRepository
                     _logger?.LogWarning(secEx, "Could not fetch direct Section Management count");
                 }
 
-                // If no prior year baseline exists (first recorded academic year), ensure last year staff counts are 0
-                if (summary.LastYearTotalStudents == 0 && summary.LastYearTotalGroups == 0 && summary.LastYearTotalSections == 0)
+                // Resolve prior academic year baseline for year-over-year KPI comparison
+                bool hasPriorAcademicYear = false;
+                try
                 {
+                    if (academicYearId.HasValue && academicYearId.Value > 0)
+                    {
+                        var currentAy = await conn.QueryFirstOrDefaultAsync<dynamic>(@"
+                            SELECT AcademicYearId, CollegeId, CampusId, BoardId, StartDate, EndDate
+                            FROM `AcademicYears`
+                            WHERE AcademicYearId = @AcademicYearId
+                            LIMIT 1;",
+                            new { AcademicYearId = academicYearId.Value });
+
+                        if (currentAy != null)
+                        {
+                            DateTime currentStart = Convert.ToDateTime(currentAy.StartDate);
+                            int ayCollegeId = resolvedCollegeId > 0 ? resolvedCollegeId : Convert.ToInt32(currentAy.CollegeId ?? 0);
+                            int? ayCampusId = (campusId.HasValue && campusId.Value > 0 && campusId.Value != 999999999)
+                                ? campusId.Value
+                                : (currentAy.CampusId != null ? Convert.ToInt32(currentAy.CampusId) : (int?)null);
+                            int? ayBoardId = (boardId.HasValue && boardId.Value > 0)
+                                ? boardId.Value
+                                : (currentAy.BoardId != null ? Convert.ToInt32(currentAy.BoardId) : (int?)null);
+
+                            var prevAy = await conn.QueryFirstOrDefaultAsync<dynamic>(@"
+                                SELECT AcademicYearId, StartDate, EndDate
+                                FROM `AcademicYears`
+                                WHERE CollegeId = @CollegeId
+                                  AND AcademicYearId <> @CurrentAyId
+                                  AND StartDate < @CurrentStart
+                                  AND (@CampusId IS NULL OR @CampusId = 0 OR CampusId = @CampusId OR CampusId IS NULL)
+                                  AND (@BoardId IS NULL OR @BoardId = 0 OR BoardId = @BoardId OR BoardId IS NULL)
+                                ORDER BY StartDate DESC, AcademicYearId DESC
+                                LIMIT 1;",
+                                new
+                                {
+                                    CollegeId = ayCollegeId,
+                                    CurrentAyId = academicYearId.Value,
+                                    CurrentStart = currentStart,
+                                    CampusId = ayCampusId,
+                                    BoardId = ayBoardId
+                                });
+
+                            if (prevAy != null)
+                            {
+                                int prevAyId = Convert.ToInt32(prevAy.AcademicYearId);
+                                DateTime prevEndDate = Convert.ToDateTime(prevAy.EndDate);
+                                hasPriorAcademicYear = true;
+
+                                summary.LastYearTotalStudents = await conn.ExecuteScalarAsync<int>(@"
+                                    SELECT COUNT(*)
+                                    FROM `Students` s
+                                    JOIN `Campuses` c ON s.CampusId = c.CampusId
+                                    WHERE c.CollegeId = @p_CollegeId
+                                      AND (s.IsActive = 1 OR s.IsActive IS NULL)
+                                      AND s.AcademicYearId = @PrevAyId
+                                      AND (@p_CampusId IS NULL OR @p_CampusId = 0 OR s.CampusId = @p_CampusId)
+                                      AND (@p_BoardId IS NULL OR @p_BoardId = 0 OR s.BoardId = @p_BoardId);",
+                                    new { p_CollegeId = resolvedCollegeId, PrevAyId = prevAyId, p_CampusId = campusId, p_BoardId = boardId });
+
+                                summary.LastYearTotalGroups = campusId == 999999999
+                                    ? 0
+                                    : await conn.ExecuteScalarAsync<int>(@"
+                                        SELECT COUNT(*)
+                                        FROM `Groups` g
+                                        WHERE (g.IsActive = 1 OR g.IsActive IS NULL)
+                                          AND g.CollegeId = @p_CollegeId
+                                          AND (@p_BoardId IS NULL OR @p_BoardId = 0 OR g.BoardId = @p_BoardId)
+                                          AND (g.AcademicYearId = @PrevAyId OR g.AcademicYearId IS NULL);",
+                                        new { p_CollegeId = resolvedCollegeId, PrevAyId = prevAyId, p_BoardId = boardId });
+
+                                summary.LastYearTotalSections = await conn.ExecuteScalarAsync<int>(@"
+                                    SELECT COUNT(*)
+                                    FROM `Sections` sec
+                                    JOIN `Campuses` c ON sec.CampusId = c.CampusId
+                                    WHERE (sec.IsActive = 1 OR sec.IsActive IS NULL)
+                                      AND c.CollegeId = @p_CollegeId
+                                      AND sec.AcademicYearId = @PrevAyId
+                                      AND (@p_CampusId IS NULL OR @p_CampusId = 0 OR sec.CampusId = @p_CampusId)
+                                      AND (@p_BoardId IS NULL OR @p_BoardId = 0 OR sec.BoardId = @p_BoardId);",
+                                    new { p_CollegeId = resolvedCollegeId, PrevAyId = prevAyId, p_CampusId = campusId, p_BoardId = boardId });
+
+                                var prevStaffCounts = await conn.QueryFirstOrDefaultAsync<dynamic>(@"
+                                    SELECT
+                                        COUNT(CASE WHEN (st.StaffType = 'Teaching' OR (LOWER(st.StaffType) LIKE '%teach%' AND LOWER(st.StaffType) NOT LIKE '%non%') OR st.StaffType IS NULL OR st.StaffType = '') THEN 1 END) AS TeachingCount,
+                                        COUNT(CASE WHEN (LOWER(st.StaffType) LIKE '%non%' OR (st.StaffType IS NOT NULL AND st.StaffType != '' AND LOWER(st.StaffType) NOT LIKE '%teach%')) THEN 1 END) AS NonTeachingCount
+                                    FROM `Staff` st
+                                    JOIN `Campuses` c ON st.CampusId = c.CampusId
+                                    WHERE c.CollegeId = @p_CollegeId
+                                      AND (st.IsDeleted = 0 OR st.IsDeleted IS NULL)
+                                      AND (st.Status = 'Active' OR st.Status IS NULL)
+                                      AND DATE(COALESCE(st.JoiningDate, st.CreatedAt)) <= DATE(@PrevEndDate)
+                                      AND (
+                                          @p_CampusId IS NULL
+                                          OR @p_CampusId = 0
+                                          OR (st.CampusId = @p_CampusId AND NOT EXISTS (
+                                              SELECT 1 FROM StaffCampusAssignments sca_out
+                                              WHERE sca_out.StaffId = st.Id AND sca_out.CampusId = @p_CampusId AND sca_out.Status = 'TransferredOut'
+                                          ))
+                                          OR EXISTS (
+                                              SELECT 1 FROM StaffCampusAssignments sca
+                                              WHERE sca.StaffId = st.Id AND sca.CampusId = @p_CampusId
+                                                AND (sca.IsActive = 1 OR sca.IsActive IS NULL)
+                                                AND (sca.Status = 'Active' OR sca.Status IS NULL)
+                                          )
+                                      )
+                                      AND (@p_BoardId IS NULL OR @p_BoardId = 0 OR st.BoardId = @p_BoardId OR st.BoardId IS NULL);",
+                                    new { p_CollegeId = resolvedCollegeId, p_CampusId = campusId, p_BoardId = boardId, PrevEndDate = prevEndDate });
+
+                                if (prevStaffCounts != null)
+                                {
+                                    summary.LastYearTeachingStaff = Convert.ToInt32(prevStaffCounts.TeachingCount ?? 0);
+                                    summary.LastYearNonTeachingStaff = Convert.ToInt32(prevStaffCounts.NonTeachingCount ?? 0);
+                                }
+                            }
+                        }
+                    }
+                }
+                catch (Exception prevEx)
+                {
+                    _logger?.LogWarning(prevEx, "Could not compute previous academic year KPI comparison");
+                }
+
+                summary.HasPriorAcademicYear = hasPriorAcademicYear;
+
+                if (!hasPriorAcademicYear)
+                {
+                    summary.LastYearTotalStudents = 0;
                     summary.LastYearTeachingStaff = 0;
                     summary.LastYearNonTeachingStaff = 0;
+                    summary.LastYearTotalGroups = 0;
+                    summary.LastYearTotalSections = 0;
+                    summary.StudentsVsLastYearPercentage = 0;
                     summary.TeachingStaffVsLastYearPercentage = 0;
                     summary.NonTeachingStaffVsLastYearPercentage = 0;
+                    summary.StaffVsLastYearPercentage = 0;
+                    summary.GroupsVsLastYearPercentage = 0;
+                    summary.SectionsVsLastYearPercentage = 0;
                 }
                 else
                 {
-                    if (summary.LastYearTeachingStaff > 0)
-                    {
-                        summary.TeachingStaffVsLastYearPercentage = Math.Round(((summary.TeachingStaff - summary.LastYearTeachingStaff) * 100.0m) / summary.LastYearTeachingStaff, 1);
-                    }
-                    if (summary.LastYearNonTeachingStaff > 0)
-                    {
-                        summary.NonTeachingStaffVsLastYearPercentage = Math.Round(((summary.NonTeachingStaff - summary.LastYearNonTeachingStaff) * 100.0m) / summary.LastYearNonTeachingStaff, 1);
-                    }
+                    summary.StudentsVsLastYearPercentage = summary.LastYearTotalStudents > 0
+                        ? Math.Round(((summary.TotalStudents - summary.LastYearTotalStudents) * 100.0m) / summary.LastYearTotalStudents, 1)
+                        : 0;
+                    summary.TeachingStaffVsLastYearPercentage = summary.LastYearTeachingStaff > 0
+                        ? Math.Round(((summary.TeachingStaff - summary.LastYearTeachingStaff) * 100.0m) / summary.LastYearTeachingStaff, 1)
+                        : 0;
+                    summary.NonTeachingStaffVsLastYearPercentage = summary.LastYearNonTeachingStaff > 0
+                        ? Math.Round(((summary.NonTeachingStaff - summary.LastYearNonTeachingStaff) * 100.0m) / summary.LastYearNonTeachingStaff, 1)
+                        : 0;
+                    summary.StaffVsLastYearPercentage = summary.LastYearTotalStaff > 0
+                        ? Math.Round(((summary.TotalStaff - summary.LastYearTotalStaff) * 100.0m) / summary.LastYearTotalStaff, 1)
+                        : 0;
+                    summary.GroupsVsLastYearPercentage = summary.LastYearTotalGroups > 0
+                        ? Math.Round(((summary.TotalGroups - summary.LastYearTotalGroups) * 100.0m) / summary.LastYearTotalGroups, 1)
+                        : 0;
+                    summary.SectionsVsLastYearPercentage = summary.LastYearTotalSections > 0
+                        ? Math.Round(((summary.TotalSections - summary.LastYearTotalSections) * 100.0m) / summary.LastYearTotalSections, 1)
+                        : 0;
                 }
 
                 return summary;

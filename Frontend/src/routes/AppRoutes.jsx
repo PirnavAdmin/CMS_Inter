@@ -205,13 +205,13 @@ export default function AppRoutes() {
           <Route path="/warden-dashboard/attendance" element={<HostelDashboard />} />
           <Route path="/warden-dashboard/reports" element={<HostelDashboard />} />
         </Route>
-        <Route element={<ProtectedRoute requiredModule="staff-attendance" />}>
+        <Route element={<ProtectedRoute requiredModule={["my-attendance", "staff-attendance"]} />}>
           <Route path="/warden-dashboard/my-attendance" element={<Suspense fallback={<SettingsFallback />}><WardenWorkspacePage page="attendance" /></Suspense>} />
         </Route>
-        <Route element={<ProtectedRoute requiredModule="staff-leave-management" />}>
+        <Route element={<ProtectedRoute requiredModule={["my-leave", "staff-leave-management"]} />}>
           <Route path="/warden-dashboard/my-leaves" element={<Suspense fallback={<SettingsFallback />}><WardenWorkspacePage page="leaves" /></Suspense>} />
         </Route>
-        <Route element={<ProtectedRoute requiredModule="holiday-management" />}>
+        <Route element={<ProtectedRoute requiredModule={["my-holidays", "holiday-management"]} />}>
           <Route path="/warden-dashboard/holidays" element={<Suspense fallback={<SettingsFallback />}><WardenWorkspacePage page="holidays" /></Suspense>} />
         </Route>
         <Route path="/warden-dashboard/academic-calendar" element={<Suspense fallback={<SettingsFallback />}><WardenWorkspacePage page="academic-calendar" /></Suspense>} />
@@ -459,7 +459,7 @@ export default function AppRoutes() {
           <Route path="/admin-dashboard/settings/audit-logs" element={<Suspense fallback={<SettingsFallback />}><AuditLogsPage /></Suspense>} />
         </Route>
 
-        <Route element={<ProtectedRoute requiredModule="roles-permissions" requiredScreen="role-management" />}>
+        <Route element={<ProtectedRoute requireStrictAdmin requiredModule="roles-permissions" requiredScreen="role-management" />}>
           <Route path="/admin-dashboard/settings/roles-permissions" element={<Suspense fallback={<SettingsFallback />}><RolesPermissionsPage /></Suspense>} />
         </Route>
 

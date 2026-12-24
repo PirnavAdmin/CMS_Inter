@@ -257,12 +257,14 @@ INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)
 SELECT 2, `PermissionId` FROM `Permissions`
 WHERE `PermissionCode` NOT IN ('administration.roles.delete');
 
--- HOD (Role 3): Academic, Attendance, Marks, Results, Staff view/edit
+-- HOD (Role 3): Academic, Attendance, Marks, Results, Staff view/edit (no Delete)
 INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)
 SELECT 3, `PermissionId` FROM `Permissions`
-WHERE `Module` IN ('Overview', 'Academic')
-   OR `SubModule` IN ('Attendance', 'Staff Attendance', 'Staff Leave Management', 'Marks Evaluation', 'Results', 'Reports & Analytics')
-   AND `Action` IN ('View', 'Add', 'Edit');
+WHERE (
+        `Module` IN ('Overview', 'Academic')
+     OR `SubModule` IN ('Attendance', 'Staff Attendance', 'Staff Leave Management', 'Marks Evaluation', 'Results', 'Reports & Analytics')
+      )
+  AND `Action` IN ('View', 'Add', 'Edit');
 
 -- Faculty (Role 4): Attendance, Marks, Timetable, Leave
 INSERT IGNORE INTO `RolePermissions` (`RoleId`, `PermissionId`)
@@ -581,13 +583,6 @@ BEGIN
            COALESCE(d.DepartmentName, '') LIKE CONCAT('%', p_Search, '%') OR
            COALESCE(st.Designation, des.Name, '') LIKE CONCAT('%', p_Search, '%'))
     ORDER BY CASE WHEN u.StudentId IS NULL THEN 0 ELSE 1 END, u.UserId ASC
-    LIMIT p_PageSize OFFSET v_Offset;
-END //
-DELIMITER ;
-           r.RoleName LIKE CONCAT('%', p_Search, '%') OR
-           COALESCE(d.DepartmentName, '') LIKE CONCAT('%', p_Search, '%') OR
-           COALESCE(st.Designation, des.Name, '') LIKE CONCAT('%', p_Search, '%'))
-    ORDER BY u.UserId ASC
     LIMIT p_PageSize OFFSET v_Offset;
 END //
 DELIMITER ;

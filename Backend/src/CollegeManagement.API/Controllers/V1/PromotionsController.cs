@@ -19,6 +19,7 @@ namespace CollegeManagement.API.Controllers.V1
     [Route("api/v{version:apiVersion}/promotions")]
     [Route("api/v1/promotions")]
     [Authorize(Roles = "Super Admin,Admin,College Admin,Examination Cell,Exam Cell,Principal,Staff")]
+    [CollegeManagement.API.Filters.RequirePermission("promotions")]
     [EnableCors("AllowFrontend")]
     [Produces("application/json")]
     public class PromotionsController : ControllerBase

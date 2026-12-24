@@ -31,14 +31,24 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             return nowIst < ayWindow.Value.Start || nowIst > ayWindow.Value.End;
         }
 
+        private async Task<int?> ResolveDashboardOutletAsync(int campusId, int? requestedOutletId)
+        {
+            if (User.IsOutletRestrictedRole())
+            {
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                return liveOutletId ?? -1; // -1 signals unassigned restricted role
+            }
+            return requestedOutletId;
+        }
+
         [HttpGet("summary")]
         public async Task<IActionResult> GetSummary([FromQuery] int? outletId)
         {
             var campusId = User.ResolveCampusId(Request);
-            var assignedOutletId = User.ResolveOutletId();
-            if (string.Equals(User.ResolveUserRole(), "Cashier", StringComparison.OrdinalIgnoreCase) && assignedOutletId.HasValue)
+            outletId = await ResolveDashboardOutletAsync(campusId, outletId);
+            if (outletId == -1)
             {
-                outletId = assignedOutletId.Value;
+                return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
             }
             var summary = await _dashboardService.GetSummaryAsync(campusId, outletId);
             if (await IsTodayOutsideSelectedAcademicYearAsync())
@@ -57,10 +67,10 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         public async Task<IActionResult> GetHourlySales([FromQuery] int? outletId)
         {
             var campusId = User.ResolveCampusId(Request);
-            var assignedOutletId = User.ResolveOutletId();
-            if (string.Equals(User.ResolveUserRole(), "Cashier", StringComparison.OrdinalIgnoreCase) && assignedOutletId.HasValue)
+            outletId = await ResolveDashboardOutletAsync(campusId, outletId);
+            if (outletId == -1)
             {
-                outletId = assignedOutletId.Value;
+                return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
             }
             if (await IsTodayOutsideSelectedAcademicYearAsync())
             {
@@ -74,10 +84,10 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         public async Task<IActionResult> GetLiveOrders([FromQuery] int? outletId)
         {
             var campusId = User.ResolveCampusId(Request);
-            var assignedOutletId = User.ResolveOutletId();
-            if (string.Equals(User.ResolveUserRole(), "Cashier", StringComparison.OrdinalIgnoreCase) && assignedOutletId.HasValue)
+            outletId = await ResolveDashboardOutletAsync(campusId, outletId);
+            if (outletId == -1)
             {
-                outletId = assignedOutletId.Value;
+                return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
             }
             var orders = await _dashboardService.GetLiveOrdersAsync(campusId, outletId);
             return Ok(CanteenApiResponse<IEnumerable<LiveOrderDto>>.SuccessResponse(orders));
@@ -87,10 +97,10 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         public async Task<IActionResult> GetTopSelling([FromQuery] int? outletId)
         {
             var campusId = User.ResolveCampusId(Request);
-            var assignedOutletId = User.ResolveOutletId();
-            if (string.Equals(User.ResolveUserRole(), "Cashier", StringComparison.OrdinalIgnoreCase) && assignedOutletId.HasValue)
+            outletId = await ResolveDashboardOutletAsync(campusId, outletId);
+            if (outletId == -1)
             {
-                outletId = assignedOutletId.Value;
+                return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
             }
             if (await IsTodayOutsideSelectedAcademicYearAsync())
             {
@@ -104,10 +114,10 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         public async Task<IActionResult> GetStockAlerts([FromQuery] int? outletId)
         {
             var campusId = User.ResolveCampusId(Request);
-            var assignedOutletId = User.ResolveOutletId();
-            if (string.Equals(User.ResolveUserRole(), "Cashier", StringComparison.OrdinalIgnoreCase) && assignedOutletId.HasValue)
+            outletId = await ResolveDashboardOutletAsync(campusId, outletId);
+            if (outletId == -1)
             {
-                outletId = assignedOutletId.Value;
+                return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
             }
             var alerts = await _dashboardService.GetStockAlertsAsync(campusId, outletId);
             return Ok(CanteenApiResponse<IEnumerable<StockAlertDto>>.SuccessResponse(alerts));
@@ -121,7 +131,16 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 return Ok(CanteenApiResponse<IEnumerable<OutletSalesDto>>.SuccessResponse(Array.Empty<OutletSalesDto>()));
             }
             var campusId = User.ResolveCampusId(Request);
+            var restrictedOutletId = await ResolveDashboardOutletAsync(campusId, null);
+            if (restrictedOutletId == -1)
+            {
+                return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
+            }
             var sales = await _dashboardService.GetOutletSalesAsync(campusId);
+            if (restrictedOutletId.HasValue)
+            {
+                sales = sales.Where(s => s.OutletId == restrictedOutletId.Value).ToList();
+            }
             return Ok(CanteenApiResponse<IEnumerable<OutletSalesDto>>.SuccessResponse(sales));
         }
     }

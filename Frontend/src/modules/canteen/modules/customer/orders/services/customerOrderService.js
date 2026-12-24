@@ -30,10 +30,10 @@ export const customerOrderService = {
     };
 
     try {
-      const response = await orderService.getAll();
-      const remoteOrders = Array.isArray(response) ? response : [];
+      const response = await apiClient.get(API_ENDPOINTS.ORDERS.MY_ORDERS);
+      const raw = response?.data ?? response;
+      const remoteOrders = Array.isArray(raw) ? raw : [];
       return remoteOrders
-        .filter(belongsToCurrentUser)
         .map(remoteOrder => ({
           ...remoteOrder,
           id: remoteOrder.orderId || remoteOrder.id,

@@ -179,14 +179,14 @@ export const PaymentPage = () => {
       formData.append('file', file);
       const res = await apiClient.post(`${API_ENDPOINTS.MEDIA.UPLOAD}?folder=payments`, formData);
       const uploadedUrl = res?.data?.data?.fileUrl || res?.data?.fileUrl || res?.fileUrl;
-      setScreenshotUrl(uploadedUrl || preview);
+      if (!uploadedUrl) {
+        throw new Error('Upload did not return a valid file URL.');
+      }
+      setScreenshotUrl(uploadedUrl);
     } catch (err) {
-      console.warn('Backend screenshot upload failed; fallback to local reader', err);
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setScreenshotUrl(reader.result);
-      };
-      reader.readAsDataURL(file);
+      console.warn('Backend screenshot upload failed:', err);
+      setScreenshotUrl('');
+      setErrorMessage(err?.message || 'Failed to upload payment screenshot. Please try again.');
     } finally {
       setScreenshotUploading(false);
     }
@@ -199,8 +199,8 @@ export const PaymentPage = () => {
 
     // Frontend validations before dispatching
     if (selectedMethod === 'UPI') {
-      if (!upiUtr || upiUtr.trim().length !== 12) {
-        setErrorMessage('Please enter the 12-digit UPI Reference Number (UTR) from your payment app (Google Pay / PhonePe / Paytm).');
+      if (!/^\d{12}$/.test((upiUtr || '').trim())) {
+        setErrorMessage('Please enter a valid 12-digit numeric UPI Reference Number (UTR) from your payment app (Google Pay / PhonePe / Paytm).');
         return;
       }
     }

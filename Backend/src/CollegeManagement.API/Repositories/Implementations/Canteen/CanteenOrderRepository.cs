@@ -21,77 +21,34 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
 
         public async Task<IEnumerable<CanteenOrder>> GetAllAsync(int campusId, int? outletId = null, string? status = null, string? searchTerm = null)
         {
-            try
+            var query = _dbContext.CanteenOrders
+                .AsNoTracking()
+                .AsSplitQuery()
+                .Include(o => o.Outlet)
+                .Include(o => o.Items)
+                .Include(o => o.Timeline)
+                .Include(o => o.Payments)
+                .Where(o => o.CampusId == campusId);
+
+            if (outletId.HasValue && outletId.Value > 0)
             {
-                using var connection = _connectionFactory.CreateConnection();
-                using var multi = await connection.QueryMultipleAsync(
-                    "sp_Canteen_GetAllOrders",
-                    new
-                    {
-                        p_CampusId = campusId,
-                        p_OutletId = outletId ?? 0,
-                        p_Status = status,
-                        p_SearchTerm = searchTerm
-                    },
-                    commandType: CommandType.StoredProcedure);
-
-                var orders = multi.Read<CanteenOrder, CanteenOutlet, CanteenOrder>(
-                    (order, outlet) =>
-                    {
-                        order.Outlet = outlet;
-                        return order;
-                    },
-                    splitOn: "OutletId").ToList();
-
-                var items = (await multi.ReadAsync<CanteenOrderItem>()).ToList();
-                var itemsByOrder = items.GroupBy(i => i.OrderId).ToDictionary(g => g.Key, g => g.ToList());
-
-                foreach (var o in orders)
-                {
-                    if (itemsByOrder.TryGetValue(o.OrderId, out var orderItems))
-                    {
-                        o.Items = orderItems;
-                    }
-                }
-
-                if (outletId.HasValue && outletId.Value > 0)
-                {
-                    orders = orders.Where(o => o.OutletId == outletId.Value).ToList();
-                }
-
-                return orders;
+                query = query.Where(o => o.OutletId == outletId.Value);
             }
-            catch
+
+            if (!string.IsNullOrWhiteSpace(status) && status != "ALL")
             {
-                var query = _dbContext.CanteenOrders
-                    .AsNoTracking()
-                    .AsSplitQuery()
-                    .Include(o => o.Outlet)
-                    .Include(o => o.Items)
-                    .Include(o => o.Timeline)
-                    .Include(o => o.Payments)
-                    .Where(o => o.CampusId == campusId);
-
-                if (outletId.HasValue && outletId.Value > 0)
-                {
-                    query = query.Where(o => o.OutletId == outletId.Value);
-                }
-
-                if (!string.IsNullOrWhiteSpace(status) && status != "ALL")
-                {
-                    query = query.Where(o => o.Status == status);
-                }
-
-                if (!string.IsNullOrWhiteSpace(searchTerm))
-                {
-                    var term = searchTerm.Trim().ToLower();
-                    query = query.Where(o => o.OrderId.ToLower().Contains(term) ||
-                                             o.Token.ToLower().Contains(term) ||
-                                             o.CustomerName.ToLower().Contains(term));
-                }
-
-                return await query.OrderByDescending(o => o.OrderDate).AsNoTracking().ToListAsync();
+                query = query.Where(o => o.Status == status);
             }
+
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                var term = searchTerm.Trim().ToLower();
+                query = query.Where(o => o.OrderId.ToLower().Contains(term) ||
+                                         o.Token.ToLower().Contains(term) ||
+                                         o.CustomerName.ToLower().Contains(term));
+            }
+
+            return await query.OrderByDescending(o => o.OrderDate).AsNoTracking().ToListAsync();
         }
 
         public async Task<IEnumerable<CanteenOrder>> GetByUserIdAsync(int userId, int campusId, bool activeOnly = false)

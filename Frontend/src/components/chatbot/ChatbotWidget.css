@@ -203,6 +203,46 @@
   transition: none !important;
 }
 
+.cms-chatbot-fab.is-transparent-stage {
+  width: 62px;
+  height: 68px;
+  padding: 2px;
+  border-color: transparent;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+.cms-chatbot-fab.is-transparent-stage::before {
+  content: "";
+  position: absolute;
+  inset: 8px 6px 4px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 50% 45%,
+    color-mix(in oklab, var(--cms-primary, #6d28d9) 20%, rgba(34, 211, 238, 0.22)) 0%,
+    transparent 72%
+  );
+  opacity: 0;
+  transform: scale(0.88);
+  transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.cms-chatbot-fab.is-transparent-stage:hover,
+[data-theme="dark"] .cms-chatbot-fab.is-transparent-stage:hover {
+  background: transparent;
+  box-shadow: none;
+  transform: translateY(-3px) scale(1.06);
+}
+
+.cms-chatbot-fab.is-transparent-stage:hover::before,
+.cms-chatbot-fab.is-transparent-stage.is-intro-waving::before {
+  opacity: 1;
+  transform: scale(1.08);
+}
+
 /* Tiny Dock-Back Button inside Floating Transparent Container */
 .cms-chatbot-dock-toggle-btn {
   position: absolute;
@@ -345,7 +385,22 @@
   display: block;
   overflow: visible;
   pointer-events: none;
-  filter: drop-shadow(0 5px 10px rgba(15, 23, 42, 0.16));
+  filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.22));
+  transition: filter 0.22s ease;
+}
+
+.cms-chatbot-fab:hover .cms-chatbot-robot-svg {
+  filter: drop-shadow(0 10px 18px rgba(34, 211, 238, 0.28)) drop-shadow(0 4px 8px rgba(15, 23, 42, 0.2));
+}
+
+.robot-face {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: campusRobotEyeBlink 4.6s ease-in-out infinite;
+}
+
+.cms-chatbot-fab:not(.is-intro-walking):not(.is-intro-waving) .robot-upper-body {
+  animation: campusRobotIdleBreath 3.2s ease-in-out infinite;
 }
 
 .robot-ground-shadow {
@@ -406,6 +461,10 @@
 
 .cms-chatbot-fab.is-intro-waving .robot-upper-body {
   animation: campusRobotWaveTilt 1.55s ease-in-out 1 forwards;
+}
+
+.cms-chatbot-fab:hover:not(.is-dragging):not(.is-intro-walking) .robot-arm-right {
+  animation: campusRobotWaveHand 1.4s ease-in-out infinite;
 }
 
 .cms-chatbot-fab.is-intro-docking {
@@ -533,6 +592,24 @@
   }
   20%, 80% {
     transform: rotate(-3deg);
+  }
+}
+
+@keyframes campusRobotIdleBreath {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-1.6px);
+  }
+}
+
+@keyframes campusRobotEyeBlink {
+  0%, 92%, 100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.14);
   }
 }
 

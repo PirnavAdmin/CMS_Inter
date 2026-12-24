@@ -126,11 +126,7 @@ export function isTransportManagerRole(role, user) {
       return true;
     }
     const designation = String(user.designation || user.Designation || user.designationName || "").trim().toLowerCase();
-    if (designation.includes("transport")) {
-      return true;
-    }
-    const department = String(user.department || user.Department || user.departmentName || "").trim().toLowerCase();
-    if (department.includes("transport")) {
+    if (designation.includes("transport manager") || designation.includes("transport officer") || designation.includes("transport coordinator") || designation.includes("transport incharge")) {
       return true;
     }
     if (user.roleType === "transport_manager") {
@@ -377,9 +373,20 @@ function isAccountantRole(role) {
   return normalized.includes("accountant") || normalized.includes("accounting") || normalized === "finance";
 }
 
+const ADMIN_ROLE_TOKENS = new Set([
+  "admin",
+  "administrator",
+  "super_admin",
+  "superadmin",
+  "college_admin",
+  "college_administrator",
+  "system_admin",
+  "system_administrator",
+]);
+
 function isAdminRole(role) {
-  const normalized = String(role || "").trim().toLowerCase();
-  return normalized === "admin" || normalized.includes("admin");
+  const norm = normalizeRoleToken(role);
+  return ADMIN_ROLE_TOKENS.has(norm);
 }
 
 function isStudentRole(role) {
@@ -528,6 +535,7 @@ export function AccessDeniedView({ module, screen, action }) {
 export default function ProtectedRoute({
   children,
   requireAdmin = false,
+  requireStrictAdmin = false,
   requireStudent = false,
   requireParent = false,
   requireAccountant = false,
@@ -632,6 +640,12 @@ export default function ProtectedRoute({
     requireAdmin && !isStudent && !isParent && (isAdmin || isPrincipal || isExplicitlyAllowedModule || hasGrantedDashboardAccess),
   );
 
+  // Strict Admin / Super Admin gate (matches backend [Authorize(Roles = "Super Admin,Admin")]).
+  // Cannot be bypassed by canAccessDashboardParentRoute or incidental module grants.
+  if (requireStrictAdmin && !isSuperAdmin && !isAdmin) {
+    return <AccessDeniedView module={requiredModule || "roles-permissions"} screen={requiredScreen || "role-management"} action={requiredAction} />;
+  }
+
   // Wait for initial permission/profile load before prematurely denying or routing to /admin-dashboard.
   if (isWaitingForInitialPermissions && (needsStaffProfileHydration || requiredModule || (requireAdmin && !isAdmin && !isPrincipal && !isStudent && !isParent))) {
     return (
@@ -643,13 +657,14 @@ export default function ProtectedRoute({
 
   const redirectToHomeOrDeny = (blockedModule) => {
     const homePath = resolveHomePortalPath(role, user, livePermissions);
+    const deniedLabel = Array.isArray(requiredModule) ? requiredModule[0] : requiredModule;
     if (
       !homePath ||
       location.pathname === homePath ||
       location.pathname.startsWith(`${homePath}/`) ||
       (requireAdmin && (homePath === "/admin-dashboard" || homePath === "/dashboard"))
     ) {
-      return <AccessDeniedView module={blockedModule || requiredModule || "this resource"} screen={requiredScreen} action={requiredAction} />;
+      return <AccessDeniedView module={blockedModule || deniedLabel || "this resource"} screen={requiredScreen} action={requiredAction} />;
     }
     return <Navigate to={homePath} replace />;
   };
@@ -773,7 +788,7 @@ export default function ProtectedRoute({
   if (requiredModule && !isSuperAdmin) {
     const hasPermission = can(requiredModule, requiredAction, livePermissions, user, requiredScreen);
     if (!hasPermission) {
-      return <AccessDeniedView module={requiredModule} screen={requiredScreen} action={requiredAction} />;
+      return <AccessDeniedView module={Array.isArray(requiredModule) ? requiredModule[0] : requiredModule} screen={requiredScreen} action={requiredAction} />;
     }
   }
 

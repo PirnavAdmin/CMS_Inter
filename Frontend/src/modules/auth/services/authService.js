@@ -32,15 +32,18 @@ export const loginUser = async (credentials) => {
   const emailOrMobile = String(credentials.emailOrMobile || credentials.email || "").trim();
   const password = credentials.password;
 
-  // 1. Isolated development mock authentication for Non-Teaching Staff
-  const nonTeachingAccount = findNonTeachingAccount(emailOrMobile, password);
-  if (nonTeachingAccount) {
-    return {
-      token: BACKEND_NON_TEACHING_JWT,
-      user: nonTeachingAccount,
-      roleType: "non_teaching",
-      message: "Login successful.",
-    };
+  // 1. Offline-only fallback for Non-Teaching Staff (when backend is unreachable)
+  const isKnownOfflineInit = typeof window !== "undefined" && window.localStorage?.getItem("cms_backend_offline") === "true";
+  if (isKnownOfflineInit) {
+    const nonTeachingAccount = findNonTeachingAccount(emailOrMobile, password);
+    if (nonTeachingAccount) {
+      return {
+        token: BACKEND_NON_TEACHING_JWT,
+        user: nonTeachingAccount,
+        roleType: "non_teaching",
+        message: "Login successful.",
+      };
+    }
   }
 
   // 2. Development mock authentication for Hostel Warden

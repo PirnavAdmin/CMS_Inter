@@ -32,10 +32,23 @@ export function fitHeaderLineSizes(brand, width, height, measure) {
 }
 
 export function HeaderBrand({ configuration, alt = "College logo", onFitChange, ...props }) {
-  const brand = useMemo(() => getHeaderBrand(configuration), [configuration]);
+  const brandSnapshot = getHeaderBrand(configuration);
+  const brandKey = JSON.stringify(brandSnapshot);
+  // Stabilize brand object reference so callers passing inline objects or fresh hooks don't loop.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const brand = useMemo(() => JSON.parse(brandKey), [brandKey]);
   const textBox = useRef(null);
   const lineElements = useRef([]);
-  const [sizes, setSizes] = useState(() => [Number(brand.dashboardTitleSize), Number(brand.dashboardSubtitleSize), Number(brand.dashboardTaglineSize)]);
+  const onFitChangeRef = useRef(onFitChange);
+  const lastFitWarningRef = useRef(null);
+  onFitChangeRef.current = onFitChange;
+
+  const [sizes, setSizes] = useState(() => [
+    Number(brand.dashboardTitleSize),
+    Number(brand.dashboardSubtitleSize),
+    Number(brand.dashboardTaglineSize),
+  ]);
+
   useLayoutEffect(() => {
     const box = textBox.current;
     const canvas = document.createElement("canvas");
@@ -44,19 +57,29 @@ export function HeaderBrand({ configuration, alt = "College logo", onFitChange, 
     let active = true;
     const fit = () => {
       if (!active) return;
-      const styles = lineElements.current.map((element) => element ? getComputedStyle(element) : null);
+      const styles = lineElements.current.map((element) => (element ? getComputedStyle(element) : null));
       const next = fitHeaderLineSizes(brand, box.clientWidth, box.clientHeight, (text, fontSize, weight, index) => {
         const style = styles[index];
+        const el = lineElements.current[index];
+        if (!style || !el) return 0;
         context.font = `${style.fontStyle} ${style.fontWeight} ${fontSize}px ${style.fontFamily}`;
         const spacingRatio = parseFloat(style.fontSize) > 0
           ? (parseFloat(style.letterSpacing) || 0) / parseFloat(style.fontSize)
-          : parseFloat(lineElements.current[index].style.letterSpacing) || 0;
+          : parseFloat(el.style.letterSpacing) || 0;
         const metrics = context.measureText(text);
         const glyphWidth = Math.max(metrics.width, (metrics.actualBoundingBoxLeft || 0) + (metrics.actualBoundingBoxRight || 0));
         return glyphWidth + Array.from(text).length * fontSize * spacingRatio;
       });
-      setSizes((previous) => previous.every((value, index) => value === next[index]) ? previous : next);
-      onFitChange?.(next.some((size, index) => Boolean([brand.dashboardTitle, brand.dashboardSubtitle, brand.dashboardTagline][index]) && size < 8));
+      setSizes((previous) => (
+        previous.every((value, index) => Math.abs(value - next[index]) < 0.1)
+          ? previous
+          : next
+      ));
+      const tooSmall = next.some((size, index) => Boolean([brand.dashboardTitle, brand.dashboardSubtitle, brand.dashboardTagline][index]) && size < 8);
+      if (lastFitWarningRef.current !== tooSmall) {
+        lastFitWarningRef.current = tooSmall;
+        onFitChangeRef.current?.(tooSmall);
+      }
     };
     fit();
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : null;
@@ -70,7 +93,7 @@ export function HeaderBrand({ configuration, alt = "College logo", onFitChange, 
       window.removeEventListener("resize", fit);
       document.fonts?.removeEventListener("loadingdone", fit);
     };
-  }, [brand, onFitChange]);
+  }, [brand]);
   const line = { display: "block", margin: 0, minWidth: 0, whiteSpace: "nowrap", flexShrink: 0, lineHeight: 1.15 };
   const ornament = { display: "flex", alignItems: "center", margin: 0, gap: 4, color: brand.dashboardSubtitleColor, height: 5, flex: "0 0 5px", fontSize: 8, lineHeight: 1, overflow: "hidden" };
   const rule = { height: 1, margin: 0, flex: 1, minWidth: 0, background: "currentColor", opacity: 0.6 };

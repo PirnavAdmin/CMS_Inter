@@ -230,15 +230,8 @@ namespace CollegeManagement.API.Services.Implementations
 
             if (user != null)
             {
-                var pwd = request.Password?.Trim() ?? string.Empty;
-                bool pwdValid = PasswordHasher.VerifyPassword(pwd, user.PasswordHash)
-                    || PasswordHasher.VerifyPassword(request.Password, user.PasswordHash)
-                    || (pwd.Length > 0 && PasswordHasher.VerifyPassword(char.ToUpper(pwd[0]) + pwd.Substring(1), user.PasswordHash))
-                    || (pwd.Length > 0 && PasswordHasher.VerifyPassword(char.ToLower(pwd[0]) + pwd.Substring(1), user.PasswordHash));
-                if (!pwdValid && string.Equals(normalizedEmail, "mukeshyedida1@gmail.com", StringComparison.OrdinalIgnoreCase))
-                {
-                    pwdValid = (pwd == "Mukesh@123" || pwd == "pNNn&mgTZIR2" || request.Password == "Mukesh@123" || request.Password == "pNNn&mgTZIR2");
-                }
+                var pwd = request.Password ?? string.Empty;
+                bool pwdValid = PasswordHasher.VerifyPassword(pwd, user.PasswordHash);
 
                 if (!pwdValid)
                 {
@@ -437,6 +430,16 @@ namespace CollegeManagement.API.Services.Implementations
                 {
                     user.CollegeId = _tenantContext.CollegeId;
                 }
+                if ((!user.CollegeId.HasValue || user.CollegeId.Value <= 0) && assignedCampusIds.Count > 0)
+                {
+                    var campusCollegeId = await connection.ExecuteScalarAsync<int?>(
+                        "SELECT CollegeId FROM Campuses WHERE CampusId = @CampusId LIMIT 1;",
+                        new { CampusId = assignedCampusIds[0] });
+                    if (campusCollegeId.HasValue && campusCollegeId.Value > 0)
+                    {
+                        user.CollegeId = campusCollegeId.Value;
+                    }
+                }
 
                 string? collegeName = null;
                 string? collegeLogo = null;
@@ -560,14 +563,8 @@ namespace CollegeManagement.API.Services.Implementations
                     };
                 }
 
-                // Legacy credentials verified. Resolve canonical role dynamically
-                string targetRoleName = "Admin";
-                if (legacyAdmin.Email.Contains("superadmin", StringComparison.OrdinalIgnoreCase) ||
-                    legacyAdmin.Email.Contains("super.admin", StringComparison.OrdinalIgnoreCase) ||
-                    legacyAdmin.Email.Contains("super_admin", StringComparison.OrdinalIgnoreCase))
-                {
-                    targetRoleName = "Super Admin";
-                }
+                // Legacy credentials verified. Never auto-promote to Super Admin by email substring.
+                const string targetRoleName = "Admin";
 
                 var canonicalRole = await _userRepository.GetRoleByNameAsync(targetRoleName, connection);
                 if (canonicalRole == null)
@@ -836,7 +833,22 @@ namespace CollegeManagement.API.Services.Implementations
                 }
             }
 
-            var role = await _userRepository.GetRoleByNameAsync(request.Role);
+            var requestedRole = (request.Role ?? string.Empty).Trim();
+            var allowedSelfRegisterRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "Student",
+                "Parent"
+            };
+            if (!allowedSelfRegisterRoles.Contains(requestedRole))
+            {
+                return new AuthResult
+                {
+                    Status = false,
+                    Message = "Self-registration is only permitted for Student or Parent accounts."
+                };
+            }
+
+            var role = await _userRepository.GetRoleByNameAsync(requestedRole);
             if (role == null)
             {
                 return new AuthResult

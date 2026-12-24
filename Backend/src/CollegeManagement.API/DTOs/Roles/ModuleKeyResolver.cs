@@ -110,10 +110,16 @@ namespace CollegeManagement.API.DTOs.Roles
             { "payroll", "Payroll" },
             { "salary", "Payroll" },
             { "payslips", "Payroll" },
-            { "driver-my-payslips", "Payroll" },
+            { "driver-my-payslips", "My Payslips" },
+            { "my-payslips", "My Payslips" },
+            { "my-leave", "My Leave" },
+            { "staff-leave-self", "My Leave" },
+            { "my-attendance", "My Attendance" },
+            { "academic-calendar-view", "Academic Calendar (View)" },
+            { "holidays-view", "Holidays (View)" },
             { "accountant-payroll", "Payroll" },
             { "accountant-attendance-impact", "Payroll" },
-            { "inventory-my-payslips", "Payroll" },
+            { "inventory-my-payslips", "My Payslips" },
 
             // Transport & Fleet
             { "transport", "Transport" },
@@ -188,7 +194,7 @@ namespace CollegeManagement.API.DTOs.Roles
             { "receptionist-leave-management", "Staff Leave Management" },
             { "non-teaching-leave", "Staff Leave Management" },
             { "receptionist-payslips", "Payroll" },
-            { "non-teaching-payslip", "Payroll" },
+            { "non-teaching-payslip", "My Payslips" },
             { "receptionist-announcements", "Reports & Analytics" },
             { "non-teaching-announcements", "Reports & Analytics" },
             { "receptionist-enquiries", "Enquiry Management" },
@@ -199,7 +205,6 @@ namespace CollegeManagement.API.DTOs.Roles
             { "non-teaching-support", "Settings" },
             { "non-teaching-academic-calendar", "Holiday Management" },
             { "non-teaching-canteen-wallet", "Dashboard" },
-            { "driver-academic-calendar", "Holiday Management" },
 
             // Canteen Portal Aliases
             { "canteen-management", "Canteen Management" },

@@ -420,8 +420,10 @@ namespace CollegeManagement.API.Controllers
 
         /// <summary>
         /// Retrieves a list of all registered users in the system.
+        /// Restricted to Super Admin, Admin, and Principal.
         /// </summary>
         [HttpGet("users")]
+        [Authorize(Roles = "Super Admin,Admin,Principal")]
         public async Task<ActionResult> GetUsers()
         {
             var users = await _authService.GetAllUsersAsync();
@@ -435,10 +437,25 @@ namespace CollegeManagement.API.Controllers
 
         /// <summary>
         /// Retrieves a single user by their UserId.
+        /// Restricted to Super Admin, Admin, Principal, or the authenticated user themselves.
         /// </summary>
         [HttpGet("user/{id}")]
         public async Task<ActionResult> GetUserById(int id)
         {
+            var currentUserId = _jwtTokenHelper?.GetUserId(User);
+            bool isPrivileged = User.IsInRole("Super Admin")
+                || User.IsInRole("Admin")
+                || User.IsInRole("Principal");
+
+            if (!isPrivileged && (!currentUserId.HasValue || currentUserId.Value != id))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    Status = false,
+                    Message = "Access denied. You can only view your own user record."
+                });
+            }
+
             var user = await _authService.GetUserByIdAsync(id);
             if (user == null)
             {

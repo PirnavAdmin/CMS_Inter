@@ -268,7 +268,17 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         public async Task<IActionResult> GetTopUpProof(int id, CancellationToken ct)
         {
             var requesterId = User.ResolveUserId();
+            if (requesterId <= 0)
+            {
+                return Unauthorized(CanteenApiResponse<string>.ErrorResponse("User identity could not be verified."));
+            }
             var campusId = User.ResolveCampusId(Request);
+            if (User.IsOutletRestrictedRole())
+            {
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue)
+                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
+            }
             var role = User.ResolveUserRole();
             var isPrivileged =
                 User.IsInRole("Super Admin") ||

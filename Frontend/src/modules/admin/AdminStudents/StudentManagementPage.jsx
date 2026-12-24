@@ -107,6 +107,7 @@ export default function StudentManagementPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const studentModal = searchParams.get("modal");
   const uploadStudentId = searchParams.get("studentId") || "";
+  const requestedGender = (searchParams.get("gender") || "").trim().toLowerCase();
   const uploadRequested = studentModal === "document" || studentModal === "photo";
   const uploadScope = JSON.stringify([selectedCampusId, selectedBoardId, selectedAcademicYearId, uploadStudentId]);
   const [uploadStudent, setUploadStudent] = useState(null);
@@ -369,10 +370,13 @@ export default function StudentManagementPage() {
   }, [credentialFilters.group, credentialFilters.level, credentialFilters.program, selectedBoardId, selectedAcademicYearId]);
   const matchingStudents = useMemo(() => {
     const searchText = query.trim().toLowerCase();
-    if (!searchText) return students;
-    return students.filter((student) => [student.name, student.studentId, student.admissionNo, student.roll, student.mobile]
-      .some((field) => String(field ?? "").toLowerCase().includes(searchText)));
-  }, [students, query]);
+    return students.filter((student) => {
+      const matchesSearch = !searchText || [student.name, student.studentId, student.admissionNo, student.roll, student.mobile]
+        .some((field) => String(field ?? "").toLowerCase().includes(searchText));
+      const matchesGender = !requestedGender || String(student.gender ?? student.Gender ?? "").trim().toLowerCase() === requestedGender;
+      return matchesSearch && matchesGender;
+    });
+  }, [students, query, requestedGender]);
   const studentTotalCount = matchingStudents.length;
   const totalPages = Math.max(1, Math.ceil(studentTotalCount / pageSize));
   const currentPage = Math.min(page, totalPages);

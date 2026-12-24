@@ -182,6 +182,20 @@ export const superAdminApi = {
     const res = await apiClient.post("/api/v1/super-admin/change-password", { currentPassword, newPassword });
     return res.data;
   },
+
+  // 16. Roles & Permissions (Section 3.6)
+  getRoles: async () => {
+    const res = await apiClient.get("/api/v1/super-admin/roles");
+    return res.data?.data || res.data || [];
+  },
+  getRolePermissions: async (roleId) => {
+    const res = await apiClient.get(`/api/v1/super-admin/roles/${roleId}/permissions`);
+    return res.data?.data || res.data || [];
+  },
+  updateRolePermissions: async (roleId, payload) => {
+    const res = await apiClient.put(`/api/v1/super-admin/roles/${roleId}/permissions`, payload);
+    return res.data;
+  },
 };
 
 export { getApiErrorMessage };

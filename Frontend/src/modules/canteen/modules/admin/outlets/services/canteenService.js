@@ -284,30 +284,19 @@ export const canteenService = {
 
     try {
       await canteenService.update(outletId, { ...outlet, assignedChef, assignedCashier, assignedStaff });
-      await apiClient.put(`/staff/${encodeURIComponent(staffId)}`, updatedProfile);
-      const [savedOutlet, savedProfileResponse] = await Promise.all([
-        canteenService.getById(outletId),
-        apiClient.get(`/staff/${encodeURIComponent(staffId)}`)
-      ]);
-      const savedProfile = savedProfileResponse?.data ?? savedProfileResponse;
+      const savedOutlet = await canteenService.getById(outletId);
       const outletHasAssignment = savedOutlet.assignedStaff.some(
         (item) => String(item.staffId ?? item.id) === String(staffId)
       ) || String(isChef ? savedOutlet.assignedChef : savedOutlet.assignedCashier) === String(assignment.name);
-      const profileHasAssignment = Number(savedProfile.assignedOutletId ?? savedProfile.outletId ?? savedProfile.canteenId) === outletIdValue;
-      if (!outletHasAssignment || !profileHasAssignment) {
-        throw new Error('The outlet and staff profile did not both confirm the assignment. Please try again.');
+      if (!outletHasAssignment) {
+        throw new Error('The outlet did not confirm the staff assignment. Please try again.');
       }
       return savedOutlet;
     } catch (error) {
       try {
         await canteenService.update(outletId, { ...outlet, assignedStaff: existingAssignments });
       } catch (rollbackError) {
-        console.error('Failed to roll back outlet staff assignment after profile update failed:', rollbackError);
-      }
-      try {
-        await apiClient.put(`/staff/${encodeURIComponent(staffId)}`, staffProfile);
-      } catch (rollbackError) {
-        console.error('Failed to roll back staff profile after assignment confirmation failed:', rollbackError);
+        console.error('Failed to roll back outlet staff assignment:', rollbackError);
       }
       throw error;
     }

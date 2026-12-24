@@ -958,6 +958,7 @@ export default function ChatbotWidget() {
   const [dockDropTarget, setDockDropTarget] = useState(null); // null | "right" | "left"
   const [fabTooltipAlign, setFabTooltipAlign] = useState({ vertical: "top", horizontal: "right" });
   const [introPhase, setIntroPhase] = useState("idle"); // "idle" | "walking" | "waving" | "docking"
+  const [popOutWave, setPopOutWave] = useState(false);
   const [interactionMode, setInteractionMode] = useState(null);
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
 
@@ -1019,14 +1020,6 @@ export default function ChatbotWidget() {
     const defaultDock = getDefaultLauncherState();
     setLauncherState(defaultDock);
     saveLauncherState(defaultDock);
-
-    const prefersReduced =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    if (prefersReduced) {
-      setIntroPhase("idle");
-      return;
-    }
 
     setIntroPhase("walking");
     window.clearTimeout(fabGestureRef.current?.introWaveTimer);
@@ -1440,6 +1433,12 @@ export default function ChatbotWidget() {
     };
     setLauncherState(nextState);
     saveLauncherState(nextState);
+    setPopOutWave(true);
+    window.clearTimeout(fabGestureRef.current?.popOutWaveTimer);
+    fabGestureRef.current = {
+      ...(fabGestureRef.current || {}),
+      popOutWaveTimer: window.setTimeout(() => setPopOutWave(false), 1600),
+    };
     announce("CampusAI icon popped out");
   };
 
@@ -2405,7 +2404,7 @@ export default function ChatbotWidget() {
           <MiniCuteRobotIcon />
           <span className="cms-chatbot-fab-tooltip" role="tooltip" aria-hidden="true">
             <span className="cms-chatbot-fab-tooltip-dot" />
-            <span>CampusAI</span>
+            <span>{introPhase === "waving" ? "Hi! 👋" : "CampusAI"}</span>
           </span>
         </button>
       )}
@@ -2433,7 +2432,7 @@ export default function ChatbotWidget() {
           tabIndex={0}
           className={`cms-chatbot-fab is-transparent-stage ${
             isDraggingFab ? "is-dragging" : ""
-          } tooltip-v-${fabTooltipAlign.vertical} tooltip-h-${fabTooltipAlign.horizontal}`}
+          } ${popOutWave ? "is-intro-waving" : ""} tooltip-v-${fabTooltipAlign.vertical} tooltip-h-${fabTooltipAlign.horizontal}`}
           style={
             launcherState.floatingPos
               ? {
@@ -2484,7 +2483,7 @@ export default function ChatbotWidget() {
           </button>
           <span className="cms-chatbot-fab-tooltip" role="tooltip" aria-hidden="true">
             <span className="cms-chatbot-fab-tooltip-dot" />
-            <span>CampusAI</span>
+            <span>{popOutWave ? "Hi! 👋" : "CampusAI"}</span>
           </span>
         </div>
       )}

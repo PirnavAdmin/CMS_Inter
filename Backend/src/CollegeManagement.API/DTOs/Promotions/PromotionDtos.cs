@@ -122,6 +122,8 @@ namespace CollegeManagement.API.DTOs.Promotion
 
     public class PromotionConfiguration
     {
+        public int? CampusId { get; set; }
+
         public int SourceAcademicYearId { get; set; }
 
         public int? SourceBoardId { get; set; }
@@ -288,6 +290,8 @@ namespace CollegeManagement.API.DTOs.Promotion
         public int? TargetProgramId { get; set; }
 
         public string? TargetProgram { get; set; }
+
+        public int? TargetSectionId { get; set; }
 
         [Required]
         [MaxLength(50)]

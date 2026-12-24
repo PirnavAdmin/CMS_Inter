@@ -25,6 +25,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         }
 
         [HttpGet]
+        [Authorize(Policy = "RequireCanteenStaffOrAdmin")]
         public async Task<IActionResult> GetAll(
             [FromQuery] int? outletId,
             [FromQuery] string? status,
@@ -98,6 +99,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         }
 
         [HttpGet("kds")]
+        [Authorize(Policy = "RequireCanteenStaffOrAdmin")]
         public async Task<IActionResult> GetKdsOrders([FromQuery] int? outletId)
         {
             var campusId = User.ResolveCampusId(Request);
@@ -129,7 +131,15 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                                 role.Contains("Cashier", StringComparison.OrdinalIgnoreCase) ||
                                 role.Contains("Chef", StringComparison.OrdinalIgnoreCase) ||
                                 role.Contains("Canteen", StringComparison.OrdinalIgnoreCase);
-            if (!isPrivileged)
+            if (User.IsOutletRestrictedRole())
+            {
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue || order.OutletId != liveOutletId.Value)
+                {
+                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You are not authorized to view this outlet's order."));
+                }
+            }
+            else if (!isPrivileged)
             {
                 var currentUserId = User.ResolveUserId();
                 var ownerUserId = await _dbContext.CanteenOrders
@@ -137,7 +147,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                     .Where(o => o.OrderId == id)
                     .Select(o => o.UserId)
                     .FirstOrDefaultAsync();
-                if (ownerUserId.HasValue && currentUserId > 0 && ownerUserId.Value != currentUserId)
+                if (currentUserId <= 0 || !ownerUserId.HasValue || ownerUserId.Value != currentUserId)
                 {
                     return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You are not authorized to view this order."));
                 }
@@ -157,6 +167,16 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             try
             {
                 var campusId = User.ResolveCampusId(Request);
+                var userName = User.ResolveUserName();
+                var userRole = User.ResolveUserRole();
+                var resolvedUserId = User.ResolveUserId();
+                bool isStaffOrAdminCaller =
+                    userRole.Contains("Admin", StringComparison.OrdinalIgnoreCase) ||
+                    userRole.Contains("Manager", StringComparison.OrdinalIgnoreCase) ||
+                    userRole.Contains("Cashier", StringComparison.OrdinalIgnoreCase) ||
+                    userRole.Contains("Chef", StringComparison.OrdinalIgnoreCase) ||
+                    userRole.Contains("Canteen", StringComparison.OrdinalIgnoreCase);
+
                 if (User.IsOutletRestrictedRole())
                 {
                     var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
@@ -164,18 +184,18 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                     {
                         return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
                     }
+                    dto.OutletId = liveOutletId.Value;
                 }
-                var userName = User.ResolveUserName();
-                var assignedOutletId = User.ResolveOutletId();
-                var userRole = User.ResolveUserRole();
-                var resolvedUserId = User.ResolveUserId();
-                if (resolvedUserId > 0 && (!dto.UserId.HasValue || dto.UserId.Value <= 0))
+
+                if (!isStaffOrAdminCaller)
+                {
+                    if (resolvedUserId > 0) dto.UserId = resolvedUserId;
+                    dto.CustomerRole = userRole.Contains("Faculty", StringComparison.OrdinalIgnoreCase) ? "Faculty" : "Student";
+                    dto.PackagingFee = null;
+                }
+                else if (resolvedUserId > 0 && (!dto.UserId.HasValue || dto.UserId.Value <= 0))
                 {
                     dto.UserId = resolvedUserId;
-                }
-                if (string.Equals(userRole, "Cashier", StringComparison.OrdinalIgnoreCase) && assignedOutletId.HasValue)
-                {
-                    dto.OutletId = assignedOutletId.Value;
                 }
                 var created = await _orderService.CreateAsync(dto, campusId, userName);
                 return CreatedAtAction(nameof(GetById), new { id = created.Id }, CanteenApiResponse<OrderDto>.SuccessResponse(created, $"Order created with token {created.Token}."));
@@ -206,9 +226,13 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 if (User.IsOutletRestrictedRole())
                 {
                     var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-                    if (!liveOutletId.HasValue)
+                    var targetOutletId = await _dbContext.CanteenOrders.AsNoTracking()
+                        .Where(o => o.OrderId == id && o.CampusId == campusId)
+                        .Select(o => (int?)o.OutletId)
+                        .FirstOrDefaultAsync();
+                    if (!liveOutletId.HasValue || (targetOutletId.HasValue && targetOutletId.Value != liveOutletId.Value))
                     {
-                        return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
+                        return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You are not authorized to update orders for this outlet."));
                     }
                 }
                 var userName = User.ResolveUserName();
@@ -240,9 +264,13 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 if (User.IsOutletRestrictedRole())
                 {
                     var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-                    if (!liveOutletId.HasValue)
+                    var targetOutletId = await _dbContext.CanteenOrders.AsNoTracking()
+                        .Where(o => o.OrderId == id && o.CampusId == campusId)
+                        .Select(o => (int?)o.OutletId)
+                        .FirstOrDefaultAsync();
+                    if (!liveOutletId.HasValue || (targetOutletId.HasValue && targetOutletId.Value != liveOutletId.Value))
                     {
-                        return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
+                        return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You are not authorized to cancel orders for this outlet."));
                     }
                 }
                 var userName = User.ResolveUserName();
@@ -261,7 +289,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                         .Where(o => o.OrderId == id)
                         .Select(o => o.UserId)
                         .FirstOrDefaultAsync();
-                    if (ownerUserId.HasValue && currentUserId > 0 && ownerUserId.Value != currentUserId)
+                    if (currentUserId <= 0 || !ownerUserId.HasValue || ownerUserId.Value != currentUserId)
                     {
                         return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You can only cancel your own orders."));
                     }

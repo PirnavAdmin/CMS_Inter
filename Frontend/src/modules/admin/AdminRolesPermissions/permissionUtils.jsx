@@ -147,17 +147,6 @@ const MODULE_ALIASES = Object.freeze({
   "canteen-ordering": "canteen-ordering",
 });
 
-const NON_TEACHING_DEFAULT_MODULES = new Set([
-  "dashboard",
-  "profile",
-  "staff-attendance",
-  "staff-leave-management",
-  "payroll",
-  "reports-analytics",
-  "department-designation",
-  "settings",
-]);
-
 export const normalizeModuleKey = (value = "") => {
   const raw = String(value).trim().toLowerCase();
   if (MODULE_ALIASES[raw]) return MODULE_ALIASES[raw];
@@ -259,16 +248,21 @@ export const toPermissionMap = (permissions = []) => {
     const modKey = normalizeModuleKey(getPermissionModuleKey(item));
     if (!modKey) return;
 
-    // Module-level actions
+    // Module-level actions (only merge full action set when entry has no screen scope;
+    // screen-scoped rows only contribute VIEW upward so edit/delete on one screen cannot leak to sibling screens).
     const modActions = getPermissionActions(item).map(normalizeActionKey);
+    const scrKey = normalizeModuleKey(getPermissionScreenKey(item));
     if (!map[modKey]) {
-      map[modKey] = modActions;
-    } else {
+      map[modKey] = scrKey
+        ? (modActions.includes(ACTIONS.VIEW) ? [ACTIONS.VIEW] : [])
+        : modActions;
+    } else if (!scrKey) {
       map[modKey] = [...new Set([...map[modKey], ...modActions])];
+    } else if (modActions.includes(ACTIONS.VIEW) && !map[modKey].includes(ACTIONS.VIEW)) {
+      map[modKey] = [...map[modKey], ACTIONS.VIEW];
     }
 
     // Direct screenId on item (flat format from backend)
-    const scrKey = normalizeModuleKey(getPermissionScreenKey(item));
     if (scrKey) {
       map[`${modKey}:${scrKey}`] = modActions;
     }
@@ -604,6 +598,9 @@ const SETTINGS_SCREENS = Object.freeze([
 ]);
 
 export function can(moduleKey, actionKey = ACTIONS.VIEW, permissions, user = getAuthUser(), screenKey = null) {
+  if (Array.isArray(moduleKey)) {
+    return moduleKey.some((key) => can(key, actionKey, permissions, user, screenKey));
+  }
   if (hasRole("SUPER_ADMIN", user)) return true;
   let normMod = normalizeModuleKey(moduleKey);
   const normAct = normalizeActionKey(actionKey);
@@ -615,30 +612,20 @@ export function can(moduleKey, actionKey = ACTIONS.VIEW, permissions, user = get
     return false;
   }
 
-  // Administrators have full access
+  // Administrators have full access (except Enquiry Management above)
   if (hasRole("ADMIN", user)) return true;
 
-  
-
+  // Baseline dashboard and own-profile view for any authenticated user
+  // (must run before rawSource length check so populated permission arrays never hide My Profile).
+  if (normAct === ACTIONS.VIEW && (normMod === "dashboard" || normMod === "profile")) {
+    return true;
+  }
 
   const rawSource = permissions ?? user?.permissions ?? user?.rolePermissions;
 
-  // Administrators have full access
-  if (hasRole("ADMIN", user)) return true;
-
-  // If permissions are not an array or empty, allow Non-Teaching baseline portal access
-  // for fallback/unseeded non-teaching sessions, and deny other unconfigured modules.
+  // If permissions are not an array or empty, deny unconfigured modules.
+  // Never silently grant privileged admin modules (payroll, settings, etc.) on an empty permission list.
   if (!Array.isArray(rawSource) || rawSource.length === 0) {
-    const isNonTeachingSession =
-      user?.roleType === "non_teaching" ||
-      hasRole("NON_TEACHING_STAFF", user) ||
-      hasRole("NON_TEACHING", user);
-    if (isNonTeachingSession && NON_TEACHING_DEFAULT_MODULES.has(normMod)) {
-      return true;
-    }
-    if (normAct === ACTIONS.VIEW && (normMod === "dashboard" || normMod === "profile")) {
-      return true;
-    }
     return false;
   }
 
@@ -648,11 +635,6 @@ export function can(moduleKey, actionKey = ACTIONS.VIEW, permissions, user = get
   if (SETTINGS_SCREENS.includes(normMod) && !normScr) {
     normScr = normMod;
     normMod = "settings";
-  }
-
-  // Admin always has authoritative access to administrative and settings management
-  if (hasRole("ADMIN", user) && (normMod === "settings" || normMod === "roles-permissions" || SETTINGS_SCREENS.includes(normMod) || normScr === "role-management")) {
-    return true;
   }
 
   // If a specific screen is queried, check screen-level grant first
@@ -666,10 +648,6 @@ export function can(moduleKey, actionKey = ACTIONS.VIEW, permissions, user = get
   // Screen routes inherit their parent module grant when screen-level grant is not defined
   const moduleActions = permissionMap[normMod];
   if (Array.isArray(moduleActions) && moduleActions.includes(normAct)) {
-    return true;
-  }
-
-  if (hasRole("ADMIN", user)) {
     return true;
   }
 

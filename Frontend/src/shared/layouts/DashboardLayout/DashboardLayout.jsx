@@ -336,10 +336,10 @@ export const wardenMenu = [
   {
     section: "My Workspace",
     items: [
-      { to: "/warden-dashboard/my-attendance", label: "My Attendance", icon: attendanceIcon, moduleKey: getHostelWardenNavigationItem("/warden-dashboard/my-attendance")?.permissionKey || getHostelWardenNavigationItem("/warden-dashboard/my-attendance")?.id },
-      { to: "/warden-dashboard/my-leaves", label: "Staff Leave Management", icon: generatedSidebarIcons.staffLeave, moduleKey: getHostelWardenNavigationItem("/warden-dashboard/my-leaves")?.permissionKey || getHostelWardenNavigationItem("/warden-dashboard/my-leaves")?.id },
-      { to: "/warden-dashboard/holidays", label: "Holidays", icon: holidayManagementIcon, moduleKey: getHostelWardenNavigationItem("/warden-dashboard/holidays")?.permissionKey || getHostelWardenNavigationItem("/warden-dashboard/holidays")?.id },
-      { to: "/warden-dashboard/academic-calendar", label: "Academic Calendar", icon: timetableIcon },
+      { to: "/warden-dashboard/my-attendance", label: "My Attendance", icon: attendanceIcon, moduleKey: getHostelWardenNavigationItem("/warden-dashboard/my-attendance")?.permissionKey || getHostelWardenNavigationItem("/warden-dashboard/my-attendance")?.id, selfService: true },
+      { to: "/warden-dashboard/my-leaves", label: "Staff Leave Management", icon: generatedSidebarIcons.staffLeave, moduleKey: getHostelWardenNavigationItem("/warden-dashboard/my-leaves")?.permissionKey || getHostelWardenNavigationItem("/warden-dashboard/my-leaves")?.id, selfService: true },
+      { to: "/warden-dashboard/holidays", label: "Holidays", icon: holidayManagementIcon, moduleKey: getHostelWardenNavigationItem("/warden-dashboard/holidays")?.permissionKey || getHostelWardenNavigationItem("/warden-dashboard/holidays")?.id, selfService: true },
+      { to: "/warden-dashboard/academic-calendar", label: "Academic Calendar", icon: timetableIcon, selfService: true },
       { to: "/warden-dashboard/expenses", label: "Reimbursements", icon: reimbursementIcon, moduleKey: getHostelWardenNavigationItem("/warden-dashboard/expenses")?.permissionKey || getHostelWardenNavigationItem("/warden-dashboard/expenses")?.id },
     ],
   },
@@ -394,11 +394,11 @@ export const examCellMenu = [
     section: "Student Operations",
     items: [
       { to: "/exam-cell-dashboard/attendance", label: "Attendance", icon: attendanceIcon, moduleKey: "attendance" },
-      { to: "/exam-cell-dashboard/check-in-out", label: "My Attendance", icon: generatedSidebarIcons.staffAttendance, moduleKey: "staff-attendance", screenKey: "my-attendance" },
+      { to: "/exam-cell-dashboard/check-in-out", label: "My Attendance", icon: generatedSidebarIcons.staffAttendance, moduleKey: "staff-attendance", screenKey: "my-attendance", selfService: true },
       { to: "/exam-cell-dashboard/certificates", label: "Certificates", icon: certificatesIcon, moduleKey: "certificates" },
       { to: "/exam-cell-dashboard/promotions", label: "Promotions", icon: promotionIcon, moduleKey: "promotion" },
-      { to: "/exam-cell-dashboard/holidays", label: "Holiday Management", icon: holidayManagementIcon, moduleKey: "holiday-management" },
-      { to: "/exam-cell-dashboard/academic-calendar", label: "Academic Calendar", icon: timetableIcon },
+      { to: "/exam-cell-dashboard/holidays", label: "Holiday Management", icon: holidayManagementIcon, moduleKey: "holiday-management", selfService: true },
+      { to: "/exam-cell-dashboard/academic-calendar", label: "Academic Calendar", icon: timetableIcon, selfService: true },
     ],
   },
   {
@@ -481,12 +481,12 @@ const canteenManagerMenu = [
   {
     section: "HR & Self Service",
     items: [
-      { to: "/canteen-manager/profile", label: "My Profile", icon: staffIcon, moduleKey: "profile", legacyModuleKey: "my-profile" },
-      { to: "/canteen-manager/my-attendance", label: "My Attendance", icon: generatedSidebarIcons.staffAttendance, moduleKey: "staff-attendance" },
-      { to: "/canteen-manager/leave", label: "Staff Leave", icon: generatedSidebarIcons.staffLeave, moduleKey: "staff-leave-management" },
+      { to: "/canteen-manager/profile", label: "My Profile", icon: staffIcon, moduleKey: "profile", legacyModuleKey: "my-profile", selfService: true },
+      { to: "/canteen-manager/my-attendance", label: "My Attendance", icon: generatedSidebarIcons.staffAttendance, moduleKey: "staff-attendance", selfService: true },
+      { to: "/canteen-manager/leave", label: "Staff Leave", icon: generatedSidebarIcons.staffLeave, moduleKey: "staff-leave-management", selfService: true },
       { to: "/canteen-manager/reimbursements", label: "Reimbursements", icon: reimbursementIcon, moduleKey: "reimbursement" },
-      { to: "/canteen-manager/holidays", label: "Holidays", icon: holidayManagementIcon, moduleKey: "holiday-management" },
-      { to: "/canteen-manager/academic-calendar", label: "Academic Calendar", icon: timetableIcon },
+      { to: "/canteen-manager/holidays", label: "Holidays", icon: holidayManagementIcon, moduleKey: "holiday-management", selfService: true },
+      { to: "/canteen-manager/academic-calendar", label: "Academic Calendar", icon: timetableIcon, selfService: true },
     ],
   },
 ];
@@ -773,6 +773,8 @@ export default function DashboardLayout({
   contentClassName = "",
   topSelectorsSlot = null,
   extraSelectorsSlot = null,
+  compactExtraSummary = null,
+  compactExtraSlot = null,
 }) {
   const { ready, navOpen, setNavOpen, facultyOpen, setFacultyOpen } = useSidebar();
   const {
@@ -938,7 +940,9 @@ export default function DashboardLayout({
           .map((group) => ({
             ...group,
             items: (group.items || []).filter((item) => {
-              if (!item.moduleKey) return true;
+              // Strictly hide Roles & Permissions admin route from non-Admin/non-Super-Admin roles
+              if (item.to === "/admin-dashboard/settings/roles-permissions") return false;
+              if (!item.moduleKey || item.selfService) return true;
               return (
                 can(item.moduleKey, ACTIONS.VIEW, resolvedPerms, user, item.screenKey) ||
                 (item.legacyModuleKey && can(item.legacyModuleKey, ACTIONS.VIEW, resolvedPerms, user, item.screenKey))
@@ -1449,9 +1453,9 @@ export default function DashboardLayout({
                       <Building2 size={15} color="var(--cms-primary)" />
                     </div>
                     <div className="cms-academic-btn-text">
-                      <span className="cms-academic-btn-label">Campus &amp; Year</span>
+                      <span className="cms-academic-btn-label">{compactExtraSummary ? "Context" : "Campus & Year"}</span>
                       <span className="cms-academic-btn-value">
-                        {(selectedCampus?.code || selectedCampus?.name || "Campus")} • {(selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code || "Year")}
+                        {(selectedCampus?.code || selectedCampus?.name || "Campus")} • {(selectedAcademicYear?.name || selectedAcademicYear?.label || selectedAcademicYear?.code || "Year")}{compactExtraSummary}
                       </span>
                     </div>
                     <ChevronDown size={12} className="cms-academic-btn-arrow" />
@@ -1612,6 +1616,7 @@ export default function DashboardLayout({
                             </div>
                           )}
                         </div>
+                        {typeof compactExtraSlot === "function" ? compactExtraSlot(() => setContextModalOpen(false)) : compactExtraSlot}
                       </div>
                       {contextModalCanScrollDown && (
                         <button
