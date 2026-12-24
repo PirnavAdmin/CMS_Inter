@@ -1,12 +1,6 @@
-import NotificationBell from '@/components/common/NotificationBell.jsx';
+import DashboardLayout from "@/shared/layouts/DashboardLayout/DashboardLayout.jsx";
 import { SkeletonPage } from "@/shared/components/Skeleton.jsx";
-import { useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
-import { LogOut, Menu, X } from "lucide-react";
-import CampusBrandImage from "@/shared/components/CampusBrandImage.jsx";
-import logo from "@/assets/pirnav-colleges-logo.png";
-import ThreeDIcon from "@/components/common/ThreeDIcon.jsx";
-import { inventoryLogout } from "../data/inventorySession.js";
+import { X } from "lucide-react";
 import { useInventory } from "../InventoryDataContext.jsx";
 import { useEffectivePermissions } from "@/modules/admin/AdminRolesPermissions/useEffectivePermissions.js";
 
@@ -58,87 +52,9 @@ export default function InventoryLayout({ children }) {
   });
 
   return (
-    <div className="ip-shell">
-      {open && (
-        <button
-          className="ip-backdrop"
-          aria-label="Close navigation"
-          onClick={() => setOpen(false)}
-        />
-      )}
-      <aside className={`ip-sidebar ${open ? "is-open" : ""}`}>
-        <div className="ip-brand">
-          <CampusBrandImage slot="dashboardLogo" alt="Pirnav College" />
-          <button className="ip-mobile" aria-label="Close menu" onClick={() => setOpen(false)}>
-            <X />
-          </button>
-        </div>
-        <div className="ip-portal">
-          <ThreeDIcon name="inventory" size={24} />
-          <div>
-            <strong>INVENTORY PORTAL</strong>
-            <small>Stores & Asset Management</small>
-          </div>
-        </div>
-        <nav aria-label="Inventory navigation">
-          {visibleMenu.map(([path, label, iconName]) => (
-            <NavLink
-              key={label}
-              end
-              to={`/inventory-dashboard${path ? `/${path}` : ""}`}
-              onClick={() => setOpen(false)}
-              className={({ isActive }) => (isActive ? "active" : "")}
-            >
-              <ThreeDIcon name={iconName} size={20} className="ip-nav-3d-icon" />
-              <span>{label}</span>
-            </NavLink>
-          ))}
-        </nav>
-        <div className="ip-sidebar-foot">
-          <strong>{state.profile.name}</strong>
-          <small>{state.profile.employeeId} · Store Manager</small>
-          <button
-            onClick={() => {
-              inventoryLogout();
-              navigate("/login", { replace: true });
-            }}
-          >
-            <LogOut size={18} />
-            Sign Out
-          </button>
-        </div>
-      </aside>
-      <div className="ip-workspace">
-        <header className="ip-topbar">
-          <button className="ip-mobile" aria-label="Open menu" onClick={() => setOpen(true)}>
-            <Menu />
-          </button>
-          <strong>
-            Pirnav College <span>/ Inventory Management</span>
-          </strong>
-          <div className="ip-topbar-right">
-            <span className="ip-date">
-              {new Date().toLocaleDateString("en-IN", {
-                timeZone: "Asia/Kolkata",
-                day: "numeric",
-                month: "short",
-                year: "numeric",
-              })}
-            </span>
-            <NotificationBell />
-            <NavLink to="/inventory-dashboard/profile" className="ip-user">
-              <span>IM</span>
-              <div>
-                <strong>{state.profile.name}</strong>
-                <small>Inventory Manager</small>
-              </div>
-            </NavLink>
-          </div>
-        </header>
-        <main className="ip-content">
-          <div className="ip-demo">
-            Inventory portal · Connected to the college inventory server
-          </div>
+    <DashboardLayout hidePageHeader>
+      <div className="ip-shell">
+        <div className="ip-content">
           {message && (
             <div className="ip-toast" role="status">
               {message}
@@ -154,8 +70,8 @@ export default function InventoryLayout({ children }) {
             </p>
           ))}
           <div style={{ display: loading ? "none" : "contents" }}>{children}</div>
-        </main>
+        </div>
       </div>
-    </div>
+    </DashboardLayout>
   );
 }
