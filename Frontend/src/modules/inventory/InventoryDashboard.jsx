@@ -40,7 +40,7 @@ export default function InventoryDashboard() {
           <Route path="reports" element={<ProtectedRoute requiredModule="inventory-management"><InventoryReportsPage /></ProtectedRoute>} />
           <Route path="notifications" element={<InventoryNotificationsPage />} />
           <Route path="profile" element={<ProtectedRoute requiredModule="profile"><InventoryProfilePage /></ProtectedRoute>} />
-          <Route path="settings" element={<ProtectedRoute requiredModule="settings"><InventorySettingsPage /></ProtectedRoute>} />
+          <Route path="settings" element={<InventorySettingsPage />} />
           <Route path="*" element={<Navigate to="/inventory-dashboard" replace />} />
         </Routes>
       </InventoryLayout>

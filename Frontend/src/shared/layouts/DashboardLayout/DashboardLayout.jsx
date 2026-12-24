@@ -491,6 +491,38 @@ const canteenManagerMenu = [
   },
 ];
 
+const inventoryMenu = [
+  {
+    section: "Inventory Operations",
+    items: [
+      { to: "/inventory-dashboard", label: "Dashboard", icon: dashboardIcon, moduleKey: "dashboard" },
+      { to: "/inventory-dashboard/items", label: "Items", icon: Boxes, moduleKey: "inventory-management" },
+      { to: "/inventory-dashboard/stock-in", label: "Stock In", icon: promotionIcon, moduleKey: "inventory-management" },
+      { to: "/inventory-dashboard/stock-out", label: "Stock Out", icon: allocateSectionIcon, moduleKey: "inventory-management" },
+      { to: "/inventory-dashboard/suppliers", label: "Suppliers", icon: transportBusIcon, moduleKey: "inventory-management" },
+      { to: "/inventory-dashboard/categories", label: "Categories", icon: generatedSidebarIcons.groups, moduleKey: "inventory-management" },
+      { to: "/inventory-dashboard/orders", label: "Purchase Orders", icon: feeManagementIcon, moduleKey: "inventory-management" },
+      { to: "/inventory-dashboard/returns", label: "Returns", icon: ArrowLeftRight, moduleKey: "inventory-management" },
+      { to: "/inventory-dashboard/reports", label: "Reports", icon: reportsAnalyticsIcon, moduleKey: "inventory-management" },
+    ],
+  },
+  {
+    section: "My Workspace",
+    items: [
+      { to: "/inventory-dashboard/leave", label: "Leave Management", icon: generatedSidebarIcons.staffLeave, moduleKey: "staff-leave-management" },
+      { to: "/inventory-dashboard/payslips", label: "My Payslips", icon: generatedSidebarIcons.payroll, moduleKey: "payroll" },
+      { to: "/inventory-dashboard/academic-calendar", label: "Academic Calendar", icon: timetableIcon },
+    ],
+  },
+  {
+    section: "Account",
+    items: [
+      { to: "/inventory-dashboard/profile", label: "Profile", icon: staffIcon, moduleKey: "profile" },
+      { to: "/inventory-dashboard/settings", label: "Settings", icon: settingsBoardAcademicYearIcon },
+    ],
+  },
+];
+
 const cashierMenu = [
   {
     section: "Campus Canteen",
@@ -882,6 +914,7 @@ export default function DashboardLayout({
   const isExamCell = !isWarden && (isExamCellRole(user?.role) || pathname.startsWith("/exam-cell-dashboard"));
   const isCanteenManager = !isWarden && (isCanteenManagerRole(user?.role, user) || pathname.startsWith("/canteen-manager"));
   const isCashier = !isWarden && !isCanteenManager && (String(user?.role || "").toLowerCase() === "cashier" || pathname.startsWith("/cashier-dashboard"));
+  const isInventory = !isWarden && !isParent && !isPrincipal && !isExamCell && !isCanteenManager && !isCashier && pathname.startsWith("/inventory-dashboard");
   const activeMenu = useMemo(() => {
     let base = menuOverride;
     if (!base) {
@@ -891,6 +924,7 @@ export default function DashboardLayout({
       else if (isExamCell) base = examCellMenu;
       else if (isCanteenManager) base = canteenManagerMenu;
       else if (isCashier) base = cashierMenu;
+      else if (isInventory) base = inventoryMenu;
       else base = menu;
     }
     let filtered = base;
@@ -917,7 +951,7 @@ export default function DashboardLayout({
     // Admin and Principal sidebars expose one Canteen Management entry. The
     // individual canteen areas are available from the Canteen Management page,
     // keeping the main sidebar concise for both roles.
-    if (!isCanteenManager && !isWarden && !isParent && !isExamCell && !isCashier && !menuOverride) {
+    if (!isCanteenManager && !isWarden && !isParent && !isExamCell && !isCashier && !isInventory && !menuOverride) {
       return filtered.map((group) =>
         group.section === "Campus Canteen"
           ? {
@@ -935,7 +969,7 @@ export default function DashboardLayout({
       );
     }
     return filtered;
-  }, [isWarden, isParent, isPrincipal, isExamCell, isCanteenManager, isCashier, menuOverride, user, effectivePermissions, permsHasFetched]);
+  }, [isWarden, isParent, isPrincipal, isExamCell, isCanteenManager, isCashier, isInventory, menuOverride, user, effectivePermissions, permsHasFetched]);
   const currentSearchIndex = useMemo(() => {
     if (searchIndexOverride) return searchIndexOverride;
     if (user && !hasRole("SUPER_ADMIN", user) && !hasRole("ADMIN", user)) {
@@ -943,9 +977,9 @@ export default function DashboardLayout({
     }
     return menuOverride ? createSearchIndex(activeMenu) : isWarden ? wardenSearchIndex : isParent ? parentSearchIndex : isPrincipal ? createSearchIndex(activeMenu) : isExamCell ? examCellSearchIndex : createSearchIndex(activeMenu);
   }, [searchIndexOverride, user, menuOverride, activeMenu, isWarden, isParent, isPrincipal, isExamCell]);
-  const resolvedProfilePath = profilePath || (isWarden ? "/warden-dashboard/profile" : isParent ? "/parent-dashboard/profile" : isExamCell ? "/exam-cell-dashboard/profile" : isCanteenManager ? "/canteen-manager/profile" : isCashier ? "/cashier-dashboard/profile" : "/admin-dashboard/settings/my-profile");
-  const resolvedSettingsPath = settingsPath === undefined ? (isWarden ? "/warden-dashboard/settings" : isParent ? "/parent-dashboard/settings" : isExamCell ? "/exam-cell-dashboard/settings" : isCanteenManager ? "/canteen-manager/settings" : isCashier ? "/cashier-dashboard/settings" : "/dashboard/settings") : settingsPath;
-  const canManageAcademicContext = !isParent && !isWarden && !isExamCell && !isCashier && !menuOverride;
+  const resolvedProfilePath = profilePath || (isWarden ? "/warden-dashboard/profile" : isParent ? "/parent-dashboard/profile" : isExamCell ? "/exam-cell-dashboard/profile" : isCanteenManager ? "/canteen-manager/profile" : isCashier ? "/cashier-dashboard/profile" : isInventory ? "/inventory-dashboard/profile" : "/admin-dashboard/settings/my-profile");
+  const resolvedSettingsPath = settingsPath === undefined ? (isWarden ? "/warden-dashboard/settings" : isParent ? "/parent-dashboard/settings" : isExamCell ? "/exam-cell-dashboard/settings" : isCanteenManager ? "/canteen-manager/settings" : isCashier ? "/cashier-dashboard/settings" : isInventory ? "/inventory-dashboard/settings" : "/dashboard/settings") : settingsPath;
+  const canManageAcademicContext = !isParent && !isWarden && !isExamCell && !isCashier && !isInventory && !menuOverride;
   const pageMenuItem = useMemo(() => menuBreadcrumbForPath(pathname, activeMenu), [pathname, activeMenu]);
   const pageIcon = PAGE_TITLE_ICON_OVERRIDES[breadcrumbKey(title)] ?? pageIconForPathAlias(pathname) ?? menuIconForTitle(title, activeMenu) ?? pageMenuItem?.icon;
   const pageTitleNode = title ? <div className="cms-page-title">{pageIcon ? <PageTitleIcon icon={pageIcon} /> : null}<div className="cms-page-title-copy"><h1>{title}</h1>{subtitle ? <p>{subtitle}</p> : null}</div></div> : null;
@@ -1121,9 +1155,11 @@ export default function DashboardLayout({
     if (basePath === "/admin-dashboard/canteen") return pathname === "/admin-dashboard/canteen" || pathname === "/admin-dashboard/canteen/";
     if (basePath === "/canteen-manager") return pathname === "/canteen-manager" || pathname === "/canteen-manager/";
     if (basePath === "/cashier-dashboard") return pathname === "/cashier-dashboard" || pathname === "/cashier-dashboard/";
+    if (basePath === "/inventory-dashboard") return pathname === "/inventory-dashboard" || pathname === "/inventory-dashboard/";
     if (basePath === "/accountant-dashboard") return pathname === "/accountant-dashboard";
     if (basePath === "/accountant-dashboard/payroll") return pathname === basePath || pathname === `${basePath}/`;
     if (basePath === "/parent-dashboard") return pathname === "/parent-dashboard";
+    if (basePath === "/warden-dashboard") return pathname === "/warden-dashboard" || pathname === "/warden-dashboard/" || pathname === "/warden-dashboard/overview";
     if (basePath === "/exam-cell-dashboard") return pathname === "/exam-cell-dashboard";
     if (basePath === "/non-teaching-dashboard") return pathname === "/non-teaching-dashboard" || pathname === "/non-teaching-dashboard/";
     if (basePath === "/canteen-staff-dashboard") {
