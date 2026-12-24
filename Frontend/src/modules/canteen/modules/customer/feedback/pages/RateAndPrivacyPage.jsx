@@ -39,20 +39,20 @@ export const RateAndPrivacyPage = () => {
 
   const loadOrdersAndReviews = async () => {
     try {
-      const allOrders = await orderService.getAll();
-      const userCompleted = (allOrders || []).filter(o => {
+      const myOrders = await orderService.getMyOrders ? await orderService.getMyOrders() : await orderService.getAll();
+      const userCompleted = (myOrders || []).filter(o => {
         const isUser = (o.customer?.email && user?.email && o.customer.email.toLowerCase() === user.email.toLowerCase()) ||
           (o.customer?.name && user?.fullName && o.customer.name.toLowerCase() === user.fullName.toLowerCase());
-        return isUser && o.status === ORDER_STATUS.COMPLETED;
+        return (orderService.getMyOrders ? true : isUser) && o.status === ORDER_STATUS.COMPLETED;
       });
 
       setEligibleOrders(userCompleted);
       setSelectedOrderId(prev => {
-        if (preselectedOrderId && userCompleted.some(o => o.id === preselectedOrderId)) {
-          return preselectedOrderId;
+        if (preselectedOrderId && userCompleted.some(o => String(o.id) === String(preselectedOrderId))) {
+          return String(preselectedOrderId);
         }
         if (userCompleted.length > 0 && !prev) {
-          return userCompleted[0].id;
+          return String(userCompleted[0].id);
         }
         return prev;
       });
@@ -76,15 +76,15 @@ export const RateAndPrivacyPage = () => {
 
   const handleSubmitReview = async (e) => {
     e.preventDefault();
-    const orderObj = eligibleOrders.find(o => o.id === selectedOrderId);
-    const numOutlet = Number(orderObj?.outletId || 1);
+    const orderObj = eligibleOrders.find(o => String(o.id) === String(selectedOrderId));
+    const numOutlet = Number(orderObj?.outletId);
 
     const newTicket = {
       outletId: !isNaN(numOutlet) && numOutlet > 0 ? numOutlet : 1,
       customerName: user?.fullName || 'Campus Diner',
       customerRole: `${user?.role || 'Student'} (${user?.department || 'Main Campus'})`,
-      customerEmail: user?.email || 'user@campus.edu',
-      orderId: selectedOrderId || 'General Feedback',
+      customerEmail: user?.email || '',
+      orderId: selectedOrderId ? String(selectedOrderId) : null,
       orderToken: orderObj?.token || '',
       rating: overallRating,
       complaintCategory: feedbackCategory,

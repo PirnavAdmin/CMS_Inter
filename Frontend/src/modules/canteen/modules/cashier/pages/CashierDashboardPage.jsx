@@ -79,12 +79,13 @@ export default function CashierDashboardPage() {
 
     try {
       const yearId = selectedAcademicYear?.id ?? selectedAcademicYear?.academicYearId;
+      const yearParams = yearId ? { academicYearId: yearId } : {};
       const [summaryRes, liveOrdersRes, ordersRes, topSellingRes, allOutletOrdersRes, feedbacksRes, menuRes] = await Promise.allSettled([
-        dashboardService.getSummary(assignedOutlet),
-        dashboardService.getLiveOrders(assignedOutlet),
-        orderService.getAll({ dateFilter: 'today', outletId: assignedOutlet, ...(yearId ? { academicYearId: yearId } : {}) }),
-        dashboardService.getTopSelling(assignedOutlet),
-        orderService.getAll({ outletId: assignedOutlet, ...(yearId ? { academicYearId: yearId } : {}) }),
+        dashboardService.getSummary(assignedOutlet, yearParams),
+        dashboardService.getLiveOrders(assignedOutlet, yearParams),
+        orderService.getAll({ dateFilter: 'today', outletId: assignedOutlet, ...yearParams }),
+        dashboardService.getTopSelling(assignedOutlet, yearParams),
+        orderService.getAll({ outletId: assignedOutlet, ...yearParams }),
         feedbackService.getAll({ outletId: Number(assignedOutlet) }),
         menuService.getAll({ outletId: Number(assignedOutlet) })
       ]);

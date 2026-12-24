@@ -1,4 +1,4 @@
-﻿using Asp.Versioning;
+using Asp.Versioning;
 using CollegeManagement.API.DTOs.Canteen.Categories;
 using CollegeManagement.API.Helpers.Canteen;
 using CollegeManagement.API.Services.Interfaces.Canteen;
@@ -9,6 +9,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
 {
     [ApiController]
     [ApiVersion("1.0")]
+    [Authorize]
     [Route("api/v{version:apiVersion}/canteen-categories")]
     public class CanteenCategoriesController : ControllerBase
     {

@@ -51,7 +51,9 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             try
             {
                 var folder = request?.Folder;
-                var targetFolder = string.IsNullOrWhiteSpace(folder) ? (Request.Query["folder"].ToString() ?? "menu") : folder;
+                var rawFolder = (string.IsNullOrWhiteSpace(folder) ? (Request.Query["folder"].ToString() ?? "menu") : folder).Trim().ToLowerInvariant();
+                var allowedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "menu", "payments", "outlets", "general" };
+                var targetFolder = allowedFolders.Contains(rawFolder) ? rawFolder : "general";
                 var relativePath = await _mediaStorageService.SaveImageAsync(uploadedFile, targetFolder);
                 var result = new
                 {

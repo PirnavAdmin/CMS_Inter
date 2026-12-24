@@ -10,9 +10,12 @@ import { ReportPrintPreviewModal } from '../components/ReportPrintPreviewModal';
 import { exportToExcel } from '../utils/exportUtils';
 import { REPORT_OPTIONS } from '../constants/reportConstants';
 import { useCanteens } from '../../outlets/hooks/useCanteens';
+import { useAcademicContext } from '@/context/AcademicContext.jsx';
 
 export const ReportsPage = () => {
   const { selectedCampus, canteens, selectedOutlet: globalOutlet, setSelectedOutlet: setGlobalOutlet } = useCanteens();
+  const { selectedAcademicYear } = useAcademicContext?.() || {};
+  const academicYearId = selectedAcademicYear?.id ?? selectedAcademicYear?.academicYearId ?? null;
   const [selectedReport, setSelectedReport] = useState('sales_summary');
   const [selectedOutlet, setSelectedOutlet] = useState(globalOutlet || 'ALL');
   const [selectedDateRange, setSelectedDateRange] = useState('today');
@@ -27,7 +30,8 @@ export const ReportsPage = () => {
     outlet: selectedOutlet,
     dateRange: selectedDateRange,
     payment: selectedPayment,
-    campus: selectedCampus
+    campus: selectedCampus,
+    ...(academicYearId ? { academicYearId } : {})
   });
 
   const activeReportConfig = REPORT_OPTIONS.find(r => r.id === selectedReport) || REPORT_OPTIONS[0];

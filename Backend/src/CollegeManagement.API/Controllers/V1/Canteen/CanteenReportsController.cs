@@ -37,6 +37,15 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 return;
             }
 
+            if (dr == "custom")
+            {
+                if (!filter.StartDate.HasValue || filter.StartDate.Value < ayWindow.Value.Start)
+                    filter.StartDate = ayWindow.Value.Start;
+                if (!filter.EndDate.HasValue || filter.EndDate.Value > ayWindow.Value.End)
+                    filter.EndDate = ayWindow.Value.End;
+                return;
+            }
+
             var nowIst = IndianTime.Now;
             if ((dr == "today" || dr == "yesterday" || dr == "this_week" || dr == "week" || dr == "this_month" || dr == "month" || dr == "qtd" || dr == "this_quarter") &&
                 (nowIst < ayWindow.Value.Start || nowIst > ayWindow.Value.End))

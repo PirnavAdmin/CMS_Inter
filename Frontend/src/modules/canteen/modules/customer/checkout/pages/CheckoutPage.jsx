@@ -88,12 +88,12 @@ export const CheckoutPage = () => {
     }
 
     // Direct item-derived fallback
-    if (targetOutletName && targetOutletName !== 'All Outlets' && targetOutletName !== 'All Campus Dining Halls') {
+    if (targetOutletId) {
       return {
-        id: targetOutletId || 1,
-        outletId: targetOutletId || 1,
-        name: targetOutletName,
-        location: targetOutletName.toLowerCase().includes('main') ? 'Campus Center, Ground Floor' : 'Campus Center, Ground Floor',
+        id: targetOutletId,
+        outletId: targetOutletId,
+        name: targetOutletName || `Outlet #${targetOutletId}`,
+        location: 'Campus Center, Ground Floor',
         closingTime: '10:00 PM'
       };
     }
@@ -113,21 +113,15 @@ export const CheckoutPage = () => {
     if (canteens.length > 0) {
       const first = canteens[0];
       return {
-        id: first.outletId || first.id || 1,
-        outletId: first.outletId || first.id || 1,
-        name: first.name || 'Main Canteen',
+        id: first.outletId || first.id,
+        outletId: first.outletId || first.id,
+        name: first.name || `Outlet #${first.outletId || first.id}`,
         location: first.location || 'Campus Center, Ground Floor',
         closingTime: first.closingTime || first.closeTime || '10:00 PM'
       };
     }
 
-    return {
-      id: 1,
-      outletId: 1,
-      name: 'Main Canteen',
-      location: 'Campus Center, Ground Floor',
-      closingTime: '10:00 PM'
-    };
+    return null;
   }, [safeCartItems, canteens, selectedOutlet]);
 
   const displayName = user?.fullName || user?.username || 'Campus Diner';

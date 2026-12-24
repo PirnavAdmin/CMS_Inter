@@ -49,6 +49,29 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             {
                 return NotFound(CanteenApiResponse<string>.ErrorResponse($"Ticket with ID {id} was not found."));
             }
+            if (User.IsOutletRestrictedRole())
+            {
+                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                if (!liveOutletId.HasValue || ticket.OutletId != liveOutletId.Value)
+                {
+                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You are not authorized to view this feedback ticket."));
+                }
+            }
+            else
+            {
+                var role = User.ResolveUserRole();
+                bool isAdmin = role.Contains("Admin", StringComparison.OrdinalIgnoreCase) ||
+                               role.Contains("Manager", StringComparison.OrdinalIgnoreCase) ||
+                               role.Contains("Principal", StringComparison.OrdinalIgnoreCase);
+                if (!isAdmin)
+                {
+                    var callerEmail = User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value ?? User.FindFirst("email")?.Value;
+                    if (!string.IsNullOrWhiteSpace(ticket.CustomerEmail) && !string.Equals(ticket.CustomerEmail, callerEmail, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You are not authorized to view this feedback ticket."));
+                    }
+                }
+            }
             return Ok(CanteenApiResponse<FeedbackDto>.SuccessResponse(ticket));
         }
 
@@ -80,6 +103,15 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             try
             {
                 var campusId = User.ResolveCampusId(Request);
+                if (User.IsOutletRestrictedRole())
+                {
+                    var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
+                    var existing = await _feedbackService.GetByIdAsync(id, campusId);
+                    if (!liveOutletId.HasValue || (existing != null && existing.OutletId != liveOutletId.Value))
+                    {
+                        return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You are not authorized to resolve feedback for this outlet."));
+                    }
+                }
                 var userName = User.ResolveUserName();
                 var updated = await _feedbackService.ResolveTicketAsync(id, dto, campusId, userName);
                 return Ok(CanteenApiResponse<FeedbackDto>.SuccessResponse(updated, $"Ticket resolved with status {updated.Status}."));

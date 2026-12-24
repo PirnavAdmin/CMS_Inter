@@ -117,13 +117,6 @@ export const inventoryService = {
     return raw;
   },
 
-  rejectStockRequest: async (id) => {
-    const response = await apiClient.delete(API_ENDPOINTS.INVENTORY.STOCK_REQUEST_BY_ID(id));
-    const raw = response?.data ?? response;
-    window.dispatchEvent(new CustomEvent('cms:stock_request_updated', { detail: { id, status: 'Rejected', request: raw } }));
-    return raw;
-  },
-
   // Purchase Orders
   getPurchaseOrders: async (params = {}) => {
     const response = await apiClient.get(API_ENDPOINTS.INVENTORY.PURCHASE_ORDERS, params);
