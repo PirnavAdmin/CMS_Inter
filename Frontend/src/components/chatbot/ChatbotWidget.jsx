@@ -2,11 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useLocation } from "react-router-dom";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import campusAiRobotBodyImg from "@/assets/chatbot/robot-body.png";
-import campusAiRobotWaveArmImg from "@/assets/chatbot/robot-arm-wave.png";
-import campusAiRobotRestArmImg from "@/assets/chatbot/robot-arm-rest.png";
-import campusAiRobotLeftLegImg from "@/assets/chatbot/robot-leg-left.png";
-import campusAiRobotRightLegImg from "@/assets/chatbot/robot-leg-right.png";
 import {
   AlertCircle,
   AlertTriangle,
@@ -48,41 +43,180 @@ const DOCK_SNAP_THRESHOLD = 34;
 
 function MiniCuteRobotIcon() {
   return (
-    <div className="cms-chatbot-robot-svg cms-chatbot-robot-rig" aria-hidden="true">
-      <div className="robot-ground-shadow" />
-      <img
-        src={campusAiRobotLeftLegImg}
-        alt=""
-        className="robot-part robot-leg robot-leg-left"
-        draggable={false}
-      />
-      <img
-        src={campusAiRobotRightLegImg}
-        alt=""
-        className="robot-part robot-leg robot-leg-right"
-        draggable={false}
-      />
-      <div className="robot-part robot-upper-body">
-        <img
-          src={campusAiRobotRestArmImg}
-          alt=""
-          className="robot-part robot-arm robot-arm-left"
-          draggable={false}
+    <svg
+      className="cms-chatbot-robot-svg"
+      viewBox="0 0 64 68"
+      width="56"
+      height="60"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id="emoHeadShell" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#ffffff" />
+          <stop offset="100%" stopColor="#e8eef6" />
+        </linearGradient>
+        <linearGradient id="emoBezel" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#d8e1ec" />
+          <stop offset="100%" stopColor="#94a3b8" />
+        </linearGradient>
+        <linearGradient id="emoScreen" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#0f172a" />
+          <stop offset="100%" stopColor="#050811" />
+        </linearGradient>
+        <linearGradient id="emoCyanEye" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#7ffbff" />
+          <stop offset="100%" stopColor="#22d3ee" />
+        </linearGradient>
+        <filter id="emoEyeGlow" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="1.4" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+      </defs>
+
+      {/* Soft ground shadow */}
+      <ellipse className="robot-ground-shadow" cx="32" cy="64" rx="17" ry="3" />
+
+      {/* Left Chunky White Leg + Boot */}
+      <g className="robot-leg robot-leg-left">
+        <rect
+          x="19.5"
+          y="45"
+          width="8.5"
+          height="12"
+          rx="3"
+          fill="url(#emoHeadShell)"
+          stroke="#cbd5e1"
+          strokeWidth="1.2"
         />
-        <img
-          src={campusAiRobotWaveArmImg}
-          alt=""
-          className="robot-part robot-arm robot-arm-right"
-          draggable={false}
+        <rect
+          x="15.5"
+          y="53.5"
+          width="14.5"
+          height="8"
+          rx="3.8"
+          fill="url(#emoHeadShell)"
+          stroke="#cbd5e1"
+          strokeWidth="1.2"
         />
-        <img
-          src={campusAiRobotBodyImg}
-          alt=""
-          className="robot-part robot-body-core"
-          draggable={false}
+        <rect x="16.2" y="59.8" width="13" height="2" rx="1" fill="#7dd3fc" />
+        <rect x="23" y="56" width="1.6" height="2.6" rx="0.8" fill="#67e8f9" />
+      </g>
+
+      {/* Right Chunky White Leg + Boot */}
+      <g className="robot-leg robot-leg-right">
+        <rect
+          x="36"
+          y="45"
+          width="8.5"
+          height="12"
+          rx="3"
+          fill="url(#emoHeadShell)"
+          stroke="#cbd5e1"
+          strokeWidth="1.2"
         />
-      </div>
-    </div>
+        <rect
+          x="34"
+          y="53.5"
+          width="14.5"
+          height="8"
+          rx="3.8"
+          fill="url(#emoHeadShell)"
+          stroke="#cbd5e1"
+          strokeWidth="1.2"
+        />
+        <rect x="34.8" y="59.8" width="13" height="2" rx="1" fill="#7dd3fc" />
+        <rect x="39.4" y="56" width="1.6" height="2.6" rx="0.8" fill="#67e8f9" />
+      </g>
+
+      {/* Upper Robot Body + Head + Headphones + Waving Hand */}
+      <g className="robot-upper-body">
+        {/* Cute Left White Arm */}
+        <g className="robot-arm robot-arm-left">
+          <rect
+            x="9.5"
+            y="36.5"
+            width="5"
+            height="10.5"
+            rx="2.5"
+            fill="url(#emoHeadShell)"
+            stroke="#cbd5e1"
+            strokeWidth="1.1"
+          />
+          <circle cx="12" cy="47.2" r="2.6" fill="#e0f2fe" stroke="#94a3b8" strokeWidth="1" />
+        </g>
+
+        {/* Cute Right Waving Arm */}
+        <g className="robot-arm robot-arm-right">
+          <rect
+            x="49.5"
+            y="36.5"
+            width="5"
+            height="10.5"
+            rx="2.5"
+            fill="url(#emoHeadShell)"
+            stroke="#cbd5e1"
+            strokeWidth="1.1"
+          />
+          <circle cx="52" cy="47.2" r="2.6" fill="#e0f2fe" stroke="#94a3b8" strokeWidth="1" />
+        </g>
+
+        {/* Sleek Over-Ear White Headphone Arch */}
+        <path
+          d="M11 29 C11 10, 53 10, 53 29"
+          fill="none"
+          stroke="#f8fafc"
+          strokeWidth="4.2"
+          strokeLinecap="round"
+        />
+        <path
+          d="M11 29 C11 10, 53 10, 53 29"
+          fill="none"
+          stroke="#cbd5e1"
+          strokeWidth="1"
+          strokeLinecap="round"
+        />
+        <path d="M18 14.5 Q22 12 26 11.4" fill="none" stroke="#7dd3fc" strokeWidth="1.8" strokeLinecap="round" />
+        <path d="M38 11.4 Q42 12 46 14.5" fill="none" stroke="#7dd3fc" strokeWidth="1.8" strokeLinecap="round" />
+
+        {/* Left & Right Headphone Ear Cups */}
+        <rect x="7.5" y="21" width="6.5" height="14.5" rx="3.2" fill="url(#emoHeadShell)" stroke="#cbd5e1" strokeWidth="1.2" />
+        <line x1="9.8" y1="23.5" x2="9.8" y2="33" stroke="#67e8f9" strokeWidth="1.4" strokeLinecap="round" />
+        <rect x="50" y="21" width="6.5" height="14.5" rx="3.2" fill="url(#emoHeadShell)" stroke="#cbd5e1" strokeWidth="1.2" />
+        <line x1="54.2" y1="23.5" x2="54.2" y2="33" stroke="#67e8f9" strokeWidth="1.4" strokeLinecap="round" />
+
+        {/* Rounded-Square White Robot Head */}
+        <rect
+          x="12.5"
+          y="13.5"
+          width="39"
+          height="33"
+          rx="11.5"
+          fill="url(#emoHeadShell)"
+          stroke="#cbd5e1"
+          strokeWidth="1.3"
+        />
+
+        {/* Metallic Silver Screen Bezel */}
+        <rect x="15.5" y="16.5" width="33" height="25.5" rx="8.5" fill="url(#emoBezel)" />
+
+        {/* Deep Black Curved Visor Screen */}
+        <rect x="17" y="18" width="30" height="22.5" rx="7.2" fill="url(#emoScreen)" />
+        {/* Subtle Glass Top Sheen */}
+        <path d="M21 20.5 Q32 18.8 43 20.5" fill="none" stroke="rgba(255,255,255,0.16)" strokeWidth="1.4" strokeLinecap="round" />
+
+        {/* Iconic Glowing Rounded-Square Cyan Eyes */}
+        <g className="robot-face" filter="url(#emoEyeGlow)">
+          <rect x="21.5" y="24" width="8.5" height="9.2" rx="3.4" fill="url(#emoCyanEye)" />
+          <rect x="34" y="24" width="8.5" height="9.2" rx="3.4" fill="url(#emoCyanEye)" />
+        </g>
+
+        {/* Chin Speaker Slot */}
+        <rect x="29.5" y="43.5" width="5" height="1.8" rx="0.9" fill="#334155" />
+      </g>
+    </svg>
   );
 }
 import {
@@ -886,14 +1020,6 @@ export default function ChatbotWidget() {
     const defaultDock = getDefaultLauncherState();
     setLauncherState(defaultDock);
     saveLauncherState(defaultDock);
-
-    const prefersReduced =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    if (prefersReduced) {
-      setIntroPhase("idle");
-      return;
-    }
 
     setIntroPhase("walking");
     window.clearTimeout(fabGestureRef.current?.introWaveTimer);
