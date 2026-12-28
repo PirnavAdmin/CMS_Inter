@@ -8,7 +8,7 @@ import { Field, SkeletonPage, SkeletonRow, SkeletonText, Toast, useConfirmDialog
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import { useCampusContext } from "@/context/CampusContext.jsx";
 import apiClient, { getApiErrorMessage } from "@/api/axios.js";
-import { getActiveInstitutionBranding, getStoredCertificateTemplates, DEFAULT_CERTIFICATE_TEMPLATES, normalizeApiTemplate, extractCleanCertificateBody } from "@/modules/admin/AdminTemplates/TemplatesPage.jsx";
+import { getActiveInstitutionBranding, normalizeApiTemplate, extractCleanCertificateBody } from "@/modules/admin/AdminTemplates/TemplatesPage.jsx";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
 import { resolvePdfCollegeBranding, renderJsPdfBrandingHeader } from "@/utils/pdfBranding.js";
 import principalSignatureImg from "@/assets/signature.png";
@@ -17,9 +17,6 @@ import createCertificateIcon from "@/assets/sidebar-3d/certificates.png";
 import certificateRecordsIcon from "@/assets/settings-3d/audit-logs.png";
 import reviewIssueIcon from "@/assets/reports-3d/toppers.png";
 import "../CertificatesPage.css";
-
-const mockCertificates = [];
-const mockStudents = [];
 
 export const pageConfig = {
   title: "Certificates",
@@ -33,7 +30,6 @@ const todayIso = () => new Date().toISOString().slice(0, 10);
 const workflowSteps = ["Generated", "Reviewed", "Approved", "Issued"];
 const statusChoices = ["All", "Requested", "Generated", "Reviewed", "Approved", "Issued", "Cancelled"];
 
-const CERTIFICATE_TYPES = ["Bonafide Certificate", "Study Certificate", "Conduct Certificate", "Transfer Certificate"];
 const CERTIFICATE_BASE = "/api/v1/certificates";
 const CERTIFICATE_API = {
   activeTemplates: `${CERTIFICATE_BASE}/active-templates`,
@@ -434,7 +430,7 @@ const normalizeStudentRecord = (raw) => {
     rollNo: rollNo,
     name: name,
     fatherName: resolvedFather,
-    motherName: motherName || "Anita Devi",
+    motherName: motherName || "",
     group: String(pick(raw, ["groupName", "GroupName", "group", "Group", "courseName", "CourseName"]) || "").trim(),
     academicYear: String(pick(raw, ["academicYear", "AcademicYear", "academicYearName", "AcademicYearName", "yearName", "YearName"]) || "").trim(),
     academicYearId,
@@ -468,8 +464,8 @@ const normalizeCertificate = (raw) => {
   const explicitFather = pick(raw, ["fatherName", "FatherName", "father_name", "father", "Father", "parentName", "ParentName", "guardianName"]) || (typeof studentValue === "object" ? pick(studentValue, ["fatherName", "FatherName", "father", "Father", "parentName", "ParentName", "guardianName"]) : "");
   const motherName = pick(raw, ["motherName", "MotherName", "mother_name", "mother", "Mother"]) || (typeof studentValue === "object" ? pick(studentValue, ["motherName", "MotherName", "mother", "Mother"]) : "");
   const rollNo = pick(raw, ["rollNo", "RollNo", "rollNumber", "RollNumber", "roll_no", "roll", "Roll"]) || (typeof studentValue === "object" ? pick(studentValue, ["rollNo", "RollNo", "roll", "Roll"]) : "-");
-  const section = pick(raw, ["section", "Section", "sectionName", "SectionName"]) || (typeof studentValue === "object" ? pick(studentValue, ["section", "Section"]) : "A");
-  const board = pick(raw, ["boardName", "BoardName", "board", "Board"]) || (typeof studentValue === "object" ? pick(studentValue, ["boardName", "BoardName", "board"]) : "Board of Intermediate Education, Andhra Pradesh (BIEAP)");
+  const section = pick(raw, ["section", "Section", "sectionName", "SectionName"]) || (typeof studentValue === "object" ? pick(studentValue, ["section", "Section"]) : "");
+  const board = pick(raw, ["boardName", "BoardName", "board", "Board"]) || (typeof studentValue === "object" ? pick(studentValue, ["boardName", "BoardName", "board"]) : "");
   const courseName = pick(raw, ["courseName", "CourseName", "course", "Course"]) || (typeof studentValue === "object" ? pick(studentValue, ["courseName", "CourseName"]) : "Intermediate");
 
   const resolvedFather = explicitFather || deriveFatherNameFromStudent(studentName);
@@ -484,10 +480,10 @@ const normalizeCertificate = (raw) => {
     student: studentName || "-",
     admissionNo: admissionNo || "-",
     fatherName: resolvedFather,
-    motherName: motherName || "Anita Devi",
+    motherName: motherName || "",
     rollNo: rollNo || "-",
-    section: section || "A",
-    board: board || "Board of Intermediate Education, Andhra Pradesh (BIEAP)",
+    section: section || "-",
+    board: board || "",
     courseName: courseName || "Intermediate",
     group: pick(raw, ["groupName", "GroupName", "group", "Group"]) || "-",
     level: pick(raw, ["academicLevel", "AcademicLevel", "level", "Level", "year", "Year"]) || "-",
@@ -846,8 +842,8 @@ export const FALLBACK_PLACEHOLDERS = {
   mother_name: "Parent / Guardian",
   group_name: "MPC",
   academic_level: "I / II Year",
-  academic_year: "2026-2027",
-  board_name: "Board of Intermediate Education, Andhra Pradesh (BIEAP)",
+  academic_year: "",
+  board_name: "",
   course_name: "Intermediate (MPC)",
   certificate_number: "BC/2026/001",
   issue_date: "11 Sep 2026",
@@ -897,9 +893,9 @@ export function renderTemplateWithRecord(text, record = {}) {
   const admissionNo = record.admissionNo || record.admission_no || record.AdmissionNo || "ADM-2026-0000";
   const rollNo = record.rollNo && record.rollNo !== "-" ? record.rollNo : (record.admissionNo ? record.admissionNo.replace(/\D/g, "") : admissionNo);
   const groupName = record.group || record.groupName || record.group_name || record.GroupName || "MPC";
-  const academicLevel = record.level || record.academicLevel || record.academic_level || record.AcademicLevel || "1st Year";
-  const academicYear = record.academicYear || record.academic_year || record.AcademicYear || "2026-2027";
-  const boardName = record.board || record.boardName || record.board_name || record.BoardName || "Board of Intermediate Education, Andhra Pradesh (BIEAP)";
+  const academicLevel = record.level || record.academicLevel || record.academic_level || record.AcademicLevel || "";
+  const academicYear = record.academicYear || record.academic_year || record.AcademicYear || "";
+  const boardName = record.board || record.boardName || record.board_name || record.BoardName || "";
   const courseName = record.courseName || record.course_name || record.CourseName || `Intermediate (${groupName})`;
   const certNumber = record.number || record.certificateNo || record.certificateNumber || record.CertificateNumber || "CERT-001";
   const issueDateStr = formatDateDdMmYyyy(record.issue || record.issueDate || record.IssueDate || todayIso());
@@ -933,11 +929,11 @@ export function renderTemplateWithRecord(text, record = {}) {
     "Father Name": father || "Parent Name",
     "Parent Name": father || "Parent Name",
 
-    mother_name: record.motherName || record.mother_name || record.MotherName || "Anita Devi",
-    mothername: record.motherName || record.mother_name || record.MotherName || "Anita Devi",
-    MotherName: record.motherName || record.mother_name || record.MotherName || "Anita Devi",
-    mother: record.motherName || record.mother_name || record.MotherName || "Anita Devi",
-    "Mother Name": record.motherName || record.mother_name || record.MotherName || "Anita Devi",
+    mother_name: record.motherName || record.mother_name || record.MotherName || "",
+    mothername: record.motherName || record.mother_name || record.MotherName || "",
+    MotherName: record.motherName || record.mother_name || record.MotherName || "",
+    mother: record.motherName || record.mother_name || record.MotherName || "",
+    "Mother Name": record.motherName || record.mother_name || record.MotherName || "",
 
     student_id: String(sId || "1"),
     studentid: String(sId || "1"),
@@ -1220,10 +1216,10 @@ function getCertificateTemplate(type, record) {
   const fatherName = record?.fatherName && record?.fatherName !== "Parent Name" && !record.fatherName.endsWith("Father") ? record.fatherName : (deriveFatherNameFromStudent(studentName));
   const studentIdStr = record?.studentId ? String(record.studentId) : (record?.admissionNo ? record.admissionNo.replace(/\D/g, "") : "1");
   const admissionNo = record?.admissionNo || "-";
-  const year = record?.academicLevel || record?.year || record?.level || "1st Year";
-  const group = record?.groupName || record?.group || "MPC";
-  const academicYear = record?.academicYear || "2026-2027";
-  const boardName = record?.boardName || record?.board || "Board of Intermediate Education, Andhra Pradesh (BIEAP)";
+  const year = record?.academicLevel || record?.year || record?.level || "";
+  const group = record?.groupName || record?.group || "";
+  const academicYear = record?.academicYear || "";
+  const boardName = record?.boardName || record?.board || "";
 
   const motherName = record?.motherName || record?.mother || "Parent";
   const motherTongue = record?.motherTongue || record?.MotherTongue || "Telugu";
@@ -1843,29 +1839,6 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
 
   const [activeTemplatesList, setActiveTemplatesList] = useState([]);
 
-  useEffect(() => {
-    if (!isContextReady) return undefined;
-    let active = true;
-    const loadConfiguredTemplates = async () => {
-      try {
-        const res = await apiClient.get(CERTIFICATE_API.activeTemplates, {
-          params: selectedCampusId ? { campusId: selectedCampusId } : undefined,
-          skipGlobalLoader: true,
-          silent: true,
-          skipErrorLog: true,
-        });
-        const list = unwrapListPayload(res?.data);
-        if (active) {
-          setActiveTemplatesList(Array.isArray(list) ? list : []);
-        }
-      } catch {
-        if (active) setActiveTemplatesList([]);
-      }
-    };
-    loadConfiguredTemplates();
-    return () => { active = false; };
-  }, [isContextReady, selectedCampusId, selectedBoardId]);
-
   const availableCertificateTypes = useMemo(() => {
     const fromRequestType = fromRequestMeta?.type ? [fromRequestMeta.type] : [];
     const currentFormType = form?.type ? [form.type] : [];
@@ -2025,64 +1998,28 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
     const requestId = ++studentRequestRef.current;
     setLoadingStudents(true);
     try {
-      let raw = null;
       const params = {};
       if (selectedCampusId) params.campusId = selectedCampusId;
       if (selectedBoardId) params.boardId = selectedBoardId;
       if (selectedAcademicYearId) params.academicYearId = selectedAcademicYearId;
 
-      try {
-        const response = await apiClient.get(CERTIFICATE_API.studentsDropdown, { params, skipGlobalLoader: true, silent: true, skipErrorLog: true });
-        const list = unwrapStudentPayload(response?.data);
-        if (list.length > 0) raw = response?.data;
-      } catch {
-        // Fall through
-      }
+      const response = await apiClient.get(CERTIFICATE_API.studentsDropdown, { params, skipGlobalLoader: true });
+      const rawList = unwrapStudentPayload(response?.data).map(normalizeStudentRecord);
 
-      if (!raw) {
-        try {
-          const bRes = await apiClient.get(CERTIFICATE_API.bulkEligibleStudents, { params, skipGlobalLoader: true, silent: true, skipErrorLog: true });
-          const bList = unwrapStudentPayload(bRes?.data);
-          if (bList.length > 0) raw = bRes?.data;
-        } catch {
-          // Fall through
-        }
-      }
-
-      if (!raw) {
-        try {
-          const sRes = await apiClient.get("/api/v1/students", {
-            params: {
-              ...(selectedCampusId ? { campusId: selectedCampusId } : {}),
-              ...(selectedBoardId ? { boardId: selectedBoardId } : {}),
-              ...(selectedAcademicYearId ? { academicYearId: selectedAcademicYearId } : {}),
-              pageSize: 500,
-            },
-            skipGlobalLoader: true,
-            silent: true,
-            skipErrorLog: true,
-          });
-          const sList = unwrapStudentPayload(sRes?.data);
-          if (sList.length > 0) raw = sRes?.data;
-        } catch {
-          // Fall through
-        }
-      }
-
-      const rawList = unwrapStudentPayload(raw).map(normalizeStudentRecord);
-
-      // Strict validation of all 3 mandatory conditions:
-      // Condition 1: Student admission must be successfully completed
-      // Condition 2: Student must be allocated to a valid section
-      // Condition 3: Student must have a generated roll number
+      // Strict validation of all mandatory formalities:
+      // 1. Admitted & active student with generated admission number
+      // 2. Joined a valid group
+      // 3. Allocated to a valid section
+      // 4. Generated roll number
       const eligibleStudents = rawList.filter((s) => {
         if (!s.admissionNo || s.admissionNo === "-") return false;
         if (s.isActive === false) return false;
         if (["rejected", "cancelled", "pending", "submitted"].includes((s.status || "").toLowerCase())) return false;
+        const groupVal = String(s.group || s.groupName || "").trim().toLowerCase();
+        if ((!groupVal || groupVal === "-" || groupVal === "unallocated") && !(Number(s.groupId) > 0)) return false;
         if (!s.section || s.section === "-" || s.section.toLowerCase() === "unallocated") return false;
         if (!s.rollNo || s.rollNo === "-" || s.rollNo.toLowerCase() === "null") return false;
 
-        // Context filtering by Board and Academic Year
         if (selectedBoardId && s.boardId && Number(s.boardId) !== Number(selectedBoardId)) return false;
         if (selectedAcademicYearId && s.academicYearId && Number(s.academicYearId) !== Number(selectedAcademicYearId)) return false;
 
@@ -2113,25 +2050,22 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
     const requestId = ++bulkStudentRequestRef.current;
     setLoadingBulkStudents(true);
     try {
-      let raw = null;
-      try {
-        const params = {};
-        if (selectedCampusId) params.campusId = selectedCampusId;
-        if (selectedBoardId) params.boardId = selectedBoardId;
-        if (selectedAcademicYearId) params.academicYearId = selectedAcademicYearId;
-        
-        if (bulkStudentSearch.trim()) params.search = bulkStudentSearch.trim();
-        const response = await apiClient.get(CERTIFICATE_API.bulkEligibleStudents, { params, skipGlobalLoader: true });
-        raw = response?.data;
-      } catch {
-        try {
-          const sRes = await apiClient.get(CERTIFICATE_API.studentsDropdown, { skipGlobalLoader: true });
-          raw = sRes?.data;
-        } catch {
-          raw = studentRows.length ? studentRows : [];
-        }
-      }
-      const rawBulkList = unwrapStudentPayload(raw).map(normalizeStudentRecord).filter((student) => student.admissionNo);
+      const params = {};
+      if (selectedCampusId) params.campusId = selectedCampusId;
+      if (selectedBoardId) params.boardId = selectedBoardId;
+      if (selectedAcademicYearId) params.academicYearId = selectedAcademicYearId;
+      if (bulkStudentSearch.trim()) params.search = bulkStudentSearch.trim();
+
+      const response = await apiClient.get(CERTIFICATE_API.bulkEligibleStudents, { params, skipGlobalLoader: true });
+      const rawBulkList = unwrapStudentPayload(response?.data).map(normalizeStudentRecord).filter((s) => {
+        if (!s.admissionNo || s.admissionNo === "-") return false;
+        if (s.isActive === false) return false;
+        const groupVal = String(s.group || s.groupName || "").trim().toLowerCase();
+        if ((!groupVal || groupVal === "-" || groupVal === "unallocated") && !(Number(s.groupId) > 0)) return false;
+        if (!s.section || s.section === "-" || s.section.toLowerCase() === "unallocated") return false;
+        if (!s.rollNo || s.rollNo === "-" || s.rollNo.toLowerCase() === "null") return false;
+        return true;
+      });
       const seenBulk = new Set();
       const mapped = rawBulkList.filter((s) => {
         const key = String(s.admissionNo).trim().toLowerCase();
@@ -2140,11 +2074,11 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
         return true;
       });
       if (requestId === bulkStudentRequestRef.current) {
-        setBulkStudentRows(mapped.length ? mapped : (studentRows.length ? studentRows : []));
+        setBulkStudentRows(mapped);
       }
-    } catch (error) {
+    } catch {
       if (requestId === bulkStudentRequestRef.current) {
-        setBulkStudentRows(studentRows.length ? studentRows : []);
+        setBulkStudentRows([]);
       }
     } finally {
       if (requestId === bulkStudentRequestRef.current) setLoadingBulkStudents(false);
@@ -2528,8 +2462,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
       setToast({ message: "Unsupported certificate type.", type: "error" });
       return;
     }
-    const matchedStudent = findStudentByAdmission(admissionNo) ||
-      (mockStudents?.find ? mockStudents.find((s) => String(s.admissionNo).trim().toLowerCase() === String(admissionNo).toLowerCase()) : null);
+    const matchedStudent = findStudentByAdmission(admissionNo);
     if (!matchedStudent && !fromRequestMeta) {
       setErrors((prev) => ({ ...prev, admissionNo: "Select a valid student from the admissions list." }));
       return;
@@ -2579,7 +2512,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
 
           return;
         } catch (patchErr) {
-          console.warn("generateFromRequest failed, falling back to standard generate", patchErr);
+          throw patchErr;
         }
       }
 
@@ -2590,6 +2523,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
         purpose: purpose || "Official Purpose",
         requestDate: normalizedRequestDate,
         remarks: remarks || "",
+        ...(selectedCampusId ? { campusId: Number(selectedCampusId) } : {}),
       };
 
       const response = await apiClient.post(CERTIFICATE_API.generate, specializedPayload, { skipGlobalLoader: true });
@@ -2676,6 +2610,7 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
         purpose,
         requestDate,
         remarks,
+        ...(selectedCampusId ? { campusId: Number(selectedCampusId) } : {}),
       });
       const createdList = unwrapListPayload(bulkRes?.data);
       const generatedCount = Array.isArray(createdList) ? createdList.length : 0;

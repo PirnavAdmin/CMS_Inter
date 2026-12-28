@@ -35,7 +35,6 @@ namespace CollegeManagement.API.Controllers.V1
         /// Returns list of configurations for all supported number series.
         /// </summary>
         [HttpGet]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(IEnumerable<NumberSeriesResponseDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetAll(
             [FromQuery] int? campusId = null,
@@ -55,7 +54,6 @@ namespace CollegeManagement.API.Controllers.V1
         /// Supports code (e.g., EMPLOYEE_ID) or slug (e.g., employee-id, admission-no, certificate-number, receipt-no).
         /// </summary>
         [HttpGet("{seriesCode}")]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(NumberSeriesResponseDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetByCode(

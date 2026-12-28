@@ -3130,8 +3130,10 @@ namespace CollegeManagement.API.Services.Implementations
 
         public async Task<(byte[] Bytes, string ContentType, string FileName)> GenerateOfferLetterPdfAsync(int id)
         {
-            var profile = await GetStaffProfileFullAsync(id);
             var staff = await _staffRepository.GetByIdAsync(id);
+            if (staff == null) throw new NotFoundException($"Staff #{id} not found.");
+            await EnsureStaffBelongsToCallerCollegeAsync(staff);
+            var profile = await GetStaffProfileFullAsync(id);
 
             // 1. Check if permanent file already exists on server disk
             string? existingPath = staff?.OfferLetterPath;
@@ -4997,8 +4999,10 @@ namespace CollegeManagement.API.Services.Implementations
             try
             {
                 var callerCollegeId = ResolveCallerCollegeId();
+                if (!callerCollegeId.HasValue || callerCollegeId.Value <= 0)
+                    return new OfferLetterWorkflowConfigDto();
                 var template = await _context.Templates.AsNoTracking()
-                    .FirstOrDefaultAsync(t => t.TemplateCode == "OFFER_LETTER_AUTOMATION_CONFIG" && (!callerCollegeId.HasValue || t.CollegeId == callerCollegeId.Value));
+                    .FirstOrDefaultAsync(t => t.TemplateCode == "OFFER_LETTER_AUTOMATION_CONFIG" && t.CollegeId == callerCollegeId.Value);
                 if (template != null && !string.IsNullOrWhiteSpace(template.ContentBody))
                 {
                     var config = JsonSerializer.Deserialize<OfferLetterWorkflowConfigDto>(template.ContentBody, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
@@ -5130,10 +5134,21 @@ namespace CollegeManagement.API.Services.Implementations
             }).ToList();
         }
 
+        private async Task EnsureStaffBelongsToCallerCollegeAsync(Staff staff)
+        {
+            var callerCollegeId = ResolveCallerCollegeId();
+            if (!callerCollegeId.HasValue || callerCollegeId.Value <= 0) return;
+            var ownsCampus = await _context.Campuses.AsNoTracking()
+                .AnyAsync(c => c.CampusId == staff.CampusId && c.CollegeId == callerCollegeId.Value);
+            if (!ownsCampus)
+                throw new NotFoundException($"Staff #{staff.Id} not found.");
+        }
+
         public async Task<StaffResponseDto> VerifyStaffOnboardingAsync(int staffId, VerifyStaffOnboardingDto dto, int adminUserId)
         {
             var staff = await _staffRepository.GetByIdAsync(staffId);
             if (staff == null) throw new NotFoundException($"Staff #{staffId} not found.");
+            await EnsureStaffBelongsToCallerCollegeAsync(staff);
 
             staff.ProfileStatus = "UnderVerification";
             if (!string.IsNullOrWhiteSpace(dto?.VerificationNotes))
@@ -5155,6 +5170,7 @@ namespace CollegeManagement.API.Services.Implementations
         {
             var staff = await _staffRepository.GetByIdAsync(staffId);
             if (staff == null) throw new NotFoundException($"Staff #{staffId} not found.");
+            await EnsureStaffBelongsToCallerCollegeAsync(staff);
 
             bool alreadyIssued = HasOfferLetterBeenIssued(staff);
             if (!string.Equals(staff.ProfileStatus, "Approved", StringComparison.OrdinalIgnoreCase))
@@ -5259,6 +5275,7 @@ namespace CollegeManagement.API.Services.Implementations
 
             var staff = await _staffRepository.GetByIdAsync(staffId);
             if (staff == null) throw new NotFoundException($"Staff #{staffId} not found.");
+            await EnsureStaffBelongsToCallerCollegeAsync(staff);
 
             string reason = dto.RejectionReason.Trim();
             string scenario = dto.Scenario?.Trim() ?? "Correction";

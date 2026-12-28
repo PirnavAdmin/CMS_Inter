@@ -146,9 +146,10 @@ public class ReportsController : ControllerBase
     {
         filter = PrepareFilter(filter);
         var data = await _reportService.AdmissionsAsync(filter, ct);
-        var approved = data.Count(x => x.IsApproved || string.Equals(x.Status, "Approved", StringComparison.OrdinalIgnoreCase));
         var rejected = data.Count(x => x.IsRejected || string.Equals(x.Status, "Rejected", StringComparison.OrdinalIgnoreCase));
-        var pending = data.Count(x => (!x.IsApproved && !x.IsRejected) || string.Equals(x.Status, "Pending", StringComparison.OrdinalIgnoreCase));
+        var approved = data.Count(x => !(x.IsRejected || string.Equals(x.Status, "Rejected", StringComparison.OrdinalIgnoreCase))
+            && (x.IsApproved || string.Equals(x.Status, "Approved", StringComparison.OrdinalIgnoreCase)));
+        var pending = data.Count - approved - rejected;
 
         return Ok(new
         {
@@ -192,7 +193,9 @@ public class ReportsController : ControllerBase
     {
         filter = PrepareFilter(filter);
         var data = await _reportService.FacultyAttendanceAsync(filter, ct);
-        var avgPct = data.Any() ? Math.Round(data.Average(x => (double)x.AttendancePercentage), 2) : 0;
+        var totalDays = data.Sum(x => x.TotalDays);
+        var totalPresentOrLate = data.Sum(x => x.Present + x.Late);
+        var avgPct = totalDays > 0 ? Math.Round((double)totalPresentOrLate * 100.0 / totalDays, 2) : 0;
         return Ok(new
         {
             totalFaculty = data.Count,

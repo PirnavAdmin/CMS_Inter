@@ -80,7 +80,6 @@ namespace CollegeManagement.API.Controllers.V1
         /// Fetch a single template by its identifier.
         /// </summary>
         [HttpGet("{id:int}")]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(TemplateResponseDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetById(int id, [FromQuery] int? campusId = null, CancellationToken ct = default)
@@ -99,7 +98,6 @@ namespace CollegeManagement.API.Controllers.V1
         /// Fetch a single template by its unique code (e.g. BONAFIDE_CERT, TRANSFER_CERT).
         /// </summary>
         [HttpGet("by-code/{templateCode}")]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(TemplateResponseDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetByCode(string templateCode, [FromQuery] int? campusId = null, CancellationToken ct = default)

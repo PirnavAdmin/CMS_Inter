@@ -770,6 +770,7 @@ public class CertificateRepository : ICertificateRepository
         {
             var parameters = new DynamicParameters();
             parameters.Add("p_CampusId", campusId, DbType.Int32);
+            parameters.Add("p_CollegeId", ResolveCollegeId(), DbType.Int32);
 
             var stats = await connection.QueryFirstOrDefaultAsync<CertificateWorkflowStatsDto>(new CommandDefinition(
                 "sp_GetCertificateWorkflowStats",
@@ -803,6 +804,7 @@ public class CertificateRepository : ICertificateRepository
             parameters.Add("p_CampusId", campusId, DbType.Int32);
             parameters.Add("p_BoardId", boardId, DbType.Int32);
             parameters.Add("p_AcademicYearId", academicYearId, DbType.Int32);
+            parameters.Add("p_CollegeId", ResolveCollegeId(), DbType.Int32);
 
             var list = await connection.QueryAsync<StudentCertificateDropdownDto>(new CommandDefinition(
                 "sp_GetStudentsForCertificateDropdown",
@@ -840,6 +842,7 @@ public class CertificateRepository : ICertificateRepository
         parameters.Add("p_Remarks", request.Remarks?.Trim(), DbType.String);
         parameters.Add("p_CertificateNo", request.CertificateNo?.Trim(), DbType.String);
         parameters.Add("p_CampusId", request.CampusId, DbType.Int32);
+        parameters.Add("p_CollegeId", ResolveCollegeId(), DbType.Int32);
 
         try
         {
@@ -850,6 +853,11 @@ public class CertificateRepository : ICertificateRepository
                 cancellationToken: ct));
 
             return row == null ? null : MapDynamicToDto(row);
+        }
+        catch (MySqlConnector.MySqlException ex) when (ex.SqlState == "45000")
+        {
+            _logger.LogWarning("[CertificateRepository.GenerateAsync] Validation failed for {AdmissionNo}: {Message}", request.AdmissionNo, ex.Message);
+            throw new InvalidOperationException(ex.Message, ex);
         }
         catch (Exception ex)
         {
@@ -1034,6 +1042,7 @@ public class CertificateRepository : ICertificateRepository
         var parameters = new DynamicParameters();
         parameters.Add("p_ReviewedBy", reviewedBy.Trim(), DbType.String);
         parameters.Add("p_CampusId", campusId, DbType.Int32);
+        parameters.Add("p_CollegeId", ResolveCollegeId(), DbType.Int32);
 
         try
         {
@@ -1063,6 +1072,7 @@ public class CertificateRepository : ICertificateRepository
         var parameters = new DynamicParameters();
         parameters.Add("p_ApprovedBy", approvedBy.Trim(), DbType.String);
         parameters.Add("p_CampusId", campusId, DbType.Int32);
+        parameters.Add("p_CollegeId", ResolveCollegeId(), DbType.Int32);
 
         try
         {
@@ -1092,6 +1102,7 @@ public class CertificateRepository : ICertificateRepository
         var parameters = new DynamicParameters();
         parameters.Add("p_IssuedBy", issuedBy.Trim(), DbType.String);
         parameters.Add("p_CampusId", campusId, DbType.Int32);
+        parameters.Add("p_CollegeId", ResolveCollegeId(), DbType.Int32);
 
         try
         {
@@ -1256,7 +1267,8 @@ public class CertificateRepository : ICertificateRepository
                 CertificateType = request.CertificateType,
                 Purpose = request.Purpose,
                 RequestDate = request.RequestDate ?? DateTime.UtcNow,
-                Remarks = request.Remarks
+                Remarks = request.Remarks,
+                CampusId = request.CampusId
             };
 
             try
@@ -1303,6 +1315,7 @@ public class CertificateRepository : ICertificateRepository
         parameters.Add("p_SectionId", sectionId, DbType.Int32);
         parameters.Add("p_Search", search?.Trim(), DbType.String);
         parameters.Add("p_CampusId", campusId, DbType.Int32);
+        parameters.Add("p_CollegeId", ResolveCollegeId(), DbType.Int32);
 
         try
         {
@@ -1455,6 +1468,10 @@ public class CertificateRepository : ICertificateRepository
         if (dict.ContainsKey("DateOfBirth") && dict["DateOfBirth"] is DateTime d1) dob = d1;
         else if (dict.ContainsKey("S_DateOfBirth") && dict["S_DateOfBirth"] is DateTime d2) dob = d2;
 
+        int? collegeId = null;
+        if (dict.ContainsKey("CollegeId") && dict["CollegeId"] != null)
+            collegeId = Convert.ToInt32(dict["CollegeId"]);
+
         int? campusId = null;
         if (dict.ContainsKey("CampusId") && dict["CampusId"] != null)
             campusId = Convert.ToInt32(dict["CampusId"]);
@@ -1532,6 +1549,7 @@ public class CertificateRepository : ICertificateRepository
             Section = section,
             BoardName = boardName,
             DateOfBirth = dob,
+            CollegeId = collegeId,
             CampusId = campusId,
             CampusName = campusName,
             FeeClearanceStatus = feeClearanceStatus,

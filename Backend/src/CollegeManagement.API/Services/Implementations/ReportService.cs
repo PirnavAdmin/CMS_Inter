@@ -52,10 +52,9 @@ public class ReportService : IReportService
 
     private async Task<List<int>?> ResolveAggregateCampusesAsync(ReportFilterDto f)
     {
-        if (!f.AllCampuses || f.CampusId is > 0 || !f.CollegeId.HasValue || _tenantSecurityService == null)
+        if (f.CampusId is > 0 || !f.CollegeId.HasValue || _tenantSecurityService == null)
             return null;
-        var owned = await _tenantSecurityService.GetCampusesForCollegeAsync(f.CollegeId.Value);
-        return owned.Count > 0 ? owned : null;
+        return await _tenantSecurityService.GetCampusesForCollegeAsync(f.CollegeId.Value);
     }
 
     private async Task<IReadOnlyList<T>> ForEachCampusAsync<T>(
@@ -129,6 +128,8 @@ public class ReportService : IReportService
             var campuses = await ResolveAggregateCampusesAsync(f);
             if (campuses == null)
                 return await _repo.GetDashboardAsync(M(f), ct);
+            if (campuses.Count == 0)
+                return new DashboardReportDto();
 
             var parts = new List<DashboardReportDto>(campuses.Count);
             foreach (var cid in campuses)
@@ -138,14 +139,24 @@ public class ReportService : IReportService
 
             if (parts.Count == 1) return parts[0];
 
-            var attNonZero = parts.Where(p => p.Attendance > 0).ToList();
+            var attParts = parts.Where(p => p.Attendance > 0).ToList();
+            var attWeightSum = attParts.Sum(p => p.StudentStrength);
+            var weightedAttendance = attWeightSum > 0
+                ? Math.Round(attParts.Sum(p => p.Attendance * p.StudentStrength) / attWeightSum, 2)
+                : (attParts.Count > 0 ? Math.Round(attParts.Average(p => p.Attendance), 2) : 0m);
+
             var staffAttNonZero = parts.Where(p => p.StaffAttendance > 0).ToList();
-            var passNonZero = parts.Where(p => p.ResultsPublished > 0).ToList();
+
+            var passParts = parts.Where(p => p.ResultsPublished > 0).ToList();
+            var passWeightSum = passParts.Sum(p => p.ResultsPublished);
+            var weightedPass = passWeightSum > 0
+                ? Math.Round(passParts.Sum(p => p.PassPercentage * p.ResultsPublished) / passWeightSum, 2)
+                : 0m;
 
             return new DashboardReportDto
             {
                 Admissions = parts.Sum(p => p.Admissions),
-                Attendance = attNonZero.Count > 0 ? Math.Round(attNonZero.Average(p => p.Attendance), 2) : 0m,
+                Attendance = weightedAttendance,
                 StaffAttendance = staffAttNonZero.Count > 0 ? Math.Round(staffAttNonZero.Average(p => p.StaffAttendance), 2) : 0m,
                 FeeCollection = parts.Sum(p => p.FeeCollection),
                 DueFees = parts.Sum(p => p.DueFees),
@@ -153,7 +164,7 @@ public class ReportService : IReportService
                 ResultsPublished = parts.Sum(p => p.ResultsPublished),
                 FacultyWorkload = parts.Sum(p => p.FacultyWorkload),
                 StudentStrength = parts.Sum(p => p.StudentStrength),
-                PassPercentage = passNonZero.Count > 0 ? Math.Round(passNonZero.Average(p => p.PassPercentage), 2) : 0m,
+                PassPercentage = weightedPass,
                 ToppersIdentified = parts.Sum(p => p.ToppersIdentified),
                 AttendanceEligibleCount = parts.Sum(p => p.AttendanceEligibleCount),
                 AttendanceCondonationCount = parts.Sum(p => p.AttendanceCondonationCount),
@@ -212,13 +223,23 @@ public class ReportService : IReportService
     {
         var raw = await ForEachCampusAsync("GroupsAsync", f, m => _repo.GetGroupsAsync(m, ct));
         if (!f.AllCampuses || f.CampusId is > 0 || raw.Count <= 1) return raw;
-        return raw.GroupBy(g => g.GroupId).Select(g => new GroupWiseReportDto
+        return raw.GroupBy(g => g.GroupId).Select(g =>
         {
-            GroupId = g.Key,
-            GroupName = g.First().GroupName,
-            StudentCount = g.Sum(x => x.StudentCount),
-            AveragePercentage = g.Any(x => x.AveragePercentage > 0) ? Math.Round(g.Where(x => x.AveragePercentage > 0).Average(x => x.AveragePercentage), 2) : 0m,
-            PassPercentage = g.Any(x => x.PassPercentage > 0) ? Math.Round(g.Where(x => x.PassPercentage > 0).Average(x => x.PassPercentage), 2) : 0m,
+            var totalStudents = g.Sum(x => x.StudentCount);
+            var avgWeight = g.Where(x => x.AveragePercentage > 0).Sum(x => x.StudentCount);
+            var passWeight = g.Where(x => x.PassPercentage > 0).Sum(x => x.StudentCount);
+            return new GroupWiseReportDto
+            {
+                GroupId = g.Key,
+                GroupName = g.First().GroupName,
+                StudentCount = totalStudents,
+                AveragePercentage = avgWeight > 0
+                    ? Math.Round(g.Where(x => x.AveragePercentage > 0).Sum(x => x.AveragePercentage * x.StudentCount) / avgWeight, 2)
+                    : (g.Any(x => x.AveragePercentage > 0) ? Math.Round(g.Where(x => x.AveragePercentage > 0).Average(x => x.AveragePercentage), 2) : 0m),
+                PassPercentage = passWeight > 0
+                    ? Math.Round(g.Where(x => x.PassPercentage > 0).Sum(x => x.PassPercentage * x.StudentCount) / passWeight, 2)
+                    : (g.Any(x => x.PassPercentage > 0) ? Math.Round(g.Where(x => x.PassPercentage > 0).Average(x => x.PassPercentage), 2) : 0m),
+            };
         }).OrderBy(x => x.GroupName).ToList();
     }
 

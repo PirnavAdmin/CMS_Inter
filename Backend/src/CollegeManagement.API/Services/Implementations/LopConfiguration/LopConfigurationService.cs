@@ -89,9 +89,9 @@ namespace CollegeManagement.API.Services.Implementations.LopConfiguration
             return await _repository.SavePolicyAsync(request, updatedByUserId, ct, collegeId);
         }
 
-        public async Task<bool> DeletePolicyOverrideAsync(int policyId, CancellationToken ct = default)
+        public async Task<bool> DeletePolicyOverrideAsync(int policyId, CancellationToken ct = default, int? collegeId = null)
         {
-            return await _repository.DeletePolicyOverrideAsync(policyId, ct);
+            return await _repository.DeletePolicyOverrideAsync(policyId, ct, collegeId);
         }
 
         public async Task<LopRecordsResponseDto> GetRecordsWithKpisAsync(string? month = null, string? searchTerm = null, int? campusId = null, string? source = null, CancellationToken ct = default, int? collegeId = null, int? boardId = null, int? academicYearId = null)
@@ -114,9 +114,9 @@ namespace CollegeManagement.API.Services.Implementations.LopConfiguration
             };
         }
 
-        public async Task<LopStaffRecordDto?> GetRecordByIdAsync(int id, CancellationToken ct = default)
+        public async Task<LopStaffRecordDto?> GetRecordByIdAsync(int id, CancellationToken ct = default, int? collegeId = null)
         {
-            return await _repository.GetStaffRecordByIdAsync(id, ct);
+            return await _repository.GetStaffRecordByIdAsync(id, ct, collegeId);
         }
 
         public async Task<LopKpisDto> GetKpisAsync(string? month = null, int? campusId = null, CancellationToken ct = default, int? collegeId = null, int? boardId = null, int? academicYearId = null)
@@ -176,10 +176,10 @@ namespace CollegeManagement.API.Services.Implementations.LopConfiguration
             return record;
         }
 
-        public async Task<bool> UpdateRecordAsync(int id, UpdateLopStaffRecordRequest request, int? userId = null, CancellationToken ct = default)
+        public async Task<bool> UpdateRecordAsync(int id, UpdateLopStaffRecordRequest request, int? userId = null, CancellationToken ct = default, int? collegeId = null)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
-            var existing = await _repository.GetStaffRecordByIdAsync(id, ct);
+            var existing = await _repository.GetStaffRecordByIdAsync(id, ct, collegeId);
             if (existing == null) throw new KeyNotFoundException($"Staff LOP record with ID {id} not found.");
 
             var basis = NormalizeBasis(request.Basis);
@@ -208,9 +208,11 @@ namespace CollegeManagement.API.Services.Implementations.LopConfiguration
                 ct);
         }
 
-        public async Task<bool> UpdateRecordStatusAsync(int id, UpdateLopRecordStatusRequest request, int? userId = null, CancellationToken ct = default)
+        public async Task<bool> UpdateRecordStatusAsync(int id, UpdateLopRecordStatusRequest request, int? userId = null, CancellationToken ct = default, int? collegeId = null)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
+            var existing = await _repository.GetStaffRecordByIdAsync(id, ct, collegeId);
+            if (existing == null) return false;
             var normalized = string.Equals(request.Status, "Waived", StringComparison.OrdinalIgnoreCase) ? "Waived"
                 : string.Equals(request.Status, "Applied", StringComparison.OrdinalIgnoreCase) ? "Applied"
                 : "Active";
@@ -218,8 +220,10 @@ namespace CollegeManagement.API.Services.Implementations.LopConfiguration
             return await _repository.UpdateStaffRecordStatusAsync(id, normalized, request.Reason, userId, ct);
         }
 
-        public async Task<bool> DeleteRecordAsync(int id, int? userId = null, CancellationToken ct = default)
+        public async Task<bool> DeleteRecordAsync(int id, int? userId = null, CancellationToken ct = default, int? collegeId = null)
         {
+            var existing = await _repository.GetStaffRecordByIdAsync(id, ct, collegeId);
+            if (existing == null) return false;
             return await _repository.DeleteStaffRecordAsync(id, userId, ct);
         }
 

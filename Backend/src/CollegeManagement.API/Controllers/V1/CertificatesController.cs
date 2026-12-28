@@ -78,6 +78,18 @@ public class CertificatesController : ControllerBase
         return User.Identity?.Name ?? User.FindFirst(System.Security.Claims.ClaimTypes.Name)?.Value ?? User.FindFirst("name")?.Value ?? fallback ?? "Admin";
     }
 
+    private async Task<CertificateResponseDto?> GetAuthorizedCertificateAsync(int id, CancellationToken ct)
+    {
+        var cert = await _service.GetByIdAsync(id, ct);
+        if (cert == null) return null;
+
+        var userCollegeId = GetCollegeIdFromUser();
+        if (userCollegeId.HasValue && cert.CollegeId.HasValue && cert.CollegeId.Value > 0 && cert.CollegeId.Value != userCollegeId.Value)
+            return null;
+
+        return cert;
+    }
+
     // =========================================================
     // 0.1. GET ACTIVE CERTIFICATE TEMPLATES
     // GET /api/v1/certificates/active-templates
@@ -208,7 +220,7 @@ public class CertificatesController : ControllerBase
     {
         if (id <= 0) return BadRequest(new { message = "Invalid certificate ID" });
 
-        var result = await _service.GetByIdAsync(id, ct);
+        var result = await GetAuthorizedCertificateAsync(id, ct);
         if (result == null) return NotFound(new { message = "Certificate not found" });
 
         return Ok(result);
@@ -226,6 +238,9 @@ public class CertificatesController : ControllerBase
     public async Task<IActionResult> GetPreview(int id, CancellationToken ct = default)
     {
         if (id <= 0) return BadRequest(new { message = "Invalid certificate ID" });
+
+        var authorized = await GetAuthorizedCertificateAsync(id, ct);
+        if (authorized == null) return NotFound(new { message = "Certificate not found" });
 
         var result = await _service.GetPreviewAsync(id, ct);
         if (result == null) return NotFound(new { message = "Certificate not found" });
@@ -257,6 +272,7 @@ public class CertificatesController : ControllerBase
 
         try
         {
+            request.CampusId ??= GetCampusIdFromRequest(null);
             var result = await _service.GenerateAsync(request, ct);
             if (result == null)
                 return BadRequest(new { message = $"Unable to generate {request.CertificateType} certificate for AdmissionNo '{request.AdmissionNo}'." });
@@ -341,6 +357,7 @@ public class CertificatesController : ControllerBase
 
         try
         {
+            request.CampusId ??= GetCampusIdFromRequest(null);
             var result = await _service.GenerateAsync(request, ct);
             if (result == null)
                 return BadRequest(new { message = $"Unable to request {request.CertificateType} certificate for AdmissionNo '{request.AdmissionNo}'." });
@@ -381,6 +398,9 @@ public class CertificatesController : ControllerBase
     {
         if (id <= 0) return BadRequest(new { message = "Invalid certificate ID" });
 
+        var authorized = await GetAuthorizedCertificateAsync(id, ct);
+        if (authorized == null) return NotFound(new { message = "Certificate not found" });
+
         var userName = GetCurrentUserName("Admin");
         var success = await _service.MoveStatusAsync(id, "Reviewed", userName, ct);
         if (!success) return NotFound(new { message = "Certificate not found" });
@@ -401,6 +421,9 @@ public class CertificatesController : ControllerBase
     public async Task<IActionResult> GenerateFromRequest(int id, CancellationToken ct = default)
     {
         if (id <= 0) return BadRequest(new { message = "Invalid certificate ID" });
+
+        var authorized = await GetAuthorizedCertificateAsync(id, ct);
+        if (authorized == null) return NotFound(new { message = "Certificate not found" });
 
         var userName = GetCurrentUserName("Admin");
         var success = await _service.MoveStatusAsync(id, "Generated", userName, ct);
@@ -433,6 +456,9 @@ public class CertificatesController : ControllerBase
     public async Task<IActionResult> Approve(int id, CancellationToken ct = default)
     {
         if (id <= 0) return BadRequest(new { message = "Invalid certificate ID" });
+
+        var authorized = await GetAuthorizedCertificateAsync(id, ct);
+        if (authorized == null) return NotFound(new { message = "Certificate not found" });
 
         var userName = GetCurrentUserName("Principal");
         var success = await _service.MoveStatusAsync(id, "Approved", userName, ct);
@@ -481,6 +507,9 @@ public class CertificatesController : ControllerBase
     public async Task<IActionResult> Issue(int id, [FromQuery] string? issuedBy = null, CancellationToken ct = default)
     {
         if (id <= 0) return BadRequest(new { message = "Invalid certificate ID" });
+
+        var authorized = await GetAuthorizedCertificateAsync(id, ct);
+        if (authorized == null) return NotFound(new { message = "Certificate not found" });
 
         var issuer = issuedBy ?? GetCurrentUserName("Principal");
         try
@@ -605,6 +634,7 @@ public class CertificatesController : ControllerBase
 
         try
         {
+            request.CampusId ??= GetCampusIdFromRequest(null);
             var results = await _service.BulkGenerateAsync(request, ct);
             return Ok(results);
         }
@@ -647,6 +677,9 @@ public class CertificatesController : ControllerBase
     {
         if (id <= 0) return BadRequest(new { message = "Invalid certificate ID" });
 
+        var authorized = await GetAuthorizedCertificateAsync(id, ct);
+        if (authorized == null) return NotFound(new { message = "Certificate not found" });
+
         var success = await _service.CancelAsync(id, ct);
         if (!success) return NotFound(new { message = "Certificate not found" });
 
@@ -666,6 +699,9 @@ public class CertificatesController : ControllerBase
     public async Task<IActionResult> Delete(int id, CancellationToken ct = default)
     {
         if (id <= 0) return BadRequest(new { message = "Invalid certificate ID" });
+
+        var authorized = await GetAuthorizedCertificateAsync(id, ct);
+        if (authorized == null) return NotFound(new { message = "Certificate not found" });
 
         var success = await _service.DeleteAsync(id, ct);
         if (!success) return NotFound(new { message = "Certificate not found" });
@@ -691,6 +727,9 @@ public class CertificatesController : ControllerBase
         if (id <= 0) return BadRequest(new { message = "Invalid certificate ID" });
         if (request == null) return BadRequest(new { message = "Request body is required" });
 
+        var authorized = await GetAuthorizedCertificateAsync(id, ct);
+        if (authorized == null) return NotFound(new { message = "Certificate not found" });
+
         var success = await _service.UpdateFeeClearanceAsync(id, request, ct);
         if (!success) return NotFound(new { message = "Certificate not found or fee clearance could not be updated." });
 
@@ -709,6 +748,9 @@ public class CertificatesController : ControllerBase
     {
         if (id <= 0) return BadRequest(new { message = "Invalid certificate ID" });
         if (request == null) return BadRequest(new { message = "Request body is required" });
+
+        var authorized = await GetAuthorizedCertificateAsync(id, ct);
+        if (authorized == null) return NotFound(new { message = "Certificate not found" });
 
         var success = await _service.GrantFeeExemptionAsync(id, request, ct);
         if (!success) return NotFound(new { message = "Certificate not found or fee exemption could not be recorded." });
@@ -765,6 +807,10 @@ public class CertificatesController : ControllerBase
         var result = await _service.VerifyAsync(certificateNo, ct);
         if (result == null) return NotFound(new { message = "Certificate not found or cancelled" });
 
+        var userCollegeId = GetCollegeIdFromUser();
+        if (userCollegeId.HasValue && result.CollegeId.HasValue && result.CollegeId.Value > 0 && result.CollegeId.Value != userCollegeId.Value)
+            return NotFound(new { message = "Certificate not found or cancelled" });
+
         return Ok(result);
     }
 
@@ -776,6 +822,9 @@ public class CertificatesController : ControllerBase
     public async Task<IActionResult> Download(int id, CancellationToken ct = default)
     {
         if (id <= 0) return BadRequest(new { message = "Invalid certificate ID" });
+
+        var authorized = await GetAuthorizedCertificateAsync(id, ct);
+        if (authorized == null) return NotFound(new { message = $"Certificate #{id} not found." });
 
         try
         {
@@ -800,6 +849,9 @@ public class CertificatesController : ControllerBase
     public async Task<IActionResult> PreviewFile(int id, CancellationToken ct = default)
     {
         if (id <= 0) return BadRequest(new { message = "Invalid certificate ID" });
+
+        var authorized = await GetAuthorizedCertificateAsync(id, ct);
+        if (authorized == null) return NotFound(new { message = $"Certificate #{id} not found." });
 
         try
         {

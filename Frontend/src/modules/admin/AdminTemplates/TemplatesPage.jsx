@@ -104,19 +104,19 @@ export const DEMO_STUDENT = {
   student_name: "Rahul Kumar",
   admission_no: "ADM-2026-0017",
   roll_no: "2601518",
-  father_name: "Suresh Kumar",
-  mother_name: "Anita Devi",
-  academic_year: "2026-2027",
+  father_name: "Parent / Guardian",
+  mother_name: "Parent / Guardian",
+  academic_year: "",
   academic_level: "I / II Year",
   group_name: "MPC",
   section: "A",
-  board_name: "Board of Intermediate Education, Andhra Pradesh (BIEAP)",
+  board_name: "",
   course_name: "Intermediate (MPC)",
   certificate_number: "BC/2026/001",
   issue_date: getPresentDateFormatted(),
-  place: "Vijayawada",
+  place: "Campus",
   purpose: "Higher Education",
-  principal_name: "Dr. S. K. Rao",
+  principal_name: "Principal",
   study_from: "June 2025",
   study_to: "May 2027",
   conduct_rating: "Good",
@@ -842,7 +842,7 @@ export default function TemplatesPage() {
           setCategoriesList(combinedCats);
         }
       } catch (catErr) {
-        console.warn("GET /api/v1/settings/templates/categories offline/fallback:", catErr);
+        notify(catErr?.response?.data?.message || "Failed to load template categories.", "error");
       }
 
       const res = await templateApi.getTemplates({ pageSize: 100, campusId: activeCampusId });
@@ -1776,12 +1776,8 @@ function CertificateEditorScreen({ template, branding, onSave, onResetDefault, o
           return;
         }
       } catch (err) {
-        console.warn("Server logo upload fallback:", err);
+        notify(err?.response?.data?.message || err?.message || "Failed to upload template logo to server.", "error");
       }
-      if (customLogoUrl && customLogoUrl.startsWith("blob:")) URL.revokeObjectURL(customLogoUrl);
-      const url = URL.createObjectURL(file);
-      setCustomLogoUrl(url);
-      notify("Logo loaded for preview.");
     }
   };
 

@@ -21,6 +21,8 @@ public class BulkGenerateCertificateRequestDto
 
     [MaxLength(500)]
     public string? Remarks { get; set; }
+
+    public int? CampusId { get; set; }
 }
 
 public class BulkEligibleStudentDto
