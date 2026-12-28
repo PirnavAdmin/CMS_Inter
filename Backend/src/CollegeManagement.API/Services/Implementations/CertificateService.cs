@@ -67,14 +67,6 @@ public class CertificateService : ICertificateService
                     groups.Add($"College_{collegeId.Value}_Role_{role}");
                 }
             }
-            else if (!campusId.HasValue || campusId.Value <= 0)
-            {
-                // Fallback only to College_1 certificate handler topics when campus/college wasn't supplied (never Super Admin or Faculty)
-                foreach (var role in handlerRoles)
-                {
-                    groups.Add($"College_1_Role_{role}");
-                }
-            }
 
             if (includeStudents && studentId.HasValue && studentId.Value > 0)
             {

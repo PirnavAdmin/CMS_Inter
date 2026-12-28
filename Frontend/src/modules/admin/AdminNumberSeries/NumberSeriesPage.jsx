@@ -33,8 +33,6 @@ import * as numberSeriesApi from "@/api/numberSeriesApi.js";
 import { useCampusContext } from "@/context/CampusContext.jsx";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import {
-  readNumberSeriesSettings,
-  writeNumberSeriesSettings,
   readConfigHistory,
   appendConfigHistory,
   buildNumberFromFormat,
@@ -42,7 +40,6 @@ import {
   validateNumberSeries,
   normalizeNumberSeriesItem,
   isSeriesRemoved,
-  MOCK_GENERATED_HISTORY,
   autoGenerateRollNoPrefix,
 } from "@/data/numberSeriesData.js";
 import "./NumberSeriesPage.css";
@@ -82,9 +79,7 @@ export default function NumberSeriesPage({ mode = "dashboard" }) {
     !campusLoading && !boardsLoading && !academicYearsLoading && activeCampusId && isAcademicYearSyncedToCampus
   );
 
-  const [seriesList, setSeriesList] = useState(() =>
-    readNumberSeriesSettings().filter((s) => !isSeriesRemoved(s)).map(normalizeNumberSeriesItem)
-  );
+  const [seriesList, setSeriesList] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
@@ -100,16 +95,11 @@ export default function NumberSeriesPage({ mode = "dashboard" }) {
   const [prefixOverrides, setPrefixOverrides] = useState({});
 
   const forceSyncLocal = useCallback(() => {
-    setSeriesList(readNumberSeriesSettings(activeCampusId).filter((s) => !isSeriesRemoved(s)).map(normalizeNumberSeriesItem));
+    // No-op: always fetch live from server
   }, []);
 
   const fetchSeries = useCallback(async () => {
     setLoading(true);
-    let data = readNumberSeriesSettings(activeCampusId).filter((s) => !isSeriesRemoved(s)).map(normalizeNumberSeriesItem);
-    
-    // Instantly render local offline data so the screen isn't blank while the API is loading
-    setSeriesList(data);
-    
     try {
       const boardCodeOrId = selectedBoard?.code || selectedBoard?.boardCode || selectedBoard?.name || activeBoardId;
       const yearNameOrId = selectedAcademicYear?.name || selectedAcademicYear?.code || activeAYId;
@@ -120,63 +110,32 @@ export default function NumberSeriesPage({ mode = "dashboard" }) {
         false, // includeSubCounters
         selectedCampus?.campusCode || selectedCampus?.code || ""
       );
-      
-      const subCounters = Array.isArray(serverData) 
-        ? serverData.filter(s => s.seriesCode?.startsWith("ROLL_NO|")) 
-        : serverData?.items?.filter(s => s.seriesCode?.startsWith("ROLL_NO|")) || [];
-        
-      setGroupCounters(subCounters.map(s => ({
-        groupCode: s.seriesCode.split('|').pop(),
+
+      const subCounters = Array.isArray(serverData)
+        ? serverData.filter((s) => s.seriesCode?.startsWith("ROLL_NO|"))
+        : serverData?.items?.filter((s) => s.seriesCode?.startsWith("ROLL_NO|")) || [];
+
+      setGroupCounters(subCounters.map((s) => ({
+        groupCode: s.seriesCode.split("|").pop(),
         prefix: s.prefix,
         currentSequence: s.currentSequence,
-        nextPreview: s.livePreview || (s.prefix + (s.currentSequence + 1))
+        nextPreview: s.livePreview || (s.prefix + (s.currentSequence + 1)),
       })));
-      
+
       const items = Array.isArray(serverData) ? serverData : serverData?.items || serverData?.data || [];
       if (Array.isArray(items) && items.length > 0) {
         const normalized = items.filter((s) => !isSeriesRemoved(s)).map(normalizeNumberSeriesItem);
-        const localList = readNumberSeriesSettings(activeCampusId).filter((s) => !isSeriesRemoved(s)).map(normalizeNumberSeriesItem);
-        const map = new Map();
-        localList.forEach((s) => {
-          map.set(s.id, s);
-          if (s.seriesCode) map.set(s.seriesCode, s);
-          if (s.slug) map.set(s.slug, s);
-          if (s.key) map.set(s.key, s);
-        });
-        normalized.forEach((s) => {
-          const existing = map.get(s.id) || map.get(s.seriesCode) || map.get(s.slug);
-          const mergedItem = existing ? { ...existing, ...s } : { ...s };
-          
-          // Preserve description from fixed local config if backend doesn't provide one
-          if (!s.description && existing && existing.description) {
-            mergedItem.description = existing.description;
-          }
-          
-          map.set(s.id, mergedItem);
-          if (s.seriesCode) map.set(s.seriesCode, mergedItem);
-          if (s.slug) map.set(s.slug, mergedItem);
-        });
-        const mergedValues = Array.from(new Set(map.values())).filter((s) => !isSeriesRemoved(s));
-        
-        // Final deduplication by seriesCode to prevent duplicate cards
         const uniqueMerged = [];
         const seenCodes = new Set();
-        // Hide legacy redundant cards that bleed from the DB.
-        const hiddenCodes = ['EMPLOYEE_ID', 'STUDENT_ID', 'SECTION_NAME', 'CERTIFICATE_NO', 'CERTIFICATE_NUMBER'];
+        const hiddenCodes = ["EMPLOYEE_ID", "STUDENT_ID", "SECTION_NAME", "CERTIFICATE_NO", "CERTIFICATE_NUMBER"];
 
-        for (const item of mergedValues) {
+        for (const item of normalized) {
           const rawCode = item.seriesCode || item.slug || item.id || "";
-          let code = rawCode.toUpperCase().replace(/-/g, '_');
-          
-          if (code === 'STUDENT_ROLL_NO') code = 'ROLL_NO';
-          
-          // Also hide any extra variant like 'STUDENT_ROLL_NO_1' from local storage cache
-          if (code.includes('STUDENT_ROLL_NO_')) continue;
-          
-          // Explicitly catch the exact buggy duplicate names left in old local storage
+          let code = rawCode.toUpperCase().replace(/-/g, "_");
+          if (code === "STUDENT_ROLL_NO") code = "ROLL_NO";
+          if (code.includes("STUDENT_ROLL_NO_")) continue;
           const nameCheck = String(item.name || item.seriesName || "").trim();
           if (nameCheck === "Student Roll" || nameCheck === "Student Roll No") continue;
-          
           if (hiddenCodes.includes(code)) continue;
 
           if (!seenCodes.has(code)) {
@@ -184,16 +143,16 @@ export default function NumberSeriesPage({ mode = "dashboard" }) {
             uniqueMerged.push(item);
           }
         }
-        const merged = uniqueMerged;
-        data = merged;
-        writeNumberSeriesSettings(merged, activeCampusId);
+        setSeriesList(uniqueMerged);
+      } else {
+        setSeriesList([]);
       }
     } catch (err) {
-      console.warn("GET /api/v1/settings/number-series fallback:", err?.message || err);
+      setSeriesList([]);
+      setToast({ message: err?.response?.data?.message || err?.message || "Failed to load number series configurations.", type: "error" });
     } finally {
       setLoading(false);
     }
-    setSeriesList(data);
   }, [activeCampusId, activeBoardId, activeAYId, selectedBoard, selectedAcademicYear, selectedCampus?.campusCode]);
 
   useEffect(() => {
@@ -220,7 +179,6 @@ export default function NumberSeriesPage({ mode = "dashboard" }) {
 
   const updateSeriesList = (newList) => {
     setSeriesList(newList);
-    writeNumberSeriesSettings(newList, activeCampusId);
   };
 
   const handleSaveConfig = async (updatedSeries) => {
@@ -472,39 +430,6 @@ function NumberSeriesDashboardView({ seriesList, loading, onRefresh, forceSyncLo
     setSavingCustom(true);
     
     // Optimistically push to offline data here to make it instantly available
-    const tempConfig = {
-      ...data,
-      currentSequence: 0,
-      totalGenerated: 0
-    };
-    
-    // If the user previously deleted a card with this exact ID, un-delete it so it can be recreated
-    try {
-      const key = String(data.seriesCode || data.id).toLowerCase().replace(/_/g, '-');
-      const existingRaw = localStorage.getItem('NumberSeries_Deleted');
-      if (existingRaw) {
-        let arr = JSON.parse(existingRaw);
-        if (Array.isArray(arr)) {
-          arr = arr.filter(k => k !== key);
-          localStorage.setItem('NumberSeries_Deleted', JSON.stringify(arr));
-        }
-      }
-    } catch {
-      // Continue with the API save when the local deleted-series cache is unavailable.
-    }
-    // Read, append, and save to local storage instantly
-    try {
-      const raw = localStorage.getItem('NumberSeries_Config') || sessionStorage.getItem('NumberSeries_Config');
-      let parsed = [];
-      if (raw) parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        parsed.push(tempConfig);
-        localStorage.setItem('NumberSeries_Config', JSON.stringify(parsed));
-      }
-    } catch {
-      // Local caching is optional; persist the configuration through the API below.
-    }
-
     try {
       await numberSeriesApi.updateNumberSeries(data.seriesCode, {
         prefix: data.prefix,
@@ -516,13 +441,10 @@ function NumberSeriesDashboardView({ seriesList, loading, onRefresh, forceSyncLo
         seriesName: data.seriesName,
       }, selectedCampusId);
       setShowAddModal(false);
-      if (forceSyncLocal) forceSyncLocal();
-      else onRefresh();
+      onRefresh();
       setToast({ message: "Custom series created successfully!", type: "success" });
-    } catch {
-      if (forceSyncLocal) forceSyncLocal();
-      else onRefresh();
-      setToast({ message: "Custom series created successfully (saved locally).", type: "success" });
+    } catch (err) {
+      setToast({ message: err?.response?.data?.message || err?.message || "Failed to create custom series.", type: "error" });
     } finally {
       setSavingCustom(false);
     }
@@ -722,9 +644,7 @@ function NumberSeriesDetailView({ series, onPreviewModal, toast, setToast, avail
 
   const currentSeries = liveSeries || series;
 
-  const historyList = useMemo(() => {
-    return MOCK_GENERATED_HISTORY[currentSeries.id] || [];
-  }, [currentSeries.id]);
+  const historyList = useMemo(() => [], []);
 
   // Filter history rows by search query
   const filteredHistory = useMemo(() => {

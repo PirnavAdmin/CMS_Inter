@@ -61,12 +61,17 @@ namespace CollegeManagement.API.Repositories.Implementations
                 if (cid.HasValue && cid.Value > 0) return cid.Value;
             }
 
+            if (_httpContextAccessor?.HttpContext?.User?.Identity?.IsAuthenticated == true)
+            {
+                return 0;
+            }
+
             var firstTenantCollege = await conn.QueryFirstOrDefaultAsync<int?>(
                 "SELECT `CollegeId` FROM `Colleges` WHERE `IsDeleted` = 0 ORDER BY `CollegeId` ASC LIMIT 1;",
                 transaction: _context.Database.CurrentTransaction?.GetDbTransaction());
             if (firstTenantCollege.HasValue && firstTenantCollege.Value > 0) return firstTenantCollege.Value;
 
-            return 1;
+            return 0;
         }
 
         private async Task<DbConnection> GetOpenConnectionAsync()

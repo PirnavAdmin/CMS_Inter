@@ -53,7 +53,7 @@ public class ReportRepository : IReportRepository
     private static (DateTime? From, DateTime? To) NormalizeDateRange(DateTime? from, DateTime? to)
     {
         DateTime? nFrom = from.HasValue ? from.Value.Date : null;
-        DateTime? nTo = to.HasValue ? to.Value.Date.AddDays(1).AddTicks(-1) : null;
+        DateTime? nTo = to.HasValue ? to.Value.Date.AddDays(1).AddSeconds(-1) : null;
         return (nFrom, nTo);
     }
 

@@ -85,7 +85,8 @@ namespace CollegeManagement.API.Controllers.V1
             try
             {
                 var collegeId = GetCollegeIdFromUser();
-                var policy = await _service.GetPolicyAsync(campusId, staffType, ct, collegeId);
+                var resolvedCampusId = campusId == 0 ? null : ResolveCampusId(campusId);
+                var policy = await _service.GetPolicyAsync(resolvedCampusId, staffType, ct, collegeId);
                 return Ok(new { success = true, data = policy, isConfigured = policy != null });
             }
             catch (Exception ex)
@@ -162,7 +163,8 @@ namespace CollegeManagement.API.Controllers.V1
         {
             try
             {
-                var deleted = await _service.DeletePolicyOverrideAsync(policyId, ct);
+                var collegeId = GetCollegeIdFromUser();
+                var deleted = await _service.DeletePolicyOverrideAsync(policyId, ct, collegeId);
                 if (!deleted)
                 {
                     return BadRequest(new { success = false, message = "Global default policy cannot be deleted, or override was not found." });
@@ -324,7 +326,8 @@ namespace CollegeManagement.API.Controllers.V1
         {
             try
             {
-                var record = await _service.GetRecordByIdAsync(id, ct);
+                var collegeId = GetCollegeIdFromUser();
+                var record = await _service.GetRecordByIdAsync(id, ct, collegeId);
                 if (record == null)
                 {
                     return NotFound(new { success = false, message = $"LOP record with ID {id} not found." });
@@ -388,7 +391,8 @@ namespace CollegeManagement.API.Controllers.V1
                 }
 
                 var userId = GetCurrentUserId();
-                var updated = await _service.UpdateRecordAsync(id, request, userId, ct);
+                var collegeId = GetCollegeIdFromUser();
+                var updated = await _service.UpdateRecordAsync(id, request, userId, ct, collegeId);
 
                 if (!updated)
                 {
@@ -421,7 +425,8 @@ namespace CollegeManagement.API.Controllers.V1
             try
             {
                 var userId = GetCurrentUserId();
-                var updated = await _service.UpdateRecordStatusAsync(id, request, userId, ct);
+                var collegeId = GetCollegeIdFromUser();
+                var updated = await _service.UpdateRecordStatusAsync(id, request, userId, ct, collegeId);
                 if (!updated)
                 {
                     return NotFound(new { success = false, message = $"Staff LOP record with ID {id} not found." });
@@ -444,7 +449,8 @@ namespace CollegeManagement.API.Controllers.V1
             try
             {
                 var userId = GetCurrentUserId();
-                var deleted = await _service.DeleteRecordAsync(id, userId, ct);
+                var collegeId = GetCollegeIdFromUser();
+                var deleted = await _service.DeleteRecordAsync(id, userId, ct, collegeId);
 
                 if (!deleted)
                 {

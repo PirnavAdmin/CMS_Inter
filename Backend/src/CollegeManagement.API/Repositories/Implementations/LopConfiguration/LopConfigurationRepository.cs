@@ -222,13 +222,13 @@ namespace CollegeManagement.API.Repositories.Implementations.LopConfiguration
             }
         }
 
-        public async Task<bool> DeletePolicyOverrideAsync(int policyId, CancellationToken ct = default)
+        public async Task<bool> DeletePolicyOverrideAsync(int policyId, CancellationToken ct = default, int? collegeId = null)
         {
             var conn = await GetOpenConnectionAsync(ct);
             var affected = await conn.ExecuteScalarAsync<int>(
                 new CommandDefinition(
                     "sp_LopPolicy_DeleteOverride",
-                    new { p_PolicyId = policyId },
+                    new { p_PolicyId = policyId, p_CollegeId = collegeId },
                     commandType: CommandType.StoredProcedure,
                     cancellationToken: ct));
             return affected > 0;
@@ -264,7 +264,7 @@ namespace CollegeManagement.API.Repositories.Implementations.LopConfiguration
             }
         }
 
-        public async Task<LopStaffRecordDto?> GetStaffRecordByIdAsync(int id, CancellationToken ct = default)
+        public async Task<LopStaffRecordDto?> GetStaffRecordByIdAsync(int id, CancellationToken ct = default, int? collegeId = null)
         {
             try
             {
@@ -272,7 +272,7 @@ namespace CollegeManagement.API.Repositories.Implementations.LopConfiguration
                 return await conn.QueryFirstOrDefaultAsync<LopStaffRecordDto>(
                     new CommandDefinition(
                         "sp_LopStaffRecord_GetById",
-                        new { p_Id = id },
+                        new { p_Id = id, p_CollegeId = collegeId },
                         commandType: CommandType.StoredProcedure,
                         cancellationToken: ct));
             }

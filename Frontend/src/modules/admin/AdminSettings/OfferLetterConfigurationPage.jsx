@@ -42,7 +42,6 @@ import { getAuthUser } from "@/modules/auth/authStorage.js";
 import apiClient from "@/api/axios.js";
 import templateApi from "@/api/templateApi.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
-import { readNumberSeriesSettings } from "@/data/numberSeriesData.js";
 import { getNumberSeriesList } from "@/api/numberSeriesApi.js";
 import { resolvePdfCollegeBranding, renderJsPdfBrandingHeader } from "@/utils/pdfBranding.js";
 import PdfBrandingHeader from "@/components/common/PdfBrandingHeader.jsx";
@@ -456,7 +455,7 @@ export default function OfferLetterConfigurationPage() {
   const activeCandidate = useMemo(() => {
     const campusName = selectedCampus?.campusName || selectedCampus?.name || "Main Campus (HQ)";
     const campusCode = selectedCampus?.campusCode || selectedCampus?.code || "PC";
-    const boardName = selectedBoard?.name || selectedBoard?.boardName || "Board of Intermediate Education, Andhra Pradesh (BIEAP)";
+    const boardName = selectedBoard?.name || selectedBoard?.boardName || "";
     const now = new Date();
     const dateStr = now.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 
@@ -607,18 +606,6 @@ export default function OfferLetterConfigurationPage() {
 
   const offerLetterSeriesConfig = useMemo(() => {
     if (liveSeriesConfig) return liveSeriesConfig;
-    const campusId = selectedCampusId ?? selectedCampus?.campusId ?? selectedCampus?.id;
-    try {
-      const allSeries = readNumberSeriesSettings(campusId);
-      const found = allSeries.find(
-        (s) =>
-          s.seriesCode === "OFFER_LETTER_NO" ||
-          s.id === "offer-letter-no" ||
-          s.key === "offer-letter-no" ||
-          String(s.name || "").toLowerCase().includes("offer letter")
-      );
-      if (found) return found;
-    } catch {}
     return {
       seriesCode: "OFFER_LETTER_NO",
       name: "Staff Offer Letter Number",
@@ -626,7 +613,7 @@ export default function OfferLetterConfigurationPage() {
       prefix: "OL",
       numberLength: 4,
     };
-  }, [liveSeriesConfig, selectedCampusId, selectedCampus]);
+  }, [liveSeriesConfig]);
 
   // Format preview (replacing {PREFIX}, {CAMPUS}, {YEAR}, and preserving/expanding {SEQ})
   const offerLetterFormatPreview = useMemo(() => {

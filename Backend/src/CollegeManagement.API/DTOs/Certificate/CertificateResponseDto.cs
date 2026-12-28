@@ -73,6 +73,7 @@ public class CertificateResponseDto
     public string? Signature { get; set; }
 
     public bool IsActive { get; set; } = true;
+    public int? CollegeId { get; set; }
     public int? CampusId { get; set; }
     public string? CampusName { get; set; }
     public string? FeeClearanceStatus { get; set; } = "Pending Clearance";
