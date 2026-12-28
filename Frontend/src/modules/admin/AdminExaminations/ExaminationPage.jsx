@@ -1801,11 +1801,20 @@ function validateScheduleEntry(
   const eMin = parseTimeToMinutes(entry.endTime);
   if (!entry.startTime || !entry.endTime || eMin <= sMin)
     messages.push("End time must be later than start time.");
-  if (!(Number(entry.totalMarks) > 0)) messages.push("Total Marks must be a positive number.");
-  if (isCombined && (!(Number(entry.passPercentage) > 0) || Number(entry.passPercentage) > 100))
-    messages.push("Pass Percentage must be between 1 and 100.");
-  if (!isCombined && (!(Number(entry.passingMarks) >= 0) || Number(entry.passingMarks) > Number(entry.totalMarks)))
-    messages.push("Passing Marks must be between 0 and Total Marks.");
+  const totalMarksNum = Number(entry.totalMarks);
+  if (!(totalMarksNum > 0)) messages.push("Total Marks must be a positive number.");
+  const minPassMarks = totalMarksNum > 0 ? Math.ceil(totalMarksNum * 0.35) : 35;
+  if (isCombined) {
+    const pct = Number(entry.passPercentage);
+    if (!Number.isFinite(pct) || pct < 35 || pct > 100) {
+      messages.push("Pass Percentage must be between 35% and 100% (minimum 35% per board guidelines).");
+    }
+  } else {
+    const passMarks = Number(entry.passingMarks);
+    if (!Number.isFinite(passMarks) || passMarks < minPassMarks || passMarks > totalMarksNum) {
+      messages.push(`Passing Marks must be at least ${minPassMarks} (35% of Total Marks) and at most ${totalMarksNum}.`);
+    }
+  }
 
   const effectiveAssignments = ensureArray(entry.hallAssignments);
   messages.push(...validateHallAssignments(effectiveAssignments, exam, schedules, entry, editingId, entry.groupId, isFinalizing, roomsList, facultyList, subjectsList, programsList, studentsList));
@@ -10013,8 +10022,8 @@ function ScheduleSection({
             startTime: entry.startTime,
             endTime: entry.endTime,
             totalMarks: sch.totalMarks !== undefined && sch.totalMarks !== "" ? String(sch.totalMarks) : (exam.totalMarks ? String(exam.totalMarks) : "100"),
-            passingMarks: sch.passingMarks !== undefined && sch.passingMarks !== "" ? String(sch.passingMarks) : (sch.passPercentage || "28"),
-            passPercentage: sch.passPercentage !== undefined && sch.passPercentage !== "" ? String(sch.passPercentage) : (sch.passingMarks || "28"),
+            passingMarks: sch.passingMarks !== undefined && sch.passingMarks !== "" ? String(sch.passingMarks) : (sch.passPercentage || "35"),
+            passPercentage: sch.passPercentage !== undefined && sch.passPercentage !== "" ? String(sch.passPercentage) : (sch.passingMarks || "35"),
             candidateCount: enrichedAssignments.reduce((sum, a) => sum + (Number(a.candidateCount) || 0), 0),
             hallAssignments: enrichedAssignments,
             roomId: validFirstRoom,
@@ -10455,13 +10464,13 @@ function ScheduleSection({
                   <Field
                     label={isCombined ? "Pass Percentage (%) *" : "Passing Marks *"}
                     type="number"
-                    placeholder="e.g. 28"
-                    min={1}
-                    max={100}
+                    placeholder="e.g. 35"
+                    min={isCombined ? 35 : Math.ceil((Number(sch.totalMarks) || 100) * 0.35)}
+                    max={isCombined ? 100 : (Number(sch.totalMarks) || 100)}
                     value={
                       isCombined
-                        ? (sch.passPercentage !== undefined && sch.passPercentage !== null ? sch.passPercentage : (sch.passingMarks !== undefined && sch.passingMarks !== null ? sch.passingMarks : "28"))
-                        : (sch.passingMarks !== undefined && sch.passingMarks !== null ? sch.passingMarks : (sch.passPercentage !== undefined && sch.passPercentage !== null ? sch.passPercentage : "28"))
+                        ? (sch.passPercentage !== undefined && sch.passPercentage !== null ? sch.passPercentage : (sch.passingMarks !== undefined && sch.passingMarks !== null ? sch.passingMarks : "35"))
+                        : (sch.passingMarks !== undefined && sch.passingMarks !== null ? sch.passingMarks : (sch.passPercentage !== undefined && sch.passPercentage !== null ? sch.passPercentage : "35"))
                     }
                     onChange={(v) => {
                       setSch((x) => ({

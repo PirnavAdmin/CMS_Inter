@@ -497,6 +497,8 @@ export default function DashboardPage() {
         ...(campusId ? { campusId } : {}),
         ...(boardId ? { boardId } : {}),
         ...(academicYearId ? { academicYearId } : {}),
+        isAllocated: true,
+        isActive: true,
         pageNumber: 1,
         pageSize: 1,
       };
@@ -531,7 +533,7 @@ export default function DashboardPage() {
         if (groupsRes.status === "fulfilled") {
           const rawGroups = unwrap(groupsRes.value?.data);
           const gList = Array.isArray(rawGroups) ? rawGroups : (rawGroups?.items || rawGroups?.$values || rawGroups?.data || []);
-          if (Array.isArray(gList) && gList.length > 0) {
+          if (Array.isArray(gList)) {
             const activeGroups = gList.filter((g) => g.isActive !== false && g.status !== "Inactive");
             liveGroupCount = activeGroups.length;
           }
@@ -541,7 +543,7 @@ export default function DashboardPage() {
         if (sectionsRes.status === "fulfilled") {
           const rawSections = unwrap(sectionsRes.value?.data);
           const sList = Array.isArray(rawSections) ? rawSections : (rawSections?.items || rawSections?.$values || rawSections?.data || []);
-          if (Array.isArray(sList) && sList.length > 0) {
+          if (Array.isArray(sList)) {
             const activeSections = sList.filter((s) => s.isActive !== false && s.status !== "Inactive");
             liveSectionCount = activeSections.length;
           }
@@ -549,7 +551,10 @@ export default function DashboardPage() {
 
         const teachingCount = summaryData.teachingStaff ?? summaryData.teachingStaffCount ?? 0;
         const nonTeachingCount = summaryData.nonTeachingStaff ?? summaryData.nonTeachingStaffCount ?? 0;
-        const totalStudents = liveStudentCount !== undefined ? liveStudentCount : (summaryData.totalStudents ?? summaryData.studentCount ?? 0);
+        const summaryStudentCount = summaryData.totalStudents ?? summaryData.studentCount;
+        const totalStudents = summaryStudentCount !== undefined && summaryStudentCount !== null
+          ? Number(summaryStudentCount)
+          : (liveStudentCount ?? 0);
         const totalGroups = liveGroupCount !== undefined ? liveGroupCount : (summaryData.totalGroups ?? summaryData.groupCount ?? 0);
         const totalSections = liveSectionCount !== undefined ? liveSectionCount : (summaryData.totalSections ?? summaryData.sectionCount ?? 0);
 
@@ -603,6 +608,9 @@ export default function DashboardPage() {
         if (admissionsRes.status === "fulfilled") {
           const rawAdm = unwrap(admissionsRes.value?.data);
           allAdmissions = (Array.isArray(rawAdm) ? rawAdm : (rawAdm?.items || rawAdm?.$values || [])).filter((adm) => {
+            if (adm.isActive === false || adm.isDeleted === true) return false;
+            const admStatus = String(adm.status ?? adm.Status ?? "").trim().toLowerCase();
+            if (admStatus === "inactive" || admStatus === "cancelled" || admStatus === "rejected" || admStatus === "deleted") return false;
             if (campusId && Number(adm.campusId ?? adm.CampusId) !== campusId) return false;
             if (boardId && Number(adm.boardId ?? adm.BoardId) !== boardId) return false;
             if (academicYearId && Number(adm.academicYearId ?? adm.AcademicYearId) !== academicYearId) return false;
@@ -707,8 +715,10 @@ export default function DashboardPage() {
         ...(campusId ? { campusId } : {}),
         ...(boardId ? { boardId } : {}),
         ...(academicYearId ? { academicYearId } : {}),
+        isAllocated: true,
+        isActive: true,
         pageNumber: 1,
-        pageSize: 200,
+        pageSize: 1000,
       };
 
       const [groupDistRes, masterGroupsRes, studentsRes] = await Promise.allSettled([
@@ -738,7 +748,7 @@ export default function DashboardPage() {
           studentsList = Array.isArray(rawStudents) ? rawStudents : (rawStudents?.items || rawStudents?.$values || rawStudents?.data || []);
         }
 
-        // 3. Aggregate live student counts, boys, and girls by Group
+        // 3. Aggregate live student counts, boys, and girls by Group (admitted + allocated section + admissionNo)
         const studentCountsByGroup = new Map();
         let totalLiveStudents = 0;
         let totalLiveBoys = 0;
@@ -746,6 +756,14 @@ export default function DashboardPage() {
 
         if (Array.isArray(studentsList) && studentsList.length > 0) {
           studentsList.forEach((st) => {
+            if (st.isActive === false || st.isDeleted === true) return;
+            const stStatus = String(st.status ?? st.Status ?? "").trim().toLowerCase();
+            if (stStatus === "inactive" || stStatus === "deleted") return;
+            const secId = Number(st.sectionId ?? st.SectionId ?? 0);
+            const secName = String(st.sectionName ?? st.SectionName ?? "").trim();
+            const admNo = String(st.admissionNo ?? st.AdmissionNo ?? st.admissionNumber ?? st.AdmissionNumber ?? "").trim();
+            if ((secId <= 0 && !secName) || !admNo || admNo === "-" || admNo === "—") return;
+
             const gId = st.groupId ?? st.GroupId;
             const gName = String(st.groupName ?? st.GroupName ?? st.groupCode ?? st.GroupCode ?? "").trim();
             const gender = String(st.gender ?? st.Gender ?? "").toLowerCase().trim();
@@ -757,8 +775,8 @@ export default function DashboardPage() {
             if (isGirl) totalLiveGirls++;
 
             const keys = [];
-            if (gId != null && gId !== "") keys.push(String(gId));
-            if (gName) keys.push(gName.toUpperCase());
+            if (gId != null && gId !== "") keys.push(`id:${String(gId)}`);
+            if (gName) keys.push(`name:${gName.toUpperCase()}`);
 
             keys.forEach((key) => {
               if (!studentCountsByGroup.has(key)) {
@@ -772,22 +790,26 @@ export default function DashboardPage() {
           });
         }
 
-        // 4. Construct unified group items representing ALL active groups from Database & Group Management
+        // 4. Construct unified group items keyed by GroupId so duplicate group names (e.g. MPC-1 & MPC-2) never collide
         const groupMap = new Map();
+        const makeGroupKey = (id, code, name) =>
+          id != null && id !== "" ? `id:${String(id)}` : `code:${String(code || name).toUpperCase()}`;
 
-        // Authoritative seed: Backend Items (from Groups & Students join for this Board and Campus)
         rawBackendItems.forEach((item) => {
           const id = item.groupId || item.id;
           const name = String(item.groupName || item.name || item.groupCode || item.code || "Group").trim();
           const code = String(item.groupCode || item.code || name).trim();
-          const key = name.toUpperCase();
+          const mapKey = makeGroupKey(id, code, name);
 
-          const liveStats = studentCountsByGroup.get(String(id)) || studentCountsByGroup.get(key) || studentCountsByGroup.get(code.toUpperCase());
+          const liveStats = (id != null && id !== "" ? studentCountsByGroup.get(`id:${String(id)}`) : null)
+            || (rawBackendItems.filter((x) => String(x.groupName || x.name || "").trim().toUpperCase() === name.toUpperCase()).length === 1
+              ? studentCountsByGroup.get(`name:${name.toUpperCase()}`)
+              : null);
           const count = liveStats ? liveStats.count : Number(item.totalStudents ?? item.studentCount ?? item.value ?? item.count ?? 0);
           const boys = liveStats ? liveStats.boys : Number(item.boys ?? item.boysCount ?? 0);
           const girls = liveStats ? liveStats.girls : Number(item.girls ?? item.girlsCount ?? 0);
 
-          groupMap.set(key, {
+          groupMap.set(mapKey, {
             ...item,
             id,
             groupId: id,
@@ -804,16 +826,16 @@ export default function DashboardPage() {
           });
         });
 
-        // Add any additional active master groups from Group Management that were not in backend items
         masterGroups.forEach((mg) => {
           const id = mg.groupId ?? mg.masterGroupId ?? mg.id;
           const name = String(mg.groupName ?? mg.name ?? mg.groupCode ?? mg.code ?? "Group").trim();
           const code = String(mg.groupCode ?? mg.code ?? name).trim();
-          const key = name.toUpperCase();
+          const mapKey = makeGroupKey(id, code, name);
 
-          if (!groupMap.has(key)) {
-            const liveStats = studentCountsByGroup.get(String(id)) || studentCountsByGroup.get(key) || studentCountsByGroup.get(code.toUpperCase()) || { count: 0, boys: 0, girls: 0 };
-            groupMap.set(key, {
+          if (!groupMap.has(mapKey)) {
+            const liveStats = (id != null && id !== "" ? studentCountsByGroup.get(`id:${String(id)}`) : null)
+              || { count: 0, boys: 0, girls: 0 };
+            groupMap.set(mapKey, {
               id,
               groupId: id,
               name,
@@ -831,6 +853,16 @@ export default function DashboardPage() {
         });
 
         const normalizedItems = Array.from(groupMap.values());
+        const nameCounts = new Map();
+        normalizedItems.forEach((g) => {
+          const upper = g.name.toUpperCase();
+          nameCounts.set(upper, (nameCounts.get(upper) || 0) + 1);
+        });
+        normalizedItems.forEach((g) => {
+          if ((nameCounts.get(g.name.toUpperCase()) || 0) > 1 && g.code && g.code.toUpperCase() !== g.name.toUpperCase()) {
+            g.name = g.code;
+          }
+        });
         normalizedItems.sort((a, b) => (b.value - a.value) || a.name.localeCompare(b.name));
 
         const totalEnrolled = totalLiveStudents > 0
@@ -885,6 +917,7 @@ export default function DashboardPage() {
             PageNumber: 1,
             PageSize: 1,
             StaffType: "Teaching",
+            Status: "Active",
             ...(activeBoardCode ? { boardCode: activeBoardCode } : {}),
           },
         }),
@@ -894,6 +927,7 @@ export default function DashboardPage() {
             PageNumber: 1,
             PageSize: 1,
             StaffType: "Non-Teaching",
+            Status: "Active",
             ...(activeBoardCode ? { boardCode: activeBoardCode } : {}),
           },
         }),
@@ -952,10 +986,15 @@ export default function DashboardPage() {
       let attendance = null;
       let lastUpdated = "Today";
 
+      // Execute Student Attendance module endpoint and Dashboard SP endpoint in parallel to avoid sequential delay
+      const [dailyRes, spRes] = await Promise.allSettled([
+        apiClient.get(apiEndpoints.attendance.studentAdminDaily, { params }),
+        apiClient.get(DASHBOARD_API.studentsAttendanceToday, { params: { ...params, viewBy: "Overall" } }),
+      ]);
+
       // 1. Primary: Student Attendance module endpoint (/api/v1/attendance/admin/students)
-      try {
-        const res = await apiClient.get(apiEndpoints.attendance.studentAdminDaily, { params });
-        const raw = unwrap(res.data);
+      if (dailyRes.status === "fulfilled") {
+        const raw = unwrap(dailyRes.value?.data);
         const rows = Array.isArray(raw) ? raw : (raw?.items || raw?.$values || []);
 
         if (Array.isArray(rows) && rows.length > 0) {
@@ -1034,16 +1073,11 @@ export default function DashboardPage() {
             hasMarked: markedCount > 0,
           };
         }
-      } catch (err) {
-        // Fallback to Dashboard SP below
       }
 
       // 2. Fallback: Dashboard SP endpoint (/api/v1/dashboard/students-attendance-today)
-      if (!attendance) {
-        const res = await apiClient.get(DASHBOARD_API.studentsAttendanceToday, {
-          params: { ...params, viewBy: "Overall" },
-        });
-        const att = unwrap(res.data) || {};
+      if (!attendance && spRes.status === "fulfilled") {
+        const att = unwrap(spRes.value?.data) || {};
         const total = att.totalStudents ?? att.total ?? att.totalCount ?? 0;
         const present = att.present ?? att.presentCount ?? 0;
         const absent = att.absent ?? att.absentCount ?? 0;
@@ -1249,7 +1283,16 @@ export default function DashboardPage() {
         try {
           const res = await apiClient.get(apiEndpoints.holidays.list, { params: { ...params, pageSize: 20, status: "Active" } });
           const raw = unwrap(res.data);
-          holidays = Array.isArray(raw) ? raw : (raw?.items || raw?.$values || raw?.holidays || []);
+          const allHolidays = Array.isArray(raw) ? raw : (raw?.items || raw?.$values || raw?.holidays || []);
+          holidays = allHolidays.filter((h) => {
+            if (h.isActive === false || h.isDeleted === true) return false;
+            const hStatus = String(h.status ?? h.Status ?? "Active").trim().toLowerCase();
+            if (hStatus === "inactive" || hStatus === "deleted") return false;
+            const hCampus = h.campusId ?? h.CampusId;
+            if (campusId && hCampus && Number(hCampus) !== Number(campusId)) return false;
+            const endKey = String(h.endDate || h.EndDate || h.startDate || h.StartDate || "").split("T")[0];
+            return !endKey || endKey >= todayDate;
+          });
         } catch {
           // ignore
         }
@@ -1288,7 +1331,20 @@ export default function DashboardPage() {
         try {
           const res = await apiClient.get(apiEndpoints.examinations.list, { params });
           const raw = unwrap(res.data);
-          exams = Array.isArray(raw) ? raw : (raw?.items || raw?.$values || raw?.examinations || []);
+          const allExams = Array.isArray(raw) ? raw : (raw?.items || raw?.$values || raw?.examinations || []);
+          exams = allExams.filter((ex) => {
+            if (ex.isActive === false || ex.isDeleted === true) return false;
+            const exStatus = String(ex.status ?? ex.Status ?? "").trim().toLowerCase();
+            if (exStatus === "inactive" || exStatus === "completed" || exStatus === "cancelled" || exStatus === "deleted") return false;
+            const exCampus = ex.campusId ?? ex.CampusId;
+            if (campusId && exCampus && Number(exCampus) !== Number(campusId)) return false;
+            const exBoard = ex.boardId ?? ex.BoardId;
+            if (boardId && exBoard && Number(exBoard) !== Number(boardId)) return false;
+            const exAy = ex.academicYearId ?? ex.AcademicYearId;
+            if (academicYearId && exAy && Number(exAy) !== Number(academicYearId)) return false;
+            const endKey = String(ex.endDate || ex.EndDate || ex.date || ex.Date || ex.startDate || ex.StartDate || "").split("T")[0];
+            return !endKey || endKey >= todayDate;
+          });
         } catch {
           // ignore
         }
@@ -1684,7 +1740,7 @@ export default function DashboardPage() {
   // Default Admission Overview scroll position to the latest 5 months (ending at present month)
   useEffect(() => {
     const el = overviewContainerRef.current;
-    if (!el || !overviewChartData || overviewChartData.length <= 5) return;
+    if (overviewState.loading || !el || !overviewChartData || overviewChartData.length <= 5) return;
     const rafId = requestAnimationFrame(() => {
       if (overviewContainerRef.current) {
         overviewContainerRef.current.scrollLeft = Math.max(
@@ -1694,7 +1750,7 @@ export default function DashboardPage() {
       }
     });
     return () => cancelAnimationFrame(rafId);
-  }, [overviewChartData]);
+  }, [overviewChartData, overviewState.loading, overviewWidth]);
 
   // Dynamic Y-Axis scale calculation based on student admission numbers
   const { yMax, yTicks } = useMemo(() => {
@@ -2112,7 +2168,10 @@ export default function DashboardPage() {
         {/* Unified 2x3 Grid for all 6 Analytics Cards: Strictly Equal Size across all cards */}
         <div className="dashboard-cards-grid" aria-label="Dashboard Analytics">
           {/* Card 1: Admission Overview */}
-          <article className="dashboard-card dashboard-students-overview-card">
+          <article
+            className="dashboard-card dashboard-students-overview-card dashboard-card-navigable"
+            onClick={(e) => { if (!e.target.closest("a, button, .dashboard-chart-scroll-area")) navigate("/admin-dashboard/admission"); }}
+          >
             <CardHeader title="Admission Overview" />
             {overviewState.loading ? (
               <LoadingState label="Loading overview..." />
@@ -2165,7 +2224,7 @@ export default function DashboardPage() {
                       }}
                     >
                       <ResponsiveContainer width="100%" height="100%">
-                        <AreaChart data={overviewChartData} margin={{ top: 10, right: 12, left: 0, bottom: 2 }}>
+                        <AreaChart data={overviewChartData} margin={{ top: 10, right: 16, left: 10, bottom: 2 }}>
                           <defs>
                             <linearGradient id="admissionGradient" x1="0" y1="0" x2="0" y2="1">
                               <stop offset="0%" stopColor="var(--cms-primary, #22a447)" stopOpacity={0.35} />
@@ -2177,11 +2236,11 @@ export default function DashboardPage() {
                             dataKey="period"
                             tickLine={false}
                             axisLine={{ stroke: "var(--cms-border, #cbd5e1)", strokeWidth: 1 }}
-                            height={20}
+                            height={22}
                             tick={{ fontSize: 10, fontWeight: 700, fill: "var(--cms-text, #334155)", dy: 2 }}
                             interval={overviewChartData.length > 5 ? 0 : overviewXAxisInterval}
                             minTickGap={10}
-                            padding={{ left: 16, right: 16 }}
+                            padding={{ left: 28, right: 20 }}
                           />
                           <YAxis hide domain={[0, yMax]} ticks={yTicks} />
                           <Tooltip formatter={(val) => [formatNumber(val), "Students Admitted"]} />
@@ -2231,7 +2290,10 @@ export default function DashboardPage() {
           </article>
 
           {/* Card 2: Students by Group */}
-          <article className="dashboard-card dashboard-group-card">
+          <article
+            className="dashboard-card dashboard-group-card dashboard-card-navigable"
+            onClick={(e) => { if (!e.target.closest("a, button, .dashboard-chart-scroll-area")) navigate("/admin-dashboard/courses"); }}
+          >
             <CardHeader title="Students by Group" />
             {groupState.loading ? (
               <LoadingState label="Loading groups..." />
@@ -2339,7 +2401,10 @@ export default function DashboardPage() {
           </article>
 
           {/* Card 3: Students Attendance Overview (Today) */}
-          <article className="dashboard-card dashboard-attendance-today-card">
+          <article
+            className="dashboard-card dashboard-attendance-today-card dashboard-card-navigable"
+            onClick={(e) => { if (!e.target.closest("a, button")) navigate("/admin-dashboard/attendance/student"); }}
+          >
             <CardHeader title="Students Attendance Overview (Today)" />
 
             {studentAttState.loading ? (
@@ -2457,7 +2522,10 @@ export default function DashboardPage() {
           </article>
 
           {/* Card 4: Staff Attendance Overview (Today) */}
-          <article className="dashboard-card dashboard-staff-attendance-card">
+          <article
+            className="dashboard-card dashboard-staff-attendance-card dashboard-card-navigable"
+            onClick={(e) => { if (!e.target.closest("a, button")) navigate("/admin-dashboard/attendance/staff?tab=staff-attendance"); }}
+          >
             <CardHeader title="Staff Attendance Overview (Today)" />
 
             {staffAttState.loading ? (
@@ -2579,7 +2647,10 @@ export default function DashboardPage() {
           </article>
 
           {/* Card 2: Upcoming Holidays & College Breaks */}
-          <article className="dashboard-card dashboard-holiday-card">
+          <article
+            className="dashboard-card dashboard-holiday-card dashboard-card-navigable"
+            onClick={(e) => { if (!e.target.closest("a, button")) navigate("/admin-dashboard/holidays"); }}
+          >
             <CardHeader
               title={holidaysList.length > 0 ? `Upcoming Holidays (${holidaysList.length})` : "Upcoming Holidays"}
             />
@@ -2628,7 +2699,10 @@ export default function DashboardPage() {
           </article>
 
           {/* Card 3: Upcoming Examinations */}
-          <article className="dashboard-card dashboard-exams-card">
+          <article
+            className="dashboard-card dashboard-exams-card dashboard-card-navigable"
+            onClick={(e) => { if (!e.target.closest("a, button")) navigate("/admin-dashboard/examinations"); }}
+          >
             <CardHeader
               title={examsList.length > 0 ? `Upcoming Examinations (${examsList.length})` : "Upcoming Examinations"}
             />
