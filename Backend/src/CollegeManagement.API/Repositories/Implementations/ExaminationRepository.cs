@@ -575,9 +575,36 @@ namespace CollegeManagement.API.Repositories.Implementations
             return count > 0;
         }
 
-        public async Task<IEnumerable<Models.Timetable.Room>> GetAvailableHallsAsync(DateOnly examDate, TimeOnly startTime, TimeOnly endTime, int? excludeScheduleId = null)
+        private static readonly HashSet<string> NonExamRoomTypes = new(StringComparer.OrdinalIgnoreCase)
         {
-            var rooms = await Connection.QueryAsync<Models.Timetable.Room>(
+            "Laboratory", "Computer Lab", "Library", "Staff Room", "Office", "Store", "Canteen", "Restroom"
+        };
+
+        public static bool IsEligibleExamRoom(Models.Timetable.Room? room, int? campusId = null)
+        {
+            if (room == null) return false;
+            if (!room.IsActive) return false;
+            if (room.Capacity <= 0) return false;
+            if (campusId.HasValue && campusId.Value > 0 && room.CampusId != campusId.Value) return false;
+            var roomType = (room.RoomType ?? string.Empty).Trim();
+            if (!string.IsNullOrEmpty(roomType) && NonExamRoomTypes.Contains(roomType)) return false;
+            return true;
+        }
+
+        public async Task<List<Models.Timetable.Room>> GetRoomsByIdsAsync(IEnumerable<int> roomIds)
+        {
+            var ids = roomIds?.Where(id => id > 0).Distinct().ToList() ?? new List<int>();
+            if (!ids.Any()) return new List<Models.Timetable.Room>();
+
+            var rows = await Connection.QueryAsync<Models.Timetable.Room>(
+                "SELECT RoomId, CampusId, RoomCode, RoomNumber, RoomName, BlockName, Floor, Capacity, RoomType, IsActive FROM Rooms WHERE RoomId IN @Ids;",
+                new { Ids = ids });
+            return rows.ToList();
+        }
+
+        public async Task<IEnumerable<Models.Timetable.Room>> GetAvailableHallsAsync(DateOnly examDate, TimeOnly startTime, TimeOnly endTime, int? excludeScheduleId = null, int? campusId = null)
+        {
+            var rooms = (await Connection.QueryAsync<Models.Timetable.Room>(
                 "sp_GetAvailableHalls",
                 new
                 {
@@ -585,11 +612,31 @@ namespace CollegeManagement.API.Repositories.Implementations
                     p_StartTime = startTime.ToTimeSpan(),
                     p_EndTime = endTime.ToTimeSpan(),
                     p_ExcludeScheduleId = excludeScheduleId ?? 0,
-                    p_CampusId = 0
+                    p_CampusId = campusId ?? 0
                 },
-                commandType: CommandType.StoredProcedure);
+                commandType: CommandType.StoredProcedure)).ToList();
 
-            return rooms;
+            if (!rooms.Any()) return rooms;
+
+            // Enrich with CampusId, RoomType, Capacity, IsActive directly from Rooms so eligibility rules are enforced even if SP omits columns
+            var dbRooms = (await GetRoomsByIdsAsync(rooms.Select(r => r.RoomId))).ToDictionary(r => r.RoomId);
+            var eligible = new List<Models.Timetable.Room>();
+            foreach (var r in rooms)
+            {
+                if (dbRooms.TryGetValue(r.RoomId, out var fullRoom))
+                {
+                    if (IsEligibleExamRoom(fullRoom, campusId))
+                    {
+                        eligible.Add(fullRoom);
+                    }
+                }
+                else if (IsEligibleExamRoom(r, campusId))
+                {
+                    eligible.Add(r);
+                }
+            }
+
+            return eligible;
         }
 
         public async Task<IEnumerable<Models.Faculty.Faculty>> GetAvailableInvigilatorsAsync(DateOnly examDate, TimeOnly startTime, TimeOnly endTime, int? excludeScheduleId = null)
@@ -629,9 +676,9 @@ namespace CollegeManagement.API.Repositories.Implementations
             return count > 0;
         }
 
-        public async Task<IEnumerable<DTOs.Examination.Responses.AvailableHallDto>> GetAvailableHallsFilteredAsync(DateOnly examDate, TimeOnly startTime, TimeOnly endTime, int? requiredCapacity = null, IEnumerable<int>? sectionIds = null, int? excludeScheduleId = null)
+        public async Task<IEnumerable<DTOs.Examination.Responses.AvailableHallDto>> GetAvailableHallsFilteredAsync(DateOnly examDate, TimeOnly startTime, TimeOnly endTime, int? requiredCapacity = null, IEnumerable<int>? sectionIds = null, int? excludeScheduleId = null, int? campusId = null)
         {
-            var rooms = await GetAvailableHallsAsync(examDate, startTime, endTime, excludeScheduleId);
+            var rooms = await GetAvailableHallsAsync(examDate, startTime, endTime, excludeScheduleId, campusId);
 
             var query = rooms.AsEnumerable();
             if (requiredCapacity.HasValue && requiredCapacity.Value > 0)

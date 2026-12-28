@@ -614,10 +614,21 @@ export default function CampusConfigurationPage() {
                         <div className="campus-name-cell">
                           <span className="campus-name-title" title={campusName}>
                             <span className="campus-name-text" title={campusName}>{campusName}</span>
-                            {(campus.isHQ || campus.isDefault) && <span className="campus-active-badge">HQ</span>}
-                            {isSelected && (
-                              <span className="campus-active-badge" style={{ background: "#edf5ea", color: "var(--cms-primary, #5a6e38)", borderColor: "#cce8d1" }}>
-                                Active in Header
+                            {((campus.isHQ || campus.isDefault) || isSelected) && (
+                              <span className="campus-badges-row">
+                                {(campus.isHQ || campus.isDefault) && <span className="campus-active-badge">HQ</span>}
+                                {isSelected && (
+                                  <span
+                                    className="campus-active-badge"
+                                    style={{
+                                      background: "var(--cms-primary-soft, #edf5ea)",
+                                      color: "var(--cms-primary, #5a6e38)",
+                                      borderColor: "var(--cms-primary-border, #cce8d1)",
+                                    }}
+                                  >
+                                    Active in Header
+                                  </span>
+                                )}
                               </span>
                             )}
                           </span>

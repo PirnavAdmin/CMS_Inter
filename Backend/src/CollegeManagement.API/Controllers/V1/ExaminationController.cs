@@ -915,11 +915,12 @@ namespace CollegeManagement.API.Controllers.V1
             [FromQuery] int? requiredCapacity,
             [FromQuery] List<int>? sectionIds,
             [FromQuery] int? excludeScheduleId,
-            [FromQuery] int? examinationId)
+            [FromQuery] int? examinationId,
+            [FromQuery] int? campusId)
         {
             var targetDate = date ?? examDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
             _logger.LogInformation("Fetching available halls for Date: {Date}, Time: {StartTime} - {EndTime}, Capacity: {Cap}", targetDate, startTime, endTime, requiredCapacity);
-            var result = await _examinationService.GetAvailableHallsAsync(targetDate, startTime, endTime, requiredCapacity, sectionIds, excludeScheduleId);
+            var result = await _examinationService.GetAvailableHallsAsync(targetDate, startTime, endTime, requiredCapacity, sectionIds, excludeScheduleId, campusId, examinationId);
             return Ok(result);
         }
 

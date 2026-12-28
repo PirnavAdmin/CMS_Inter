@@ -2048,3 +2048,7 @@
 .dashboard-cards-grid .dashboard-student-chip small {
   font-size: 7.5px !important;
 }
+
+.dashboard-card-navigable {
+  cursor: pointer;
+}

@@ -20,5 +20,7 @@ namespace CollegeManagement.API.DTOs.Examination.Requests
         public bool FinalizeSchedule { get; set; } = false;
         public List<int>? SubjectIds { get; set; }
         public string? PatternName { get; set; }
+        public List<int>? AvailableRoomIds { get; set; }
+        public List<int>? EligibleHallIds { get; set; }
     }
 }
