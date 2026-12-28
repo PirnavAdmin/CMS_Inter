@@ -2338,9 +2338,9 @@ export default function DashboardPage() {
             )}
           </article>
 
-          {/* Card 3: Students Attendance Overview (Today) */}
+          {/* Card 3: Student Attendance Overview (Today) */}
           <article className="dashboard-card dashboard-attendance-today-card">
-            <CardHeader title="Students Attendance Overview (Today)" />
+            <CardHeader title="Student Attendance Overview (Today)" />
 
             {studentAttState.loading ? (
               <LoadingState label="Updating attendance..." />
@@ -2654,7 +2654,18 @@ export default function DashboardPage() {
                       </span>
                       <div className="dashboard-info-content">
                         <div className="dashboard-exam-title-row">
-                          <strong>{item.name}</strong>
+                          <strong>
+                            {String(item.name || "")
+                              .replace(/\b([a-zA-Z]+)\b/g, (word) => {
+                                if (/^[A-Z0-9]{2,}$/.test(word) || /^(BiPC|BIPC|MBiPC|MBIPC)$/i.test(word)) return word;
+                                const lower = word.toLowerCase();
+                                const hasMixedWeirdCase = /[a-z][A-Z]/.test(word) && !/^(BiPC|MBiPC)$/.test(word);
+                                if (hasMixedWeirdCase || word === lower) {
+                                  return lower.charAt(0).toUpperCase() + lower.slice(1);
+                                }
+                                return word;
+                              })}
+                          </strong>
                           <span className={`exam-type-pill pill-${item.tone}`}>{item.typeTag}</span>
                         </div>
                         <small className="dashboard-exam-meta">
