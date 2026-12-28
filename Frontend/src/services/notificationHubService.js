@@ -1,6 +1,6 @@
 import { HttpTransportType, HubConnectionBuilder, LogLevel, HubConnectionState } from "@microsoft/signalr";
 import { getAuthToken } from "@/features/authStorage.js";
-import { clearAuthSession } from "@/modules/auth/authStorage.js";
+import { clearAuthSession, getAuthUser } from "@/modules/auth/authStorage.js";
 import { env } from "@/config/env.js";
 import { applyRemotePreferences } from "@/services/userPreferencesService.js";
 
@@ -274,6 +274,29 @@ class NotificationHubService {
             clearAuthSession();
             if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
               window.location.replace("/login?reason=deactivated");
+            }
+          });
+
+          this.connection.on("CollegeStatusChanged", (payload) => {
+            const isNowActive = payload?.isActive === true || String(payload?.status || "").trim().toLowerCase() === "active";
+            if (isNowActive) return;
+
+            const currentUser = getAuthUser();
+            const roleStr = String(currentUser?.role || "").trim().toLowerCase();
+            if (roleStr === "super admin" || roleStr === "superadmin") return;
+
+            const userCollegeId = Number(currentUser?.collegeId ?? currentUser?.CollegeId ?? 0);
+            const targetCollegeId = Number(payload?.collegeId ?? payload?.CollegeId ?? 0);
+            if (targetCollegeId > 0 && userCollegeId > 0 && userCollegeId !== targetCollegeId) return;
+
+            try {
+              const msg = "Your college account is currently inactive or suspended. Please contact your administrator.";
+              window.sessionStorage.setItem("cms_account_deactivated_msg", msg);
+              window.localStorage.setItem("cms_account_deactivated_msg", msg);
+            } catch {}
+            clearAuthSession();
+            if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+              window.location.replace("/login?reason=college-suspended");
             }
           });
 

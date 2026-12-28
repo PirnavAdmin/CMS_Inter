@@ -296,6 +296,21 @@ namespace CollegeManagement.API.Services.Implementations
                     user.Role = await _userRepository.GetRoleByIdAsync(user.RoleId, connection) ?? null!;
                 }
 
+                // Enforce active college status for non-Super-Admin users
+                bool isSuperAdminLogin = string.Equals(user.Role?.RoleName, "Super Admin", StringComparison.OrdinalIgnoreCase)
+                                      || string.Equals(user.Role?.RoleName, "SuperAdmin", StringComparison.OrdinalIgnoreCase);
+                if (!isSuperAdminLogin && user.CollegeId.HasValue && user.CollegeId.Value > 0 && _tenantCatalogService != null)
+                {
+                    if (!await _tenantCatalogService.IsCollegeActiveAsync(user.CollegeId.Value))
+                    {
+                        return new AuthResult
+                        {
+                            Status = false,
+                            Message = "Your college account is currently inactive or suspended. Please contact your administrator."
+                        };
+                    }
+                }
+
                 // Update LastLogin on successful authentication
                 var now = DateTime.UtcNow;
                 await _userRepository.UpdateLastLoginAsync(user.UserId, now, connection);
@@ -1418,6 +1433,24 @@ namespace CollegeManagement.API.Services.Implementations
                     Status = false,
                     Message = "User account not found or deactivated."
                 };
+            }
+
+            if (user.Role == null && user.RoleId > 0)
+            {
+                user.Role = await _userRepository.GetRoleByIdAsync(user.RoleId, connection) ?? null!;
+            }
+            bool isSuperAdminRefresh = string.Equals(user.Role?.RoleName, "Super Admin", StringComparison.OrdinalIgnoreCase)
+                                    || string.Equals(user.Role?.RoleName, "SuperAdmin", StringComparison.OrdinalIgnoreCase);
+            if (!isSuperAdminRefresh && user.CollegeId.HasValue && user.CollegeId.Value > 0 && _tenantCatalogService != null)
+            {
+                if (!await _tenantCatalogService.IsCollegeActiveAsync(user.CollegeId.Value))
+                {
+                    return new AuthResult
+                    {
+                        Status = false,
+                        Message = "Your college account is currently inactive or suspended."
+                    };
+                }
             }
 
             // Validate domain entity active state

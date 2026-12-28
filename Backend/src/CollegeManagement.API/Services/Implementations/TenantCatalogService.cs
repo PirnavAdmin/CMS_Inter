@@ -1003,11 +1003,58 @@ namespace CollegeManagement.API.Services.Implementations
             if (collegeId.HasValue && collegeId.Value > 0)
             {
                 _cache.Remove($"tenancy:catalog:id:{collegeId.Value}");
+                CollegeManagement.API.Helpers.RbacCacheKeys.InvalidateCollegeActiveStatus(_cache, collegeId.Value);
             }
             if (!string.IsNullOrWhiteSpace(collegeCode))
             {
                 _cache.Remove($"tenancy:catalog:code:{collegeCode.Trim().ToUpperInvariant()}");
             }
+        }
+
+        public async Task<bool> IsCollegeActiveAsync(int collegeId, CancellationToken ct = default)
+        {
+            if (collegeId <= 0) return true;
+
+            var cacheKey = CollegeManagement.API.Helpers.RbacCacheKeys.CollegeActiveStatus(collegeId);
+            if (_cache.TryGetValue(cacheKey, out bool cachedActive))
+            {
+                return cachedActive;
+            }
+
+            if (IsMultiTenancyEnabled)
+            {
+                var tenant = await GetTenantByCollegeIdAsync(collegeId, ct);
+                if (tenant != null)
+                {
+                    _cache.Set(cacheKey, tenant.IsActive, TimeSpan.FromSeconds(60));
+                    return tenant.IsActive;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(DefaultConnectionString))
+            {
+                try
+                {
+                    await using var conn = new MySqlConnection(DefaultConnectionString);
+                    await conn.OpenAsync(ct);
+                    var row = await conn.QueryFirstOrDefaultAsync<(string? Status, bool IsDeleted)>(
+                        "SELECT Status, IsDeleted FROM Colleges WHERE CollegeId = @CollegeId LIMIT 1;",
+                        new { CollegeId = collegeId });
+                    if (row.Status != null || row.IsDeleted)
+                    {
+                        bool isActive = !row.IsDeleted && string.Equals(row.Status?.Trim(), "Active", StringComparison.OrdinalIgnoreCase);
+                        _cache.Set(cacheKey, isActive, TimeSpan.FromSeconds(60));
+                        return isActive;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "Colleges fallback status check skipped for CollegeId {CollegeId}.", collegeId);
+                }
+            }
+
+            _cache.Set(cacheKey, true, TimeSpan.FromSeconds(60));
+            return true;
         }
     }
 }

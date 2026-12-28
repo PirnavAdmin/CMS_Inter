@@ -4,12 +4,15 @@ using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
+using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.SuperAdmin;
 using CollegeManagement.API.Helpers;
+using CollegeManagement.API.Hubs;
 using CollegeManagement.API.Interfaces;
 using CollegeManagement.API.Repositories.Interfaces;
 using CollegeManagement.API.Services.Interfaces;
 using Dapper;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -26,6 +29,7 @@ namespace CollegeManagement.API.Services.Implementations
         private readonly ITenantCatalogService? _tenantCatalog;
         private readonly ITenantProvisioningService? _tenantProvisioning;
         private readonly IMemoryCache? _cache;
+        private readonly IHubContext<NotificationHub>? _hubContext;
 
         public SuperAdminService(
             ISuperAdminRepository repository,
@@ -34,7 +38,8 @@ namespace CollegeManagement.API.Services.Implementations
             IConfiguration? configuration = null,
             ITenantCatalogService? tenantCatalog = null,
             ITenantProvisioningService? tenantProvisioning = null,
-            IMemoryCache? cache = null)
+            IMemoryCache? cache = null,
+            IHubContext<NotificationHub>? hubContext = null)
         {
             _repository = repository;
             _logger = logger;
@@ -43,6 +48,7 @@ namespace CollegeManagement.API.Services.Implementations
             _tenantCatalog = tenantCatalog;
             _tenantProvisioning = tenantProvisioning;
             _cache = cache;
+            _hubContext = hubContext;
         }
 
         private static string GenerateTemporaryPassword()
@@ -332,17 +338,42 @@ namespace CollegeManagement.API.Services.Implementations
         public async Task<bool> UpdateCollegeStatusAsync(int collegeId, string status, string currentUserName)
         {
             var updated = await _repository.UpdateCollegeStatusAsync(collegeId, status);
-            if (updated && _tenantCatalog != null && _tenantCatalog.IsMultiTenancyEnabled)
+            if (!updated) return false;
+
+            bool isActive = string.Equals(status?.Trim(), "Active", StringComparison.OrdinalIgnoreCase);
+
+            // Immediately evict college active status & campus caches across single-DB and multi-DB modes
+            RbacCacheKeys.InvalidateCollegeActiveStatus(_cache, collegeId);
+            _tenantCatalog?.InvalidateTenantCache(collegeId);
+            _cache?.Remove("tenancy:superadmin:live_metrics");
+
+            if (_tenantCatalog != null && _tenantCatalog.IsMultiTenancyEnabled)
             {
-                bool isActive = string.Equals(status?.Trim(), "Active", StringComparison.OrdinalIgnoreCase);
                 await _tenantCatalog.UpdateTenantStatusAsync(collegeId, status ?? "Active", isActive);
-                if (_tenantProvisioning != null)
-                {
-                    await _tenantProvisioning.SyncCollegeMetadataToTenantAsync(collegeId, status: status);
-                }
-                _cache?.Remove("tenancy:superadmin:live_metrics");
             }
-            return updated;
+            if (_tenantProvisioning != null)
+            {
+                await _tenantProvisioning.SyncCollegeMetadataToTenantAsync(collegeId, status: status);
+            }
+
+            if (_hubContext != null)
+            {
+                try
+                {
+                    await _hubContext.Clients.All.SendAsync("CollegeStatusChanged", new
+                    {
+                        collegeId,
+                        status = status ?? (isActive ? "Active" : "Inactive"),
+                        isActive
+                    });
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to broadcast CollegeStatusChanged for CollegeId {CollegeId}.", collegeId);
+                }
+            }
+
+            return true;
         }
 
         public Task<IEnumerable<CollegeAdminDto>> GetCollegeAdminsAsync(int? collegeId) =>

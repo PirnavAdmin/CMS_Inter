@@ -626,6 +626,16 @@ builder.Services.AddAuthentication(options =>
             var collegeIdClaim = principal.FindFirst("CollegeId") ?? principal.FindFirst("collegeId");
             int claimedCollegeId = int.TryParse(collegeIdClaim?.Value, out int cid) ? cid : 0;
 
+            var catalog = context.HttpContext.RequestServices.GetService<ITenantCatalogService>();
+            if (claimedCollegeId > 0 && catalog != null)
+            {
+                if (!await catalog.IsCollegeActiveAsync(claimedCollegeId, context.HttpContext.RequestAborted))
+                {
+                    context.Fail("Your college account is currently inactive or suspended.");
+                    return;
+                }
+            }
+
             var cache = context.HttpContext.RequestServices.GetService<IMemoryCache>();
             var cacheKey = CollegeManagement.API.Helpers.RbacCacheKeys.UserActiveStatus(claimedCollegeId, userId);
             var roleCacheKey = CollegeManagement.API.Helpers.RbacCacheKeys.UserRoleId(claimedCollegeId, userId);
@@ -651,7 +661,6 @@ builder.Services.AddAuthentication(options =>
                 return;
             }
 
-            var catalog = context.HttpContext.RequestServices.GetService<ITenantCatalogService>();
             var config = context.HttpContext.RequestServices.GetService<IConfiguration>();
             string? connStr = null;
             if (claimedCollegeId > 0 && catalog != null && catalog.IsMultiTenancyEnabled)

@@ -36,6 +36,15 @@ namespace CollegeManagement.API.Middleware
 
             if (!catalog.IsMultiTenancyEnabled || IsBypassedStaticPath(path))
             {
+                if (!IsBypassedStaticPath(path) && context.User?.Identity?.IsAuthenticated == true && !IsSuperAdminUser(context.User))
+                {
+                    int? singleDbCollegeId = TryGetClaimInt(context.User, "CollegeId") ?? TryGetClaimInt(context.User, "collegeId");
+                    if (singleDbCollegeId.HasValue && singleDbCollegeId.Value > 0 && !await catalog.IsCollegeActiveAsync(singleDbCollegeId.Value, context.RequestAborted))
+                    {
+                        await WriteForbiddenAsync(context, "Your college account is currently inactive or suspended.");
+                        return;
+                    }
+                }
                 await _next(context);
                 return;
             }
@@ -80,6 +89,11 @@ namespace CollegeManagement.API.Middleware
                         }
 
                         tenantContext.SetTenant(tenant.CollegeId, tenant.CollegeCode, tenant.DatabaseName, tenant.ConnectionString);
+                    }
+                    else if (!await catalog.IsCollegeActiveAsync(jwtCollegeId.Value, context.RequestAborted))
+                    {
+                        await WriteForbiddenAsync(context, "Your college account is currently inactive or suspended.");
+                        return;
                     }
                     else if (!catalog.AllowDefaultFallback)
                     {

@@ -425,6 +425,24 @@ apiClient.interceptors.response.use(
       return apiClient(originalRequest);
     }
 
+    // Immediately force-logout when the user's college has been disabled/suspended
+    if ((error.response?.status === 401 || error.response?.status === 403) && originalRequest && !isAuthBypassRequest(originalRequest)) {
+      const serverMsg = String(error.response?.data?.message || error.response?.data?.Message || "");
+      const lowerMsg = serverMsg.toLowerCase();
+      if (lowerMsg.includes("college account is currently inactive") || lowerMsg.includes("college account is inactive or suspended")) {
+        try {
+          const msg = serverMsg || "Your college account is currently inactive or suspended. Please contact your administrator.";
+          window.sessionStorage.setItem("cms_account_deactivated_msg", msg);
+          window.localStorage.setItem("cms_account_deactivated_msg", msg);
+        } catch {}
+        clearAuthSession();
+        if (window.location.pathname !== "/login") {
+          window.location.replace("/login?reason=college-suspended");
+        }
+        return Promise.reject(error);
+      }
+    }
+
     // Handle 401 Unauthorized with automatic token refresh
     if (error.response?.status === 401 && originalRequest && !isAdmissionCreateRequest(originalRequest) && !isAuthBypassRequest(originalRequest)) {
       const currentToken = getStoredAccessToken();
