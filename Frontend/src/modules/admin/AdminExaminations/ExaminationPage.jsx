@@ -436,6 +436,84 @@ const resolveRoomId = (rooms = [], ...values) => {
   return room ? normalizeId(room.id ?? room.roomId) : normalized[0];
 };
 
+const findRoomMatch = (roomsList = [], assignment = {}) => {
+  const candidates = [
+    assignment?.hallId,
+    assignment?.roomId,
+    assignment?.hallName,
+    assignment?.roomName,
+    assignment?.roomNumber,
+    assignment?.name,
+  ]
+    .map((v) => String(v ?? "").trim())
+    .filter(Boolean);
+  if (!candidates.length) return null;
+  const normalizedIds = candidates.map(normalizeId).filter(Boolean);
+  const loweredLabels = candidates.map((v) => v.toLowerCase());
+  return (
+    ensureArray(roomsList).find((r) => {
+      const ids = [r.id, r.roomId, r.hallId].map(normalizeId).filter(Boolean);
+      const labels = [r.roomNumber, r.roomName, r.name, r.roomCode]
+        .map((v) => String(v ?? "").trim().toLowerCase())
+        .filter(Boolean);
+      return ids.some((id) => normalizedIds.includes(id)) || labels.some((l) => loweredLabels.includes(l));
+    }) || null
+  );
+};
+
+const isoToDdmmyyyy = (iso) => {
+  const s = String(iso || "").trim().slice(0, 10);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+};
+
+const ddmmyyyyToIso = (val) => {
+  const s = String(val || "").trim();
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
+  if (!m) return "";
+  const dd = Number(m[1]);
+  const mm = Number(m[2]);
+  const yyyy = Number(m[3]);
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return "";
+  const d = new Date(yyyy, mm - 1, dd);
+  if (d.getFullYear() !== yyyy || d.getMonth() !== mm - 1 || d.getDate() !== dd) return "";
+  return `${String(yyyy).padStart(4, "0")}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+};
+
+const isValidExamName = (name) => {
+  const trimmed = String(name || "").trim();
+  if (!trimmed || trimmed.length < 2 || !/[a-zA-Z]/.test(trimmed)) return false;
+  const connectors = new Set(["of", "and", "for", "in", "on", "the", "to", "at", "by", "or"]);
+  const words = trimmed.split(/[\s_-]+/);
+  for (let i = 0; i < words.length; i += 1) {
+    const clean = words[i].replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$/g, "");
+    if (!clean) continue;
+    if (/^\d+$/.test(clean)) continue;
+    if (!/^[a-zA-Z]/.test(clean)) continue;
+    if (i > 0 && connectors.has(clean.toLowerCase()) && clean === clean.toLowerCase()) continue;
+
+    // Reject toggle case patterns (e.g., mAtHs, MaThS, TeSt, tEsT, eXaM, mathS)
+    if (
+      /^[a-z][A-Z]/.test(clean) ||
+      /[a-z][A-Z]$/.test(clean) ||
+      /[a-z][A-Z][a-z][A-Z]/.test(clean) ||
+      /[A-Z][a-z][A-Z][a-z]/.test(clean) ||
+      /^[A-Z][a-z]+[A-Z]$/.test(clean)
+    ) {
+      return false;
+    }
+
+    // Allow ALL CAPS (Capital Case), Title Case, PascalCase, or camelCase
+    const isAllCaps = /^[A-Z0-9]+$/.test(clean);
+    const isTitleOrPascal = /^[A-Z][a-z0-9]*(?:[A-Z][a-z0-9]+)*$/.test(clean);
+    const isCamelCase = /^[a-z]{2,}[0-9]*(?:[A-Z][a-z0-9]+|[A-Z]{2,}[0-9]*)+$/.test(clean);
+    if (!isAllCaps && !isTitleOrPascal && !isCamelCase) {
+      return false;
+    }
+  }
+  return true;
+};
+
 const keepAssignedRooms = (eligibleRooms = [], allRooms = [], assignments = []) => {
   const options = [...ensureArray(eligibleRooms)];
   const optionIds = new Set(options.map((room) => normalizeId(room.id ?? room.roomId)));
@@ -1622,23 +1700,26 @@ function validateHallAssignments(
       }
       return;
     }
-    const room = roomsList.find((r) => normalizeId(r.id) === normalizeId(a.hallId));
-    if (!room || normalizeStatus(room.status) === "INACTIVE" || room.isActive === false) messages.push("Select an active room.");
-    if (seenHalls.has(normalizeId(a.hallId))) messages.push("The same room cannot be added twice.");
-    seenHalls.add(normalizeId(a.hallId));
+    const room = findRoomMatch(roomsList, a);
+    const resolvedHallId = normalizeId(room?.id ?? room?.roomId ?? a.hallId);
+    if ((roomsList.length > 0 && !room) || (room && (normalizeStatus(room.status) === "INACTIVE" || room.isActive === false))) {
+      messages.push("Select an active room.");
+    }
+    if (seenHalls.has(resolvedHallId)) messages.push("The same room cannot be added twice.");
+    seenHalls.add(resolvedHallId);
 
     // Cross-Schedule Hall Validation: verify no classroom/hall is assigned to concurrent exam sessions
     const entryDate = canonicalDate(entry?.scheduleDate || entry?.date || entry?.examDate);
-    if (entryDate && entry?.startTime && entry?.endTime && a.hallId) {
+    if (entryDate && entry?.startTime && entry?.endTime && resolvedHallId) {
       const conflictingSchedule = schedules.find(
         (s) =>
           !isSameSessionOrSelf(s, entry, editingId, exam) &&
           canonicalDate(s.scheduleDate || s.date || s.examDate) === entryDate &&
           hasTimeOverlap(entry.startTime, entry.endTime, s.startTime, s.endTime) &&
-          getScheduleHallIds(s).includes(normalizeId(a.hallId)),
+          getScheduleHallIds(s).includes(resolvedHallId),
       );
       if (conflictingSchedule) {
-        const roomTitle = room?.name || nameOf(roomsList, a.hallId, `Hall ${a.hallId}`);
+        const roomTitle = room?.name || nameOf(roomsList, resolvedHallId, `Hall ${resolvedHallId}`);
         messages.push(
           `${roomTitle} is already assigned to another examination during ${conflictingSchedule.startTime}–${conflictingSchedule.endTime}.`,
         );
@@ -1906,15 +1987,34 @@ function validateScheduleReadiness(
   const groupIds = (exam.groupIds || [exam.groupId]).filter(Boolean).map(normalizeId);
 
   if (isCombined) {
+    const normalizePat = (v) => String(v || "").trim().toLowerCase();
     groupIds.forEach((gid) => {
       const groupName = nameOf(groupsList, gid, `Group ${gid}`);
-      const configuredPatterns = (exam.selectedGroupPatterns && exam.selectedGroupPatterns[gid]) || [exam.examPattern];
+      const configuredPatterns = ((exam.selectedGroupPatterns && exam.selectedGroupPatterns[gid]) || [exam.examPattern]).filter(Boolean);
       configuredPatterns.forEach((pName) => {
-        const hasPatternScheduled = entries.some(
-          (s) =>
-            (normalizeId(s.groupId) === gid || matchesScheduleGroup(s, gid, exam, subjectsList) || groupIds.length <= 1) &&
-            (s.patternName === pName || (s.subjectName && s.subjectName.includes(pName))),
-        );
+        const targetPat = normalizePat(pName);
+        const hasPatternScheduled = entries.some((s) => {
+          const inGroup =
+            normalizeId(s.groupId) === gid ||
+            matchesScheduleGroup(s, gid, exam, subjectsList) ||
+            groupIds.length <= 1;
+          if (!inGroup) return false;
+          const sPat = normalizePat(s.patternName);
+          const sSub = normalizePat(s.subjectName);
+          if (sPat && targetPat && sPat === targetPat) return true;
+          if (sSub && targetPat && sSub.includes(targetPat)) return true;
+          if (
+            configuredPatterns.length <= 1 &&
+            (s.scheduleMode === "PATTERN_WISE" ||
+              sSub === "core session" ||
+              sSub === "combined pattern" ||
+              normalizePat(s.mode) === "objective" ||
+              !sPat)
+          ) {
+            return true;
+          }
+          return false;
+        });
         if (!hasPatternScheduled) {
           messages.push(`[${groupName}] Pattern "${pName}" session has not been scheduled.`);
         }
@@ -2034,10 +2134,29 @@ const isGroupScheduleReady = (
 
   // 1. Completeness: required subjects or pattern sessions
   if (isCombined) {
-    const configuredPatterns = (exam.selectedGroupPatterns && exam.selectedGroupPatterns[gid]) || [exam.examPattern];
+    const normalizePat = (v) => String(v || "").trim().toLowerCase();
+    const configuredPatterns = ((exam.selectedGroupPatterns && exam.selectedGroupPatterns[gid]) || [exam.examPattern]).filter(Boolean);
     if (!configuredPatterns.length) return false;
     for (const pName of configuredPatterns) {
-      if (!grpEntries.some((s) => s.patternName === pName || (s.subjectName && s.subjectName.includes(pName)))) {
+      const targetPat = normalizePat(pName);
+      const matched = grpEntries.some((s) => {
+        const sPat = normalizePat(s.patternName);
+        const sSub = normalizePat(s.subjectName);
+        if (sPat && targetPat && sPat === targetPat) return true;
+        if (sSub && targetPat && sSub.includes(targetPat)) return true;
+        if (
+          configuredPatterns.length <= 1 &&
+          (s.scheduleMode === "PATTERN_WISE" ||
+            sSub === "core session" ||
+            sSub === "combined pattern" ||
+            normalizePat(s.mode) === "objective" ||
+            !sPat)
+        ) {
+          return true;
+        }
+        return false;
+      });
+      if (!matched) {
         return false;
       }
     }
@@ -2077,13 +2196,13 @@ const isGroupScheduleReady = (
     const seenFaculty = new Set();
 
     for (const a of assignments) {
-      if (!a.hallId) return false;
-      const hid = normalizeId(a.hallId);
-      if (seenHalls.has(hid)) return false;
+      if (!a.hallId && !a.hallName && !a.roomNumber) return false;
+      const room = findRoomMatch(roomsList, a);
+      const hid = normalizeId(room?.id ?? room?.roomId ?? a.hallId);
+      if (!hid || seenHalls.has(hid)) return false;
       seenHalls.add(hid);
 
-      const room = roomsList.find((r) => normalizeId(r.id) === hid);
-      if (!room || room.isActive === false || normalizeStatus(room.status) === "INACTIVE") return false;
+      if ((roomsList.length > 0 && !room) || (room && (room.isActive === false || normalizeStatus(room.status) === "INACTIVE"))) return false;
 
       const count = Number(a.candidateCount);
       if (!Number.isInteger(count) || count <= 0) return false;
@@ -8392,6 +8511,68 @@ function ExamForm({
     return isStandard ? "" : form.examType;
   });
 
+  const [startDateText, setStartDateText] = useState(() => isoToDdmmyyyy(form.startDate));
+  const [endDateText, setEndDateText] = useState(() => isoToDdmmyyyy(form.endDate));
+  const startDatePickerRef = useRef(null);
+  const endDatePickerRef = useRef(null);
+
+  const openNativeDatePicker = (ref) => {
+    const el = ref?.current;
+    if (!el) return;
+    if (typeof el.showPicker === "function") {
+      try {
+        el.showPicker();
+        return;
+      } catch {
+        // fallback below
+      }
+    }
+    el.focus();
+    el.click();
+  };
+
+  useEffect(() => {
+    setStartDateText((prev) => {
+      const next = isoToDdmmyyyy(form.startDate);
+      return next && next !== prev ? next : !form.startDate && ddmmyyyyToIso(prev) ? "" : prev;
+    });
+  }, [form.startDate]);
+
+  useEffect(() => {
+    setEndDateText((prev) => {
+      const next = isoToDdmmyyyy(form.endDate);
+      return next && next !== prev ? next : !form.endDate && ddmmyyyyToIso(prev) ? "" : prev;
+    });
+  }, [form.endDate]);
+
+  const handleDateTextInput = (field, raw) => {
+    const digits = String(raw || "").replace(/\D/g, "").slice(0, 8);
+    let formatted = digits;
+    if (digits.length > 4) {
+      formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
+    } else if (digits.length > 2) {
+      formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+    }
+    if (field === "startDate") setStartDateText(formatted);
+    else setEndDateText(formatted);
+
+    if (!formatted) {
+      change(field, "");
+      return;
+    }
+    if (formatted.length === 10) {
+      const iso = ddmmyyyyToIso(formatted);
+      if (iso) {
+        change(field, iso);
+      } else {
+        change(field, "");
+        setErrors((prev) => ({ ...prev, [field]: "Enter a valid date in dd/mm/yyyy format." }));
+      }
+    } else {
+      setErrors((prev) => ({ ...prev, [field]: undefined }));
+    }
+  };
+
   const availablePatternOptions = useMemo(() => resolveGroupPatterns(activeGroupObj, form.examCategory, masterPatterns), [activeGroupObj, form.examCategory, masterPatterns]);
 
   const change = (n, v) => {
@@ -8526,7 +8707,11 @@ function ExamForm({
     const activeContextBoardId = normalizeId(selectedBoardId ?? (selectedBoard?.boardId ?? selectedBoard?.id));
     const activeContextYearId = normalizeId(selectedAcademicYearId ?? (selectedAcademicYear?.academicYearId ?? selectedAcademicYear?.id));
 
-    if (!form.name.trim()) x.name = "Exam Name is required.";
+    if (!form.name.trim()) {
+      x.name = "Exam Name is required.";
+    } else if (!isValidExamName(form.name)) {
+      x.name = "Exam Name must use Capital Case or CamelCase (e.g. Mid Term Exam 2026).";
+    }
     if (!existing) {
       if (!activeContextBoardId || (boards.length > 0 && !boards.some((b) => normalizeId(b.id) === activeContextBoardId))) {
         x.boardId = "Select a valid active Board in the navbar.";
@@ -8622,18 +8807,29 @@ function ExamForm({
 
     const isCombined = isCombinedExamination({ examCategory: resolvedCategory });
 
-    if (!form.startDate) x.startDate = "Start Date is required.";
+    const resolvedStartIso = startDateText ? ddmmyyyyToIso(startDateText) : form.startDate;
+    const resolvedEndIso = endDateText ? ddmmyyyyToIso(endDateText) : form.endDate;
+
+    if (!startDateText && !form.startDate) {
+      x.startDate = "Start Date is required.";
+    } else if (startDateText && !resolvedStartIso) {
+      x.startDate = "Enter a valid Start Date in dd/mm/yyyy format.";
+    }
 
     if (isCombined) {
       // Combined examinations derive the end date from the start date.
     } else {
-      if (!form.endDate) x.endDate = "End Date is required.";
-      if (form.startDate && form.endDate && form.startDate > form.endDate) {
+      if (!endDateText && !form.endDate) {
+        x.endDate = "End Date is required.";
+      } else if (endDateText && !resolvedEndIso) {
+        x.endDate = "Enter a valid End Date in dd/mm/yyyy format.";
+      }
+      if (resolvedStartIso && resolvedEndIso && resolvedStartIso > resolvedEndIso) {
         x.endDate = "End date must be on or after start date.";
       }
     }
 
-    if (form.startDate && form.startDate < todayStr && !existing) {
+    if (resolvedStartIso && resolvedStartIso < todayStr && !existing) {
       x.startDate = "Start Date cannot be in the past.";
     }
 
@@ -9176,27 +9372,91 @@ function ExamForm({
                   placeholder={!existing ? (examCodePreview || "Generating code...") : ""}
                   readOnly={true}
                 />
-                <Field
-                  label="Exam Name *"
-                  placeholder="e.g. Mid Term Examinations 2026"
-                  value={form.name}
-                  onChange={(v) => change("name", v)}
-                  error={errors.name}
-                />
-                <Field
-                  label="Start Date *"
-                  type="date"
-                  min={todayStr}
-                  value={form.startDate}
-                  onChange={(v) => change("startDate", v)}
-                  error={errors.startDate}
-                />
+                <div className={`cms-field ${errors.name ? "has-error" : ""}`}>
+                  <label>Exam Name *</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Mid Term Examinations 2026"
+                    value={form.name}
+                    onChange={(e) => change("name", e.target.value)}
+                    onBlur={(e) => {
+                      const trimmed = e.target.value.trim();
+                      if (trimmed !== form.name) change("name", trimmed);
+                      if (trimmed && !isValidExamName(trimmed)) {
+                        setErrors((prev) => ({
+                          ...prev,
+                          name: "Exam Name must use Capital Case or CamelCase (e.g. Mid Term Exam 2026).",
+                        }));
+                      }
+                    }}
+                  />
+                  {errors.name && <span className="cms-error">{errors.name}</span>}
+                </div>
+                <div className={`cms-field ${errors.startDate ? "has-error" : ""}`}>
+                  <label>Start Date *</label>
+                  <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={10}
+                      placeholder="dd/mm/yyyy"
+                      value={startDateText}
+                      onChange={(e) => handleDateTextInput("startDate", e.target.value)}
+                      style={{ paddingRight: 38 }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => openNativeDatePicker(startDatePickerRef)}
+                      aria-label="Pick start date"
+                      title="Pick start date"
+                      style={{
+                        position: "absolute",
+                        right: 8,
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        border: 0,
+                        background: "transparent",
+                        color: "var(--cms-muted)",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        padding: 4,
+                        borderRadius: 6,
+                        cursor: "pointer",
+                      }}
+                    >
+                      <CalendarDays size={16} />
+                    </button>
+                    <input
+                      ref={startDatePickerRef}
+                      type="date"
+                      tabIndex={-1}
+                      aria-hidden="true"
+                      min={todayStr}
+                      value={form.startDate || ""}
+                      onChange={(e) => change("startDate", e.target.value)}
+                      style={{
+                        position: "absolute",
+                        right: 8,
+                        bottom: 0,
+                        width: 1,
+                        height: 1,
+                        opacity: 0,
+                        pointerEvents: "none",
+                        border: 0,
+                        padding: 0,
+                      }}
+                    />
+                  </div>
+                  {errors.startDate && <span className="cms-error">{errors.startDate}</span>}
+                </div>
                 {isCombinedExamination({ examCategory: form.examCategory, customCategoryName: form.customCategoryName }) ? (
                   <div className={`cms-field ${errors.endDate ? "has-error" : ""}`}>
                     <label>End Date *</label>
                     <input
-                      type="date"
-                      value={form.startDate || ""}
+                      type="text"
+                      placeholder="dd/mm/yyyy"
+                      value={isoToDdmmyyyy(form.startDate) || ""}
                       readOnly
                       style={{ background: "var(--cms-subtle)", cursor: "not-allowed", opacity: 0.85 }}
                       title="Combined examinations are conducted on a single combined examination date."
@@ -9207,14 +9467,64 @@ function ExamForm({
                     {errors.endDate && <span className="cms-error">{errors.endDate}</span>}
                   </div>
                 ) : (
-                  <Field
-                    label="End Date *"
-                    type="date"
-                    min={form.startDate || todayStr}
-                    value={form.endDate}
-                    onChange={(v) => change("endDate", v)}
-                    error={errors.endDate}
-                  />
+                  <div className={`cms-field ${errors.endDate ? "has-error" : ""}`}>
+                    <label>End Date *</label>
+                    <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={10}
+                        placeholder="dd/mm/yyyy"
+                        value={endDateText}
+                        onChange={(e) => handleDateTextInput("endDate", e.target.value)}
+                        style={{ paddingRight: 38 }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => openNativeDatePicker(endDatePickerRef)}
+                        aria-label="Pick end date"
+                        title="Pick end date"
+                        style={{
+                          position: "absolute",
+                          right: 8,
+                          top: "50%",
+                          transform: "translateY(-50%)",
+                          border: 0,
+                          background: "transparent",
+                          color: "var(--cms-muted)",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          padding: 4,
+                          borderRadius: 6,
+                          cursor: "pointer",
+                        }}
+                      >
+                        <CalendarDays size={16} />
+                      </button>
+                      <input
+                        ref={endDatePickerRef}
+                        type="date"
+                        tabIndex={-1}
+                        aria-hidden="true"
+                        min={form.startDate || todayStr}
+                        value={form.endDate || ""}
+                        onChange={(e) => change("endDate", e.target.value)}
+                        style={{
+                          position: "absolute",
+                          right: 8,
+                          bottom: 0,
+                          width: 1,
+                          height: 1,
+                          opacity: 0,
+                          pointerEvents: "none",
+                          border: 0,
+                          padding: 0,
+                        }}
+                      />
+                    </div>
+                    {errors.endDate && <span className="cms-error">{errors.endDate}</span>}
+                  </div>
                 )}
                 <Field
                   label="Description"
@@ -9728,6 +10038,15 @@ function ScheduleSection({
       showToast?.("This Group already has saved schedules. Edit or remove those entries before automatic scheduling.", "error");
       return;
     }
+    const activeEligibleRooms = ensureArray(rooms).filter((r) => isExamEligibleRoom(r));
+    if (activeEligibleRooms.length === 0) {
+      showToast?.("No active exam-eligible rooms available for this campus.", "error");
+      return;
+    }
+    const eligibleRoomIds = activeEligibleRooms
+      .map((r) => Number(r.id ?? r.roomId) || (r.id ?? r.roomId))
+      .filter(Boolean);
+
     const currentGroupCode = codeOf(examGroups.length ? examGroups : groups, selectedGroupId, "GROUP");
     const selectedProgramIds = getSelectedProgramsForGroup(exam, selectedGroupId);
     setProcessing(true);
@@ -9751,9 +10070,83 @@ function ScheduleSection({
         skipSundays: true,
         campusId: Number(effectiveCampusId),
         replaceExisting: false,
+        availableRoomIds: eligibleRoomIds,
+        eligibleHallIds: eligibleRoomIds,
       });
 
       const generated = response.data?.data ?? response.data ?? [];
+      const generatedList = ensureArray(generated);
+
+      // Verify generated schedules only use active exam-eligible rooms; reassign any inactive/ineligible rooms
+      const schedResCheck = await apiClient
+        .get(`/api/v1/examinations/${exam.id}/schedules`, {
+          params: { campusId: effectiveCampusId, _t: Date.now() },
+        })
+        .catch(() => null);
+      const latestRecords = schedResCheck ? unwrap(schedResCheck) : generatedList;
+      if (Array.isArray(latestRecords) && latestRecords.length > 0) {
+        const normalizedLatest = latestRecords.map((raw) =>
+          normalizeScheduleRecord(raw, exam, rooms, faculty, programs, students)
+        );
+        const targetEntries = normalizedLatest.filter(
+          (s) =>
+            normalizeId(s.examId) === normalizeId(exam.id) &&
+            (normalizeId(s.groupId) === normalizeId(selectedGroupId) ||
+              matchesScheduleGroup(s, selectedGroupId, exam, effectiveGroupSubjects))
+        );
+        for (const entry of targetEntries) {
+          const entryAssignments = ensureArray(entry.hallAssignments);
+          const hasInvalidRoom =
+            entryAssignments.length === 0 ||
+            entryAssignments.some((a) => {
+              const matched = findRoomMatch(rooms, a);
+              return !matched || !isExamEligibleRoom(matched);
+            });
+          if (hasInvalidRoom && entry.id) {
+            const reassigned = autoAssignHallsAndInvigilators(
+              exam,
+              entry.groupId || selectedGroupId,
+              entry.date || exam.startDate,
+              formatTimeOnly(entry.startTime || userStart),
+              formatTimeOnly(entry.endTime || userEnd, entry.startTime || userStart),
+              normalizedLatest,
+              entry.id,
+              activeEligibleRooms,
+              faculty,
+              programs,
+              {
+                subjectId: entry.subjectId,
+                includedSubjectIds: entry.includedSubjectIds || [],
+                subjectsList: sectionSubjects,
+              },
+              students,
+              null
+            );
+            if (reassigned && reassigned.length > 0) {
+              const updatedEntry = {
+                ...entry,
+                hallAssignments: reassigned,
+                hallId: reassigned[0].hallId,
+                roomId: reassigned[0].hallId,
+              };
+              const rawDto = formatScheduleDto(
+                updatedEntry,
+                exam.id,
+                faculty,
+                activeEligibleRooms,
+                effectiveCampusId,
+                exam,
+                masterPatterns
+              );
+              const sanitizedDto = sanitizeCreateScheduleDto(rawDto);
+              await apiClient
+                .put(`/api/v1/examinations/${exam.id}/schedules/${entry.id}`, sanitizedDto)
+                .catch(() => null);
+            }
+          }
+        }
+      }
+
       if (onReloadSchedules) {
         await onReloadSchedules(exam.id, generated, generated);
       } else {
@@ -10370,13 +10763,22 @@ function ScheduleSection({
                   )}
 
                   <div className="cms-field">
-                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
                       <label style={{ margin: 0 }}>Exam Date *</label>
                       {!isCombined && exam && activeGroupSubjects.length > 0 && (
                         <button
                           type="button"
                           className="cms-btn cms-btn-ghost"
-                          style={{ padding: "2px 8px", fontSize: "11px", height: "auto", minHeight: "22px" }}
+                          style={{
+                            position: "absolute",
+                            right: 0,
+                            top: "50%",
+                            transform: "translateY(-50%)",
+                            padding: "2px 8px",
+                            fontSize: "11px",
+                            height: "auto",
+                            minHeight: "22px",
+                          }}
                           onClick={() => {
                             const existingDates = groupEntries
                               .filter((s) => String(s.id) !== String(editing))
@@ -10462,7 +10864,7 @@ function ScheduleSection({
                   />
 
                   <Field
-                    label={isCombined ? "Pass Percentage (%) *" : "Passing Marks *"}
+                    label="Passing Marks *"
                     type="number"
                     placeholder="e.g. 35"
                     min={isCombined ? 35 : Math.ceil((Number(sch.totalMarks) || 100) * 0.35)}
@@ -10597,7 +10999,7 @@ function ScheduleSection({
                       <th>Timing</th>
                       <th>Exam Mode</th>
                       <th>Total Marks</th>
-                      <th>{isCombined ? "Pass Percentage" : "Passing Marks"}</th>
+                      <th>Passing Marks</th>
                       <th>Room / Hall(s)</th>
                       <th>Invigilator Faculty</th>
                     </tr>
@@ -10613,7 +11015,7 @@ function ScheduleSection({
                         <td>{item.startTime} – {item.endTime}</td>
                         <td>{item.mode || "Written"}</td>
                         <td>{item.totalMarks}</td>
-                        <td>{isCombined ? `${item.passPercentage || "40"}%` : (item.passingMarks || "—")}</td>
+                        <td>{item.passingMarks ?? item.passPercentage ?? "—"}</td>
                         <td>
                           {item.roomName && item.roomName !== "—"
                             ? item.roomName
@@ -11438,7 +11840,7 @@ function ScheduleTable({
               <th>Exam Date</th>
               <th>Timing</th>
               <th>Total Marks</th>
-              <th>Passing Marks / Pass %</th>
+              <th>Passing Marks</th>
               <th>Room / Hall(s)</th>
               <th>Invigilator(s)</th>
               <th>Exam Mode</th>
@@ -11490,11 +11892,7 @@ function ScheduleTable({
                       {s.startTime} - {s.endTime}
                     </td>
                     <td>{s.totalMarks || "100"}</td>
-                    <td>
-                      {s.scheduleMode === "PATTERN_WISE"
-                        ? `${s.passPercentage}%`
-                        : s.passingMarks}
-                    </td>
+                    <td>{s.passingMarks ?? s.passPercentage ?? "—"}</td>
                     <td>
                       <span className="exam-cell-two-lines" title={s.roomName}>
                         {s.roomName}

@@ -313,7 +313,7 @@ function CustomBarTooltip({ active, payload }) {
 
 function resolveKpiMetric(summaryData, cardKey, rawCurrentKeys, rawPrevKeys, rawPctKeys) {
   const cardObj = summaryData?.[cardKey] || summaryData?.[`${cardKey}Card`] || summaryData?.[`${cardKey}Metric`];
-  
+
   let current = cardObj?.currentCount ?? cardObj?.CurrentCount ?? metric(summaryData, rawCurrentKeys);
   let previous = cardObj?.previousCount ?? cardObj?.PreviousCount ?? cardObj?.lastYearCount ?? cardObj?.LastYearCount ?? metric(summaryData, rawPrevKeys) ?? 0;
   let rawGrowth = cardObj?.growthPercentage ?? cardObj?.GrowthPercentage ?? cardObj?.percentageChange ?? cardObj?.PercentageChange ?? metric(summaryData, rawPctKeys);
@@ -359,8 +359,8 @@ function resolveKpiMetric(summaryData, cardKey, rawCurrentKeys, rawPrevKeys, raw
     }
   } else {
     // When prior academic year exists and had operational enrollment (> 0), calculate percentage difference
-    let numPct = rawGrowth !== undefined && rawGrowth !== null 
-      ? Number(rawGrowth) 
+    let numPct = rawGrowth !== undefined && rawGrowth !== null
+      ? Number(rawGrowth)
       : (((numCurrent - numPrevious) * 100) / numPrevious);
 
     if (isNaN(numPct)) numPct = 0;
@@ -1540,7 +1540,7 @@ export default function DashboardPage() {
   const [isDraggingGroup, setIsDraggingGroup] = useState(false);
 
   const attachHorizontalPan = useCallback((el, setDragging) => {
-    if (!el) return () => {};
+    if (!el) return () => { };
     let isDown = false;
     let startX = 0;
     let startScrollLeft = 0;
@@ -1733,7 +1733,7 @@ export default function DashboardPage() {
     }
 
     const finalData = result.length > 0 ? result : (raw.length > 0 ? raw.map((i) => ({ period: i.period || i.month || "", studentsJoined: Number(i.studentsJoined || 0) })) : []);
-    
+
     return finalData;
   }, [overviewState.data, selectedAcademicYear]);
 
@@ -1919,10 +1919,10 @@ export default function DashboardPage() {
 
     const chartData = hasMarkedRecords
       ? [
-          { name: "Present", value: present, color: "#16a34a" },
-          { name: "Absent", value: absent, color: "#ef4444" },
-          { name: "Half-day", value: halfDay, color: "#f59e0b" },
-        ]
+        { name: "Present", value: present, color: "#16a34a" },
+        { name: "Absent", value: absent, color: "#ef4444" },
+        { name: "Half-day", value: halfDay, color: "#f59e0b" },
+      ]
       : [{ name: "Not marked today", value: total || 1, color: "#e2e8f0" }];
 
     const breakdownList = data.breakdownList || data.items || data.list || data.breakdown || (Array.isArray(data) ? data : []);
@@ -1968,11 +1968,11 @@ export default function DashboardPage() {
 
     const chartData = hasMarkedRecords
       ? [
-          { name: "Present", value: present, color: "#16a34a" },
-          { name: "Absent", value: absent, color: "#ef4444" },
-          { name: "Late", value: late, color: "#f59e0b" },
-          { name: "On Leave", value: onLeave, color: "#7c3aed" },
-        ]
+        { name: "Present", value: present, color: "#16a34a" },
+        { name: "Absent", value: absent, color: "#ef4444" },
+        { name: "Late", value: late, color: "#f59e0b" },
+        { name: "On Leave", value: onLeave, color: "#7c3aed" },
+      ]
       : [{ name: "Not marked today", value: total || 1, color: "#e2e8f0" }];
 
     return { total, marked, present, absent, late, onLeave, percentage, teachingCount, nonTeachingCount, hasMarkedRecords, chartData };
@@ -2039,7 +2039,7 @@ export default function DashboardPage() {
       const groupName = item.groupName || item.academicLevelName || "";
       const dateText = item.formattedDate || item.dateRange || item.date || item.startDate || "";
       const badgeRaw = item.daysRemainingText || item.badge || item.daysLeft || item.status || "Upcoming";
-      
+
       const badge = String(badgeRaw).replace(/(\d+)\s+days/i, "$1 Days");
       const isOngoing = String(badge).toLowerCase().includes("ongoing");
       const isToday = String(badge).toLowerCase().includes("today");
@@ -2077,9 +2077,9 @@ export default function DashboardPage() {
   const hasActiveData = Boolean(
     campusId &&
     ((summaryState.data?.totalStudents > 0) ||
-     (summaryState.data?.teachingStaff > 0) ||
-     (studentManagementCount > 0) ||
-     (overviewState.data?.totalAdmissions > 0))
+      (summaryState.data?.teachingStaff > 0) ||
+      (studentManagementCount > 0) ||
+      (overviewState.data?.totalAdmissions > 0))
   );
 
   const hasAdmissionData = Boolean(
@@ -2405,23 +2405,23 @@ export default function DashboardPage() {
             className="dashboard-card dashboard-attendance-today-card dashboard-card-navigable"
             onClick={(e) => { if (!e.target.closest("a, button")) navigate("/admin-dashboard/attendance/student"); }}
           >
-            <CardHeader title="Students Attendance Overview (Today)" />
+              <CardHeader title="Students Attendance Overview (Today)" />
 
-            {studentAttState.loading ? (
-              <LoadingState label="Updating attendance..." />
-            ) : (!hasStudentAttData || isAccessDenied(studentAttState.error)) ? (
-              <ZeroStateCard
-                icon={CalendarCheck}
-                title="No data available"
-                subtitle="Add students and mark attendance to see today's overview."
-                actionLabel="+ Add Student"
-                actionTo="/admin-dashboard/admission?view=new"
-              />
-            ) : studentAttState.error ? (
-              <ErrorState message={studentAttState.error} onRetry={fetchStudentAttendance} />
-            ) : (
-              <div className="dashboard-card-body dashboard-attendance-body">
-                {studentAttData.total === 0 && !summaryState.data?.totalStudents ? (
+              {studentAttState.loading ? (
+                <LoadingState label="Updating attendance..." />
+              ) : (!hasStudentAttData || isAccessDenied(studentAttState.error)) ? (
+                <ZeroStateCard
+                  icon={CalendarCheck}
+                  title="No data available"
+                  subtitle="Add students and mark attendance to see today's overview."
+                  actionLabel="+ Add Student"
+                  actionTo="/admin-dashboard/admission?view=new"
+                />
+              ) : studentAttState.error ? (
+                <ErrorState message={studentAttState.error} onRetry={fetchStudentAttendance} />
+              ) : (
+                <div className="dashboard-card-body dashboard-attendance-body">
+                  {studentAttData.total === 0 && !summaryState.data?.totalStudents ? (
                     <EmptyState message="No student attendance data available for today." />
                   ) : (
                     <>
@@ -2511,242 +2511,253 @@ export default function DashboardPage() {
                     </>
                   )}
 
-                {/* Footer */}
-                <div className="dashboard-card-footer">
-                  <Link to="/admin-dashboard/attendance/student" className="dashboard-footer-btn">
-                    View Attendance Details <ChevronRight size={14} />
-                  </Link>
+                  {/* Footer */}
+                  <div className="dashboard-card-footer">
+                    <Link to="/admin-dashboard/attendance/student" className="dashboard-footer-btn">
+                      View Attendance Details <ChevronRight size={14} />
+                    </Link>
+                  </div>
                 </div>
-              </div>
-            )}
-          </article>
+              )}
+            </article>
 
-          {/* Card 4: Staff Attendance Overview (Today) */}
-          <article
-            className="dashboard-card dashboard-staff-attendance-card dashboard-card-navigable"
-            onClick={(e) => { if (!e.target.closest("a, button")) navigate("/admin-dashboard/attendance/staff?tab=staff-attendance"); }}
-          >
-            <CardHeader title="Staff Attendance Overview (Today)" />
+            {/* Card 4: Staff Attendance Overview (Today) */}
+            <article
+              className="dashboard-card dashboard-staff-attendance-card dashboard-card-navigable"
+              onClick={(e) => { if (!e.target.closest("a, button")) navigate("/admin-dashboard/attendance/staff?tab=staff-attendance"); }}
+            >
+              <CardHeader title="Staff Attendance Overview (Today)" />
 
-            {staffAttState.loading ? (
-              <LoadingState label="Updating staff attendance..." />
-            ) : (!hasStaffAttData || isAccessDenied(staffAttState.error)) ? (
-              <ZeroStateCard
-                icon={UserCheck}
-                title="No data available"
-                subtitle="Add staff and mark attendance to see today's overview."
-                actionLabel="+ Add Staff"
-                actionTo="/admin-dashboard/staff/add"
-              />
-            ) : staffAttState.error ? (
-              <ErrorState message={staffAttState.error} onRetry={fetchStaffAttendance} />
-            ) : (
-              <div className="dashboard-card-body dashboard-attendance-body">
-                {/* Donut Chart & Side Status Legend (Centered Together) */}
-                <div className="dashboard-attendance-donut-row">
-                  <div className="dashboard-donut-chart-wrap">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie
-                          data={
-                            staffAttData.chartData.some((d) => d.value > 0)
+              {staffAttState.loading ? (
+                <LoadingState label="Updating staff attendance..." />
+              ) : (!hasStaffAttData || isAccessDenied(staffAttState.error)) ? (
+                <ZeroStateCard
+                  icon={UserCheck}
+                  title="No data available"
+                  subtitle="Add staff and mark attendance to see today's overview."
+                  actionLabel="+ Add Staff"
+                  actionTo="/admin-dashboard/staff/add"
+                />
+              ) : staffAttState.error ? (
+                <ErrorState message={staffAttState.error} onRetry={fetchStaffAttendance} />
+              ) : (
+                <div className="dashboard-card-body dashboard-attendance-body">
+                  {/* Donut Chart & Side Status Legend (Centered Together) */}
+                  <div className="dashboard-attendance-donut-row">
+                    <div className="dashboard-donut-chart-wrap">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={
+                              staffAttData.chartData.some((d) => d.value > 0)
+                                ? staffAttData.chartData.filter((d) => d.value > 0)
+                                : [{ name: "Not marked today", value: 1, color: "#e2e8f0" }]
+                            }
+                            dataKey="value"
+                            nameKey="name"
+                            cx="50%"
+                            cy="50%"
+                            innerRadius={38}
+                            outerRadius={51}
+                            paddingAngle={staffAttData.chartData.filter((d) => d.value > 0).length > 1 ? 3 : 0}
+                            stroke="var(--cms-surface)"
+                            strokeWidth={2}
+                          >
+                            {(staffAttData.chartData.some((d) => d.value > 0)
                               ? staffAttData.chartData.filter((d) => d.value > 0)
                               : [{ name: "Not marked today", value: 1, color: "#e2e8f0" }]
-                          }
-                          dataKey="value"
-                          nameKey="name"
-                          cx="50%"
-                          cy="50%"
-                          innerRadius={38}
-                          outerRadius={51}
-                          paddingAngle={staffAttData.chartData.filter((d) => d.value > 0).length > 1 ? 3 : 0}
-                          stroke="var(--cms-surface)"
-                          strokeWidth={2}
-                        >
-                          {(staffAttData.chartData.some((d) => d.value > 0)
-                            ? staffAttData.chartData.filter((d) => d.value > 0)
-                            : [{ name: "Not marked today", value: 1, color: "#e2e8f0" }]
-                          ).map((entry) => (
-                            <Cell key={entry.name} fill={entry.color} />
-                          ))}
-                        </Pie>
-                        <Tooltip
-                          content={<CustomDonutTooltip />}
-                          wrapperStyle={{ pointerEvents: "none", zIndex: 100 }}
-                          allowEscapeViewBox={{ x: true, y: true }}
-                        />
-                      </PieChart>
-                    </ResponsiveContainer>
-                    <div className="dashboard-donut-center">
-                      <strong>{staffAttPercentageDisplay}</strong>
-                      <span>{staffAttData.hasMarkedRecords ? "Attendance" : "Not Marked"}</span>
+                            ).map((entry) => (
+                              <Cell key={entry.name} fill={entry.color} />
+                            ))}
+                          </Pie>
+                          <Tooltip
+                            content={<CustomDonutTooltip />}
+                            wrapperStyle={{ pointerEvents: "none", zIndex: 100 }}
+                            allowEscapeViewBox={{ x: true, y: true }}
+                          />
+                        </PieChart>
+                      </ResponsiveContainer>
+                      <div className="dashboard-donut-center">
+                        <strong>{staffAttPercentageDisplay}</strong>
+                        <span>{staffAttData.hasMarkedRecords ? "Attendance" : "Not Marked"}</span>
+                      </div>
+                    </div>
+
+                    <div className="dashboard-attendance-legend-vertical">
+                      <div className="legend-item">
+                        <span className="legend-label">
+                          <span className="dot dot-present" /> Present
+                        </span>
+                      </div>
+                      <div className="legend-item">
+                        <span className="legend-label">
+                          <span className="dot dot-absent" /> Absent
+                        </span>
+                      </div>
+                      <div className="legend-item">
+                        <span className="legend-label">
+                          <span className="dot dot-late" /> Late
+                        </span>
+                      </div>
+                      <div className="legend-item">
+                        <span className="legend-label">
+                          <span className="dot dot-leave" /> On Leave
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="dashboard-attendance-legend-vertical">
-                    <div className="legend-item">
-                      <span className="legend-label">
-                        <span className="dot dot-present" /> Present
+                  {/* Staff Summary Metrics */}
+                  <div className="dashboard-attendance-kpi-row dashboard-staff-kpis">
+                    <Link to="/admin-dashboard/attendance/staff?tab=staff-attendance" className="att-kpi-chip staff-chip">
+                      <small>Total Staff</small>
+                      <strong>{formatNumber(staffAttData.total)}</strong>
+                    </Link>
+                    <Link to="/admin-dashboard/attendance/staff?tab=staff-attendance" className="att-kpi-chip staff-chip text-present">
+                      <small>Present</small>
+                      <strong>{formatNumber(staffAttData.present)}</strong>
+                    </Link>
+                    <Link to="/admin-dashboard/attendance/staff?tab=staff-attendance" className="att-kpi-chip staff-chip text-absent">
+                      <small>Absent</small>
+                      <strong>{formatNumber(staffAttData.absent)}</strong>
+                    </Link>
+                    <Link to="/admin-dashboard/attendance/staff?tab=staff-attendance" className="att-kpi-chip staff-chip text-late">
+                      <small>Late</small>
+                      <strong>{formatNumber(staffAttData.late)}</strong>
+                    </Link>
+                    <Link to="/admin-dashboard/attendance/staff?tab=staff-attendance" className="att-kpi-chip staff-chip text-leave">
+                      <small>On Leave</small>
+                      <strong>{formatNumber(staffAttData.onLeave)}</strong>
+                    </Link>
+                  </div>
+
+                  {/* Footer */}
+                  <div className="dashboard-card-footer">
+                    {(staffAttData.teachingCount !== undefined || staffAttData.nonTeachingCount !== undefined) ? (
+                      <span className="dashboard-footer-time" style={{ marginRight: "auto" }}>
+                        Teaching: <strong>{formatNumber(staffAttData.teachingCount)}</strong> &bull; Non-Teaching: <strong>{formatNumber(staffAttData.nonTeachingCount)}</strong>
                       </span>
-                    </div>
-                    <div className="legend-item">
-                      <span className="legend-label">
-                        <span className="dot dot-absent" /> Absent
-                      </span>
-                    </div>
-                    <div className="legend-item">
-                      <span className="legend-label">
-                        <span className="dot dot-late" /> Late
-                      </span>
-                    </div>
-                    <div className="legend-item">
-                      <span className="legend-label">
-                        <span className="dot dot-leave" /> On Leave
-                      </span>
-                    </div>
+                    ) : null}
+                    <Link to="/admin-dashboard/attendance/staff?tab=staff-attendance" className="dashboard-footer-btn">
+                      View Staff Attendance <ChevronRight size={14} />
+                    </Link>
                   </div>
                 </div>
+              )}
+            </article>
 
-                {/* Staff Summary Metrics */}
-                <div className="dashboard-attendance-kpi-row dashboard-staff-kpis">
-                  <Link to="/admin-dashboard/attendance/staff?tab=staff-attendance" className="att-kpi-chip staff-chip">
-                    <small>Total Staff</small>
-                    <strong>{formatNumber(staffAttData.total)}</strong>
-                  </Link>
-                  <Link to="/admin-dashboard/attendance/staff?tab=staff-attendance" className="att-kpi-chip staff-chip text-present">
-                    <small>Present</small>
-                    <strong>{formatNumber(staffAttData.present)}</strong>
-                  </Link>
-                  <Link to="/admin-dashboard/attendance/staff?tab=staff-attendance" className="att-kpi-chip staff-chip text-absent">
-                    <small>Absent</small>
-                    <strong>{formatNumber(staffAttData.absent)}</strong>
-                  </Link>
-                  <Link to="/admin-dashboard/attendance/staff?tab=staff-attendance" className="att-kpi-chip staff-chip text-late">
-                    <small>Late</small>
-                    <strong>{formatNumber(staffAttData.late)}</strong>
-                  </Link>
-                  <Link to="/admin-dashboard/attendance/staff?tab=staff-attendance" className="att-kpi-chip staff-chip text-leave">
-                    <small>On Leave</small>
-                    <strong>{formatNumber(staffAttData.onLeave)}</strong>
-                  </Link>
-                </div>
-
-                {/* Footer */}
-                <div className="dashboard-card-footer">
-                  {(staffAttData.teachingCount !== undefined || staffAttData.nonTeachingCount !== undefined) ? (
-                    <span className="dashboard-footer-time" style={{ marginRight: "auto" }}>
-                      Teaching: <strong>{formatNumber(staffAttData.teachingCount)}</strong> &bull; Non-Teaching: <strong>{formatNumber(staffAttData.nonTeachingCount)}</strong>
-                    </span>
-                  ) : null}
-                  <Link to="/admin-dashboard/attendance/staff?tab=staff-attendance" className="dashboard-footer-btn">
-                    View Staff Attendance <ChevronRight size={14} />
-                  </Link>
-                </div>
-              </div>
-            )}
-          </article>
-
-          {/* Card 2: Upcoming Holidays & College Breaks */}
-          <article
-            className="dashboard-card dashboard-holiday-card dashboard-card-navigable"
-            onClick={(e) => { if (!e.target.closest("a, button")) navigate("/admin-dashboard/holidays"); }}
-          >
-            <CardHeader
-              title={holidaysList.length > 0 ? `Upcoming Holidays (${holidaysList.length})` : "Upcoming Holidays"}
-            />
-            {holidayState.loading ? (
-              <LoadingState label="Loading holidays..." />
-            ) : (!hasHolidayData || isAccessDenied(holidayState.error)) ? (
-              <ZeroStateCard
-                icon={CalendarX}
-                title="No holidays added"
-                subtitle="Add holidays to manage academic breaks."
-                actionLabel="+ Add Holiday"
-                actionTo="/admin-dashboard/holidays"
+            {/* Card 2: Upcoming Holidays & College Breaks */}
+            <article
+              className="dashboard-card dashboard-holiday-card dashboard-card-navigable"
+              onClick={(e) => { if (!e.target.closest("a, button")) navigate("/admin-dashboard/holidays"); }}
+            >
+              <CardHeader
+                title={holidaysList.length > 0 ? `Upcoming Holidays (${holidaysList.length})` : "Upcoming Holidays"}
               />
-            ) : holidayState.error ? (
-              <ErrorState message={holidayState.error} onRetry={fetchUpcomingHolidays} />
-            ) : (
-              <div className="dashboard-card-body">
-                <div className="dashboard-info-list">
-                  {holidaysList.map((item, index) => (
-                    <div key={`holiday-${item.id}-${index}`} className="dashboard-info-item dashboard-holiday-item">
-                      <span className={`dashboard-list-icon tone-${item.tone}`}>
-                        <CalendarDays size={15} />
-                      </span>
-                      <div className="dashboard-info-content">
-                        <div className="dashboard-holiday-title-row">
-                          <strong>{item.name}</strong>
-                          <span className={`holiday-type-pill pill-${item.tone}`}>{item.type}</span>
+              {holidayState.loading ? (
+                <LoadingState label="Loading holidays..." />
+              ) : (!hasHolidayData || isAccessDenied(holidayState.error)) ? (
+                <ZeroStateCard
+                  icon={CalendarX}
+                  title="No holidays added"
+                  subtitle="Add holidays to manage academic breaks."
+                  actionLabel="+ Add Holiday"
+                  actionTo="/admin-dashboard/holidays"
+                />
+              ) : holidayState.error ? (
+                <ErrorState message={holidayState.error} onRetry={fetchUpcomingHolidays} />
+              ) : (
+                <div className="dashboard-card-body">
+                  <div className="dashboard-info-list">
+                    {holidaysList.map((item, index) => (
+                      <div key={`holiday-${item.id}-${index}`} className="dashboard-info-item dashboard-holiday-item">
+                        <span className={`dashboard-list-icon tone-${item.tone}`}>
+                          <CalendarDays size={15} />
+                        </span>
+                        <div className="dashboard-info-content">
+                          <div className="dashboard-holiday-title-row">
+                            <strong>{item.name}</strong>
+                            <span className={`holiday-type-pill pill-${item.tone}`}>{item.type}</span>
+                          </div>
+                          <small className="dashboard-holiday-meta">
+                            <span>{item.dateRangeText}</span>
+                            {item.dayOfWeek ? <span className="holiday-meta-dot">• {item.dayOfWeek}</span> : null}
+                            <span className="holiday-duration-badge">{item.durationText}</span>
+                          </small>
                         </div>
-                        <small className="dashboard-holiday-meta">
-                          <span>{item.dateRangeText}</span>
-                          {item.dayOfWeek ? <span className="holiday-meta-dot">• {item.dayOfWeek}</span> : null}
-                          <span className="holiday-duration-badge">{item.durationText}</span>
-                        </small>
+                        <span className={`dashboard-days-badge holiday-badge badge-${item.tone}`}>{item.badge}</span>
                       </div>
-                      <span className={`dashboard-days-badge holiday-badge badge-${item.tone}`}>{item.badge}</span>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
+                  <div className="dashboard-card-footer">
+                    <Link to="/admin-dashboard/holidays" className="dashboard-footer-btn">
+                      View Holiday Calendar <ChevronRight size={14} />
+                    </Link>
+                  </div>
                 </div>
-                <div className="dashboard-card-footer">
-                  <Link to="/admin-dashboard/holidays" className="dashboard-footer-btn">
-                    View Holiday Calendar <ChevronRight size={14} />
-                  </Link>
-                </div>
-              </div>
-            )}
-          </article>
+              )}
+            </article>
 
-          {/* Card 3: Upcoming Examinations */}
-          <article
-            className="dashboard-card dashboard-exams-card dashboard-card-navigable"
-            onClick={(e) => { if (!e.target.closest("a, button")) navigate("/admin-dashboard/examinations"); }}
-          >
-            <CardHeader
-              title={examsList.length > 0 ? `Upcoming Examinations (${examsList.length})` : "Upcoming Examinations"}
-            />
-            {examState.loading ? (
-              <LoadingState label="Loading exams..." />
-            ) : (!hasExamData || isAccessDenied(examState.error)) ? (
-              <ZeroStateCard
-                icon={FileEdit}
-                title="No examinations scheduled"
-                subtitle="Create an examination to see the upcoming list."
-                actionLabel="+ Create Exam"
-                actionTo="/admin-dashboard/examinations/add"
+            {/* Card 3: Upcoming Examinations */}
+            <article
+              className="dashboard-card dashboard-exams-card dashboard-card-navigable"
+              onClick={(e) => { if (!e.target.closest("a, button")) navigate("/admin-dashboard/examinations"); }}
+            >
+              <CardHeader
+                title={examsList.length > 0 ? `Upcoming Examinations (${examsList.length})` : "Upcoming Examinations"}
               />
-            ) : examState.error ? (
-              <ErrorState message={examState.error} onRetry={fetchUpcomingExaminations} />
-            ) : (
-              <div className="dashboard-card-body">
-                <div className="dashboard-info-list">
-                  {examsList.map((item, index) => (
-                    <div key={`exam-${item.id}-${index}`} className="dashboard-info-item dashboard-exam-item">
-                      <span className={`dashboard-list-icon tone-${item.tone}`}>
-                        <CalendarDays size={15} />
-                      </span>
-                      <div className="dashboard-info-content">
-                        <div className="dashboard-exam-title-row">
-                          <strong>{item.name}</strong>
-                          <span className={`exam-type-pill pill-${item.tone}`}>{item.typeTag}</span>
+              {examState.loading ? (
+                <LoadingState label="Loading exams..." />
+              ) : (!hasExamData || isAccessDenied(examState.error)) ? (
+                <ZeroStateCard
+                  icon={FileEdit}
+                  title="No examinations scheduled"
+                  subtitle="Create an examination to see the upcoming list."
+                  actionLabel="+ Create Exam"
+                  actionTo="/admin-dashboard/examinations/add"
+                />
+              ) : examState.error ? (
+                <ErrorState message={examState.error} onRetry={fetchUpcomingExaminations} />
+              ) : (
+                <div className="dashboard-card-body">
+                  <div className="dashboard-info-list">
+                    {examsList.map((item, index) => (
+                      <div key={`exam-${item.id}-${index}`} className="dashboard-info-item dashboard-exam-item">
+                        <span className={`dashboard-list-icon tone-${item.tone}`}>
+                          <CalendarDays size={15} />
+                        </span>
+                        <div className="dashboard-info-content">
+                          <div className="dashboard-exam-title-row">
+                            <strong>
+                              {String(item.name || "")
+                                .replace(/\b([a-zA-Z]+)\b/g, (word) => {
+                                  if (/^[A-Z0-9]{2,}$/.test(word) || /^(BiPC|BIPC|MBiPC|MBIPC)$/i.test(word)) return word;
+                                  const lower = word.toLowerCase();
+                                  const hasMixedWeirdCase = /[a-z][A-Z]/.test(word) && !/^(BiPC|MBiPC)$/.test(word);
+                                  if (hasMixedWeirdCase || word === lower) {
+                                    return lower.charAt(0).toUpperCase() + lower.slice(1);
+                                  }
+                                  return word;
+                                })}
+                            </strong>
+                            <span className={`exam-type-pill pill-${item.tone}`}>{item.typeTag}</span>
+                          </div>
+                          <small className="dashboard-exam-meta">
+                            <span>{item.context}</span>
+                          </small>
                         </div>
-                        <small className="dashboard-exam-meta">
-                          <span>{item.context}</span>
-                        </small>
+                        <span className={`dashboard-days-badge exam-badge badge-${item.tone}`}>{item.badge}</span>
                       </div>
-                      <span className={`dashboard-days-badge exam-badge badge-${item.tone}`}>{item.badge}</span>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
+                  <div className="dashboard-card-footer">
+                    <Link to="/admin-dashboard/examinations" className="dashboard-footer-btn">
+                      View Exam Schedule <ChevronRight size={14} />
+                    </Link>
+                  </div>
                 </div>
-                <div className="dashboard-card-footer">
-                  <Link to="/admin-dashboard/examinations" className="dashboard-footer-btn">
-                    View Exam Schedule <ChevronRight size={14} />
-                  </Link>
-                </div>
-              </div>
-            )}
-          </article>
+              )}
+            </article>
         </div>
       </main>}
       <Toast message={toastMessage} onClose={() => setToastMessage("")} />
