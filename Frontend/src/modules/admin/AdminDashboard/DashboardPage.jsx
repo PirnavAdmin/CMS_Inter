@@ -2376,7 +2376,7 @@ export default function DashboardPage() {
                                 cx="50%"
                                 cy="50%"
                                 innerRadius={38}
-                                outerRadius={51}
+                                outerRadius={46}
                                 paddingAngle={studentAttData.chartData.filter((d) => d.value > 0).length > 1 ? 3 : 0}
                                 stroke="var(--cms-surface)"
                                 strokeWidth={2}
@@ -2490,7 +2490,7 @@ export default function DashboardPage() {
                           cx="50%"
                           cy="50%"
                           innerRadius={38}
-                          outerRadius={51}
+                          outerRadius={46}
                           paddingAngle={staffAttData.chartData.filter((d) => d.value > 0).length > 1 ? 3 : 0}
                           stroke="var(--cms-surface)"
                           strokeWidth={2}
