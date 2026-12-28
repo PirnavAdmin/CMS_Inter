@@ -25,7 +25,12 @@ import {
 } from "@/modules/auth/passwordPolicy.js";
 import "@/modules/faculty/styles/FacultySettings.css";
 
-export default function ExamCellSettingsPage() {
+export default function ExamCellSettingsPage({
+  subtitle = "Manage your exam cell account, profile settings, password, and appearance preferences.",
+  breadcrumb = ["Exam Cell", "Settings"],
+  embedded = false,
+  profilePath = "/exam-cell-dashboard/profile",
+} = {}) {
   const navigate = useNavigate();
   const authUser = getAuthUser() || {};
 
@@ -229,12 +234,8 @@ export default function ExamCellSettingsPage() {
     }
   };
 
-  return (
-    <DashboardLayout
-      title="Settings"
-      subtitle="Manage your exam cell account, profile settings, password, and appearance preferences."
-      breadcrumb={["Exam Cell", "Settings"]}
-    >
+  const content = (
+    <>
       {toast && (
         <Toast
           message={toast.message}
@@ -539,7 +540,7 @@ export default function ExamCellSettingsPage() {
                     className="cms-btn cms-btn-primary"
                     onClick={() => {
                       closeGeneralModal();
-                      navigate("/exam-cell-dashboard/profile");
+                      navigate(profilePath);
                     }}
                   >
                     Open My Profile <ArrowRight size={14} />
@@ -550,6 +551,30 @@ export default function ExamCellSettingsPage() {
           </div>
         </div>
       )}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <>
+        <div className="ip-page-head" style={{ marginBottom: 16 }}>
+          <div>
+            <h1>Settings</h1>
+            <p>{subtitle}</p>
+          </div>
+        </div>
+        {content}
+      </>
+    );
+  }
+
+  return (
+    <DashboardLayout
+      title="Settings"
+      subtitle={subtitle}
+      breadcrumb={breadcrumb}
+    >
+      {content}
     </DashboardLayout>
   );
 }

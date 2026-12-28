@@ -99,7 +99,7 @@ const experienceFields = [
   ["roles", "Key Roles & Responsibilities", "text", false],
 ];
 
-export default function Profile() {
+export default function Profile({ subtitle = "View and update your Exam Cell staff profile.", embedded = false } = {}) {
   const [user] = useState(() => getAuthUser() || {});
   const [profile, setProfile] = useState(() => getAuthUser() || {});
 
@@ -346,8 +346,8 @@ export default function Profile() {
     </dl>
   );
 
-  return (
-    <Page title="My Profile" subtitle="View and update your Exam Cell staff profile.">
+  const content = (
+    <>
       {/* PROFILE HEADER HERO CARD */}
       <section className="ec-card ec-profile-header-card">
         <div className="ec-profile-header-left">
@@ -715,6 +715,22 @@ export default function Profile() {
           </div>
         )}
       </section>
-    </Page>
+    </>
   );
+
+  if (embedded) {
+    return (
+      <>
+        <div className="ip-page-head" style={{ marginBottom: 16 }}>
+          <div>
+            <h1>My Profile</h1>
+            <p>{subtitle}</p>
+          </div>
+        </div>
+        {content}
+      </>
+    );
+  }
+
+  return <Page title="My Profile" subtitle={subtitle}>{content}</Page>;
 }

@@ -20,6 +20,16 @@ namespace CollegeManagement.API.Helpers
         public static string UserRoleId(int collegeId, int userId)
             => $"user_role_id:{collegeId}:{userId}";
 
+        public static string CollegeActiveStatus(int collegeId)
+            => $"college_active_status:{collegeId}";
+
+        public static void InvalidateCollegeActiveStatus(IMemoryCache? cache, int collegeId)
+        {
+            if (cache == null || collegeId <= 0) return;
+            cache.Remove(CollegeActiveStatus(collegeId));
+            cache.Remove($"tenant_campuses_{collegeId}");
+        }
+
         public static string PermissionCheck(int collegeId, int userId, string module, string action, long version, string? screenCode = null)
             => string.IsNullOrWhiteSpace(screenCode)
                 ? $"rbac:perm:{version}:{collegeId}:{userId}:{module.Trim().ToLowerInvariant()}:{action.Trim().ToLowerInvariant()}"

@@ -273,6 +273,8 @@ public class DashboardRepository : IDashboardRepository
                         JOIN `Campuses` c ON s.CampusId = c.CampusId
                         WHERE c.CollegeId = @p_CollegeId
                           AND (s.IsActive = 1 OR s.IsActive IS NULL)
+                          AND s.SectionId IS NOT NULL AND s.SectionId > 0
+                          AND s.AdmissionNo IS NOT NULL AND LENGTH(TRIM(s.AdmissionNo)) > 0 AND TRIM(s.AdmissionNo) != '-'
                           AND (@p_CampusId IS NULL OR @p_CampusId = 0 OR s.CampusId = @p_CampusId)
                           AND (@p_AcademicYearId IS NULL OR @p_AcademicYearId = 0 OR s.AcademicYearId = @p_AcademicYearId)
                           AND (@p_BoardId IS NULL OR @p_BoardId = 0 OR s.BoardId = @p_BoardId)
@@ -320,13 +322,8 @@ public class DashboardRepository : IDashboardRepository
 
                     if (staffCounts != null)
                     {
-                        var tCount = Convert.ToInt32(staffCounts.TeachingCount ?? 0);
-                        var ntCount = Convert.ToInt32(staffCounts.NonTeachingCount ?? 0);
-                        if (tCount > 0 || ntCount > 0)
-                        {
-                            summary.TeachingStaff = tCount;
-                            summary.NonTeachingStaff = ntCount;
-                        }
+                        summary.TeachingStaff = Convert.ToInt32(staffCounts.TeachingCount ?? 0);
+                        summary.NonTeachingStaff = Convert.ToInt32(staffCounts.NonTeachingCount ?? 0);
                     }
                 }
                 catch (Exception staffEx)
@@ -444,6 +441,8 @@ public class DashboardRepository : IDashboardRepository
                                     JOIN `Campuses` c ON s.CampusId = c.CampusId
                                     WHERE c.CollegeId = @p_CollegeId
                                       AND (s.IsActive = 1 OR s.IsActive IS NULL)
+                                      AND s.SectionId IS NOT NULL AND s.SectionId > 0
+                                      AND s.AdmissionNo IS NOT NULL AND LENGTH(TRIM(s.AdmissionNo)) > 0 AND TRIM(s.AdmissionNo) != '-'
                                       AND s.AcademicYearId = @PrevAyId
                                       AND (@p_CampusId IS NULL OR @p_CampusId = 0 OR s.CampusId = @p_CampusId)
                                       AND (@p_BoardId IS NULL OR @p_BoardId = 0 OR s.BoardId = @p_BoardId);",
@@ -690,7 +689,9 @@ public class DashboardRepository : IDashboardRepository
                     SUM(CASE WHEN LOWER(COALESCE(s.Gender, '')) IN ('female', 'f', 'girl', 'girls') THEN 1 ELSE 0 END) AS Girls
                 FROM `Groups` g
                 LEFT JOIN `Students` s ON s.GroupId = g.GroupId 
-                                       AND (s.IsActive = 1 OR s.IsActive IS NULL) 
+                                       AND (s.IsActive = 1 OR s.IsActive IS NULL)
+                                       AND s.SectionId IS NOT NULL AND s.SectionId > 0
+                                       AND s.AdmissionNo IS NOT NULL AND LENGTH(TRIM(s.AdmissionNo)) > 0 AND TRIM(s.AdmissionNo) != '-'
                                        AND (@p_CampusId IS NULL OR @p_CampusId = 0 OR s.CampusId = @p_CampusId)
                                        AND (@p_AcademicYearId IS NULL OR @p_AcademicYearId = 0 OR s.AcademicYearId = @p_AcademicYearId) 
                                        AND (@p_BoardId IS NULL OR @p_BoardId = 0 OR s.BoardId = @p_BoardId)

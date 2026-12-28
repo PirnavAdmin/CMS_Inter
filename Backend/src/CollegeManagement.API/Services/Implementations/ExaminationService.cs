@@ -708,6 +708,46 @@ namespace CollegeManagement.API.Services.Implementations
 
         #region Exam Schedule Implementations
 
+        private static void ValidatePassingThreshold(
+            decimal maxMarks,
+            decimal? passingMarks,
+            decimal? passPercentage,
+            string? scheduleMode,
+            string? examMode)
+        {
+            if (maxMarks <= 0)
+            {
+                throw new ValidationException("Total Marks must be greater than zero.");
+            }
+
+            if (passPercentage.HasValue && (passPercentage.Value < 35m || passPercentage.Value > 100m))
+            {
+                throw new ValidationException("Pass Percentage must be between 35% and 100% (minimum 35% per board guidelines).");
+            }
+
+            bool isPercentageMode = string.Equals(scheduleMode, "PATTERN_WISE", StringComparison.OrdinalIgnoreCase)
+                                 || string.Equals(examMode, "Objective", StringComparison.OrdinalIgnoreCase);
+
+            if (passingMarks.HasValue)
+            {
+                if (isPercentageMode)
+                {
+                    if (passingMarks.Value < 35m || passingMarks.Value > 100m)
+                    {
+                        throw new ValidationException("Pass Percentage must be between 35% and 100% (minimum 35% per board guidelines).");
+                    }
+                }
+                else
+                {
+                    decimal minMarks = Math.Ceiling(maxMarks * 0.35m);
+                    if (passingMarks.Value < minMarks || passingMarks.Value > maxMarks)
+                    {
+                        throw new ValidationException($"Passing Marks must be at least {minMarks} (35% of Total Marks) and at most {maxMarks}.");
+                    }
+                }
+            }
+        }
+
         public async Task<ExamScheduleResponse> CreateExamScheduleAsync(CreateExamScheduleRequest request)
         {
             if (request.ExaminationId <= 0 && request.Schedules != null && request.Schedules.Any())
@@ -772,6 +812,9 @@ namespace CollegeManagement.API.Services.Implementations
                     request.EndTime, request.StartTime, request.ExaminationId);
                 throw new ValidationException($"End Time ({request.EndTime:HH\\:mm}) must be later than Start Time ({request.StartTime:HH\\:mm}).");
             }
+
+            decimal effectiveMaxMarks = request.MaxMarks > 0 ? request.MaxMarks : (request.TotalMarks ?? 100m);
+            ValidatePassingThreshold(effectiveMaxMarks, request.PassingMarks, request.PassPercentage, request.ScheduleMode, request.ExamMode);
 
             // 4. Examination Existence & Status Validation
             var exam = await _examinationRepository.GetExaminationByIdAsync(request.ExaminationId);
@@ -885,9 +928,12 @@ namespace CollegeManagement.API.Services.Implementations
             }
 
             // 7. Room / Hall Validation & Capacity Checks
+            var createRoomIds = ExtractRoomIdsFromScheduleInput(request.RoomId, request.HallAssignments);
+            await ValidateActiveCampusRoomsAsync(resolvedCampusId, createRoomIds);
+
             if (request.RoomId.HasValue && request.RoomId.Value > 0)
             {
-                var availableRooms = await _examinationRepository.GetAvailableHallsAsync(request.ExamDate, request.StartTime, request.EndTime);
+                var availableRooms = await _examinationRepository.GetAvailableHallsAsync(request.ExamDate, request.StartTime, request.EndTime, null, resolvedCampusId);
                 var room = availableRooms.FirstOrDefault(r => r.RoomId == request.RoomId.Value);
                 if (room != null)
                 {
@@ -1319,6 +1365,17 @@ namespace CollegeManagement.API.Services.Implementations
                 throw new ValidationException("End Time must be later than Start Time.");
             }
 
+            var updateRoomIds = ExtractRoomIdsFromScheduleInput(request.RoomId, request.HallAssignments);
+            await ValidateActiveCampusRoomsAsync(parentExam?.CampusId ?? 0, updateRoomIds);
+
+            decimal updMaxMarks = request.MaxMarks ?? schedule.MaxMarks;
+            ValidatePassingThreshold(
+                updMaxMarks,
+                request.PassingMarks ?? schedule.PassingMarks,
+                null,
+                request.ScheduleMode ?? schedule.ScheduleMode,
+                request.ExamMode ?? schedule.ExamMode);
+
             if (!string.IsNullOrWhiteSpace(targetHall))
             {
                 var roomConflict = await _examinationRepository.HasRoomConflictAsync(targetDate, targetStartTime, targetEndTime, targetHall, examScheduleId);
@@ -1491,6 +1548,9 @@ namespace CollegeManagement.API.Services.Implementations
             {
                 foreach (var schReq in request.Schedules)
                 {
+                    var reqRoomIds = ExtractRoomIdsFromScheduleInput(schReq.RoomId, schReq.HallAssignments);
+                    await ValidateActiveCampusRoomsAsync(exam.CampusId ?? 0, reqRoomIds);
+
                     schReq.ExaminationId = examinationId;
                     var schedule = _mapper.Map<ExamSchedule>(schReq);
                     schedule.ExaminationId = examinationId;
@@ -1548,6 +1608,12 @@ namespace CollegeManagement.API.Services.Implementations
                 throw new ValidationException("Cannot finalize schedule. At least one subject must be scheduled.");
             }
 
+            var finalizedRoomIds = schedules
+                .Where(s => s.RoomId.HasValue && s.RoomId.Value > 0)
+                .Select(s => s.RoomId!.Value)
+                .ToList();
+            await ValidateActiveCampusRoomsAsync(exam.CampusId ?? 0, finalizedRoomIds);
+
             exam.Status = "SCHEDULED";
             await _examinationRepository.UpdateExaminationAsync(exam);
             EvictExamCache(examinationId);
@@ -1574,10 +1640,91 @@ namespace CollegeManagement.API.Services.Implementations
             TimeOnly endTime,
             int? requiredCapacity = null,
             IEnumerable<int>? sectionIds = null,
-            int? excludeScheduleId = null)
+            int? excludeScheduleId = null,
+            int? campusId = null,
+            int? examinationId = null)
         {
+            int? resolvedCampusId = campusId;
+            if ((!resolvedCampusId.HasValue || resolvedCampusId.Value <= 0) && examinationId.HasValue && examinationId.Value > 0)
+            {
+                var exam = await _examinationRepository.GetExaminationByIdAsync(examinationId.Value);
+                if (exam?.CampusId is > 0)
+                {
+                    resolvedCampusId = exam.CampusId;
+                }
+            }
+
             return await _examinationRepository.GetAvailableHallsFilteredAsync(
-                examDate, startTime, endTime, requiredCapacity, sectionIds, excludeScheduleId);
+                examDate, startTime, endTime, requiredCapacity, sectionIds, excludeScheduleId, resolvedCampusId);
+        }
+
+        private static List<int> ExtractRoomIdsFromScheduleInput(int? roomId, object? rawHallAssignments)
+        {
+            var ids = new List<int>();
+            if (roomId.HasValue && roomId.Value > 0) ids.Add(roomId.Value);
+            if (rawHallAssignments == null) return ids;
+
+            try
+            {
+                if (rawHallAssignments is IEnumerable<HallAssignmentDto> dtos)
+                {
+                    foreach (var d in dtos)
+                    {
+                        if (d.HallId > 0) ids.Add(d.HallId);
+                        if (d.RoomId > 0) ids.Add(d.RoomId);
+                    }
+                    return ids;
+                }
+
+                string json = rawHallAssignments is System.Text.Json.JsonElement je
+                    ? je.GetRawText()
+                    : (rawHallAssignments is string s ? s : System.Text.Json.JsonSerializer.Serialize(rawHallAssignments));
+
+                if (!string.IsNullOrWhiteSpace(json) && json.TrimStart().StartsWith("["))
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(json);
+                    foreach (var el in doc.RootElement.EnumerateArray())
+                    {
+                        if (el.TryGetProperty("roomId", out var rProp) && rProp.TryGetInt32(out int rid) && rid > 0) ids.Add(rid);
+                        else if (el.TryGetProperty("RoomId", out var rProp2) && rProp2.TryGetInt32(out int rid2) && rid2 > 0) ids.Add(rid2);
+                        if (el.TryGetProperty("hallId", out var hProp) && hProp.TryGetInt32(out int hid) && hid > 0) ids.Add(hid);
+                        else if (el.TryGetProperty("HallId", out var hProp2) && hProp2.TryGetInt32(out int hid2) && hid2 > 0) ids.Add(hid2);
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore unparseable legacy payloads
+            }
+
+            return ids;
+        }
+
+        private async Task ValidateActiveCampusRoomsAsync(int campusId, IEnumerable<int> roomIds)
+        {
+            var ids = roomIds?.Where(id => id > 0).Distinct().ToList() ?? new List<int>();
+            if (!ids.Any()) return;
+
+            var rooms = (await _examinationRepository.GetRoomsByIdsAsync(ids)).ToDictionary(r => r.RoomId);
+            foreach (var id in ids)
+            {
+                if (!rooms.TryGetValue(id, out var room))
+                {
+                    throw new ValidationException($"Selected room/hall (ID: {id}) does not exist.");
+                }
+                if (!room.IsActive)
+                {
+                    throw new ValidationException($"Room/hall '{room.RoomName ?? room.RoomNumber}' (ID: {id}) is inactive and cannot be assigned to an examination.");
+                }
+                if (room.Capacity <= 0)
+                {
+                    throw new ValidationException($"Room/hall '{room.RoomName ?? room.RoomNumber}' (ID: {id}) has zero capacity and cannot be assigned.");
+                }
+                if (campusId > 0 && room.CampusId != campusId)
+                {
+                    throw new ValidationException($"Room/hall '{room.RoomName ?? room.RoomNumber}' (ID: {id}) does not belong to the examination's campus.");
+                }
+            }
         }
 
         public async Task<IEnumerable<AvailableInvigilatorDto>> GetAvailableInvigilatorsAsync(
@@ -1857,14 +2004,31 @@ namespace CollegeManagement.API.Services.Implementations
                 await _examinationRepository.UpdateExaminationAsync(exam);
             }
 
-            var availableRooms = (await _examinationRepository.GetAvailableHallsAsync(dates.First(), startTime, endTime)).ToList();
-            if (!availableRooms.Any())
+            int targetCampusId = request.CampusId ?? exam.CampusId ?? 0;
+            var availableRooms = (await _examinationRepository.GetAvailableHallsAsync(
+                dates.First(),
+                startTime,
+                endTime,
+                null,
+                targetCampusId > 0 ? targetCampusId : null)).ToList();
+
+            var requestedRoomFilter = new HashSet<int>();
+            if (request.AvailableRoomIds != null)
             {
-                availableRooms = (await _examinationRepository.GetAvailableHallsAsync(dates.First(), startTime, endTime, 0)).ToList();
+                foreach (var id in request.AvailableRoomIds.Where(id => id > 0)) requestedRoomFilter.Add(id);
             }
+            if (request.EligibleHallIds != null)
+            {
+                foreach (var id in request.EligibleHallIds.Where(id => id > 0)) requestedRoomFilter.Add(id);
+            }
+            if (requestedRoomFilter.Count > 0)
+            {
+                availableRooms = availableRooms.Where(r => requestedRoomFilter.Contains(r.RoomId)).ToList();
+            }
+
             if (!availableRooms.Any())
             {
-                throw new ValidationException("No active rooms/examination halls found in the institution.");
+                throw new ValidationException("No active rooms/examination halls found for the selected campus and criteria.");
             }
 
             var rooms = availableRooms;

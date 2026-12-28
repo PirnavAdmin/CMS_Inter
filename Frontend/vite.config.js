@@ -1041,7 +1041,6 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), examCellShieldPlugin(apiBaseUrl)],
     resolve: {
-      dedupe: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime"],
       alias: {
         "@": normalizePath(path.resolve(__dirname, "./src")),
         ...(!fs.existsSync(path.resolve(__dirname, "node_modules/framer-motion"))
@@ -1050,14 +1049,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     optimizeDeps: {
-      include: [
-        "@microsoft/signalr",
-        "react",
-        "react-dom",
-        "react/jsx-runtime",
-        "react/jsx-dev-runtime",
-        "framer-motion",
-      ],
+      include: ["@microsoft/signalr"],
     },
     build: {
       chunkSizeWarningLimit: 1000,

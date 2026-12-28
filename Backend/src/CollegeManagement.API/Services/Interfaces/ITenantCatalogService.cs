@@ -26,6 +26,7 @@ namespace CollegeManagement.API.Services.Interfaces
         Task<bool> IsMasterCatalogAvailableAsync(CancellationToken ct = default);
 
         Task<TenantRecord?> GetTenantByCollegeIdAsync(int collegeId, CancellationToken ct = default);
+        Task<bool> IsCollegeActiveAsync(int collegeId, CancellationToken ct = default);
         Task<TenantRecord?> GetTenantByCodeAsync(string collegeCode, CancellationToken ct = default);
         Task<IReadOnlyList<TenantRecord>> GetAllActiveTenantsAsync(CancellationToken ct = default);
 
