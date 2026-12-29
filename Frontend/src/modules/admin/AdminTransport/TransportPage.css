@@ -756,6 +756,45 @@
   text-align: center;
 }
 
+.cms-transport-route-group-row > td {
+  padding: 0 !important;
+  background: var(--cms-primary-soft, #f0eafa);
+  border-bottom-color: var(--cms-border);
+}
+
+.cms-transport-route-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--cms-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cms-transport-route-group-toggle strong {
+  font-size: 14px;
+}
+
+.cms-transport-route-group-toggle > span {
+  margin-left: auto;
+  color: var(--cms-muted);
+  font-size: 12px;
+}
+
+.cms-transport-route-group-toggle:focus-visible {
+  outline: 2px solid var(--cms-primary);
+  outline-offset: -3px;
+}
+
+.cms-transport-route-stop-row td:first-child {
+  padding-left: 42px;
+}
+
 .cms-transport-pagination {
   display: flex;
   align-items: center;

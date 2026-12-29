@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
@@ -8,6 +8,7 @@ import {
   Calendar,
   CalendarClock,
   CheckCircle,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -401,18 +402,34 @@ function TableSection({
   addLabel,
   toolbarClassName,
   tableClassName,
+  groupBy,
   printSection = "Transport",
   printSubsection,
   exportFilename,
 }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(TABLE_PAGE_SIZE);
+  const [expandedGroups, setExpandedGroups] = useState(() => new Set());
   const hasRowActions = Boolean(onView || onEdit || onDelete);
   const filterKey = JSON.stringify(filterValues);
   const visibleRows = rows.filter((row) => textMatch(row, query)).filter((row) => (rowFilter ? rowFilter(row) : true));
-  const totalPages = Math.max(1, Math.ceil(visibleRows.length / pageSize));
+  const groupedRows = groupBy ? (() => {
+    const grouped = new Map();
+    visibleRows.forEach((row) => {
+      const key = String(groupBy.getKey(row));
+      if (!grouped.has(key)) grouped.set(key, { key, label: groupBy.getLabel(row), rows: [] });
+      grouped.get(key).rows.push(row);
+    });
+    return [...grouped.values()].map((group) => ({
+      ...group,
+      rows: group.rows.sort((a, b) => (Number(a.sequenceNumber) || 0) - (Number(b.sequenceNumber) || 0)),
+    }));
+  })() : null;
+  const totalItems = groupedRows ? groupedRows.length : visibleRows.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const currentPage = Math.min(page, totalPages);
   const paginatedRows = visibleRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const paginatedGroups = groupedRows?.slice((currentPage - 1) * pageSize, currentPage * pageSize) || [];
   const outputContext = {
     title,
     subtitle,
@@ -433,6 +450,7 @@ function TableSection({
 
   useEffect(() => {
     setPage(1);
+    setExpandedGroups(new Set());
   }, [query, filterKey, rows.length]);
 
   useEffect(() => {
@@ -461,6 +479,23 @@ function TableSection({
       )}
     </label>
   )) : null;
+
+  const renderDataRow = (row, rowKey, rowClassName = "") => (
+    <tr key={rowKey} className={rowClassName}>
+      {columns.map((column) => (
+        <td key={column.key} className={column.strong ? "cms-strong" : ""}>
+          {column.badge ? <StatusBadge value={row[column.key]} /> : column.currency ? formatCurrency(row[column.key]) : column.value ? column.value(row) : row[column.key]}
+        </td>
+      ))}
+      {hasRowActions ? <td>
+        <div className="cms-transport-actions">
+          {onView ? <button type="button" className="cms-action-btn" title="View details" onClick={() => onView(row)}><Eye size={15} /></button> : null}
+          {onEdit ? <button type="button" className="cms-action-btn" title="Edit" onClick={() => onEdit(row)}><Edit3 size={15} /></button> : null}
+          {onDelete ? <button type="button" className="cms-action-btn danger" title="Delete" onClick={() => onDelete(row)}><Trash2 size={15} /></button> : null}
+        </div>
+      </td> : null}
+    </tr>
+  );
 
   return (
     <div className="cms-card">
@@ -491,22 +526,36 @@ function TableSection({
               </tr>
             </thead>
             <tbody>
-              {paginatedRows.length ? paginatedRows.map((row, rowIndex) => (
-                <tr key={`${row.id ?? "transport-row"}-${(currentPage - 1) * pageSize + rowIndex}`}>
-                  {columns.map((column) => (
-                    <td key={column.key} className={column.strong ? "cms-strong" : ""}>
-                      {column.badge ? <StatusBadge value={row[column.key]} /> : column.currency ? formatCurrency(row[column.key]) : column.value ? column.value(row) : row[column.key]}
+              {groupedRows ? paginatedGroups.length ? paginatedGroups.map((group) => {
+                const expanded = expandedGroups.has(group.key);
+                return <Fragment key={`route-group-${group.key}`}>
+                  <tr className="cms-transport-route-group-row">
+                    <td colSpan={columns.length + (hasRowActions ? 1 : 0)}>
+                      <button
+                        type="button"
+                        className="cms-transport-route-group-toggle"
+                        aria-expanded={expanded}
+                        onClick={() => setExpandedGroups((current) => {
+                          const next = new Set(current);
+                          if (next.has(group.key)) next.delete(group.key); else next.add(group.key);
+                          return next;
+                        })}
+                      >
+                        {expanded ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
+                        <strong>{group.label}</strong>
+                        <span>{group.rows.length} {group.rows.length === 1 ? "pickup point" : "pickup points"}</span>
+                      </button>
                     </td>
-                  ))}
-                  {hasRowActions ? <td>
-                    <div className="cms-transport-actions">
-                      {onView ? <button type="button" className="cms-action-btn" title="View details" onClick={() => onView(row)}><Eye size={15} /></button> : null}
-                      {onEdit ? <button type="button" className="cms-action-btn" title="Edit" onClick={() => onEdit(row)}><Edit3 size={15} /></button> : null}
-                      {onDelete ? <button type="button" className="cms-action-btn danger" title="Delete" onClick={() => onDelete(row)}><Trash2 size={15} /></button> : null}
-                    </div>
-                  </td> : null}
+                  </tr>
+                  {expanded && group.rows.map((row, index) => renderDataRow(row, `${group.key}-${row.id ?? index}`, "cms-transport-route-stop-row"))}
+                </Fragment>;
+              }) : (
+                <tr>
+                  <td colSpan={columns.length + (hasRowActions ? 1 : 0)} className="cms-transport-empty">No records found.</td>
                 </tr>
-              )) : (
+              ) : paginatedRows.length ? paginatedRows.map((row, rowIndex) =>
+                renderDataRow(row, `${row.id ?? "transport-row"}-${(currentPage - 1) * pageSize + rowIndex}`)
+              ) : (
                 <tr>
                   <td colSpan={columns.length + (hasRowActions ? 1 : 0)} className="cms-transport-empty">No records found.</td>
                 </tr>
@@ -514,8 +563,8 @@ function TableSection({
             </tbody>
           </table>
         </div>
-        {visibleRows.length ? (
-          <TransportPagination page={currentPage} totalRows={visibleRows.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
+        {totalItems ? (
+          <TransportPagination page={currentPage} totalRows={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
         ) : null}
       </div>
     </div>
@@ -4040,6 +4089,10 @@ function TransportContextPage({ navigation, onNavigate }) {
         onView={(row) => openRecordDetails(key, row, config.title)}
         toolbarClassName={key === "vehicles" ? "cms-transport-vehicle-toolbar" : undefined}
         tableClassName={key === "drivers" ? "cms-transport-driver-table" : undefined}
+        groupBy={key === "pickupPoints" ? {
+          getKey: (row) => row.routeId ?? `route-name:${row.routeName || "unassigned"}`,
+          getLabel: (row) => findRoute(row.routeId)?.routeName || row.routeName || "Route not assigned",
+        } : undefined}
       />
     );
   };
