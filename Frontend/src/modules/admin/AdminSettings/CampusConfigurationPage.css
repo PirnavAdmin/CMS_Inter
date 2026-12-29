@@ -576,13 +576,13 @@
 }
 
 .campus-action-btn.select-branch {
-  background: var(--cms-primary-soft, #edf5ea);
-  border-color: var(--cms-primary-border, #d8e5d0);
-  color: var(--cms-primary, #5a6e38);
+  background: #ffffff;
+  border-color: var(--cms-border, #d1d5db);
+  color: var(--cms-text, #374151);
 }
 
 .campus-action-btn.select-branch:hover {
-  background: var(--cms-primary-soft, #e2edd9);
+  background: var(--cms-primary-soft, #edf5ea);
   border-color: var(--cms-primary, #5a6e38);
   color: var(--cms-primary-dark, #47582b);
 }
@@ -592,11 +592,12 @@
 }
 
 .campus-action-btn.select-branch.is-selected:disabled {
-  background: var(--cms-primary, #5a6e38);
+  background: var(--cms-primary-soft, #edf5ea);
   border-color: var(--cms-primary, #5a6e38);
-  color: #fff;
+  color: var(--cms-primary-dark, #47582b);
   opacity: 1;
   pointer-events: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cms-primary, #5a6e38) 12%, transparent);
 }
 
 .campus-action-btn.edit {
