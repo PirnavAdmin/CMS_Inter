@@ -91,6 +91,25 @@ const QUICK_SETUP = [
   { label: "Create Section", to: "/admin-dashboard/sections?tab=sections&view=add", icon: createSectionIcon, tone: "cyan" },
 ];
 
+const formatExamDisplayName = (value) => {
+  const correctedSpellings = { quaterly: "quarterly" };
+  const canonicalTerms = { bipc: "BiPC", mbipc: "MBiPC" };
+  return String(value || "")
+    .replace(/[_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[A-Za-z][A-Za-z'-]*/g, (word) => {
+      const lower = word.toLowerCase();
+      if (correctedSpellings[lower]) {
+        const corrected = correctedSpellings[lower];
+        return corrected.charAt(0).toUpperCase() + corrected.slice(1);
+      }
+      if (canonicalTerms[lower]) return canonicalTerms[lower];
+      if (/^[A-Z0-9]{2,}$/.test(word)) return word;
+      return lower.charAt(0).toUpperCase() + lower.slice(1);
+    });
+};
+
 function unwrap(payload) {
   let value = payload;
   const visited = new Set();
@@ -2034,7 +2053,7 @@ export default function DashboardPage() {
     const raw = examState.data?.items || examState.data?.examinations || (Array.isArray(examState.data) ? examState.data : []);
     if (!Array.isArray(raw)) return [];
     return raw.map((item, idx) => {
-      const name = item.examName || item.name || item.title || "Examination";
+      const name = formatExamDisplayName(item.examName || item.name || item.title || "Examination");
       const examCode = item.examCode || item.code || "";
       const groupName = item.groupName || item.academicLevelName || "";
       const dateText = item.formattedDate || item.dateRange || item.date || item.startDate || "";
@@ -2240,7 +2259,7 @@ export default function DashboardPage() {
                             tick={{ fontSize: 10, fontWeight: 700, fill: "var(--cms-text, #334155)", dy: 2 }}
                             interval={overviewChartData.length > 5 ? 0 : overviewXAxisInterval}
                             minTickGap={10}
-                            padding={{ left: 28, right: 20 }}
+                            padding={{ left: 44, right: 24 }}
                           />
                           <YAxis hide domain={[0, yMax]} ticks={yTicks} />
                           <Tooltip formatter={(val) => [formatNumber(val), "Students Admitted"]} />
@@ -2728,18 +2747,7 @@ export default function DashboardPage() {
                         </span>
                         <div className="dashboard-info-content">
                           <div className="dashboard-exam-title-row">
-                            <strong>
-                              {String(item.name || "")
-                                .replace(/\b([a-zA-Z]+)\b/g, (word) => {
-                                  if (/^[A-Z0-9]{2,}$/.test(word) || /^(BiPC|BIPC|MBiPC|MBIPC)$/i.test(word)) return word;
-                                  const lower = word.toLowerCase();
-                                  const hasMixedWeirdCase = /[a-z][A-Z]/.test(word) && !/^(BiPC|MBiPC)$/.test(word);
-                                  if (hasMixedWeirdCase || word === lower) {
-                                    return lower.charAt(0).toUpperCase() + lower.slice(1);
-                                  }
-                                  return word;
-                                })}
-                            </strong>
+                            <strong>{item.name}</strong>
                             <span className={`exam-type-pill pill-${item.tone}`}>{item.typeTag}</span>
                           </div>
                           <small className="dashboard-exam-meta">

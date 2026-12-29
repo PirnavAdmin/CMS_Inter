@@ -43,7 +43,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var userId = User.ResolveUserId();
             if (userId <= 0)
             {
-                return Unauthorized(CanteenApiResponse<string>.ErrorResponse("User identity could not be verified."));
+                return CanteenControllerResults.Unauthorized("User identity could not be verified.");
             }
 
             var campusId = User.ResolveCampusId(Request);
@@ -67,7 +67,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var userId = User.ResolveUserId();
             if (userId <= 0)
             {
-                return Unauthorized(CanteenApiResponse<string>.ErrorResponse("User identity could not be verified."));
+                return CanteenControllerResults.Unauthorized("User identity could not be verified.");
             }
 
             var campusId = User.ResolveCampusId(Request);
@@ -84,7 +84,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var userId = User.ResolveUserId();
             if (userId <= 0)
             {
-                return Unauthorized(CanteenApiResponse<string>.ErrorResponse("User identity could not be verified."));
+                return CanteenControllerResults.Unauthorized("User identity could not be verified.");
             }
 
             var campusId = User.ResolveCampusId(Request);
@@ -103,7 +103,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var userId = User.ResolveUserId();
             if (userId <= 0)
             {
-                return Unauthorized(CanteenApiResponse<string>.ErrorResponse("User identity could not be verified."));
+                return CanteenControllerResults.Unauthorized("User identity could not be verified.");
             }
 
             if (dto.ReceiptFile == null && Request.HasFormContentType && Request.Form.Files.Count > 0)
@@ -148,7 +148,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var userId = User.ResolveUserId();
             if (userId <= 0)
             {
-                return Unauthorized(CanteenApiResponse<string>.ErrorResponse("User identity could not be verified."));
+                return CanteenControllerResults.Unauthorized("User identity could not be verified.");
             }
 
             var campusId = User.ResolveCampusId(Request);
@@ -165,7 +165,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var userId = User.ResolveUserId();
             if (userId <= 0)
             {
-                return Unauthorized(CanteenApiResponse<string>.ErrorResponse("User identity could not be verified."));
+                return CanteenControllerResults.Unauthorized("User identity could not be verified.");
             }
 
             if (!ModelState.IsValid)
@@ -183,7 +183,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (ArgumentException ex)
             {
@@ -206,12 +206,8 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             CancellationToken ct)
         {
             var campusId = User.ResolveCampusId(Request);
-            if (User.IsOutletRestrictedRole())
-            {
-                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-                if (!liveOutletId.HasValue)
-                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
-            }
+            var (_, errorResult) = await CanteenClaimsHelper.ResolveEffectiveOutletAsync(_dbContext, User, campusId);
+            if (errorResult != null) return errorResult;
             var list = await _walletService.GetAllWalletsAsync(campusId, search, userCategory, ct);
             return Ok(CanteenApiResponse<IReadOnlyList<WalletAccountItemDto>>.SuccessResponse(list));
         }
@@ -230,12 +226,8 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             CancellationToken ct = default)
         {
             var campusId = User.ResolveCampusId(Request);
-            if (User.IsOutletRestrictedRole())
-            {
-                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-                if (!liveOutletId.HasValue)
-                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
-            }
+            var (_, errorResult) = await CanteenClaimsHelper.ResolveEffectiveOutletAsync(_dbContext, User, campusId);
+            if (errorResult != null) return errorResult;
             var result = await _walletService.GetWalletTransactionsByWalletIdAsync(walletId, campusId, type, category, page, pageSize, ct);
             return Ok(CanteenApiResponse<PagedWalletTransactionsDto>.SuccessResponse(result));
         }
@@ -251,12 +243,8 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             CancellationToken ct)
         {
             var campusId = User.ResolveCampusId(Request);
-            if (User.IsOutletRestrictedRole())
-            {
-                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-                if (!liveOutletId.HasValue)
-                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
-            }
+            var (_, errorResult) = await CanteenClaimsHelper.ResolveEffectiveOutletAsync(_dbContext, User, campusId);
+            if (errorResult != null) return errorResult;
             var list = await _walletService.GetTopUpRequestsAsync(campusId, status, search, ct);
             return Ok(CanteenApiResponse<IReadOnlyList<WalletTopUpRequestDto>>.SuccessResponse(list));
         }
@@ -270,41 +258,26 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var requesterId = User.ResolveUserId();
             if (requesterId <= 0)
             {
-                return Unauthorized(CanteenApiResponse<string>.ErrorResponse("User identity could not be verified."));
+                return CanteenControllerResults.Unauthorized("User identity could not be verified.");
             }
             var campusId = User.ResolveCampusId(Request);
-            if (User.IsOutletRestrictedRole())
-            {
-                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-                if (!liveOutletId.HasValue)
-                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
-            }
-            var role = User.ResolveUserRole();
-            var isPrivileged =
-                User.IsInRole("Super Admin") ||
-                User.IsInRole("Admin") ||
-                User.IsInRole("Principal") ||
-                User.IsInRole("Canteen Manager") ||
-                User.IsInRole("Canteen Admin") ||
-                User.IsInRole("Cashier") ||
-                role.Equals("Canteen Manager", StringComparison.OrdinalIgnoreCase) ||
-                role.Equals("Canteen Admin", StringComparison.OrdinalIgnoreCase) ||
-                role.Equals("Cashier", StringComparison.OrdinalIgnoreCase) ||
-                role.Equals("Admin", StringComparison.OrdinalIgnoreCase);
+            var (_, errorResult) = await CanteenClaimsHelper.ResolveEffectiveOutletAsync(_dbContext, User, campusId);
+            if (errorResult != null) return errorResult;
+            var isPrivileged = User.IsCanteenAdminRole() || User.ResolveUserRoles().Any(r => r.Contains("Cashier", StringComparison.OrdinalIgnoreCase));
 
             try
             {
                 var result = await _walletService.OpenProofStreamAsync(id, campusId, requesterId, isPrivileged, ct);
                 if (result == null)
                 {
-                    return NotFound(CanteenApiResponse<string>.ErrorResponse("Payment proof attachment not found."));
+                    return CanteenControllerResults.NotFound("Payment proof attachment not found.");
                 }
 
                 return File(result.Value.Stream, result.Value.ContentType, result.Value.FileName);
             }
             catch (UnauthorizedAccessException ex)
             {
-                return StatusCode(403, CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.Forbidden(ex.Message);
             }
         }
 
@@ -318,12 +291,8 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             try
             {
                 var campusId = User.ResolveCampusId(Request);
-                if (User.IsOutletRestrictedRole())
-                {
-                    var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-                    if (!liveOutletId.HasValue)
-                        return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
-                }
+                var (_, errorResult) = await CanteenClaimsHelper.ResolveEffectiveOutletAsync(_dbContext, User, campusId);
+                if (errorResult != null) return errorResult;
                 var reviewerId = User.ResolveUserId();
                 var reviewerName = User.ResolveUserName();
                 var reviewerRole = User.ResolveUserRole();
@@ -335,7 +304,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (ArgumentException ex)
             {
@@ -343,7 +312,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (InvalidOperationException ex)
             {
-                return Conflict(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.Conflict(ex.Message);
             }
         }
 
@@ -378,7 +347,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (ArgumentException ex)
             {

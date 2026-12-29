@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
@@ -8,6 +8,7 @@ import {
   Calendar,
   CalendarClock,
   CheckCircle,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -41,7 +42,49 @@ import { normalizeDriver } from "@/modules/transport-manager/data/transportManag
 import "./TransportPage.css";
 import useLiveModuleSync from "@/hooks/useLiveModuleSync.js";
 import L from "leaflet";
+import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
+import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
+import markerIcon from "leaflet/dist/images/marker-icon.png";
+import markerShadow from "leaflet/dist/images/marker-shadow.png";
+
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: markerIcon2x,
+  iconUrl: markerIcon,
+  shadowUrl: markerShadow,
+});
+
+function RouteMapBoundsFitter({ points }) {
+  const map = useMap();
+  useEffect(() => {
+    const valid = (points || []).filter((p) => Array.isArray(p) && p.length === 2 && !isNaN(p[0]) && !isNaN(p[1]));
+    if (valid.length >= 2) {
+      map.fitBounds(L.latLngBounds(valid).pad(0.18), { maxZoom: 16 });
+    } else if (valid.length === 1) {
+      map.setView(valid[0], 13);
+    }
+  }, [points, map]);
+  return null;
+}
+
+function RouteMapClickHandler({ onMapClick }) {
+  useMapEvents({
+    click(e) {
+      onMapClick?.(e.latlng.lat, e.latlng.lng);
+    },
+  });
+  return null;
+}
+
+function RouteMapSizeInvalidator() {
+  const map = useMap();
+  useEffect(() => {
+    const timer = setTimeout(() => map.invalidateSize(), 250);
+    return () => clearTimeout(timer);
+  }, [map]);
+  return null;
+}
 
 const sectionTabs = [
   { id: "dashboard", label: "Dashboard", icon: BarChart3 },
@@ -359,18 +402,34 @@ function TableSection({
   addLabel,
   toolbarClassName,
   tableClassName,
+  groupBy,
   printSection = "Transport",
   printSubsection,
   exportFilename,
 }) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(TABLE_PAGE_SIZE);
+  const [expandedGroups, setExpandedGroups] = useState(() => new Set());
   const hasRowActions = Boolean(onView || onEdit || onDelete);
   const filterKey = JSON.stringify(filterValues);
   const visibleRows = rows.filter((row) => textMatch(row, query)).filter((row) => (rowFilter ? rowFilter(row) : true));
-  const totalPages = Math.max(1, Math.ceil(visibleRows.length / pageSize));
+  const groupedRows = groupBy ? (() => {
+    const grouped = new Map();
+    visibleRows.forEach((row) => {
+      const key = String(groupBy.getKey(row));
+      if (!grouped.has(key)) grouped.set(key, { key, label: groupBy.getLabel(row), rows: [] });
+      grouped.get(key).rows.push(row);
+    });
+    return [...grouped.values()].map((group) => ({
+      ...group,
+      rows: group.rows.sort(groupBy.sortRows || ((a, b) => (Number(a.sequenceNumber) || 0) - (Number(b.sequenceNumber) || 0))),
+    }));
+  })() : null;
+  const totalItems = groupedRows ? groupedRows.length : visibleRows.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const currentPage = Math.min(page, totalPages);
   const paginatedRows = visibleRows.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const paginatedGroups = groupedRows?.slice((currentPage - 1) * pageSize, currentPage * pageSize) || [];
   const outputContext = {
     title,
     subtitle,
@@ -391,6 +450,7 @@ function TableSection({
 
   useEffect(() => {
     setPage(1);
+    setExpandedGroups(new Set());
   }, [query, filterKey, rows.length]);
 
   useEffect(() => {
@@ -419,6 +479,23 @@ function TableSection({
       )}
     </label>
   )) : null;
+
+  const renderDataRow = (row, rowKey, rowClassName = "") => (
+    <tr key={rowKey} className={rowClassName}>
+      {columns.map((column) => (
+        <td key={column.key} className={column.strong ? "cms-strong" : ""}>
+          {column.badge ? <StatusBadge value={row[column.key]} /> : column.currency ? formatCurrency(row[column.key]) : column.value ? column.value(row) : row[column.key]}
+        </td>
+      ))}
+      {hasRowActions ? <td>
+        <div className="cms-transport-actions">
+          {onView ? <button type="button" className="cms-action-btn" title="View details" onClick={() => onView(row)}><Eye size={15} /></button> : null}
+          {onEdit ? <button type="button" className="cms-action-btn" title="Edit" onClick={() => onEdit(row)}><Edit3 size={15} /></button> : null}
+          {onDelete ? <button type="button" className="cms-action-btn danger" title="Delete" onClick={() => onDelete(row)}><Trash2 size={15} /></button> : null}
+        </div>
+      </td> : null}
+    </tr>
+  );
 
   return (
     <div className="cms-card">
@@ -449,22 +526,36 @@ function TableSection({
               </tr>
             </thead>
             <tbody>
-              {paginatedRows.length ? paginatedRows.map((row, rowIndex) => (
-                <tr key={`${row.id ?? "transport-row"}-${(currentPage - 1) * pageSize + rowIndex}`}>
-                  {columns.map((column) => (
-                    <td key={column.key} className={column.strong ? "cms-strong" : ""}>
-                      {column.badge ? <StatusBadge value={row[column.key]} /> : column.currency ? formatCurrency(row[column.key]) : column.value ? column.value(row) : row[column.key]}
+              {groupedRows ? paginatedGroups.length ? paginatedGroups.map((group) => {
+                const expanded = expandedGroups.has(group.key);
+                return <Fragment key={`route-group-${group.key}`}>
+                  <tr className="cms-transport-route-group-row">
+                    <td colSpan={columns.length + (hasRowActions ? 1 : 0)}>
+                      <button
+                        type="button"
+                        className="cms-transport-route-group-toggle"
+                        aria-expanded={expanded}
+                        onClick={() => setExpandedGroups((current) => {
+                          const next = new Set(current);
+                          if (next.has(group.key)) next.delete(group.key); else next.add(group.key);
+                          return next;
+                        })}
+                      >
+                        {expanded ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
+                        <strong>{group.label}</strong>
+                        <span>{group.rows.length} {group.rows.length === 1 ? (groupBy.itemLabel || "record") : (groupBy.itemLabelPlural || `${groupBy.itemLabel || "record"}s`)}</span>
+                      </button>
                     </td>
-                  ))}
-                  {hasRowActions ? <td>
-                    <div className="cms-transport-actions">
-                      {onView ? <button type="button" className="cms-action-btn" title="View details" onClick={() => onView(row)}><Eye size={15} /></button> : null}
-                      {onEdit ? <button type="button" className="cms-action-btn" title="Edit" onClick={() => onEdit(row)}><Edit3 size={15} /></button> : null}
-                      {onDelete ? <button type="button" className="cms-action-btn danger" title="Delete" onClick={() => onDelete(row)}><Trash2 size={15} /></button> : null}
-                    </div>
-                  </td> : null}
+                  </tr>
+                  {expanded && group.rows.map((row, index) => renderDataRow(row, `${group.key}-${row.id ?? index}`, "cms-transport-route-child-row"))}
+                </Fragment>;
+              }) : (
+                <tr>
+                  <td colSpan={columns.length + (hasRowActions ? 1 : 0)} className="cms-transport-empty">No records found.</td>
                 </tr>
-              )) : (
+              ) : paginatedRows.length ? paginatedRows.map((row, rowIndex) =>
+                renderDataRow(row, `${row.id ?? "transport-row"}-${(currentPage - 1) * pageSize + rowIndex}`)
+              ) : (
                 <tr>
                   <td colSpan={columns.length + (hasRowActions ? 1 : 0)} className="cms-transport-empty">No records found.</td>
                 </tr>
@@ -472,8 +563,8 @@ function TableSection({
             </tbody>
           </table>
         </div>
-        {visibleRows.length ? (
-          <TransportPagination page={currentPage} totalRows={visibleRows.length} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
+        {totalItems ? (
+          <TransportPagination page={currentPage} totalRows={totalItems} pageSize={pageSize} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
         ) : null}
       </div>
     </div>
@@ -636,17 +727,33 @@ async function geocodeLocation(query) {
 
 async function reverseGeocodeLocation(lat, lon) {
   try {
-    const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=16&addressdetails=1`;
-    const res = await fetch(url, { headers: { Accept: "application/json" } });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data?.display_name) {
-      const addr = data.address || {};
+    const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}&zoom=16&addressdetails=1&accept-language=en`;
+    const res = await fetch(url, { headers: { Accept: "application/json", "Accept-Language": "en" } });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.display_name) {
+        const addr = data.address || {};
+        const parts = [
+          addr.suburb || addr.neighbourhood || addr.commercial || addr.amenity || addr.road,
+          addr.city || addr.town || addr.village || addr.county || addr.state_district,
+        ].filter(Boolean);
+        const label = parts.length ? parts.join(", ") : data.display_name.split(",").slice(0, 2).join(", ").trim();
+        if (label && !/[\u0C00-\u0C7F]/.test(label)) return label;
+      }
+    }
+  } catch {
+    // fallback below
+  }
+  try {
+    const fallbackUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`;
+    const res = await fetch(fallbackUrl, { headers: { Accept: "application/json" } });
+    if (res.ok) {
+      const data = await res.json();
       const parts = [
-        addr.suburb || addr.neighbourhood || addr.commercial || addr.amenity || addr.road,
-        addr.city || addr.town || addr.village || addr.county || addr.state_district,
-      ].filter(Boolean);
-      return parts.length ? parts.join(", ") : data.display_name.split(",").slice(0, 2).join(", ").trim();
+        data?.locality || data?.localityInfo?.informative?.[0]?.name,
+        data?.city || data?.principalSubdivision,
+      ].filter((value, index, self) => Boolean(value) && self.indexOf(value) === index);
+      if (parts.length) return parts.join(", ");
     }
   } catch {
     // ignore
@@ -733,95 +840,38 @@ function RouteFormModal({ title, initial = {}, records = {}, isSaving, onCancel,
   const [isMapVisible, setIsMapVisible] = useState(true);
   const [startCoords, setStartCoords] = useState(null);
   const [endCoords, setEndCoords] = useState(null);
+  const [routePath, setRoutePath] = useState([]);
+  const [isDashedRoute, setIsDashedRoute] = useState(false);
 
-  const mapDivRef = useRef(null);
-  const mapInstanceRef = useRef(null);
-  const startMarkerRef = useRef(null);
-  const endMarkerRef = useRef(null);
-  const routeLineRef = useRef(null);
   const isInternalUpdateRef = useRef(false);
   const debounceTimerRef = useRef(null);
 
-  // Initialize Leaflet map
-  useEffect(() => {
-    if (!isMapVisible || !mapDivRef.current || mapInstanceRef.current) return;
-
-    const defaultCenter = [16.5062, 80.6480];
-    const map = L.map(mapDivRef.current, {
-      center: defaultCenter,
-      zoom: 11,
-      zoomControl: true,
-    });
-
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: "© OpenStreetMap contributors",
-    }).addTo(map);
-
-    mapInstanceRef.current = map;
-
-    const timer = setTimeout(() => {
-      map.invalidateSize();
-    }, 250);
-
-    return () => {
-      clearTimeout(timer);
-      if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
-        mapInstanceRef.current = null;
-        startMarkerRef.current = null;
-        endMarkerRef.current = null;
-        routeLineRef.current = null;
-      }
-    };
-  }, [isMapVisible]);
-
   // Route drawing helper
-  const drawRoutePolyline = useCallback(async (p1, p2, map) => {
-    if (!map || !p1 || !p2) return;
+  const drawRoutePolyline = useCallback(async (p1, p2) => {
+    if (!p1 || !p2) return;
     setCalcState({ loading: true, message: "Calculating driving route...", success: false });
 
     try {
       const routeData = await fetchOsrmFullRoute({ lat: p1[0], lon: p1[1] }, { lat: p2[0], lon: p2[1] });
       if (routeData && routeData.coordinates && routeData.coordinates.length > 0) {
-        if (routeLineRef.current) {
-          routeLineRef.current.setLatLngs(routeData.coordinates);
-        } else {
-          routeLineRef.current = L.polyline(routeData.coordinates, {
-            color: "#5c3b9e",
-            weight: 5,
-            opacity: 0.88,
-            lineJoin: "round",
-          }).addTo(map);
-        }
-
+        setRoutePath(routeData.coordinates);
+        setIsDashedRoute(false);
         setValues((prev) => ({ ...prev, totalDistanceKm: routeData.distanceKm }));
         setCalcState({
           loading: false,
           success: true,
           message: `✓ Auto-calculated road distance: ${routeData.distanceKm} km`,
         });
-
-        map.fitBounds(L.latLngBounds([p1, p2]).pad(0.18));
       } else {
         const dist = haversineDistance(p1[0], p1[1], p2[0], p2[1]);
-        if (routeLineRef.current) {
-          routeLineRef.current.setLatLngs([p1, p2]);
-        } else {
-          routeLineRef.current = L.polyline([p1, p2], {
-            color: "#5c3b9e",
-            weight: 4,
-            dashArray: "6, 6",
-            opacity: 0.8,
-          }).addTo(map);
-        }
+        setRoutePath([p1, p2]);
+        setIsDashedRoute(true);
         setValues((prev) => ({ ...prev, totalDistanceKm: dist }));
         setCalcState({
           loading: false,
           success: true,
           message: `✓ Estimated distance: ${dist} km`,
         });
-        map.fitBounds(L.latLngBounds([p1, p2]).pad(0.18));
       }
     } catch {
       setCalcState({ loading: false, success: false, message: "Could not calculate driving route." });
@@ -829,98 +879,63 @@ function RouteFormModal({ title, initial = {}, records = {}, isSaving, onCancel,
   }, []);
 
   // Update or place start marker
-  const updateStartMarker = useCallback((lat, lng, map, currentEndCoords) => {
+  const updateStartMarker = useCallback((lat, lng, currentEndCoords) => {
     setStartCoords([lat, lng]);
-    if (startMarkerRef.current) {
-      startMarkerRef.current.setLatLng([lat, lng]);
-    } else if (map) {
-      const marker = L.marker([lat, lng], {
-        icon: createCustomPinIcon("#10b981", "A"),
-        draggable: true,
-        title: "Route Start (Drag to change)",
-      }).addTo(map);
-
-      marker.on("dragend", async (ev) => {
-        const pos = ev.target.getLatLng();
-        setStartCoords([pos.lat, pos.lng]);
-        isInternalUpdateRef.current = true;
-        const addr = await reverseGeocodeLocation(pos.lat, pos.lng);
-        const name = addr || `Lat: ${pos.lat.toFixed(4)}, Lng: ${pos.lng.toFixed(4)}`;
-        setValues((prev) => ({ ...prev, routeStart: name }));
-        if (endCoords) {
-          drawRoutePolyline([pos.lat, pos.lng], endCoords, map);
-        }
-      });
-
-      startMarkerRef.current = marker;
-    }
-
     if (currentEndCoords) {
-      drawRoutePolyline([lat, lng], currentEndCoords, map);
+      drawRoutePolyline([lat, lng], currentEndCoords);
+    }
+  }, [drawRoutePolyline]);
+
+  // Update or place end marker
+  const updateEndMarker = useCallback((lat, lng, currentStartCoords) => {
+    setEndCoords([lat, lng]);
+    if (currentStartCoords) {
+      drawRoutePolyline(currentStartCoords, [lat, lng]);
+    }
+  }, [drawRoutePolyline]);
+
+  // Handle map click
+  const handleMapClick = useCallback(async (lat, lng) => {
+    if (activePinMode === "start") {
+      updateStartMarker(lat, lng, endCoords);
+      isInternalUpdateRef.current = true;
+      const addr = await reverseGeocodeLocation(lat, lng);
+      const name = addr || `Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`;
+      setValues((prev) => ({ ...prev, routeStart: name }));
+      setActivePinMode("end");
+    } else {
+      updateEndMarker(lat, lng, startCoords);
+      isInternalUpdateRef.current = true;
+      const addr = await reverseGeocodeLocation(lat, lng);
+      const name = addr || `Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`;
+      setValues((prev) => ({ ...prev, routeEnd: name }));
+      setActivePinMode("start");
+    }
+  }, [activePinMode, startCoords, endCoords, updateStartMarker, updateEndMarker]);
+
+  const handleStartDragEnd = useCallback(async (ev) => {
+    const pos = ev.target.getLatLng();
+    setStartCoords([pos.lat, pos.lng]);
+    isInternalUpdateRef.current = true;
+    const addr = await reverseGeocodeLocation(pos.lat, pos.lng);
+    const name = addr || `Lat: ${pos.lat.toFixed(4)}, Lng: ${pos.lng.toFixed(4)}`;
+    setValues((prev) => ({ ...prev, routeStart: name }));
+    if (endCoords) {
+      drawRoutePolyline([pos.lat, pos.lng], endCoords);
     }
   }, [drawRoutePolyline, endCoords]);
 
-  // Update or place end marker
-  const updateEndMarker = useCallback((lat, lng, map, currentStartCoords) => {
-    setEndCoords([lat, lng]);
-    if (endMarkerRef.current) {
-      endMarkerRef.current.setLatLng([lat, lng]);
-    } else if (map) {
-      const marker = L.marker([lat, lng], {
-        icon: createCustomPinIcon("#ef4444", "B"),
-        draggable: true,
-        title: "Route End (Drag to change)",
-      }).addTo(map);
-
-      marker.on("dragend", async (ev) => {
-        const pos = ev.target.getLatLng();
-        setEndCoords([pos.lat, pos.lng]);
-        isInternalUpdateRef.current = true;
-        const addr = await reverseGeocodeLocation(pos.lat, pos.lng);
-        const name = addr || `Lat: ${pos.lat.toFixed(4)}, Lng: ${pos.lng.toFixed(4)}`;
-        setValues((prev) => ({ ...prev, routeEnd: name }));
-        if (startCoords) {
-          drawRoutePolyline(startCoords, [pos.lat, pos.lng], map);
-        }
-      });
-
-      endMarkerRef.current = marker;
-    }
-
-    if (currentStartCoords) {
-      drawRoutePolyline(currentStartCoords, [lat, lng], map);
+  const handleEndDragEnd = useCallback(async (ev) => {
+    const pos = ev.target.getLatLng();
+    setEndCoords([pos.lat, pos.lng]);
+    isInternalUpdateRef.current = true;
+    const addr = await reverseGeocodeLocation(pos.lat, pos.lng);
+    const name = addr || `Lat: ${pos.lat.toFixed(4)}, Lng: ${pos.lng.toFixed(4)}`;
+    setValues((prev) => ({ ...prev, routeEnd: name }));
+    if (startCoords) {
+      drawRoutePolyline(startCoords, [pos.lat, pos.lng]);
     }
   }, [drawRoutePolyline, startCoords]);
-
-  // Handle map click
-  useEffect(() => {
-    const map = mapInstanceRef.current;
-    if (!map) return;
-
-    const onMapClick = async (e) => {
-      const { lat, lng } = e.latlng;
-      if (activePinMode === "start") {
-        updateStartMarker(lat, lng, map, endCoords);
-        isInternalUpdateRef.current = true;
-        const addr = await reverseGeocodeLocation(lat, lng);
-        const name = addr || `Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`;
-        setValues((prev) => ({ ...prev, routeStart: name }));
-        setActivePinMode("end");
-      } else {
-        updateEndMarker(lat, lng, map, startCoords);
-        isInternalUpdateRef.current = true;
-        const addr = await reverseGeocodeLocation(lat, lng);
-        const name = addr || `Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`;
-        setValues((prev) => ({ ...prev, routeEnd: name }));
-        setActivePinMode("start");
-      }
-    };
-
-    map.on("click", onMapClick);
-    return () => {
-      map.off("click", onMapClick);
-    };
-  }, [activePinMode, startCoords, endCoords, updateStartMarker, updateEndMarker]);
 
   // Sync from text input if user types instead of clicking map
   const syncFromTextInput = useCallback(async (origin, destination) => {
@@ -928,8 +943,6 @@ function RouteFormModal({ title, initial = {}, records = {}, isSaving, onCancel,
       isInternalUpdateRef.current = false;
       return;
     }
-    const map = mapInstanceRef.current;
-    if (!map) return;
 
     let p1 = startCoords;
     let p2 = endCoords;
@@ -938,22 +951,18 @@ function RouteFormModal({ title, initial = {}, records = {}, isSaving, onCancel,
       const geo = await geocodeLocation(origin);
       if (geo) {
         p1 = [geo.lat, geo.lon];
-        updateStartMarker(geo.lat, geo.lon, map, null);
+        updateStartMarker(geo.lat, geo.lon, null);
       }
     }
     if (destination && String(destination).trim().length >= 2) {
       const geo = await geocodeLocation(destination);
       if (geo) {
         p2 = [geo.lat, geo.lon];
-        updateEndMarker(geo.lat, geo.lon, map, null);
+        updateEndMarker(geo.lat, geo.lon, null);
       }
     }
     if (p1 && p2) {
-      drawRoutePolyline(p1, p2, map);
-    } else if (p1) {
-      map.setView(p1, 13);
-    } else if (p2) {
-      map.setView(p2, 13);
+      drawRoutePolyline(p1, p2);
     }
   }, [startCoords, endCoords, updateStartMarker, updateEndMarker, drawRoutePolyline]);
 
@@ -1134,7 +1143,72 @@ function RouteFormModal({ title, initial = {}, records = {}, isSaving, onCancel,
 
             {isMapVisible && (
               <>
-                <div ref={mapDivRef} className="cms-route-map-canvas" />
+                <div className="cms-route-map-canvas" style={{ position: "relative", zIndex: 0 }}>
+                  <MapContainer
+                    center={startCoords || endCoords || [16.5062, 80.6480]}
+                    zoom={11}
+                    style={{ height: "100%", width: "100%", borderRadius: "8px" }}
+                  >
+                    <TileLayer
+                      attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                      url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    />
+                    <RouteMapSizeInvalidator />
+                    <RouteMapClickHandler onMapClick={handleMapClick} />
+                    <RouteMapBoundsFitter points={[startCoords, endCoords]} />
+
+                    {routePath.length >= 2 && (
+                      <>
+                        <Polyline
+                          positions={routePath}
+                          color="#1d4ed8"
+                          weight={8}
+                          opacity={0.35}
+                          lineCap="round"
+                          lineJoin="round"
+                        />
+                        <Polyline
+                          positions={routePath}
+                          color="#2563eb"
+                          weight={4}
+                          opacity={0.95}
+                          lineCap="round"
+                          lineJoin="round"
+                          dashArray={isDashedRoute ? "6, 8" : undefined}
+                        />
+                        <Polyline
+                          positions={routePath}
+                          color="#93c5fd"
+                          weight={2}
+                          dashArray="6, 10"
+                          lineCap="round"
+                        />
+                      </>
+                    )}
+
+                    {startCoords && (
+                      <Marker
+                        position={startCoords}
+                        icon={createCustomPinIcon("#10b981", "A")}
+                        draggable
+                        eventHandlers={{ dragend: handleStartDragEnd }}
+                      >
+                        <Popup>{values.routeStart || "Route Start"}</Popup>
+                      </Marker>
+                    )}
+
+                    {endCoords && (
+                      <Marker
+                        position={endCoords}
+                        icon={createCustomPinIcon("#ef4444", "B")}
+                        draggable
+                        eventHandlers={{ dragend: handleEndDragEnd }}
+                      >
+                        <Popup>{values.routeEnd || "Route End"}</Popup>
+                      </Marker>
+                    )}
+                  </MapContainer>
+                </div>
                 <small style={{ display: "block", marginTop: 6, color: "#64748b", fontSize: "0.75rem" }}>
                   💡 <strong>Uber-style Pinning:</strong> Click on the map to set a stop, or drag the green &amp; red markers to fine-tune.
                 </small>
@@ -2102,7 +2176,7 @@ function TransportContextPage({ navigation, onNavigate }) {
           console.log("Transport Driver Staff API Response Status:", staffRes.value?.status);
         } else {
           console.error("Transport Driver Staff API Error:", {
-            url: driverListUrl,
+            url: apiEndpoints.faculty.list,
             method: "GET",
             status: staffRes.reason?.response?.status,
             response: staffRes.reason?.response?.data,
@@ -4015,6 +4089,15 @@ function TransportContextPage({ navigation, onNavigate }) {
         onView={(row) => openRecordDetails(key, row, config.title)}
         toolbarClassName={key === "vehicles" ? "cms-transport-vehicle-toolbar" : undefined}
         tableClassName={key === "drivers" ? "cms-transport-driver-table" : undefined}
+        groupBy={key === "pickupPoints" || key === "studentAssignments" ? {
+          getKey: (row) => row.routeId ?? `route-name:${row.routeName || "unassigned"}`,
+          getLabel: (row) => findRoute(row.routeId)?.routeName || row.routeName || "Route not assigned",
+          itemLabel: key === "pickupPoints" ? "pickup point" : "student",
+          itemLabelPlural: key === "pickupPoints" ? "pickup points" : "students",
+          sortRows: key === "studentAssignments"
+            ? (a, b) => String(a.studentName || a.fullName || a.admissionNo || "").localeCompare(String(b.studentName || b.fullName || b.admissionNo || ""))
+            : undefined,
+        } : undefined}
       />
     );
   };

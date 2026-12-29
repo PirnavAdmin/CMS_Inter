@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using CollegeManagement.API.Data;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace CollegeManagement.API.Helpers.Canteen
@@ -98,20 +99,115 @@ namespace CollegeManagement.API.Helpers.Canteen
             return (ay.StartDate.ToDateTime(TimeOnly.MinValue), ay.EndDate.ToDateTime(TimeOnly.MaxValue));
         }
 
+        public static IReadOnlyList<string> ResolveUserRoles(this ClaimsPrincipal? user)
+        {
+            if (user == null) return Array.Empty<string>();
+
+            var roles = user.FindAll(ClaimTypes.Role)
+                .Concat(user.FindAll("role"))
+                .Select(c => c.Value?.Trim())
+                .Where(v => !string.IsNullOrWhiteSpace(v))
+                .Select(v => v!)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            return roles;
+        }
+
+        public static bool IsCanteenAdminRole(this ClaimsPrincipal? user)
+        {
+            var roles = user.ResolveUserRoles();
+            return roles.Any(role =>
+                role.Contains("Admin", StringComparison.OrdinalIgnoreCase) ||
+                role.Contains("Manager", StringComparison.OrdinalIgnoreCase) ||
+                role.Contains("Principal", StringComparison.OrdinalIgnoreCase));
+        }
+
+        public static bool IsCanteenPrivilegedRole(this ClaimsPrincipal? user)
+        {
+            if (user.IsCanteenAdminRole()) return true;
+
+            var roles = user.ResolveUserRoles();
+            return roles.Any(role =>
+                role.Contains("Cashier", StringComparison.OrdinalIgnoreCase) ||
+                role.Contains("Chef", StringComparison.OrdinalIgnoreCase) ||
+                role.Contains("Canteen", StringComparison.OrdinalIgnoreCase));
+        }
+
         public static bool IsOutletRestrictedRole(this ClaimsPrincipal? user)
         {
-            var role = user.ResolveUserRole();
-            if (string.IsNullOrWhiteSpace(role)) return false;
-            if (role.Contains("Admin", StringComparison.OrdinalIgnoreCase) ||
-                role.Contains("Manager", StringComparison.OrdinalIgnoreCase) ||
-                role.Contains("Principal", StringComparison.OrdinalIgnoreCase))
+            var roles = user.ResolveUserRoles();
+            if (roles.Count == 0) return false;
+
+            if (user.IsCanteenAdminRole())
             {
                 return false;
             }
-            return role.Contains("Cashier", StringComparison.OrdinalIgnoreCase)
-                || role.Contains("Chef", StringComparison.OrdinalIgnoreCase)
-                || role.Contains("Canteen Staff", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(role.Trim(), "Staff", StringComparison.OrdinalIgnoreCase);
+
+            return roles.Any(role =>
+                role.Contains("Cashier", StringComparison.OrdinalIgnoreCase) ||
+                role.Contains("Chef", StringComparison.OrdinalIgnoreCase) ||
+                role.Contains("Canteen Staff", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(role.Trim(), "Staff", StringComparison.OrdinalIgnoreCase));
+        }
+
+        public static async Task<(int? OutletId, IActionResult? ErrorResult)> ResolveEffectiveOutletAsync(
+            AppDbContext dbContext,
+            ClaimsPrincipal? user,
+            int campusId,
+            int? requestedOutletId = null,
+            string unassignedMessage = "No canteen assigned yet. Please contact an administrator.",
+            bool validateCampusOwnership = false)
+        {
+            if (user.IsOutletRestrictedRole())
+            {
+                var liveOutletId = await ResolveLiveAssignedOutletIdAsync(dbContext, user, campusId);
+                if (!liveOutletId.HasValue || liveOutletId.Value <= 0)
+                {
+                    return (null, CanteenControllerResults.Forbidden(unassignedMessage));
+                }
+                return (liveOutletId.Value, null);
+            }
+
+            if (validateCampusOwnership && requestedOutletId.HasValue && requestedOutletId.Value > 0)
+            {
+                var belongsToCampus = await dbContext.CanteenOutlets
+                    .AsNoTracking()
+                    .AnyAsync(o => o.OutletId == requestedOutletId.Value && o.CampusId == campusId);
+                if (!belongsToCampus)
+                {
+                    return (null, CanteenControllerResults.Forbidden("You are not authorized to access the specified outlet."));
+                }
+            }
+
+            return (requestedOutletId, null);
+        }
+
+        public static async Task<(int? LiveOutletId, IActionResult? ErrorResult)> EnsureRestrictedOutletMatchAsync(
+            AppDbContext dbContext,
+            ClaimsPrincipal? user,
+            int campusId,
+            int? targetOutletId,
+            string forbiddenMessage,
+            string unassignedMessage = "No canteen assigned yet. Please contact an administrator.")
+        {
+            if (!user.IsOutletRestrictedRole())
+            {
+                return (null, null);
+            }
+
+            var liveOutletId = await ResolveLiveAssignedOutletIdAsync(dbContext, user, campusId);
+            if (!liveOutletId.HasValue || liveOutletId.Value <= 0)
+            {
+                return (null, CanteenControllerResults.Forbidden(unassignedMessage));
+            }
+
+            if (targetOutletId.HasValue && targetOutletId.Value != liveOutletId.Value)
+            {
+                return (liveOutletId.Value, CanteenControllerResults.Forbidden(forbiddenMessage));
+            }
+
+            return (liveOutletId.Value, null);
         }
 
         public static async Task<int?> ResolveLiveAssignedOutletIdAsync(

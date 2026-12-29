@@ -658,6 +658,47 @@
   font-size: 0.78rem;
 }
 
+/* The exam and subject selectors carry long names (and sometimes faculty
+   details), so give these two controls room and let their selected labels wrap. */
+.cms-entry-select-compact.cms-select-label-wide {
+  flex: 1 1 320px;
+  min-width: 240px;
+  max-width: 480px;
+}
+
+.cms-select-label-wide .cms-custom-select-combobox {
+  height: auto;
+  min-height: 38px;
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+
+.cms-select-label-wide .cms-custom-combobox-value {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+  line-height: 1.25;
+}
+
+.cms-select-label-wide .cms-custom-select-menu.bay-style-menu {
+  width: max(100%, 400px);
+  max-width: min(560px, calc(100vw - 32px));
+}
+
+.cms-select-label-wide .cms-custom-select-menu.bay-style-menu .cms-custom-select-option {
+  align-items: flex-start;
+  white-space: normal;
+}
+
+.cms-select-label-wide .cms-custom-select-menu.bay-style-menu .cms-option-text {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+  line-height: 1.35;
+}
+
 /* ---------- Workspace & Toolbar Layout ---------- */
 .cms-workspace-actions {
   display: flex;
@@ -1592,6 +1633,16 @@
     max-width: 100%;
     min-width: 0;
     width: 100%;
+  }
+
+  .cms-entry-select-compact.cms-select-label-wide {
+    flex-basis: auto;
+  }
+
+  .cms-select-label-wide .cms-custom-select-menu.bay-style-menu {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .cms-context-summary,

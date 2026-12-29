@@ -159,7 +159,7 @@
   position: relative;
   --kpi-accent: var(--cms-primary);
   min-width: 0;
-  padding: 4px 8px;
+  padding: 8px 10px;
   border: 1px solid color-mix(in srgb, var(--kpi-accent) 20%, var(--cms-border));
   border-radius: 8px;
   background: linear-gradient(145deg, color-mix(in srgb, var(--kpi-accent) 10%, var(--cms-surface)), var(--cms-surface) 75%);
@@ -252,11 +252,11 @@
 }
 
 .dashboard-kpi-label {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
+  line-height: 1.25;
   white-space: nowrap;
-  color: var(--cms-muted);
-  white-space: nowrap;
+  color: color-mix(in srgb, var(--cms-text) 78%, var(--cms-muted));
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -275,17 +275,21 @@
 }
 
 .dashboard-kpi-trend {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 750;
-  padding: 1px 3px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--kpi-accent) 15%, var(--cms-surface));
-  color: var(--kpi-accent);
+  line-height: 1.2;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--kpi-accent) 16%, var(--cms-surface));
+  color: color-mix(in srgb, var(--kpi-accent) 72%, #111827);
 }
 
 .dashboard-kpi-subtext {
-  font-size: 9px;
-  color: var(--cms-muted);
+  margin-top: 1px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: color-mix(in srgb, var(--cms-text) 72%, var(--cms-muted));
 }
 
 /* Quick Actions Row */
@@ -315,18 +319,25 @@
   width: 100%;
 }
 
-@media (min-width: 981px) {
+@media (min-width: 1201px) {
+  .dashboard-admin-quick-actions {
+    gap: 10px;
+    padding: 6px 10px;
+  }
+
   .dashboard-admin-quick-actions .dashboard-quick-actions-list {
-    grid-template-columns: 1fr 1fr 1.55fr 1fr 1fr 1.1fr 1.15fr;
-    gap: 4px;
+    flex: 1 1 0;
+    width: auto;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
     min-width: 0;
   }
 
   .dashboard-admin-quick-actions .dashboard-quick-action {
     min-width: 0;
-    gap: 3px;
-    padding-inline: 4px;
-    font-size: 9.5px;
+    gap: 6px;
+    padding-inline: 8px;
+    font-size: 10px;
     white-space: nowrap;
   }
 }
@@ -911,9 +922,12 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 2px 2px;
+  justify-content: center;
+  gap: 3px;
+  min-height: 42px;
+  padding: 7px 5px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--cms-surface, #ffffff) 65%, var(--cms-subtle, #f1f4e2));
+  background: color-mix(in srgb, var(--cms-surface, #ffffff) 86%, var(--cms-subtle, #f1f4e2));
   border: 1px solid var(--cms-border, rgba(111, 132, 78, 0.22));
   text-align: center;
   cursor: pointer;
@@ -952,14 +966,16 @@
 }
 
 .att-kpi-chip small {
-  font-size: 8px;
-  color: var(--cms-muted);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: color-mix(in srgb, var(--cms-text) 76%, var(--cms-muted));
   white-space: nowrap;
 }
 
 .att-kpi-chip strong,
 .staff-chip strong {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   color: var(--cms-text);
   margin-top: 1px;
@@ -1720,6 +1736,27 @@
   }
 }
 
+@media (min-width: 769px) and (max-width: 1200px) {
+  .dashboard-admin-quick-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .dashboard-admin-quick-actions .dashboard-quick-actions-list {
+    flex: 1 1 100%;
+    width: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .dashboard-admin-quick-actions .dashboard-quick-action {
+    min-width: 0;
+    padding-inline: 8px;
+    white-space: normal;
+  }
+}
+
 @media (max-width: 768px) {
   .dashboard-row-three {
     grid-template-columns: 1fr;
@@ -1999,8 +2036,8 @@
 }
 
 .dashboard-cards-grid .att-kpi-chip {
-  padding: 5px 4px !important;
-  min-height: 34px !important;
+  padding: 7px 5px !important;
+  min-height: 42px !important;
   display: flex !important;
   flex-direction: column !important;
   align-items: center !important;
@@ -2010,13 +2047,15 @@
 }
 
 .dashboard-cards-grid .att-kpi-chip small {
-  font-size: 8px !important;
-  line-height: 1.1 !important;
+  font-size: 9px !important;
+  line-height: 1.2 !important;
+  color: color-mix(in srgb, var(--cms-text) 76%, var(--cms-muted)) !important;
 }
 
 .dashboard-cards-grid .att-kpi-chip strong {
-  font-size: 11px !important;
-  line-height: 1.15 !important;
+  font-size: 12px !important;
+  line-height: 1.2 !important;
+  font-weight: 800 !important;
 }
 
 .dashboard-cards-grid .dashboard-students-chips {
