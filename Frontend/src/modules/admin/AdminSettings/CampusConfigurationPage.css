@@ -1,5 +1,5 @@
 .campus-config-container {
-  padding: 10px 14px 28px;
+  padding: 10px 14px max(40px, env(safe-area-inset-bottom, 40px));
   width: 100%;
   max-width: none;
   margin: 0;
@@ -239,7 +239,10 @@
   background: var(--cms-surface, #ffffff);
   border: 1px solid var(--cms-border, #e5e7eb);
   border-radius: 14px;
-  overflow-x: auto;
+  max-height: max(180px, calc(100dvh - 300px));
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
 }
 
@@ -252,6 +255,9 @@
 }
 
 .campus-table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   background: #fbfdfa;
   padding: 13px 10px;
   box-sizing: border-box;
