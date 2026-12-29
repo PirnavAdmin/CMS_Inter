@@ -75,6 +75,18 @@ const getCampusNameKey = (value) =>
     .trim()
     .toLocaleLowerCase();
 
+const getCampusPhoneDisplay = (value) => {
+  const raw = String(value || "").trim();
+  if (!raw) return { text: "", valid: true };
+  const digits = raw.replace(/\D/g, "");
+  const domesticNumber = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
+  const valid = domesticNumber.length === 10 && !/^0+$/.test(domesticNumber);
+  return {
+    text: valid ? `+91 ${domesticNumber.slice(0, 5)} ${domesticNumber.slice(5)}` : raw,
+    valid,
+  };
+};
+
 export default function CampusConfigurationPage() {
   const { 
     campuses, 
@@ -709,18 +721,22 @@ export default function CampusConfigurationPage() {
                       <td className="campus-col-phone">
                         {(() => {
                           const phoneText = String(campus.phone || campus.contactPhone || "").trim();
+                          const phoneDetails = getCampusPhoneDisplay(phoneText);
                           return (
                             <div
                               className="campus-cell-inline campus-cell-phone"
-                              title={phoneText || undefined}
+                              title={phoneText ? (phoneDetails.valid ? phoneDetails.text : `Invalid phone number: ${phoneText}`) : undefined}
+                              aria-label={phoneText ? (phoneDetails.valid ? `Phone ${phoneDetails.text}` : `Invalid phone number ${phoneText}`) : "Phone unavailable"}
                               tabIndex={phoneText ? 0 : undefined}
-                              onMouseEnter={(e) => showCellTooltip(e, phoneText)}
+                              onMouseEnter={(e) => showCellTooltip(e, phoneDetails.valid ? phoneDetails.text : `Invalid phone number: ${phoneText}`)}
                               onMouseLeave={hideCellTooltip}
-                              onFocus={(e) => showCellTooltip(e, phoneText)}
+                              onFocus={(e) => showCellTooltip(e, phoneDetails.valid ? phoneDetails.text : `Invalid phone number: ${phoneText}`)}
                               onBlur={hideCellTooltip}
                             >
                               <Phone size={13} color="#94a3b8" className="campus-cell-icon" />
-                              <span className="campus-phone-value campus-cell-ellipsis">{phoneText || "—"}</span>
+                              <span className={`campus-phone-value campus-cell-ellipsis${phoneDetails.valid ? "" : " campus-cell-invalid"}`}>
+                                {phoneText ? (phoneDetails.valid ? phoneDetails.text : `${phoneText} (invalid)`) : "—"}
+                              </span>
                             </div>
                           );
                         })()}
@@ -728,18 +744,23 @@ export default function CampusConfigurationPage() {
                       <td className="campus-col-email">
                         {(() => {
                           const emailText = String(campus.email || "").trim();
+                          const normalizedEmail = normalizeEmailAddress(emailText);
+                          const emailIsValid = !normalizedEmail || isValidEmailAddress(normalizedEmail);
                           return (
                             <div
                               className="campus-cell-inline campus-cell-email"
-                              title={emailText || undefined}
+                              title={emailText ? (emailIsValid ? normalizedEmail : `Invalid email address: ${emailText}`) : undefined}
+                              aria-label={emailText ? (emailIsValid ? `Email ${normalizedEmail}` : `Invalid email address ${emailText}`) : "Email unavailable"}
                               tabIndex={emailText ? 0 : undefined}
-                              onMouseEnter={(e) => showCellTooltip(e, emailText)}
+                              onMouseEnter={(e) => showCellTooltip(e, emailIsValid ? normalizedEmail : `Invalid email address: ${emailText}`)}
                               onMouseLeave={hideCellTooltip}
-                              onFocus={(e) => showCellTooltip(e, emailText)}
+                              onFocus={(e) => showCellTooltip(e, emailIsValid ? normalizedEmail : `Invalid email address: ${emailText}`)}
                               onBlur={hideCellTooltip}
                             >
                               <Mail size={13} color="#94a3b8" className="campus-cell-icon" />
-                              <span className="campus-cell-ellipsis">{emailText || "—"}</span>
+                              <span className={`campus-cell-ellipsis${emailIsValid ? "" : " campus-cell-invalid"}`}>
+                                {emailText ? (emailIsValid ? normalizedEmail : `${emailText} (invalid)`) : "—"}
+                              </span>
                             </div>
                           );
                         })()}
@@ -967,7 +988,7 @@ export default function CampusConfigurationPage() {
                         onChange={(e) => {
                           const val = e.target.value.replace(/\D/g, "").slice(0, 10);
                           setFormData((prev) => ({ ...prev, phone: val }));
-                          setPhoneError("");
+                          setPhoneError(phoneError ? validatePhone(val) : "");
                         }}
                         onBlur={() => setPhoneError(validatePhone(formData.phone))}
                       />
