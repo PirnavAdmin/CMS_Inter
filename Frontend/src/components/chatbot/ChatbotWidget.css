@@ -300,15 +300,13 @@
 }
 
 .cms-chatbot-quickbar-rail.is-right {
-  right: 0;
-  border-right: none;
-  border-radius: 14px 0 0 14px;
+  right: max(12px, env(safe-area-inset-right, 12px));
+  border-radius: 14px;
 }
 
 .cms-chatbot-quickbar-rail.is-left {
-  left: 0;
-  border-left: none;
-  border-radius: 0 14px 14px 0;
+  left: max(12px, env(safe-area-inset-left, 12px));
+  border-radius: 14px;
 }
 
 .cms-chatbot-quickbar-rail:hover,
