@@ -370,6 +370,11 @@
   white-space: nowrap;
 }
 
+.campus-cell-invalid {
+  color: #dc2626;
+  font-weight: 600;
+}
+
 .campus-cell-tooltip {
   position: fixed;
   z-index: 120000;
