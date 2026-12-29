@@ -2259,7 +2259,7 @@ export default function DashboardPage() {
                             tick={{ fontSize: 10, fontWeight: 700, fill: "var(--cms-text, #334155)", dy: 2 }}
                             interval={overviewChartData.length > 5 ? 0 : overviewXAxisInterval}
                             minTickGap={10}
-                            padding={{ left: 28, right: 20 }}
+                            padding={{ left: 44, right: 24 }}
                           />
                           <YAxis hide domain={[0, yMax]} ticks={yTicks} />
                           <Tooltip formatter={(val) => [formatNumber(val), "Students Admitted"]} />
