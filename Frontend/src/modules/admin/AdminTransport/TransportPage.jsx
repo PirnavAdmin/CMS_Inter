@@ -422,7 +422,7 @@ function TableSection({
     });
     return [...grouped.values()].map((group) => ({
       ...group,
-      rows: group.rows.sort((a, b) => (Number(a.sequenceNumber) || 0) - (Number(b.sequenceNumber) || 0)),
+      rows: group.rows.sort(groupBy.sortRows || ((a, b) => (Number(a.sequenceNumber) || 0) - (Number(b.sequenceNumber) || 0))),
     }));
   })() : null;
   const totalItems = groupedRows ? groupedRows.length : visibleRows.length;
@@ -543,11 +543,11 @@ function TableSection({
                       >
                         {expanded ? <ChevronDown size={17} /> : <ChevronRight size={17} />}
                         <strong>{group.label}</strong>
-                        <span>{group.rows.length} {group.rows.length === 1 ? "pickup point" : "pickup points"}</span>
+                        <span>{group.rows.length} {group.rows.length === 1 ? (groupBy.itemLabel || "record") : (groupBy.itemLabelPlural || `${groupBy.itemLabel || "record"}s`)}</span>
                       </button>
                     </td>
                   </tr>
-                  {expanded && group.rows.map((row, index) => renderDataRow(row, `${group.key}-${row.id ?? index}`, "cms-transport-route-stop-row"))}
+                  {expanded && group.rows.map((row, index) => renderDataRow(row, `${group.key}-${row.id ?? index}`, "cms-transport-route-child-row"))}
                 </Fragment>;
               }) : (
                 <tr>
@@ -4089,9 +4089,14 @@ function TransportContextPage({ navigation, onNavigate }) {
         onView={(row) => openRecordDetails(key, row, config.title)}
         toolbarClassName={key === "vehicles" ? "cms-transport-vehicle-toolbar" : undefined}
         tableClassName={key === "drivers" ? "cms-transport-driver-table" : undefined}
-        groupBy={key === "pickupPoints" ? {
+        groupBy={key === "pickupPoints" || key === "studentAssignments" ? {
           getKey: (row) => row.routeId ?? `route-name:${row.routeName || "unassigned"}`,
           getLabel: (row) => findRoute(row.routeId)?.routeName || row.routeName || "Route not assigned",
+          itemLabel: key === "pickupPoints" ? "pickup point" : "student",
+          itemLabelPlural: key === "pickupPoints" ? "pickup points" : "students",
+          sortRows: key === "studentAssignments"
+            ? (a, b) => String(a.studentName || a.fullName || a.admissionNo || "").localeCompare(String(b.studentName || b.fullName || b.admissionNo || ""))
+            : undefined,
         } : undefined}
       />
     );
