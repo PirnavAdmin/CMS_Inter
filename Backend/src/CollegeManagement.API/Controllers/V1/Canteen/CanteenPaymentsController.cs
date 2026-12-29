@@ -60,10 +60,36 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             if (!ModelState.IsValid)
             {
                 var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
-                return BadRequest(CanteenApiResponse<string>.ErrorResponse("Validation failed.", errors));
+                return CanteenControllerResults.BadRequest("Validation failed.", errors);
             }
 
-            var campusId = User.Identity?.IsAuthenticated == true ? User.ResolveCampusId(Request) : 1;
+            if (dto.Amount <= 0)
+            {
+                return CanteenControllerResults.BadRequest("Payment amount must be greater than zero.");
+            }
+
+            var campusId = User.ResolveCampusId(Request);
+            if (!string.IsNullOrWhiteSpace(dto.OrderId))
+            {
+                var existingOrder = await _orderRepository.GetByIdAsync(dto.OrderId, campusId);
+                if (existingOrder != null)
+                {
+                    if (!User.IsCanteenPrivilegedRole())
+                    {
+                        var currentUserId = User.ResolveUserId();
+                        if (currentUserId <= 0 || existingOrder.UserId != currentUserId)
+                        {
+                            return CanteenControllerResults.Forbidden("You are not authorized to create a payment intent for this order.");
+                        }
+                    }
+
+                    if (existingOrder.TotalAmount > 0 && Math.Abs(dto.Amount - existingOrder.TotalAmount) > 0.01m)
+                    {
+                        return CanteenControllerResults.BadRequest($"Payment amount ({dto.Amount:F2}) does not match order total ({existingOrder.TotalAmount:F2}).");
+                    }
+                }
+            }
+
             var config = await _settingsService.GetPublicPaymentConfigAsync(campusId);
 
             var txnId = $"TXN-UPI-{Guid.NewGuid().ToString("N")[..8].ToUpper()}";
@@ -102,13 +128,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
 
             if (order == null)
             {
-                // Fallback check across all campuses
-                order = await _orderRepository.GetByIdAsync(orderId, 0);
-            }
-
-            if (order == null)
-            {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse($"Order '{orderId}' not found."));
+                return CanteenControllerResults.NotFound($"Order '{orderId}' not found.");
             }
 
             var payment = order.Payments?.FirstOrDefault();
@@ -135,7 +155,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         {
             if (string.IsNullOrWhiteSpace(dto.OrderId))
             {
-                return BadRequest(CanteenApiResponse<string>.ErrorResponse("Order ID is required."));
+                return CanteenControllerResults.BadRequest("Order ID is required.");
             }
 
             var campusId = User.ResolveCampusId(Request);
@@ -143,22 +163,21 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
 
             if (order == null)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse($"Order '{dto.OrderId}' not found."));
+                return CanteenControllerResults.NotFound($"Order '{dto.OrderId}' not found.");
             }
 
-            if (User.IsOutletRestrictedRole())
-            {
-                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-                if (!liveOutletId.HasValue || order.OutletId != liveOutletId.Value)
-                {
-                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You are not authorized to verify payments for this outlet."));
-                }
-            }
+            var (_, errorResult) = await CanteenClaimsHelper.EnsureRestrictedOutletMatchAsync(
+                _dbContext,
+                User,
+                campusId,
+                order.OutletId,
+                "You are not authorized to verify payments for this outlet.");
+            if (errorResult != null) return errorResult;
 
             if (string.Equals(order.Status, "Cancelled", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(order.Status, "Refunded", StringComparison.OrdinalIgnoreCase))
             {
-                return BadRequest(CanteenApiResponse<string>.ErrorResponse($"Cannot verify payment for a {order.Status} order."));
+                return CanteenControllerResults.BadRequest($"Cannot verify payment for a {order.Status} order.");
             }
 
             var payment = order.Payments?.FirstOrDefault() ?? new CanteenPaymentTransaction
@@ -170,7 +189,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
 
             if (string.Equals(payment.Status, "Paid", StringComparison.OrdinalIgnoreCase))
             {
-                return BadRequest(CanteenApiResponse<string>.ErrorResponse("Payment for this order is already marked as Paid."));
+                return CanteenControllerResults.BadRequest("Payment for this order is already marked as Paid.");
             }
 
             payment.Status = "Paid";
@@ -229,7 +248,8 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 using var reader = new StreamReader(Request.Body);
                 var rawPayload = await reader.ReadToEndAsync();
 
-                _logger.LogInformation("Received payment webhook: {Payload}", rawPayload);
+                var hasSignature = Request.Headers.ContainsKey("X-Razorpay-Signature");
+                _logger.LogInformation("Received payment webhook (Bytes: {Length}, HasSignature: {HasSignature}).", rawPayload?.Length ?? 0, hasSignature);
 
                 // Note: In production, verify HMAC signature from Request.Headers["X-Razorpay-Signature"]
                 return Ok(new { received = true, timestamp = DateTime.UtcNow });
@@ -237,7 +257,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error processing payment webhook.");
-                return StatusCode(500, new { error = ex.Message });
+                return CanteenControllerResults.ServerError("Error processing payment webhook.");
             }
         }
     }

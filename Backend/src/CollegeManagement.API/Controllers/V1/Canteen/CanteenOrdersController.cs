@@ -24,6 +24,17 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             _dbContext = dbContext;
         }
 
+        private async Task<bool> IsOrderOwnerAsync(string orderId, int campusId, int currentUserId)
+        {
+            if (currentUserId <= 0) return false;
+            var ownerUserId = await _dbContext.CanteenOrders
+                .AsNoTracking()
+                .Where(o => o.OrderId == orderId && o.CampusId == campusId)
+                .Select(o => o.UserId)
+                .FirstOrDefaultAsync();
+            return ownerUserId == currentUserId;
+        }
+
         [HttpGet]
         [Authorize(Policy = "RequireCanteenStaffOrAdmin")]
         public async Task<IActionResult> GetAll(
@@ -33,21 +44,15 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             [FromQuery] string? dateFilter)
         {
             var campusId = User.ResolveCampusId(Request);
-            var userRole = User.ResolveUserRole();
-            if (User.IsOutletRestrictedRole())
-            {
-                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-                if (!liveOutletId.HasValue)
-                {
-                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
-                }
-                outletId = liveOutletId.Value;
-            }
+            var (resolvedOutletId, errorResult) = await CanteenClaimsHelper.ResolveEffectiveOutletAsync(_dbContext, User, campusId, outletId);
+            if (errorResult != null) return errorResult;
+            outletId = resolvedOutletId;
+
             var orders = await _orderService.GetAllAsync(campusId, outletId, status, searchTerm, dateFilter);
-            var isKitchenOrCounterRole =
-                userRole.Contains("Chef", StringComparison.OrdinalIgnoreCase) ||
-                userRole.Contains("Canteen Staff", StringComparison.OrdinalIgnoreCase) ||
-                userRole.Contains("Cashier", StringComparison.OrdinalIgnoreCase);
+            var isKitchenOrCounterRole = User.ResolveUserRoles().Any(r =>
+                r.Contains("Chef", StringComparison.OrdinalIgnoreCase) ||
+                r.Contains("Canteen Staff", StringComparison.OrdinalIgnoreCase) ||
+                r.Contains("Cashier", StringComparison.OrdinalIgnoreCase));
 
             if (!isKitchenOrCounterRole && !string.Equals(dateFilter, "today", StringComparison.OrdinalIgnoreCase))
             {
@@ -68,7 +73,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var userId = User.ResolveUserId();
             if (userId <= 0)
             {
-                return Unauthorized(CanteenApiResponse<string>.ErrorResponse("User identity could not be verified."));
+                return CanteenControllerResults.Unauthorized("User identity could not be verified.");
             }
 
             var orders = await _orderService.GetMyOrdersAsync(userId, campusId, activeOnly);
@@ -91,7 +96,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var userId = User.ResolveUserId();
             if (userId <= 0)
             {
-                return Unauthorized(CanteenApiResponse<string>.ErrorResponse("User identity could not be verified."));
+                return CanteenControllerResults.Unauthorized("User identity could not be verified.");
             }
 
             var orders = await _orderService.GetMyOrdersAsync(userId, campusId, activeOnly: true);
@@ -103,16 +108,9 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         public async Task<IActionResult> GetKdsOrders([FromQuery] int? outletId)
         {
             var campusId = User.ResolveCampusId(Request);
-            if (User.IsOutletRestrictedRole())
-            {
-                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-                if (!liveOutletId.HasValue)
-                {
-                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
-                }
-                outletId = liveOutletId.Value;
-            }
-            var orders = await _orderService.GetAllAsync(campusId, outletId, "Preparing", null, null);
+            var (resolvedOutletId, errorResult) = await CanteenClaimsHelper.ResolveEffectiveOutletAsync(_dbContext, User, campusId, outletId);
+            if (errorResult != null) return errorResult;
+            var orders = await _orderService.GetAllAsync(campusId, resolvedOutletId, "Preparing", null, null);
             return Ok(CanteenApiResponse<IEnumerable<OrderDto>>.SuccessResponse(orders));
         }
 
@@ -123,33 +121,20 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var order = await _orderService.GetByIdAsync(id, campusId);
             if (order == null)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse($"Order with ID {id} was not found."));
+                return CanteenControllerResults.NotFound($"Order with ID {id} was not found.");
             }
-            var role = User.ResolveUserRole();
-            bool isPrivileged = role.Contains("Admin", StringComparison.OrdinalIgnoreCase) ||
-                                role.Contains("Manager", StringComparison.OrdinalIgnoreCase) ||
-                                role.Contains("Cashier", StringComparison.OrdinalIgnoreCase) ||
-                                role.Contains("Chef", StringComparison.OrdinalIgnoreCase) ||
-                                role.Contains("Canteen", StringComparison.OrdinalIgnoreCase);
+
             if (User.IsOutletRestrictedRole())
             {
-                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-                if (!liveOutletId.HasValue || order.OutletId != liveOutletId.Value)
-                {
-                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You are not authorized to view this outlet's order."));
-                }
+                var (_, errorResult) = await CanteenClaimsHelper.EnsureRestrictedOutletMatchAsync(
+                    _dbContext, User, campusId, order.OutletId, "You are not authorized to view this outlet's order.");
+                if (errorResult != null) return errorResult;
             }
-            else if (!isPrivileged)
+            else if (!User.IsCanteenPrivilegedRole())
             {
-                var currentUserId = User.ResolveUserId();
-                var ownerUserId = await _dbContext.CanteenOrders
-                    .AsNoTracking()
-                    .Where(o => o.OrderId == id)
-                    .Select(o => o.UserId)
-                    .FirstOrDefaultAsync();
-                if (currentUserId <= 0 || !ownerUserId.HasValue || ownerUserId.Value != currentUserId)
+                if (!await IsOrderOwnerAsync(id, campusId, User.ResolveUserId()))
                 {
-                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You are not authorized to view this order."));
+                    return CanteenControllerResults.Forbidden("You are not authorized to view this order.");
                 }
             }
             return Ok(CanteenApiResponse<OrderDto>.SuccessResponse(order));
@@ -161,7 +146,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             if (!ModelState.IsValid)
             {
                 var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
-                return BadRequest(CanteenApiResponse<string>.ErrorResponse("Validation failed.", errors));
+                return CanteenControllerResults.BadRequest("Validation failed.", errors);
             }
 
             try
@@ -170,21 +155,13 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 var userName = User.ResolveUserName();
                 var userRole = User.ResolveUserRole();
                 var resolvedUserId = User.ResolveUserId();
-                bool isStaffOrAdminCaller =
-                    userRole.Contains("Admin", StringComparison.OrdinalIgnoreCase) ||
-                    userRole.Contains("Manager", StringComparison.OrdinalIgnoreCase) ||
-                    userRole.Contains("Cashier", StringComparison.OrdinalIgnoreCase) ||
-                    userRole.Contains("Chef", StringComparison.OrdinalIgnoreCase) ||
-                    userRole.Contains("Canteen", StringComparison.OrdinalIgnoreCase);
+                bool isStaffOrAdminCaller = User.IsCanteenPrivilegedRole();
 
                 if (User.IsOutletRestrictedRole())
                 {
-                    var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-                    if (!liveOutletId.HasValue)
-                    {
-                        return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
-                    }
-                    dto.OutletId = liveOutletId.Value;
+                    var (liveOutletId, errorResult) = await CanteenClaimsHelper.ResolveEffectiveOutletAsync(_dbContext, User, campusId);
+                    if (errorResult != null) return errorResult;
+                    dto.OutletId = liveOutletId!.Value;
                 }
 
                 if (!isStaffOrAdminCaller)
@@ -202,11 +179,11 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (InvalidOperationException ex)
             {
-                return BadRequest(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.BadRequest(ex.Message);
             }
         }
 
@@ -217,7 +194,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             if (!ModelState.IsValid)
             {
                 var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
-                return BadRequest(CanteenApiResponse<string>.ErrorResponse("Validation failed.", errors));
+                return CanteenControllerResults.BadRequest("Validation failed.", errors);
             }
 
             try
@@ -225,15 +202,13 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 var campusId = User.ResolveCampusId(Request);
                 if (User.IsOutletRestrictedRole())
                 {
-                    var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
                     var targetOutletId = await _dbContext.CanteenOrders.AsNoTracking()
                         .Where(o => o.OrderId == id && o.CampusId == campusId)
                         .Select(o => (int?)o.OutletId)
                         .FirstOrDefaultAsync();
-                    if (!liveOutletId.HasValue || (targetOutletId.HasValue && targetOutletId.Value != liveOutletId.Value))
-                    {
-                        return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You are not authorized to update orders for this outlet."));
-                    }
+                    var (_, errorResult) = await CanteenClaimsHelper.EnsureRestrictedOutletMatchAsync(
+                        _dbContext, User, campusId, targetOutletId, "You are not authorized to update orders for this outlet.");
+                    if (errorResult != null) return errorResult;
                 }
                 var userName = User.ResolveUserName();
                 var updated = await _orderService.UpdateStatusAsync(id, dto, campusId, userName);
@@ -241,11 +216,11 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (InvalidOperationException ex)
             {
-                return BadRequest(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.BadRequest(ex.Message);
             }
         }
 
@@ -255,7 +230,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             if (!ModelState.IsValid)
             {
                 var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
-                return BadRequest(CanteenApiResponse<string>.ErrorResponse("Validation failed.", errors));
+                return CanteenControllerResults.BadRequest("Validation failed.", errors);
             }
 
             try
@@ -263,47 +238,30 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 var campusId = User.ResolveCampusId(Request);
                 if (User.IsOutletRestrictedRole())
                 {
-                    var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
                     var targetOutletId = await _dbContext.CanteenOrders.AsNoTracking()
                         .Where(o => o.OrderId == id && o.CampusId == campusId)
                         .Select(o => (int?)o.OutletId)
                         .FirstOrDefaultAsync();
-                    if (!liveOutletId.HasValue || (targetOutletId.HasValue && targetOutletId.Value != liveOutletId.Value))
-                    {
-                        return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You are not authorized to cancel orders for this outlet."));
-                    }
+                    var (_, errorResult) = await CanteenClaimsHelper.EnsureRestrictedOutletMatchAsync(
+                        _dbContext, User, campusId, targetOutletId, "You are not authorized to cancel orders for this outlet.");
+                    if (errorResult != null) return errorResult;
                 }
                 var userName = User.ResolveUserName();
-                var role = User.ResolveUserRole();
-                bool isCustomerSelfCancel =
-                    !role.Contains("Admin", StringComparison.OrdinalIgnoreCase) &&
-                    !role.Contains("Manager", StringComparison.OrdinalIgnoreCase) &&
-                    !role.Contains("Cashier", StringComparison.OrdinalIgnoreCase) &&
-                    !role.Contains("Chef", StringComparison.OrdinalIgnoreCase) &&
-                    !role.Contains("Canteen", StringComparison.OrdinalIgnoreCase);
-                if (isCustomerSelfCancel)
+                bool isCustomerSelfCancel = !User.IsCanteenPrivilegedRole();
+                if (isCustomerSelfCancel && !await IsOrderOwnerAsync(id, campusId, User.ResolveUserId()))
                 {
-                    var currentUserId = User.ResolveUserId();
-                    var ownerUserId = await _dbContext.CanteenOrders
-                        .AsNoTracking()
-                        .Where(o => o.OrderId == id)
-                        .Select(o => o.UserId)
-                        .FirstOrDefaultAsync();
-                    if (currentUserId <= 0 || !ownerUserId.HasValue || ownerUserId.Value != currentUserId)
-                    {
-                        return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("You can only cancel your own orders."));
-                    }
+                    return CanteenControllerResults.Forbidden("You can only cancel your own orders.");
                 }
                 var updated = await _orderService.CancelOrderAsync(id, dto, campusId, userName, isCustomerSelfCancel);
                 return Ok(CanteenApiResponse<OrderDto>.SuccessResponse(updated, "Order cancelled successfully."));
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (InvalidOperationException ex)
             {
-                return BadRequest(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.BadRequest(ex.Message);
             }
         }
 
@@ -314,25 +272,17 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             try
             {
                 var campusId = User.ResolveCampusId(Request);
-                if (User.IsOutletRestrictedRole())
-                {
-                    var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-                    if (!liveOutletId.HasValue)
-                    {
-                        return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
-                    }
-                }
                 var userName = User.ResolveUserName();
                 var updated = await _orderService.ProcessRefundAsync(id, campusId, userName);
                 return Ok(CanteenApiResponse<OrderDto>.SuccessResponse(updated, $"Refund of \u20B9{updated.TotalAmount} processed successfully."));
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (InvalidOperationException ex)
             {
-                return BadRequest(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.BadRequest(ex.Message);
             }
         }
 
@@ -344,7 +294,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var deleted = await _orderService.DeleteAsync(id, campusId);
             if (!deleted)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse($"Order with ID {id} was not found."));
+                return CanteenControllerResults.NotFound($"Order with ID {id} was not found.");
             }
             return Ok(CanteenApiResponse<string>.SuccessResponse(id, $"Order {id} removed successfully."));
         }

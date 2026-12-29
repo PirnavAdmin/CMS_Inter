@@ -35,7 +35,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var category = await _categoryService.GetByIdAsync(id, campusId);
             if (category == null)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse($"Category with ID {id} was not found."));
+                return CanteenControllerResults.NotFound($"Category with ID {id} was not found.");
             }
             return Ok(CanteenApiResponse<CategoryDto>.SuccessResponse(category));
         }
@@ -82,7 +82,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (InvalidOperationException ex)
             {
@@ -103,7 +103,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
         }
 
@@ -117,12 +117,12 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
 
             if (blockedByPolicy)
             {
-                return StatusCode(StatusCodes.Status409Conflict, CanteenApiResponse<string>.ErrorResponse(message!));
+                return CanteenControllerResults.Conflict(message!);
             }
 
             if (!success)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(message ?? $"Category with ID {id} was not found."));
+                return CanteenControllerResults.NotFound(message ?? $"Category with ID {id} was not found.");
             }
 
             return Ok(CanteenApiResponse<bool>.SuccessResponse(true, "Category deleted successfully."));

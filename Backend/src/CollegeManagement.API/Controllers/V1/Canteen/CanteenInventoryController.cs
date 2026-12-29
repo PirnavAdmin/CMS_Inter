@@ -23,21 +23,9 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             _dbContext = dbContext;
         }
 
-        private async Task<(int? OutletId, IActionResult? ForbiddenResult)> ResolveRestrictedInventoryOutletAsync(int campusId, string forbiddenMessage)
+        private Task<(int? OutletId, IActionResult? ForbiddenResult)> ResolveRestrictedInventoryOutletAsync(int campusId, string forbiddenMessage)
         {
-            if (!User.IsOutletRestrictedRole())
-            {
-                return (null, null);
-            }
-
-            var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-            if (!liveOutletId.HasValue || liveOutletId.Value <= 0)
-            {
-                return (null, StatusCode(StatusCodes.Status403Forbidden,
-                    CanteenApiResponse<string>.ErrorResponse(forbiddenMessage)));
-            }
-
-            return (liveOutletId.Value, null);
+            return CanteenClaimsHelper.ResolveEffectiveOutletAsync(_dbContext, User, campusId, unassignedMessage: forbiddenMessage);
         }
 
         private async Task<IActionResult?> EnsureRestrictedItemAccessAsync(int itemId, int campusId, int restrictedOutletId, string forbiddenMessage)
@@ -45,12 +33,11 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var existing = await _inventoryService.GetItemByIdAsync(itemId, campusId);
             if (existing == null)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse($"Inventory item with ID {itemId} was not found."));
+                return CanteenControllerResults.NotFound($"Inventory item with ID {itemId} was not found.");
             }
             if (existing.OutletId != restrictedOutletId)
             {
-                return StatusCode(StatusCodes.Status403Forbidden,
-                    CanteenApiResponse<string>.ErrorResponse(forbiddenMessage));
+                return CanteenControllerResults.Forbidden(forbiddenMessage);
             }
             return null;
         }
@@ -64,12 +51,11 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var existing = await _inventoryService.GetStockRequestByIdAsync(requestId, campusId);
             if (existing == null)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse($"Stock request with ID {requestId} was not found."));
+                return CanteenControllerResults.NotFound($"Stock request with ID {requestId} was not found.");
             }
             if (existing.OutletId != restrictedOutletId.Value)
             {
-                return StatusCode(StatusCodes.Status403Forbidden,
-                    CanteenApiResponse<string>.ErrorResponse(forbiddenMessage));
+                return CanteenControllerResults.Forbidden(forbiddenMessage);
             }
             return null;
         }
@@ -79,12 +65,11 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         public async Task<IActionResult> GetItems([FromQuery] int? outletId, [FromQuery] string? storeType)
         {
             var campusId = User.ResolveCampusId(Request);
+            var (resolvedOutletId, errorResult) = await CanteenClaimsHelper.ResolveEffectiveOutletAsync(_dbContext, User, campusId, outletId);
+            if (errorResult != null) return errorResult;
             if (User.IsOutletRestrictedRole())
             {
-                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-                if (!liveOutletId.HasValue)
-                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
-                outletId = liveOutletId.Value;
+                outletId = resolvedOutletId;
                 storeType = "KitchenOutlet";
             }
             var items = await _inventoryService.GetItemsAsync(campusId, outletId, storeType);
@@ -111,13 +96,11 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             {
                 if (string.Equals(dto.StoreType, "CentralWarehouse", StringComparison.OrdinalIgnoreCase) || dto.WarehouseId.HasValue)
                 {
-                    return StatusCode(StatusCodes.Status403Forbidden,
-                        CanteenApiResponse<string>.ErrorResponse("You do not have permission to create Central Warehouse inventory items."));
+                    return CanteenControllerResults.Forbidden("You do not have permission to create Central Warehouse inventory items.");
                 }
                 if (dto.OutletId.HasValue && dto.OutletId.Value > 0 && dto.OutletId.Value != restrictedOutletId.Value)
                 {
-                    return StatusCode(StatusCodes.Status403Forbidden,
-                        CanteenApiResponse<string>.ErrorResponse("You do not have permission to manage inventory items for this outlet."));
+                    return CanteenControllerResults.Forbidden("You do not have permission to manage inventory items for this outlet.");
                 }
                 dto.OutletId = restrictedOutletId.Value;
                 dto.StoreType = "KitchenOutlet";
@@ -150,12 +133,11 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 var existing = await _inventoryService.GetItemByIdAsync(id, campusId);
                 if (existing == null)
                 {
-                    return NotFound(CanteenApiResponse<string>.ErrorResponse($"Inventory item with ID {id} was not found."));
+                    return CanteenControllerResults.NotFound($"Inventory item with ID {id} was not found.");
                 }
                 if (existing.OutletId != restrictedOutletId.Value)
                 {
-                    return StatusCode(StatusCodes.Status403Forbidden,
-                        CanteenApiResponse<string>.ErrorResponse("You do not have permission to update inventory items for this outlet."));
+                    return CanteenControllerResults.Forbidden("You do not have permission to update inventory items for this outlet.");
                 }
                 dto.OutletId = restrictedOutletId.Value;
                 dto.StoreType = existing.StoreType;
@@ -166,7 +148,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var updated = await _inventoryService.UpdateItemAsync(id, dto, campusId, userName);
             if (updated == null)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse($"Inventory item with ID {id} was not found."));
+                return CanteenControllerResults.NotFound($"Inventory item with ID {id} was not found.");
             }
 
             return Ok(CanteenApiResponse<InventoryItemDto>.SuccessResponse(updated, $"Inventory item '{updated.IngredientName}' updated successfully."));
@@ -181,7 +163,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var success = await _inventoryService.DeleteItemAsync(id, campusId, userName);
             if (!success)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse($"Inventory item with ID {id} was not found."));
+                return CanteenControllerResults.NotFound($"Inventory item with ID {id} was not found.");
             }
 
             return Ok(CanteenApiResponse<bool>.SuccessResponse(true, "Inventory item deleted successfully."));
@@ -220,7 +202,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (InvalidOperationException ex)
             {
@@ -292,7 +274,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (InvalidOperationException ex)
             {
@@ -313,7 +295,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (InvalidOperationException ex)
             {
@@ -360,7 +342,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var updated = await _inventoryService.UpdateSupplierAsync(id, dto, campusId, userName);
             if (updated == null)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse($"Supplier with ID {id} was not found."));
+                return CanteenControllerResults.NotFound($"Supplier with ID {id} was not found.");
             }
 
             return Ok(CanteenApiResponse<SupplierDto>.SuccessResponse(updated, $"Supplier '{updated.Name}' updated successfully."));
@@ -375,7 +357,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var result = await _inventoryService.DeleteSupplierAsync(id, campusId, userName);
             if (!result.Success && result.ActionTaken == "NOT_FOUND")
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(result.Message));
+                return CanteenControllerResults.NotFound(result.Message);
             }
 
             return Ok(CanteenApiResponse<SupplierDeleteResultDto>.SuccessResponse(result, result.Message));
@@ -390,7 +372,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var updated = await _inventoryService.UpdateSupplierStatusAsync(id, dto.Status, campusId, userName);
             if (updated == null)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse($"Supplier with ID {id} was not found."));
+                return CanteenControllerResults.NotFound($"Supplier with ID {id} was not found.");
             }
 
             return Ok(CanteenApiResponse<SupplierDto>.SuccessResponse(updated, $"Supplier status updated to '{dto.Status}'."));
@@ -400,14 +382,9 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         public async Task<IActionResult> GetStockRequests([FromQuery] int? outletId, [FromQuery] string? status)
         {
             var campusId = User.ResolveCampusId(Request);
-            if (User.IsOutletRestrictedRole())
-            {
-                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-                if (!liveOutletId.HasValue)
-                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
-                outletId = liveOutletId.Value;
-            }
-            var requests = await _inventoryService.GetStockRequestsAsync(campusId, outletId, status);
+            var (resolvedOutletId, errorResult) = await CanteenClaimsHelper.ResolveEffectiveOutletAsync(_dbContext, User, campusId, outletId);
+            if (errorResult != null) return errorResult;
+            var requests = await _inventoryService.GetStockRequestsAsync(campusId, resolvedOutletId, status);
             return Ok(CanteenApiResponse<IEnumerable<StockRequestDto>>.SuccessResponse(requests));
         }
 
@@ -417,16 +394,15 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             if (!ModelState.IsValid)
             {
                 var errors = ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
-                return BadRequest(CanteenApiResponse<string>.ErrorResponse("Validation failed.", errors));
+                return CanteenControllerResults.BadRequest("Validation failed.", errors);
             }
 
             var campusId = User.ResolveCampusId(Request);
             if (User.IsOutletRestrictedRole())
             {
-                var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-                if (!liveOutletId.HasValue)
-                    return StatusCode(403, CanteenApiResponse<string>.ErrorResponse("No canteen assigned yet. Please contact an administrator."));
-                dto.OutletId = liveOutletId.Value;
+                var (liveOutletId, errorResult) = await CanteenClaimsHelper.ResolveEffectiveOutletAsync(_dbContext, User, campusId);
+                if (errorResult != null) return errorResult;
+                dto.OutletId = liveOutletId!.Value;
             }
             var userName = User.ResolveUserName();
             var created = await _inventoryService.CreateStockRequestAsync(dto, campusId, userName);
@@ -449,7 +425,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (InvalidOperationException ex)
             {
@@ -470,7 +446,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (InvalidOperationException ex)
             {
@@ -494,7 +470,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (InvalidOperationException ex)
             {
@@ -520,7 +496,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (InvalidOperationException ex)
             {
@@ -542,7 +518,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 var success = await _inventoryService.DeleteStockRequestAsync(id, campusId, userName);
                 if (!success)
                 {
-                    return NotFound(CanteenApiResponse<string>.ErrorResponse($"Stock request with ID {id} was not found."));
+                    return CanteenControllerResults.NotFound($"Stock request with ID {id} was not found.");
                 }
                 return Ok(CanteenApiResponse<bool>.SuccessResponse(true, "Stock request removed successfully."));
             }

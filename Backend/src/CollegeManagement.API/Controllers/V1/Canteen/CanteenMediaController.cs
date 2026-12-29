@@ -29,9 +29,15 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             _logger = logger;
         }
 
+        private const long MaxUploadSizeBytes = 10 * 1024 * 1024;
+        private static readonly HashSet<string> AllowedFolders = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "menu", "payments", "outlets", "general"
+        };
+
         [HttpPost("upload")]
         [Consumes("multipart/form-data")]
-        [RequestSizeLimit(10 * 1024 * 1024)]
+        [RequestSizeLimit(MaxUploadSizeBytes)]
         public async Task<IActionResult> Upload([FromForm] CanteenMediaUploadRequest request)
         {
             var uploadedFile = request?.File;
@@ -45,15 +51,26 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
 
             if (uploadedFile == null || uploadedFile.Length == 0)
             {
-                return BadRequest(CanteenApiResponse<string>.ErrorResponse("No file was uploaded. Please provide an image file under the 'file' field."));
+                return CanteenControllerResults.BadRequest("No file was uploaded. Please provide an image file under the 'file' field.");
+            }
+
+            if (uploadedFile.Length > MaxUploadSizeBytes)
+            {
+                return CanteenControllerResults.BadRequest("File size exceeds maximum allowed limit of 10MB.");
             }
 
             try
             {
-                var folder = request?.Folder;
-                var rawFolder = (string.IsNullOrWhiteSpace(folder) ? (Request.Query["folder"].ToString() ?? "menu") : folder).Trim().ToLowerInvariant();
-                var allowedFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "menu", "payments", "outlets", "general" };
-                var targetFolder = allowedFolders.Contains(rawFolder) ? rawFolder : "general";
+                var explicitFolder = !string.IsNullOrWhiteSpace(request?.Folder)
+                    ? request!.Folder
+                    : Request.Query["folder"].ToString();
+                var targetFolder = string.IsNullOrWhiteSpace(explicitFolder)
+                    ? "menu"
+                    : explicitFolder.Trim().ToLowerInvariant();
+                if (!AllowedFolders.Contains(targetFolder))
+                {
+                    return CanteenControllerResults.BadRequest($"Invalid upload folder '{explicitFolder}'. Allowed folders: {string.Join(", ", AllowedFolders)}.");
+                }
                 var relativePath = await _mediaStorageService.SaveImageAsync(uploadedFile, targetFolder);
                 var result = new
                 {
@@ -67,12 +84,12 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (ArgumentException ex)
             {
-                return BadRequest(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.BadRequest(ex.Message);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Unexpected error occurred while uploading media file.");
-                return StatusCode(500, CanteenApiResponse<string>.ErrorResponse("An error occurred while uploading the file."));
+                return CanteenControllerResults.ServerError("An error occurred while uploading the file.");
             }
         }
     }
