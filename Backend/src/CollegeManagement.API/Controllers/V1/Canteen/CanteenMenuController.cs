@@ -24,21 +24,9 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             _dbContext = dbContext;
         }
 
-        private async Task<(int? OutletId, IActionResult? ForbiddenResult)> ResolveRestrictedMenuOutletAsync(int campusId, string forbiddenActionMessage)
+        private Task<(int? OutletId, IActionResult? ForbiddenResult)> ResolveRestrictedMenuOutletAsync(int campusId, string forbiddenActionMessage)
         {
-            if (!User.IsOutletRestrictedRole())
-            {
-                return (null, null);
-            }
-
-            var liveOutletId = await CanteenClaimsHelper.ResolveLiveAssignedOutletIdAsync(_dbContext, User, campusId);
-            if (!liveOutletId.HasValue || liveOutletId.Value <= 0)
-            {
-                return (null, StatusCode(StatusCodes.Status403Forbidden,
-                    CanteenApiResponse<string>.ErrorResponse(forbiddenActionMessage)));
-            }
-
-            return (liveOutletId.Value, null);
+            return CanteenClaimsHelper.ResolveEffectiveOutletAsync(_dbContext, User, campusId, unassignedMessage: forbiddenActionMessage);
         }
 
         [HttpGet]
@@ -68,7 +56,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             var item = await _menuService.GetByIdAsync(id, campusId);
             if (item == null)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse($"Menu item with ID {id} was not found."));
+                return CanteenControllerResults.NotFound($"Menu item with ID {id} was not found.");
             }
 
             var (restrictedOutletId, forbidResult) = await ResolveRestrictedMenuOutletAsync(
@@ -77,8 +65,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             if (forbidResult != null) return forbidResult;
             if (restrictedOutletId.HasValue && item.OutletId != restrictedOutletId.Value)
             {
-                return StatusCode(StatusCodes.Status403Forbidden,
-                    CanteenApiResponse<string>.ErrorResponse("You do not have permission to view menu items for this outlet."));
+                return CanteenControllerResults.Forbidden("You do not have permission to view menu items for this outlet.");
             }
 
             return Ok(CanteenApiResponse<MenuItemDto>.SuccessResponse(item));
@@ -106,8 +93,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 {
                     if (dto.OutletId > 0 && dto.OutletId != restrictedOutletId.Value)
                     {
-                        return StatusCode(StatusCodes.Status403Forbidden,
-                            CanteenApiResponse<string>.ErrorResponse("You do not have permission to create menu items for this outlet."));
+                        return CanteenControllerResults.Forbidden("You do not have permission to create menu items for this outlet.");
                     }
                     dto.OutletId = restrictedOutletId.Value;
                 }
@@ -145,12 +131,11 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                     var existing = await _menuService.GetByIdAsync(id, campusId);
                     if (existing == null)
                     {
-                        return NotFound(CanteenApiResponse<string>.ErrorResponse($"Menu item with ID {id} was not found."));
+                        return CanteenControllerResults.NotFound($"Menu item with ID {id} was not found.");
                     }
                     if (existing.OutletId != restrictedOutletId.Value || (dto.OutletId > 0 && dto.OutletId != restrictedOutletId.Value))
                     {
-                        return StatusCode(StatusCodes.Status403Forbidden,
-                            CanteenApiResponse<string>.ErrorResponse("You do not have permission to update menu items for this outlet."));
+                        return CanteenControllerResults.Forbidden("You do not have permission to update menu items for this outlet.");
                     }
                     dto.OutletId = restrictedOutletId.Value;
                 }
@@ -161,7 +146,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (InvalidOperationException ex)
             {
@@ -186,12 +171,11 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                     var existing = await _menuService.GetByIdAsync(id, campusId);
                     if (existing == null)
                     {
-                        return NotFound(CanteenApiResponse<string>.ErrorResponse($"Menu item with ID {id} was not found."));
+                        return CanteenControllerResults.NotFound($"Menu item with ID {id} was not found.");
                     }
                     if (existing.OutletId != restrictedOutletId.Value)
                     {
-                        return StatusCode(StatusCodes.Status403Forbidden,
-                            CanteenApiResponse<string>.ErrorResponse("You do not have permission to update menu items for this outlet."));
+                        return CanteenControllerResults.Forbidden("You do not have permission to update menu items for this outlet.");
                     }
                 }
 
@@ -201,7 +185,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
         }
 
@@ -222,12 +206,11 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                     var existing = await _menuService.GetByIdAsync(id, campusId);
                     if (existing == null)
                     {
-                        return NotFound(CanteenApiResponse<string>.ErrorResponse($"Menu item with ID {id} was not found."));
+                        return CanteenControllerResults.NotFound($"Menu item with ID {id} was not found.");
                     }
                     if (existing.OutletId != restrictedOutletId.Value)
                     {
-                        return StatusCode(StatusCodes.Status403Forbidden,
-                            CanteenApiResponse<string>.ErrorResponse("You do not have permission to publish menu items for this outlet."));
+                        return CanteenControllerResults.Forbidden("You do not have permission to publish menu items for this outlet.");
                     }
                 }
 
@@ -237,7 +220,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
         }
 
@@ -256,12 +239,11 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
                 var existing = await _menuService.GetByIdAsync(id, campusId);
                 if (existing == null)
                 {
-                    return NotFound(CanteenApiResponse<string>.ErrorResponse($"Menu item with ID {id} was not found."));
+                    return CanteenControllerResults.NotFound($"Menu item with ID {id} was not found.");
                 }
                 if (existing.OutletId != restrictedOutletId.Value)
                 {
-                    return StatusCode(StatusCodes.Status403Forbidden,
-                        CanteenApiResponse<string>.ErrorResponse("You do not have permission to delete menu items for this outlet."));
+                    return CanteenControllerResults.Forbidden("You do not have permission to delete menu items for this outlet.");
                 }
             }
 
@@ -270,12 +252,12 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
 
             if (blockedByPolicy)
             {
-                return StatusCode(StatusCodes.Status409Conflict, CanteenApiResponse<string>.ErrorResponse(message!));
+                return CanteenControllerResults.Conflict(message!);
             }
 
             if (!success)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(message ?? $"Menu item with ID {id} was not found."));
+                return CanteenControllerResults.NotFound(message ?? $"Menu item with ID {id} was not found.");
             }
 
             return Ok(CanteenApiResponse<bool>.SuccessResponse(true, "Menu item deleted successfully."));
@@ -300,7 +282,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (KeyNotFoundException ex)
             {
-                return NotFound(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.NotFound(ex.Message);
             }
             catch (InvalidOperationException ex)
             {
@@ -340,7 +322,12 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
 
             if (uploadedFile == null || uploadedFile.Length == 0)
             {
-                return BadRequest(CanteenApiResponse<string>.ErrorResponse("No file was uploaded."));
+                return CanteenControllerResults.BadRequest("No file was uploaded.");
+            }
+
+            if (uploadedFile.Length > 10 * 1024 * 1024)
+            {
+                return CanteenControllerResults.BadRequest("File size exceeds maximum allowed limit of 10MB.");
             }
 
             try
@@ -356,7 +343,7 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             }
             catch (ArgumentException ex)
             {
-                return BadRequest(CanteenApiResponse<string>.ErrorResponse(ex.Message));
+                return CanteenControllerResults.BadRequest(ex.Message);
             }
         }
     }

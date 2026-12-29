@@ -26,6 +26,12 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             var payment = paymentJson != null ? JsonSerializer.Deserialize<PaymentSettingsDto>(paymentJson.SettingValueJson) : new();
             var rules = rulesJson != null ? JsonSerializer.Deserialize<OrderRulesDto>(rulesJson.SettingValueJson) : new();
 
+            if (payment != null)
+            {
+                // Never expose gateway secret keys via GET settings (endpoint is also used by customer cart/checkout).
+                payment.GatewayKeySecret = null;
+            }
+
             return new SystemSettingsResponseDto
             {
                 Payments = payment ?? new(),
@@ -78,6 +84,17 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 throw new InvalidOperationException($"Maximum wallet top-up amount (₹{dto.WalletMaxTopUpAmount:F0}) must be greater than minimum top-up amount (₹{dto.WalletMinTopUpAmount:F0}).");
             }
 
+            // Preserve existing secret when admin updates other payment settings without re-entering the secret.
+            if (string.IsNullOrWhiteSpace(dto.GatewayKeySecret))
+            {
+                var existingJson = await _repository.GetSettingAsync(campusId, "Payment", "General");
+                var existing = existingJson != null ? JsonSerializer.Deserialize<PaymentSettingsDto>(existingJson.SettingValueJson) : null;
+                if (!string.IsNullOrWhiteSpace(existing?.GatewayKeySecret))
+                {
+                    dto.GatewayKeySecret = existing.GatewayKeySecret;
+                }
+            }
+
             var setting = new CanteenSetting
             {
                 CampusId = campusId,
@@ -99,6 +116,7 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 "Updated payment gateways and GST settings."
             );
 
+            dto.GatewayKeySecret = null;
             return dto;
         }
 
