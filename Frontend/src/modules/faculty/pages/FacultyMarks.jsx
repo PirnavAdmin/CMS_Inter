@@ -1157,10 +1157,11 @@ export default function FacultyMarks() {
         }
 
         showInternal = maxInternal > 0;
-        showPractical = maxPractical > 0;
+        maxPractical = 0;
+        showPractical = false;
         showTheory = maxTheory > 0;
         showObtained = false;
-        maxTotal = (maxInternal + maxPractical + maxTheory) || Number(subjSchedule?.maxMarks || evalHeader?.maxMarks || subjectMeta?.totalMarks || 100);
+        maxTotal = (maxInternal + maxTheory) || Number(subjSchedule?.maxMarks || evalHeader?.maxMarks || subjectMeta?.totalMarks || 100);
         passingMarks = Number(
           (subjSchedule?.passingMarks && Number(subjSchedule.passingMarks) > 0 ? subjSchedule.passingMarks : null) ??
           (subjectMeta?.passingMarks && Number(subjectMeta.passingMarks) > 0 ? subjectMeta.passingMarks : null) ??
@@ -1554,19 +1555,22 @@ export default function FacultyMarks() {
     });
   };
 
-  // Student mark input change handlers (validation runs on blur/submit; valid edits clear errors on input)
+  // Student mark input change handlers (live validation on input, plus blur/submit)
   const handleStudentMarkChange = (studentId, field, rawVal) => {
     if (field === "internal" || field === "practical" || field === "theory" || field === "obtainedMarks") {
       const errKey = `${studentId}_${field}`;
       const err = validateSingleMarkValue(field, rawVal, { allowEmpty: true });
-      if (!err) {
-        setFieldErrors((prev) => {
-          if (!prev[errKey]) return prev;
-          const next = { ...prev };
-          delete next[errKey];
-          return next;
-        });
-      }
+      setFieldErrors((prev) => {
+        if (err) {
+          if (prev[errKey] === err) return prev;
+          setLiveAnnouncement(`${getFieldLabel(field)} marks error: ${err}`);
+          return { ...prev, [errKey]: err };
+        }
+        if (!prev[errKey]) return prev;
+        const next = { ...prev };
+        delete next[errKey];
+        return next;
+      });
     }
 
     setCurrentStudents((prev) =>
