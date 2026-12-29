@@ -59,6 +59,22 @@ const formatCampusAddress = (value) => {
     .join(", ");
 };
 
+const formatCampusDisplayName = (value) => {
+  const cleanedName = String(value || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/[!.,;:]+$/g, "")
+    .trim();
+
+  return formatProperCollegeName(cleanedName);
+};
+
+const getCampusNameKey = (value) =>
+  formatCampusDisplayName(value)
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()
+    .toLocaleLowerCase();
+
 export default function CampusConfigurationPage() {
   const { 
     campuses, 
@@ -206,8 +222,9 @@ export default function CampusConfigurationPage() {
   const filteredCampuses = useMemo(() => {
     return campuses.filter((c) => {
       const boardsText = (c.boards || []).join(" ").toLowerCase();
+      const campusName = c.name || c.campusName || "";
       const matchSearch =
-        (c.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+        campusName.toLowerCase().includes(searchTerm.toLowerCase()) ||
         (c.code || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
         (c.address || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
         boardsText.includes(searchTerm.toLowerCase());
@@ -220,6 +237,15 @@ export default function CampusConfigurationPage() {
       return matchSearch && matchStatus;
     });
   }, [campuses, searchTerm, statusFilter]);
+
+  const duplicateCampusNameCounts = useMemo(() => {
+    const counts = new Map();
+    filteredCampuses.forEach((campus) => {
+      const key = getCampusNameKey(campus.name || campus.campusName);
+      if (key) counts.set(key, (counts.get(key) || 0) + 1);
+    });
+    return counts;
+  }, [filteredCampuses]);
 
   // Open Modal for Add
   const handleOpenAdd = () => {
@@ -605,15 +631,20 @@ export default function CampusConfigurationPage() {
                     : Array.isArray(campus.boards) && campus.boards.length > 0 
                     ? campus.boards.map((b) => typeof b === "string" ? b : b?.boardName || b?.name || b?.boardCode || b?.code).filter(Boolean)
                     : ["Board of Intermediate Education, Andhra Pradesh"];
-                  const campusName = campus.name || campus.campusName || "";
+                  const campusName = formatCampusDisplayName(campus.name || campus.campusName);
+                  const campusCode = String(campus.code || campus.campusCode || "").trim();
+                  const hasDuplicateName = (duplicateCampusNameCounts.get(getCampusNameKey(campusName)) || 0) > 1;
+                  const campusNameLabel = hasDuplicateName && campusCode
+                    ? `${campusName} (${campusCode})`
+                    : campusName;
                   const campusBoardNames = campusBoards.join(", ");
 
                   return (
                     <tr key={campus.campusId || campus.id} className={isSelected ? "is-selected" : ""}>
                       <td className="campus-col-name">
                         <div className="campus-name-cell">
-                          <span className="campus-name-title" title={campusName}>
-                            <span className="campus-name-text" title={campusName}>{campusName}</span>
+                          <span className="campus-name-title" title={campusNameLabel}>
+                            <span className="campus-name-text" title={campusNameLabel}>{campusNameLabel}</span>
                             {((campus.isHQ || campus.isDefault) || isSelected) && (
                               <span className="campus-badges-row">
                                 {(campus.isHQ || campus.isDefault) && <span className="campus-active-badge">HQ</span>}
