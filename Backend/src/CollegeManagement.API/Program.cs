@@ -142,11 +142,43 @@ builder.Services.AddControllers(options =>
 #endregion
 
 #region CORS
+var configuredCorsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+var clientUrlOrigin = builder.Configuration["App:ClientUrl"];
+var allowedOriginSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+foreach (var o in configuredCorsOrigins)
+{
+    if (!string.IsNullOrWhiteSpace(o)) allowedOriginSet.Add(o.Trim().TrimEnd('/'));
+}
+if (!string.IsNullOrWhiteSpace(clientUrlOrigin))
+{
+    allowedOriginSet.Add(clientUrlOrigin.Trim().TrimEnd('/'));
+}
+
+bool IsAllowedOrigin(string? origin)
+{
+    if (string.IsNullOrWhiteSpace(origin)) return false;
+    var clean = origin.Trim().TrimEnd('/');
+    if (allowedOriginSet.Contains(clean)) return true;
+
+    if (builder.Environment.IsDevelopment() && Uri.TryCreate(clean, UriKind.Absolute, out var uri))
+    {
+        if (uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase)
+            || uri.Host.EndsWith(".ngrok-free.app", StringComparison.OrdinalIgnoreCase)
+            || uri.Host.EndsWith(".ngrok-free.dev", StringComparison.OrdinalIgnoreCase)
+            || uri.Host.EndsWith(".ngrok.io", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
     {
-        policy.SetIsOriginAllowed(origin => true)
+        policy.SetIsOriginAllowed(IsAllowedOrigin)
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials();
@@ -154,7 +186,7 @@ builder.Services.AddCors(options =>
 
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.SetIsOriginAllowed(origin => true)
+        policy.SetIsOriginAllowed(IsAllowedOrigin)
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials();
@@ -217,13 +249,6 @@ builder.Services.AddScoped<IDbConnection>(sp =>
 });
 
 builder.Services.AddMemoryCache();
-builder.Services.AddDistributedMemoryCache();
-builder.Services.AddSession(options =>
-{
-    options.IdleTimeout = TimeSpan.FromHours(2);
-    options.Cookie.HttpOnly = true;
-    options.Cookie.IsEssential = true;
-});
 #endregion
 
 #region AutoMapper & Validators
@@ -385,9 +410,11 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.OnRejected = async (context, token) =>
     {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.HttpContext.Response.Headers["Retry-After"] = "60";
         context.HttpContext.Response.ContentType = "application/json";
         await context.HttpContext.Response.WriteAsync(
-            "{\"status\":false,\"message\":\"Too many chatbot requests. Please wait a moment and try again.\"}",
+            "{\"status\":false,\"message\":\"Too many requests. Please wait a moment and try again.\"}",
             token);
     };
     options.AddPolicy("ChatbotUserPolicy", httpContext =>
@@ -402,7 +429,33 @@ builder.Services.AddRateLimiter(options =>
             partitionKey: $"chatbot:{userKey}",
             factory: _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 20,
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+
+    options.AddPolicy("AuthStrictPolicy", httpContext =>
+    {
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"auth:{ip}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 100,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+    });
+
+    options.AddPolicy("PublicEnquiryPolicy", httpContext =>
+    {
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"enquiry:{ip}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
                 Window = TimeSpan.FromMinutes(1),
                 QueueLimit = 0
             });
@@ -577,7 +630,13 @@ builder.Services.Configure<EmailSettings>(builder.Configuration.GetSection("Emai
 
 #region JWT Authentication
 var jwtSettings = builder.Configuration.GetSection("JwtSettings");
-var key = Encoding.UTF8.GetBytes(jwtSettings["Key"] ?? "a_very_long_secure_secret_key_of_at_least_32_characters_long");
+var jwtKeyRaw = jwtSettings["Key"];
+if (string.IsNullOrWhiteSpace(jwtKeyRaw) || Encoding.UTF8.GetByteCount(jwtKeyRaw) < 32)
+{
+    throw new InvalidOperationException(
+        "JwtSettings:Key must be configured and at least 32 bytes long. Set JwtSettings__Key via environment variables or user secrets.");
+}
+var key = Encoding.UTF8.GetBytes(jwtKeyRaw);
 
 builder.Services.AddAuthentication(options =>
 {
@@ -707,9 +766,12 @@ builder.Services.AddAuthentication(options =>
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Preserve availability on transient DB errors
+                var logger = context.HttpContext.RequestServices
+                    .GetService<ILoggerFactory>()
+                    ?.CreateLogger("JwtActiveStatusValidation");
+                logger?.LogWarning(ex, "Transient error verifying active user status for UserId {UserId} in CollegeId {CollegeId}", userId, claimedCollegeId);
             }
         },
         OnMessageReceived = context =>
@@ -1687,6 +1749,16 @@ foreach (var proxy in trustedProxiesConfig)
 }
 app.UseForwardedHeaders(forwardedHeadersOptions);
 
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    context.Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+    context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    context.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(self)";
+    context.Response.Headers["X-XSS-Protection"] = "0";
+    await next();
+});
+
 app.UseCors("AllowFrontend");
 app.UseMiddleware<GlobalExceptionMiddleware>();
 app.UseSerilogRequestLogging(options =>
@@ -1695,16 +1767,20 @@ app.UseSerilogRequestLogging(options =>
 });
 
 #region Swagger UI
-app.UseSwagger();
-app.UseSwaggerUI(c =>
+if (app.Environment.IsDevelopment())
 {
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "College Management API v1");
-    c.RoutePrefix = "swagger";
-});
+    app.UseSwagger();
+    app.UseSwaggerUI(c =>
+    {
+        c.SwaggerEndpoint("/swagger/v1/swagger.json", "College Management API v1");
+        c.RoutePrefix = "swagger";
+    });
+}
 #endregion
 
 if (!app.Environment.IsDevelopment())
 {
+    app.UseHsts();
     app.UseHttpsRedirection();
 }
 app.UseStaticFiles();
@@ -1733,20 +1809,56 @@ if (!Directory.Exists(uploadsDir))
     Directory.CreateDirectory(uploadsDir);
 }
 
+app.Use(async (context, next) =>
+{
+    var reqPath = context.Request.Path.Value ?? string.Empty;
+    if (reqPath.StartsWith("/uploads/offer-letters", StringComparison.OrdinalIgnoreCase)
+        || reqPath.StartsWith("/uploads/staff-documents", StringComparison.OrdinalIgnoreCase)
+        || reqPath.StartsWith("/uploads/submissions", StringComparison.OrdinalIgnoreCase)
+        || reqPath.StartsWith("/uploads/student-documents", StringComparison.OrdinalIgnoreCase)
+        || reqPath.StartsWith("/uploads/certificates", StringComparison.OrdinalIgnoreCase)
+        || reqPath.StartsWith("/uploads/kyc", StringComparison.OrdinalIgnoreCase)
+        || reqPath.StartsWith("/uploads/reimbursements", StringComparison.OrdinalIgnoreCase))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return;
+    }
+    if (reqPath.StartsWith("/uploads", StringComparison.OrdinalIgnoreCase))
+    {
+        var ext = Path.GetExtension(reqPath).ToLowerInvariant();
+        if (ext is ".html" or ".htm" or ".js" or ".mjs" or ".php" or ".aspx" or ".exe" or ".bat" or ".ps1" or ".sh" or ".dll")
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+    }
+    await next();
+});
+
 var wwwrootUploads = Path.Combine(webRootPath, "uploads");
 if (Directory.Exists(wwwrootUploads))
 {
     app.UseStaticFiles(new StaticFileOptions
     {
         FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(wwwrootUploads),
-        RequestPath = "/uploads"
+        RequestPath = "/uploads",
+        OnPrepareResponse = ctx =>
+        {
+            ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            ctx.Context.Response.Headers["Cache-Control"] = "private, no-store";
+        }
     });
 }
 
 app.UseStaticFiles(new StaticFileOptions
 {
     FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(uploadsDir),
-    RequestPath = "/Uploads"
+    RequestPath = "/Uploads",
+    OnPrepareResponse = ctx =>
+    {
+        ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        ctx.Context.Response.Headers["Cache-Control"] = "private, no-store";
+    }
 });
 app.UseSession();
 app.UseAuthentication();
@@ -1841,11 +1953,46 @@ app.Use(async (context, next) =>
 app.UseAuthorization();
 app.UseRateLimiter();
 app.UseMiddleware<CollegeManagement.API.Middleware.AuditRequestMiddleware>();
+app.MapGet("/health", () => Results.Ok(new
+{
+    status = "Healthy",
+    service = "CollegeManagement.API",
+    timestampUtc = DateTime.UtcNow
+})).AllowAnonymous();
+
+app.MapGet("/health/ready", async (IConfiguration config, CancellationToken ct) =>
+{
+    try
+    {
+        var cs = config.GetConnectionString("MasterConnection") ?? config.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(cs))
+        {
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+        await using var conn = new MySqlConnection(cs);
+        await conn.OpenAsync(ct);
+        await using var cmd = new MySqlCommand("SELECT 1;", conn);
+        await cmd.ExecuteScalarAsync(ct);
+        return Results.Ok(new { status = "Ready", database = "Connected", timestampUtc = DateTime.UtcNow });
+    }
+    catch
+    {
+        return Results.Json(new { status = "Unready", database = "Unavailable" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+}).AllowAnonymous();
+
 app.MapControllers();
 app.MapHub<CollegeManagement.API.Hubs.DriverNotificationHub>("/hubs/driverNotifications");
 app.MapHub<CollegeManagement.API.Hubs.NotificationHub>("/hubs/notifications");
 app.MapHub<CollegeManagement.API.Hubs.ChatbotHub>("/hubs/chatbot");
-app.MapGet("/", () => Results.Redirect("/swagger"));
+if (app.Environment.IsDevelopment())
+{
+    app.MapGet("/", () => Results.Redirect("/swagger"));
+}
+else
+{
+    app.MapGet("/", () => Results.Ok(new { status = "ok" }));
+}
 #endregion
 
 try

@@ -33,15 +33,7 @@ namespace CollegeManagement.API.Controllers.V1
 
         private int? ResolveCampusId()
         {
-            var campusClaim = User.FindFirst("CampusId")?.Value 
-                ?? User.FindFirst("campus_id")?.Value 
-                ?? User.FindFirst("campusId")?.Value;
-
-            if (int.TryParse(campusClaim, out int cid) && cid > 0)
-            {
-                return cid;
-            }
-            return 1;
+            return CampusContextResolver.ResolveCampusId(User, Request);
         }
 
         private int? ResolveUserId()
@@ -55,6 +47,10 @@ namespace CollegeManagement.API.Controllers.V1
         public async Task<IActionResult> GetDepartmentData([FromQuery] string? department)
         {
             var campusId = ResolveCampusId();
+            if (!campusId.HasValue)
+            {
+                return BadRequest(new { success = false, message = "Assigned campus context is required for department portal data." });
+            }
             var data = await _repository.GetDepartmentPortalDataAsync(campusId, department ?? "ADMINISTRATION");
 
             return Ok(new
@@ -76,6 +72,10 @@ namespace CollegeManagement.API.Controllers.V1
             }
 
             var campusId = ResolveCampusId();
+            if (!campusId.HasValue)
+            {
+                return BadRequest(new { success = false, message = "Assigned campus context is required to create a department record." });
+            }
             var userId = ResolveUserId();
             var newEntry = await _repository.CreateDepartmentRecordAsync(campusId, department ?? "ADMINISTRATION", record, userId);
 

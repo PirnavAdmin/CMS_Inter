@@ -479,7 +479,6 @@ namespace CollegeManagement.API.Controllers.V1
         /// <response code="500">Internal server error.</response>
         [HttpGet("academic-levels")]
         [HttpGet("{boardId:int}/academic-levels")]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(IEnumerable<AcademicLevelResponse>), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<IEnumerable<AcademicLevelResponse>>> GetAcademicLevels([FromQuery] int? boardId = null, [FromRoute(Name = "boardId")] int? boardIdRoute = null)

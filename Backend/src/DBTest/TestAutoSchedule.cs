@@ -10,7 +10,9 @@ namespace DBTest
 {
     public static class TestAutoSchedule
     {
-        private const string ConnectionString = "Server=srv1061.hstgr.io;Port=3306;Database=u819242402_CLM_System;User=u819242402_CLM;Password=Clm@2026;SslMode=None;ConnectionTimeout=60;KeepAlive=5;ConvertZeroDateTime=True;Pooling=true;MinimumPoolSize=2;MaximumPoolSize=100;ConnectionLifeTime=300;ConnectionIdleTimeout=120;";
+        private static string ConnectionString =>
+            Environment.GetEnvironmentVariable("CMS_DB_CONNECTION_STRING")
+            ?? throw new InvalidOperationException("Set CMS_DB_CONNECTION_STRING environment variable before running DBTest.");
 
         public static async Task RunAsync()
         {
@@ -165,7 +167,9 @@ namespace DBTest
             // 6. Test Auto-Schedule Endpoint for Exam 128 with Updated Logic
             Console.WriteLine("\n>>> 6. TESTING AUTO-SCHEDULE ENDPOINT FOR EXAM 128:");
             var tokenHandler = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler();
-            var key = System.Text.Encoding.UTF8.GetBytes("a_very_long_secure_secret_key_of_at_least_32_characters_long");
+            var jwtKey = Environment.GetEnvironmentVariable("CMS_JWT_KEY")
+                ?? throw new InvalidOperationException("Set CMS_JWT_KEY environment variable before running TestAutoSchedule.");
+            var key = System.Text.Encoding.UTF8.GetBytes(jwtKey);
             var tokenDescriptor = new Microsoft.IdentityModel.Tokens.SecurityTokenDescriptor
             {
                 Subject = new System.Security.Claims.ClaimsIdentity(new[]

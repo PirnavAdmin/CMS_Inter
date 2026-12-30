@@ -76,6 +76,7 @@ namespace CollegeManagement.API.Controllers
         /// </summary>
         [HttpPost("login")]
         [AllowAnonymous]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthStrictPolicy")]
         public async Task<IActionResult> Login(LoginRequest request)
         {
             var result = await _authService.LoginAsync(request);
@@ -317,6 +318,7 @@ namespace CollegeManagement.API.Controllers
         /// </summary>
         [HttpPost("register")]
         [AllowAnonymous]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthStrictPolicy")]
         public async Task<IActionResult> Register(RegisterRequest request)
         {
             var result = await _authService.RegisterAsync(request);
@@ -344,6 +346,7 @@ namespace CollegeManagement.API.Controllers
         /// </summary>
         [HttpPost("forgot-password")]
         [AllowAnonymous]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthStrictPolicy")]
         public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest request)
         {
             if (!ModelState.IsValid)
@@ -364,6 +367,7 @@ namespace CollegeManagement.API.Controllers
         /// </summary>
         [HttpPost("verify-otp")]
         [AllowAnonymous]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthStrictPolicy")]
         public async Task<IActionResult> VerifyOtp(VerifyOtpRequest request)
         {
             if (!ModelState.IsValid)
@@ -394,6 +398,7 @@ namespace CollegeManagement.API.Controllers
         /// </summary>
         [HttpPost("reset-password")]
         [AllowAnonymous]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthStrictPolicy")]
         public async Task<IActionResult> ResetPassword(ResetPasswordRequest request)
         {
             if (!ModelState.IsValid)

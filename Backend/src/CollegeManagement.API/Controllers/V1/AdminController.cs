@@ -43,6 +43,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// </summary>
         [HttpPost("login")]
         [AllowAnonymous]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthStrictPolicy")]
         public async Task<IActionResult> Login([FromBody] AdminLoginRequest request)
         {
             if (!ModelState.IsValid) return BadRequest(ModelState);
@@ -72,7 +73,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// Registers a new administrator.
         /// </summary>
         [HttpPost]
-        [AllowAnonymous]
+        [Authorize(Roles = "Super Admin,Admin")]
         public async Task<IActionResult> Create([FromBody] CreateAdminRequest request)
         {
             if (!ModelState.IsValid) return BadRequest(ModelState);
@@ -398,6 +399,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// </summary>
         [HttpPost("forgot-password")]
         [AllowAnonymous]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthStrictPolicy")]
         public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request)
         {
             if (!ModelState.IsValid) return BadRequest(ModelState);
@@ -415,6 +417,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// </summary>
         [HttpPost("verify-otp")]
         [AllowAnonymous]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthStrictPolicy")]
         public async Task<IActionResult> VerifyOtp([FromBody] VerifyOtpRequest request)
         {
             if (!ModelState.IsValid) return BadRequest(ModelState);
@@ -442,6 +445,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// </summary>
         [HttpPost("reset-password")]
         [AllowAnonymous]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("AuthStrictPolicy")]
         public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request)
         {
             if (!ModelState.IsValid) return BadRequest(ModelState);

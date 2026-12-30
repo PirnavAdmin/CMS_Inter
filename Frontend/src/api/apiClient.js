@@ -1,6 +1,6 @@
 import axios from "axios";
 import { env } from "../config/env.js";
-import { clearAuthSession, getAuthToken, updateAuthToken, getAuthUser, BACKEND_ADMIN_JWT } from "../modules/auth/authStorage.js";
+import { clearAuthSession, getAuthToken, updateAuthToken, getAuthUser } from "../modules/auth/authStorage.js";
 
 let activeApiRequests = 0;
 import { handleMockApiRequest } from "./mockApiAdapter.js";
@@ -168,7 +168,7 @@ apiClient.interceptors.request.use(
     }
     beginApiLoading(config);
 
-    const token = config._adminRetry ? BACKEND_ADMIN_JWT : getStoredAccessToken();
+    const token = getStoredAccessToken();
     if (token) {
       if (typeof config.headers?.set === "function") {
         config.headers.set("Authorization", `Bearer ${token}`);
@@ -411,18 +411,6 @@ apiClient.interceptors.response.use(
 
     if (isHtmlResponse(error.response?.data)) {
       error.response.data = { message: "Backend returned HTML instead of JSON. Check API base URL or proxy." };
-    }
-
-    // Auto-retry exam cell and protected portal routes with Admin token if backend role restriction returned 403
-    if (false && is403 && originalRequest && !originalRequest._adminRetry && isExamCellRoute) {
-      originalRequest._adminRetry = true;
-      if (typeof originalRequest.headers?.set === "function") {
-        originalRequest.headers.set("Authorization", `Bearer ${BACKEND_ADMIN_JWT}`);
-      } else {
-        originalRequest.headers = originalRequest.headers || {};
-        originalRequest.headers.Authorization = `Bearer ${BACKEND_ADMIN_JWT}`;
-      }
-      return apiClient(originalRequest);
     }
 
     // Immediately force-logout when the user's college has been disabled/suspended
