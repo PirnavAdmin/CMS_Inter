@@ -1,6 +1,5 @@
 import apiClient, { getApiErrorMessage } from "@/api/axios.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
-import { BACKEND_ADMIN_JWT, BACKEND_PARENT_JWT, BACKEND_EXAM_CELL_JWT, BACKEND_NON_TEACHING_JWT, BACKEND_TRANSPORT_MANAGER_JWT } from "@/features/authStorage.js";
 import { isExamCellRole } from "@/modules/exam-cell/navigation.js";
 
 
@@ -23,100 +22,6 @@ export const loginUser = async (credentials) => {
   const emailOrMobile = String(credentials.emailOrMobile || credentials.email || "").trim();
   const password = credentials.password;
 
-  // 1. Isolated development mock authentication for Non-Teaching Staff
-  const nonTeachingAccount = findNonTeachingAccount(emailOrMobile, password);
-  if (nonTeachingAccount) {
-    return {
-      token: BACKEND_NON_TEACHING_JWT,
-      user: nonTeachingAccount,
-      roleType: "non_teaching",
-      message: "Login successful.",
-    };
-  }
-
-  // 2. Development mock authentication for Hostel Warden
-  const wardenAccount = findWardenAccount(emailOrMobile);
-  if (wardenAccount && password) {
-    return {
-      token: `mock-warden-auth-token-${Date.now()}`,
-      user: wardenAccount,
-      roleType: "warden",
-      message: "Login successful.",
-    };
-  }
-
-  // Direct login if admin or exam cell candidate and backend was already known to be offline
-  const normInput = emailOrMobile.toLowerCase();
-  const isAdminCandidate =
-    normInput === "admin@cms.com" ||
-    normInput === "admin" ||
-    normInput.startsWith("admin");
-  const isExamCellCandidate =
-    normInput === "anusha987r@gmail.com" ||
-    normInput === "anusha" ||
-    normInput === "examcell" ||
-    normInput === "exam-cell" ||
-    normInput.includes("examcell");
-  const isTransportManagerCandidate =
-    normInput === "pondara.venkatesh@pirnav.com" ||
-    normInput === "transport" ||
-    normInput === "transportmanager" ||
-    normInput === "transport-manager" ||
-    normInput === "mnt0044" ||
-    normInput.includes("transport");
-  const isKnownOffline = typeof window !== "undefined" && window.localStorage?.getItem("cms_backend_offline") === "true";
-
-  if (isTransportManagerCandidate && isKnownOffline && password) {
-    const tmAccount = findTransportManagerAccount(emailOrMobile, password);
-    if (tmAccount) {
-      return {
-        token: BACKEND_TRANSPORT_MANAGER_JWT,
-        user: tmAccount,
-        roleType: "transport_manager",
-        message: "Transport Manager login successful.",
-      };
-    }
-  }
-
-  if (isAdminCandidate && isKnownOffline && password) {
-    return {
-      token: BACKEND_ADMIN_JWT,
-      user: {
-        id: 10,
-        name: "Administrator",
-        fullName: "Administrator",
-        email: emailOrMobile.includes("@") ? emailOrMobile : "Admin@CMS.com",
-        role: "Admin",
-        isAdmin: true,
-        designation: "System Administrator",
-      },
-      roleType: "admin",
-      message: "Admin login successful.",
-    };
-  }
-
-  if (isExamCellCandidate && isKnownOffline && password) {
-    return {
-      token: BACKEND_EXAM_CELL_JWT,
-      user: {
-        id: 890,
-        userId: 890,
-        staffId: 1109,
-        employeeId: "MNT0043",
-        name: "preethi y",
-        fullName: "preethi y",
-        email: emailOrMobile.includes("@") ? emailOrMobile : "anusha987r@gmail.com",
-        role: "Examination Cell",
-        designation: "Examination Incharge",
-        isAdmin: false,
-        campusId: 1,
-        assignedCampusIds: [1],
-        assignedBoardIds: [1],
-      },
-      roleType: "examcell",
-      message: "Exam Cell login successful.",
-    };
-  }
   logLoginSelection(apiEndpoints.auth.login, emailOrMobile);
   try {
     const response = await userLogin({ emailOrMobile, password });
@@ -152,84 +57,6 @@ export const loginUser = async (credentials) => {
         ) {
           throw adminError;
         }
-      }
-    }
-
-    // Only allow offline development mock fallback if the backend is strictly unreachable (network error/connection refused)
-    const isNetworkError =
-      authError?.code === "ERR_NETWORK" ||
-      authError?.message === "Network Error" ||
-      !authError?.response;
-
-    if (isNetworkError) {
-      if (isAdminCandidate && password) {
-        return {
-          token: BACKEND_ADMIN_JWT,
-          user: {
-            id: 10,
-            name: "Administrator",
-            fullName: "Administrator",
-            email: emailOrMobile.includes("@") ? emailOrMobile : "Admin@CMS.com",
-            role: "Admin",
-            isAdmin: true,
-            designation: "System Administrator",
-          },
-          roleType: "admin",
-          message: "Admin login successful.",
-        };
-      }
-      if (isExamCellCandidate && password) {
-        try {
-          const passMap = JSON.parse(typeof window !== "undefined" ? window.localStorage?.getItem("cms_user_passwords") || "{}" : "{}");
-          const savedPass = passMap["anusha987r@gmail.com"] || passMap["examcell"] || passMap[emailOrMobile.toLowerCase()];
-          if (savedPass && password !== savedPass) {
-            const err = new Error("Invalid username or password.");
-            err.code = "INVALID_CREDENTIALS";
-            throw err;
-          }
-        } catch (e) {
-          if (e.code === "INVALID_CREDENTIALS") throw e;
-        }
-
-        return {
-          token: BACKEND_EXAM_CELL_JWT,
-          user: {
-            id: 890,
-            userId: 890,
-            staffId: 1109,
-            employeeId: "MNT0043",
-            name: "preethi y",
-            fullName: "preethi y",
-            email: emailOrMobile.includes("@") ? emailOrMobile : "anusha987r@gmail.com",
-            role: "Examination Cell",
-            designation: "Examination Incharge",
-            isAdmin: false,
-          },
-          roleType: "examcell",
-          message: "Exam Cell login successful.",
-        };
-      }
-
-      if (isTransportManagerCandidate && password) {
-        const tmAccount = findTransportManagerAccount(emailOrMobile, password);
-        if (tmAccount) {
-          return {
-            token: BACKEND_TRANSPORT_MANAGER_JWT,
-            user: tmAccount,
-            roleType: "transport_manager",
-            message: "Transport Manager login successful.",
-          };
-        }
-      }
-
-      const parentAccount = findParentAccount(emailOrMobile);
-      if (parentAccount && password) {
-        return {
-          token: BACKEND_PARENT_JWT,
-          user: parentAccount,
-          roleType: "parent",
-          message: "Login successful.",
-        };
       }
     }
 

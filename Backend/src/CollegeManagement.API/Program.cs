@@ -765,13 +765,18 @@ builder.Services.AddAuthentication(options =>
                         context.Fail("Your role has changed. Please sign in again.");
                     }
                 }
+                else
+                {
+                    context.Fail("User account no longer exists.");
+                }
             }
             catch (Exception ex)
             {
                 var logger = context.HttpContext.RequestServices
                     .GetService<ILoggerFactory>()
                     ?.CreateLogger("JwtActiveStatusValidation");
-                logger?.LogWarning(ex, "Transient error verifying active user status for UserId {UserId} in CollegeId {CollegeId}", userId, claimedCollegeId);
+                logger?.LogWarning(ex, "Error verifying active user status for UserId {UserId} in CollegeId {CollegeId}", userId, claimedCollegeId);
+                context.Fail("Unable to verify user account status.");
             }
         },
         OnMessageReceived = context =>

@@ -67,7 +67,8 @@ namespace CollegeManagement.API.Tests
             try
             {
                 var tokenHandler = new JwtSecurityTokenHandler();
-                var keyStr = configuration["JwtSettings:Key"] ?? "a_very_long_secure_secret_key_of_at_least_32_characters_long";
+                var keyStr = configuration["JwtSettings:Key"]
+                ?? throw new InvalidOperationException("JwtSettings:Key must be configured.");
                 var key = Encoding.UTF8.GetBytes(keyStr);
                 var validationParameters = new TokenValidationParameters
                 {

@@ -1,18 +1,19 @@
-# CMS Production Release Readiness Report
+# CMS Production Release Readiness Report (Phase 09 Closure)
 
 - **Release Branch:** `release/cms-production-readiness`
 - **Baseline Tag:** `cms-prod-readiness-baseline-af43595d` (`af43595d5ce640d186ff5bf33f893b7527cdc3eb`)
-- **Final Decision:** `CONDITIONAL GO` *(ready for independent staging/production deployment once owner-managed secrets, least-privilege DB credentials, and DNS/SSL are bound)*
+- **Final Recommendation:** `CONDITIONAL GO` (Ready for Staging; Production blocked on owner credential rotation & DB/DNS/SSL gates)
 
-## 1. Release Package Artifacts
-1. **Backend Release Publish:** `Backend/src/CollegeManagement.API/bin/PublishPhase05/` (`dotnet publish -c Release`, 0 errors)
-2. **Frontend Production Bundle:** `Frontend/dist/` (`vite build`, 0 errors, `8.02s`, `index-*.js` reduced by 427 KB gzip via vendor chunking)
-3. **Environment Templates:** `appsettings.Production.template.json`, `Frontend/.env.example`, `Frontend/.env.production.example`, `CMS_ENVIRONMENT_CONFIGURATION.md`
-4. **Server & Reverse Proxy Templates:** `deploy/cms-api.service`, `deploy/nginx-college.pupilscholar.com.conf`, `deploy/iis-web.config`
-5. **Operations & Verification Docs:** All 14 documents under `docs/production-readiness/`
+## 1. Readiness Decisions
+- **Local Implementation Readiness:** `PASS`
+- **Staging Deployment Readiness:** `CONDITIONAL GO` (Linux Ubuntu/Debian + Nginx + `systemd` target confirmed)
+- **Production Deployment Readiness:** `BLOCKED` (owner credential rotation, least-privilege MySQL user with `SslMode=Required`, and DNS/SSL approval required)
 
-## 2. Pre-Go-Live Conditions (Why `CONDITIONAL GO`)
-1. **Rotate Previously Committed Credentials:** Rotate Aiven/Hostinger DB passwords previously present in git history (`scratch_db`/`DBTest`/`vite.config.js`).
-2. **Inject Production Secrets via Environment Variables:** Set `JwtSettings__Key` (>= 32 bytes), `ConnectionStrings__*` (using a least-privilege MySQL user with `SslMode=Required`), `Cors__AllowedOrigins__0`, `App__ClientUrl`, and `PaymentGateway__WebhookSecret`.
-3. **Staging Browser Smoke Test:** Perform interactive UI smoke tests across portals on staging before DNS cutover to `college.pupilscholar.com`.
-4. **SMS Isolation:** Existing SMS repository, database, and domain remain completely untouched.
+## 2. Final Artifacts & Checksums
+- **Backend (`PublishPhase09`):** `Backend/src/CollegeManagement.API/bin/PublishPhase09/CollegeManagement.API.dll` (`SHA256: F1CBCA1742C6DF3DEEC41A19B194B7D080422BDE88E217E9E26DD1BF7E54E388`)
+- **Frontend (`Frontend/dist`):** `Frontend/dist/index.html` (`SHA256: 07B6EC10B7C8C3800B2D9CF2EA629B33D9995A39DB0D016F3F5444F43BE5C69F`, `11,681.03 KB` JS total)
+
+## 3. Key Closure Evidence
+- **Security:** Fail-closed JWT validation, Production Swagger `404`, private uploads `403`, Canteen & Fee webhook HMAC + concurrency + `FOR UPDATE` idempotency verified, `authService.js` offline mock/JWT fallbacks removed, `Pirnav@123` confirmed UI-only placeholder (`0` backend matches).
+- **Database Restore Drill:** `mysqldump` (`15,996,680` bytes) of `CollegeManagement` restored cleanly into temporary `cms_restore_verify_tmp` (`233` tables, `1,297` routines, `0` triggers — exact match), then dropped cleanly.
+- **Staging & Owner Docs:** `CMS_STAGING_DEPLOYMENT_LINUX_NGINX.md` and `CMS_OWNER_CREDENTIAL_ROTATION_AND_DB_CHECKLIST.md` created.
