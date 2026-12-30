@@ -53,6 +53,15 @@ import useLiveModuleSync from "@/hooks/useLiveModuleSync.js";
 
 const PAGE_SIZE = 5;
 
+// Normalize inconsistent casing for display only. Keep intentional short
+// uppercase acronyms (for example, MPC and NEET) intact.
+const formatDisplayLabel = (value) =>
+  String(value ?? "").replace(/[A-Za-z][A-Za-z'-]*/g, (word) => {
+    if (/^[A-Z]{2,6}$/.test(word)) return word;
+    const normalized = word.toLowerCase();
+    return normalized.charAt(0).toUpperCase() + normalized.slice(1);
+  });
+
 // Use the shared table-row skeleton for the examination table's ten columns.
 const ExaminationTableSkeleton = () =>
   Array.from({ length: PAGE_SIZE }, (_, index) => (
@@ -6271,8 +6280,8 @@ export default function ExaminationPage() {
                           </span>
                         </td>
                         <td>
-                          <span className="exam-cell-two-lines" title={e.name}>
-                            {e.name}
+                          <span className="exam-cell-two-lines" title={formatDisplayLabel(e.name)}>
+                            {formatDisplayLabel(e.name)}
                           </span>
                         </td>
                         <td>
@@ -10528,7 +10537,7 @@ function ScheduleSection({
             onChange={setExamId}
             options={schedulableExams.map((ex) => ({
               ...ex,
-              name: `${ex.name} (${ex.code}) [${ex.status}]`,
+              name: `${formatDisplayLabel(ex.name)} (${ex.code}) [${ex.status}]`,
             }))}
             placeholder={
               schedulableExams.length
@@ -10546,7 +10555,7 @@ function ScheduleSection({
                 <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", color: "var(--cms-text, #1e293b)", fontSize: "13px" }}>
                     <strong style={{ fontWeight: "700", color: "var(--cms-text, #0f172a)" }}>
-                      {exam.name} ({exam.code})
+                      {formatDisplayLabel(exam.name)} ({exam.code})
                     </strong>
                     <span style={{ color: "#94a3b8" }}>·</span>
                     <span>{nameOf(boards, exam.boardId)}</span>
@@ -10565,7 +10574,7 @@ function ScheduleSection({
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", color: "var(--cms-text, #1e293b)", fontSize: "13px" }}>
                     <span>
-                      Pattern: <strong style={{ fontWeight: "700" }}>{exam.examPattern}</strong>
+                      Pattern: <strong style={{ fontWeight: "700" }}>{formatDisplayLabel(exam.examPattern)}</strong>
                       <span style={{ margin: "0 8px", color: "#94a3b8" }}>·</span>
                       Period: <strong style={{ fontWeight: "700" }}>{d(exam.startDate)} – {d(exam.endDate)}</strong>
                     </span>
@@ -10978,10 +10987,10 @@ function ScheduleSection({
                     COLLEGE EXAMINATION TIMETABLE / SCHEDULE
                   </h1>
                   <h2 style={{ fontSize: "14px", margin: "0 0 6px" }}>
-                    {exam.name} ({exam.code}) — {nameOf(boards, exam.boardId)}
+                    {formatDisplayLabel(exam.name)} ({exam.code}) — {nameOf(boards, exam.boardId)}
                   </h2>
                   <p style={{ fontSize: "12px", margin: 0, color: "#444" }}>
-                    Category: <strong>{exam.examCategory}</strong> | Pattern: <strong>{exam.examPattern}</strong> | Type: <strong>{exam.examType || "Regular"}</strong> | Period: <strong>{d(exam.startDate)}</strong> to <strong>{d(exam.endDate)}</strong>
+                    Category: <strong>{formatDisplayLabel(exam.examCategory)}</strong> | Pattern: <strong>{formatDisplayLabel(exam.examPattern)}</strong> | Type: <strong>{formatDisplayLabel(exam.examType || "Regular")}</strong> | Period: <strong>{d(exam.startDate)}</strong> to <strong>{d(exam.endDate)}</strong>
                   </p>
                   <p style={{ fontSize: "11px", margin: "4px 0 0", color: "#666" }}>
                     Academic Levels: {getLevelNames(exam, academicLevels)} | Groups: {getGroupNames(exam, groups)}
@@ -12523,13 +12532,13 @@ function ExamDetails({ exam, schedules, boards = [], academicYears = [], academi
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "10px" }}>
           <div>
             <strong>
-              {exam.name} ({exam.code})
+              {formatDisplayLabel(exam.name)} ({exam.code})
             </strong>
             <p>
               Category: {exam.examCategory} · {nameOf(boards, exam.boardId)} · {nameOf(academicYears, exam.yearId)}
             </p>
             <p>
-              Pattern: {exam.examPattern} {exam.examType ? `· Type: ${exam.examType}` : ""} · Levels: {getLevelNames(exam, academicLevels)} · Programs: {getProgramNames(exam, programs)} · Groups:{" "}
+              Pattern: {formatDisplayLabel(exam.examPattern)} {exam.examType ? `· Type: ${formatDisplayLabel(exam.examType)}` : ""} · Levels: {getLevelNames(exam, academicLevels)} · Programs: {getProgramNames(exam, programs)} · Groups:{" "}
               {getGroupNames(exam, groups)}
             </p>
             <p>

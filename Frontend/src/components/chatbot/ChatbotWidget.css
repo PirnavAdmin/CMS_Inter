@@ -279,7 +279,9 @@
 .cms-chatbot-quickbar-rail {
   position: fixed;
   z-index: 1200;
-  width: 30px;
+  box-sizing: border-box;
+  width: 34px;
+  max-width: calc(100vw - 24px);
   height: 88px;
   padding: 0;
   border: 1px solid color-mix(in oklab, var(--cms-primary, #6d28d9) 38%, rgba(255, 255, 255, 0.48));
@@ -300,15 +302,13 @@
 }
 
 .cms-chatbot-quickbar-rail.is-right {
-  right: 0;
-  border-right: none;
-  border-radius: 14px 0 0 14px;
+  right: max(20px, env(safe-area-inset-right, 20px));
+  border-radius: 14px;
 }
 
 .cms-chatbot-quickbar-rail.is-left {
-  left: 0;
-  border-left: none;
-  border-radius: 0 14px 14px 0;
+  left: max(20px, env(safe-area-inset-left, 20px));
+  border-radius: 14px;
 }
 
 .cms-chatbot-quickbar-rail:hover,
@@ -2177,6 +2177,14 @@
     width: 52px;
     height: 56px;
     padding: 0;
+  }
+
+  .cms-chatbot-quickbar-rail.is-right {
+    right: max(14px, env(safe-area-inset-right, 14px));
+  }
+
+  .cms-chatbot-quickbar-rail.is-left {
+    left: max(14px, env(safe-area-inset-left, 14px));
   }
 
   .cms-chatbot-robot-svg {

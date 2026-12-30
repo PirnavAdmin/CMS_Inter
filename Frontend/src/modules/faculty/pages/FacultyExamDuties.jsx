@@ -30,7 +30,22 @@ import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import apiClient from "@/api/axios.js";
 import { getAuthUser, getAuthToken } from "@/modules/auth/authStorage.js";
 
-const ITEMS_PER_PAGE = 8;
+const DEFAULT_ITEMS_PER_PAGE = 8;
+const PAGE_SIZE_OPTIONS = [5, 8, 10, 20];
+
+const getCleanSubjectName = (subject, subjectCode) => {
+  const raw = String(subject || "--").trim();
+  const code = String(subjectCode || "").trim();
+  if (!code) return raw;
+  const escapedCode = code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return raw.replace(new RegExp(`\\s*\\(${escapedCode}\\)\\s*$`, "i"), "").trim() || raw;
+};
+
+const getCleanReportingTime = (reportingTime) => {
+  const raw = String(reportingTime || "--").trim();
+  if (!raw || raw === "--") return "--";
+  return raw.replace(/\s*\([^)]*\)\s*$/g, "").trim() || raw;
+};
 
 function getFacultyStaffId(context) {
   if (context?.profile?.staffId) return Number(context.profile.staffId);
@@ -69,6 +84,9 @@ export default function FacultyExamDuties() {
   const [examTypeFilter, setExamTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_ITEMS_PER_PAGE);
+  const [isCustomPageSize, setIsCustomPageSize] = useState(false);
+  const [customPageSizeInput, setCustomPageSizeInput] = useState(String(DEFAULT_ITEMS_PER_PAGE));
 
   // Modals State
   const [selectedDuty, setSelectedDuty] = useState(null);
@@ -185,11 +203,17 @@ export default function FacultyExamDuties() {
   }, [dutiesList, activeTab, statusFilter, examTypeFilter, searchQuery]);
 
   // Pagination calculation
-  const totalPages = Math.max(1, Math.ceil(filteredDuties.length / ITEMS_PER_PAGE));
+  const totalPages = Math.max(1, Math.ceil(filteredDuties.length / pageSize));
   const paginatedDuties = useMemo(() => {
-    const start = (currentPage - 1) * ITEMS_PER_PAGE;
-    return filteredDuties.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredDuties, currentPage]);
+    const start = (currentPage - 1) * pageSize;
+    return filteredDuties.slice(start, start + pageSize);
+  }, [filteredDuties, currentPage, pageSize]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
 
   const handleTabChange = (tab) => {
     setActiveTab(tab);
@@ -573,40 +597,38 @@ export default function FacultyExamDuties() {
               {paginatedDuties.map((duty, idx) => (
                 <tr key={duty.id}>
                   <td style={{ fontWeight: 600, color: "var(--cms-muted)" }}>
-                    {(currentPage - 1) * ITEMS_PER_PAGE + idx + 1}
+                    {(currentPage - 1) * pageSize + idx + 1}
                   </td>
                   <td>
-                    <div style={{ fontWeight: 700, color: "var(--cms-text)" }}>{duty.examName}</div>
-                    <div style={{ fontSize: 12, color: "var(--cms-muted)", fontWeight: 600 }}>{duty.examCode}</div>
+                    <div className="fed-cell-primary">{duty.examName}</div>
+                    <div className="fed-cell-secondary">{duty.examCode}</div>
                   </td>
                   <td>
-                    <div style={{ fontWeight: 700, color: "var(--cms-text)" }}>{duty.subject}</div>
+                    <div className="fed-cell-primary">{getCleanSubjectName(duty.subject, duty.subjectCode)}</div>
                     {duty.subjectCode && (
-                      <span style={{ fontSize: 11, background: "var(--cms-subtle)", padding: "1px 6px", borderRadius: 4 }}>
-                        {duty.subjectCode}
-                      </span>
+                      <div className="fed-cell-code">{duty.subjectCode}</div>
                     )}
                   </td>
                   <td>
-                    <div style={{ fontWeight: 600 }}>{duty.date || duty.examDate}</div>
-                    <div style={{ fontSize: 12, color: "var(--cms-muted)" }}>{duty.examHours}</div>
+                    <div className="fed-cell-primary fed-nowrap">{duty.examHours}</div>
+                    <div className="fed-cell-secondary fed-nowrap">{duty.date || duty.examDate}</div>
                   </td>
                   <td>
-                    <span style={{ fontSize: 12.5, fontWeight: 600 }}>{duty.session}</span>
+                    <span className="fed-cell-text">{duty.session}</span>
                   </td>
                   <td>
-                    <div style={{ fontWeight: 700, color: "var(--cms-primary, #6F8400)" }}>
+                    <div className="fed-cell-primary fed-nowrap" style={{ color: "var(--cms-primary, #6F8400)" }}>
                       {duty.venue}
                     </div>
-                    <div style={{ fontSize: 11, color: "var(--cms-muted)" }}>{duty.candidates || "30 Candidates"}</div>
+                    <div className="fed-cell-secondary fed-nowrap">{duty.candidates || "30 Candidates"}</div>
                   </td>
                   <td>
-                    <span style={{ fontSize: 12, color: "#b45309", fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 4 }}>
-                      <Clock size={12} /> {duty.reportingTime}
+                    <span className="fed-reporting-time fed-nowrap">
+                      <Clock size={12} /> {getCleanReportingTime(duty.reportingTime)}
                     </span>
                   </td>
                   <td>
-                    <span style={{ fontSize: 12.5, fontWeight: 600 }}>{duty.role || "Invigilator"}</span>
+                    <span className="fed-cell-text fed-nowrap">{duty.role || "Invigilator"}</span>
                   </td>
                   <td>
                     <span className={`fed-status-badge ${getStatusClass(duty.status)}`}>
@@ -614,22 +636,26 @@ export default function FacultyExamDuties() {
                     </span>
                   </td>
                   <td style={{ textAlign: "right" }}>
-                    <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                    <div className="fed-table-actions">
                       <button
                         type="button"
-                        className="cms-btn cms-btn-xs cms-btn-outline"
+                        className="cms-btn cms-btn-xs cms-btn-outline fed-icon-action-btn"
                         onClick={() => setSelectedDuty(duty)}
-                        title="View SOPs and exam instructions"
+                        title="View SOPs & Exam Instructions"
+                        data-tooltip="View SOPs"
+                        aria-label="View SOPs and exam instructions"
                       >
-                        <Eye size={13} /> SOPs
+                        <Eye size={14} />
                       </button>
                       <button
                         type="button"
-                        className="cms-btn cms-btn-xs cms-btn-primary"
+                        className="cms-btn cms-btn-xs cms-btn-primary fed-icon-action-btn"
                         onClick={() => handleDownloadDutySlip(duty)}
-                        title="Download duty allotment order"
+                        title="Download Duty Slip"
+                        data-tooltip="Download Slip"
+                        aria-label="Download duty allotment slip"
                       >
-                        <Download size={13} /> Slip
+                        <Download size={14} />
                       </button>
                     </div>
                   </td>
@@ -754,30 +780,94 @@ export default function FacultyExamDuties() {
         </div>
       )}
 
-      {/* 5. Pagination Footer */}
+      {/* 5. Custom Pagination Footer */}
       {!loading && filteredDuties.length > 0 && (
-        <nav className="att-pagination" style={{ marginTop: 20 }}>
-          <span className="att-pagination-summary">
-            Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1}–{Math.min(currentPage * ITEMS_PER_PAGE, filteredDuties.length)} of {filteredDuties.length} duties
+        <nav className="fed-pagination-bar" aria-label="Exam duties pagination">
+          <span className="fed-pagination-summary">
+            Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, filteredDuties.length)} of {filteredDuties.length} duties
           </span>
-          <div className="att-pagination-controls">
-            <button
-              type="button"
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-            >
-              Previous
-            </button>
-            <span className="att-page-number">
-              {currentPage} / {totalPages}
-            </span>
-            <button
-              type="button"
-              disabled={currentPage >= totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-            >
-              Next
-            </button>
+          <div className="fed-pagination-right">
+            <label className="fed-page-size-control">
+              <span>Per page:</span>
+              <select
+                value={isCustomPageSize ? "custom" : String(pageSize)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === "custom") {
+                    setIsCustomPageSize(true);
+                    setCustomPageSizeInput(String(pageSize));
+                  } else {
+                    const num = Number(val) || DEFAULT_ITEMS_PER_PAGE;
+                    setIsCustomPageSize(false);
+                    setPageSize(num);
+                    setCurrentPage(1);
+                  }
+                }}
+              >
+                {PAGE_SIZE_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>{opt}</option>
+                ))}
+                <option value="custom">Custom</option>
+              </select>
+              {isCustomPageSize && (
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  className="fed-custom-page-input"
+                  value={customPageSizeInput}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setCustomPageSizeInput(raw);
+                    const parsed = parseInt(raw, 10);
+                    if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 100) {
+                      setPageSize(parsed);
+                      setCurrentPage(1);
+                    }
+                  }}
+                  aria-label="Custom rows per page"
+                />
+              )}
+            </label>
+            <div className="fed-pagination-controls">
+              <button
+                type="button"
+                className="fed-page-btn"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .filter((p) => p === 1 || p === totalPages || Math.abs(p - currentPage) <= 1)
+                .reduce((acc, p, i, arr) => {
+                  if (i > 0 && p - arr[i - 1] > 1) acc.push("ellipsis-" + p);
+                  acc.push(p);
+                  return acc;
+                }, [])
+                .map((item) =>
+                  typeof item === "string" ? (
+                    <span key={item} className="fed-page-ellipsis">…</span>
+                  ) : (
+                    <button
+                      key={item}
+                      type="button"
+                      className={`fed-page-btn fed-page-num ${currentPage === item ? "active" : ""}`}
+                      onClick={() => setCurrentPage(item)}
+                    >
+                      {item}
+                    </button>
+                  )
+                )}
+              <button
+                type="button"
+                className="fed-page-btn"
+                disabled={currentPage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              >
+                Next
+              </button>
+            </div>
           </div>
         </nav>
       )}

@@ -4855,6 +4855,7 @@ function Entry({
         <div className="cms-entry-selects">
           <SearchableSelect
             id="marks-examination"
+            className="cms-select-label-wide"
             label="EXAMINATION"
             hideLabel
             value={examId}
@@ -4867,6 +4868,7 @@ function Entry({
           />
           <SearchableSelect
             id="marks-subject"
+            className="cms-select-label-wide"
             label="SUBJECT"
             hideLabel
             value={subjectId}
@@ -5510,6 +5512,7 @@ function SearchableSelect({
   emptyText = "No matching options",
   hideLabel = false,
   compact = false,
+  className = "",
 }) {
   const { selectedBoard, selectedAcademicYear } = useAcademicContext();
   const [open, setOpen] = useState(false);
@@ -5635,7 +5638,7 @@ function SearchableSelect({
                     setQuery("");
                   }}
                 >
-                  <span className="cms-option-text">{item.name}</span>
+                  <span className="cms-option-text" title={item.name}>{item.name}</span>
                 </button>
               ))
             ) : (
@@ -5658,7 +5661,7 @@ function SearchableSelect({
   // Board and Academic Year remain as disabled dropdown triggers (matching Image 2)
   if (isBoardOrYear) {
     return (
-      <div className={`cms-field-group ${compact ? "cms-entry-select-compact" : ""}`}>
+      <div className={`cms-field-group ${compact ? "cms-entry-select-compact" : ""} ${className}`}>
         {!hideLabel && (
           <label className="cms-field-label" id={`${id}-label`}>
             {label}
@@ -5683,7 +5686,7 @@ function SearchableSelect({
 
   // All remaining dropdowns styled and structured like the first reference (without search icon)
   return (
-    <div className={`cms-field-group ${compact ? "cms-entry-select-compact" : ""}`}>
+    <div className={`cms-field-group ${compact ? "cms-entry-select-compact" : ""} ${className}`}>
       {!hideLabel && (
         <label className="cms-field-label" id={`${id}-label`}>
           {label}
@@ -5699,6 +5702,7 @@ function SearchableSelect({
           aria-activedescendant={isGroup && open && filtered[highlight] ? `${listId}-option-${highlight}` : undefined}
           aria-label={label}
           className={`cms-custom-select-combobox ${open ? "is-focused" : ""} ${disabled ? "is-disabled" : ""}`}
+          title={selected?.name || undefined}
           onClick={() => {
             if (disabled) return;
             setOpen((prev) => !prev);
@@ -5736,7 +5740,7 @@ function SearchableSelect({
               onKeyDown={keyDown}
             />
           ) : (
-            <span className={`cms-custom-combobox-value ${!selected ? "is-placeholder" : ""}`}>
+            <span className={`cms-custom-combobox-value ${!selected ? "is-placeholder" : ""}`} title={selected?.name || undefined}>
               {selected?.name || `Select ${label}`}
             </span>
           )}

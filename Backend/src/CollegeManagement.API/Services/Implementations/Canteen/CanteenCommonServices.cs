@@ -219,7 +219,40 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
         {
             ".jpg", ".jpeg", ".png", ".webp", ".jfif", ".avif"
         };
+        private static readonly HashSet<string> AllowedContentTypes = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/webp", "image/avif"
+        };
         private const long MaxFileSizeInBytes = 10 * 1024 * 1024; // 10 MB
+
+        private static bool HasValidImageSignature(ReadOnlySpan<byte> header, string extension)
+        {
+            if (extension is ".jpg" or ".jpeg" or ".jfif")
+            {
+                return header.Length >= 3 && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF;
+            }
+            if (extension == ".png")
+            {
+                return header.Length >= 8
+                    && header[0] == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47
+                    && header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A;
+            }
+            if (extension == ".webp")
+            {
+                return header.Length >= 12
+                    && header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46
+                    && header[8] == 0x57 && header[9] == 0x45 && header[10] == 0x42 && header[11] == 0x50;
+            }
+            if (extension == ".avif")
+            {
+                if (header.Length < 12) return false;
+                bool isFtyp = header[4] == 0x66 && header[5] == 0x74 && header[6] == 0x79 && header[7] == 0x70;
+                if (!isFtyp) return false;
+                var brand = System.Text.Encoding.ASCII.GetString(header.Slice(8, 4));
+                return brand is "avif" or "avis" or "mif1" or "msf1";
+            }
+            return false;
+        }
 
         public CanteenMediaStorageService(IWebHostEnvironment environment, ILogger<CanteenMediaStorageService> logger)
         {
@@ -239,33 +272,62 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 throw new ArgumentException($"File size exceeds maximum allowed limit of {MaxFileSizeInBytes / (1024 * 1024)}MB.");
             }
 
+            var contentType = file.ContentType?.Trim().ToLowerInvariant();
+            if (!string.IsNullOrWhiteSpace(contentType) && !AllowedContentTypes.Contains(contentType))
+            {
+                throw new ArgumentException($"Unsupported content type '{file.ContentType}'. Allowed types: {string.Join(", ", AllowedContentTypes)}");
+            }
+
             var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
             if (string.IsNullOrEmpty(extension))
             {
-                extension = file.ContentType?.ToLowerInvariant() switch
+                extension = contentType switch
                 {
                     "image/jpeg" or "image/jpg" or "image/pjpeg" => ".jpg",
                     "image/png" => ".png",
                     "image/webp" => ".webp",
                     "image/avif" => ".avif",
-                    "image/svg+xml" => ".svg",
-                    _ => ".jpg"
+                    _ => string.Empty
                 };
             }
 
-            if (!AllowedExtensions.Contains(extension))
+            if (string.IsNullOrEmpty(extension) || !AllowedExtensions.Contains(extension))
             {
                 throw new ArgumentException($"Unsupported file format '{extension}'. Allowed formats: {string.Join(", ", AllowedExtensions)}");
             }
 
-            var safeSubFolder = string.Join("_", subFolder.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries)).ToLowerInvariant();
+            await using var inputStream = file.OpenReadStream();
+            var header = new byte[12];
+            int totalRead = 0;
+            while (totalRead < header.Length)
+            {
+                var read = await inputStream.ReadAsync(header.AsMemory(totalRead, header.Length - totalRead));
+                if (read == 0) break;
+                totalRead += read;
+            }
+
+            if (!HasValidImageSignature(header.AsSpan(0, totalRead), extension))
+            {
+                throw new ArgumentException($"File content does not match a valid {extension} image signature.");
+            }
+
+            var safeSubFolder = string.Join("_", subFolder.Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries))
+                .Replace("..", string.Empty)
+                .Trim('.', '_', ' ')
+                .ToLowerInvariant();
             if (string.IsNullOrWhiteSpace(safeSubFolder))
             {
                 safeSubFolder = "menu";
             }
 
             var webRootPath = _environment.WebRootPath ?? Path.Combine(_environment.ContentRootPath, "wwwroot");
-            var uploadsRoot = Path.Combine(webRootPath, "uploads", "canteen", safeSubFolder);
+            var canteenUploadsBase = Path.GetFullPath(Path.Combine(webRootPath, "uploads", "canteen"))
+                .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var uploadsRoot = Path.GetFullPath(Path.Combine(canteenUploadsBase, safeSubFolder));
+            if (!uploadsRoot.StartsWith(canteenUploadsBase, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException("Invalid upload folder.");
+            }
             if (!Directory.Exists(uploadsRoot))
             {
                 Directory.CreateDirectory(uploadsRoot);
@@ -274,9 +336,10 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
             var uniqueFileName = $"{Guid.NewGuid():N}{extension}";
             var physicalPath = Path.Combine(uploadsRoot, uniqueFileName);
 
-            using (var stream = new FileStream(physicalPath, FileMode.Create))
+            await using (var stream = new FileStream(physicalPath, FileMode.Create))
             {
-                await file.CopyToAsync(stream);
+                await stream.WriteAsync(header.AsMemory(0, totalRead));
+                await inputStream.CopyToAsync(stream);
             }
 
             _logger.LogInformation("Saved Canteen media file {FileName} to {PhysicalPath}", uniqueFileName, physicalPath);
@@ -296,7 +359,14 @@ namespace CollegeManagement.API.Services.Implementations.Canteen
                 }
 
                 var webRootPath = _environment.WebRootPath ?? Path.Combine(_environment.ContentRootPath, "wwwroot");
-                var physicalPath = Path.Combine(webRootPath, cleanPath.Replace('/', Path.DirectorySeparatorChar));
+                var uploadsBase = Path.GetFullPath(Path.Combine(webRootPath, "uploads"))
+                    .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                var physicalPath = Path.GetFullPath(Path.Combine(webRootPath, cleanPath.Replace('/', Path.DirectorySeparatorChar)));
+                if (!physicalPath.StartsWith(uploadsBase, StringComparison.OrdinalIgnoreCase))
+                {
+                    _logger.LogWarning("Rejected path traversal attempt in DeleteImage: {RelativePath}", relativePath);
+                    return false;
+                }
                 if (File.Exists(physicalPath))
                 {
                     File.Delete(physicalPath);

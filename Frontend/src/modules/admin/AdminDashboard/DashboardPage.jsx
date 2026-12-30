@@ -91,6 +91,25 @@ const QUICK_SETUP = [
   { label: "Create Section", to: "/admin-dashboard/sections?tab=sections&view=add", icon: createSectionIcon, tone: "cyan" },
 ];
 
+const formatExamDisplayName = (value) => {
+  const correctedSpellings = { quaterly: "quarterly" };
+  const canonicalTerms = { bipc: "BiPC", mbipc: "MBiPC" };
+  return String(value || "")
+    .replace(/[_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[A-Za-z][A-Za-z'-]*/g, (word) => {
+      const lower = word.toLowerCase();
+      if (correctedSpellings[lower]) {
+        const corrected = correctedSpellings[lower];
+        return corrected.charAt(0).toUpperCase() + corrected.slice(1);
+      }
+      if (canonicalTerms[lower]) return canonicalTerms[lower];
+      if (/^[A-Z0-9]{2,}$/.test(word)) return word;
+      return lower.charAt(0).toUpperCase() + lower.slice(1);
+    });
+};
+
 function unwrap(payload) {
   let value = payload;
   const visited = new Set();
@@ -968,7 +987,7 @@ export default function DashboardPage() {
         setStaffStatsState({ loading: false, error: getApiErrorMessage(err, "Failed to load staff stats"), data: null });
       }
     }
-  }, [selectedBoard, selectedCampus, selectedCampusId, boardId, campusId]);
+  }, [selectedBoard, selectedCampus, selectedCampusId]);
 
 
   // 4. Load student attendance from Student Attendance module endpoint with fallback to dashboard SP
@@ -1306,7 +1325,7 @@ export default function DashboardPage() {
         setHolidayState({ loading: false, error: getApiErrorMessage(err, "Failed to load upcoming holidays"), data: null });
       }
     }
-  }, [campusId, boardId, academicYearId]);
+  }, [campusId, boardId, academicYearId, todayDate]);
 
   // 7. GET /api/v1/dashboard/upcoming-examinations (with direct sync to Examination module /api/v1/examinations)
   const fetchUpcomingExaminations = useCallback(async () => {
@@ -1358,7 +1377,7 @@ export default function DashboardPage() {
         setExamState({ loading: false, error: getApiErrorMessage(err, "Failed to load upcoming examinations"), data: null });
       }
     }
-  }, [campusId, boardId, academicYearId]);
+  }, [campusId, boardId, academicYearId, todayDate]);
 
   // Campus, Board & Academic Year Context change effect -> Refresh once context has settled
   useEffect(() => {
@@ -1425,7 +1444,7 @@ export default function DashboardPage() {
     const formattedNow = formattedTimestamp(now);
     setLastUpdated(formattedNow);
     setToastMessage(`Dashboard refreshed with latest data (${formattedNow})`);
-  }, [fetchSummary, fetchStudentsOverview, fetchGroupDistribution, fetchStudentAttendance, fetchStaffAttendance, fetchUpcomingHolidays, fetchUpcomingExaminations]);
+  }, [fetchSummary, fetchStudentsOverview, fetchGroupDistribution, fetchStaffStats, fetchStudentAttendance, fetchStaffAttendance, fetchUpcomingHolidays, fetchUpcomingExaminations]);
 
   // Extracted KPI Values & Metrics dynamically resolved from Backend API
   // Reconcile Total Students strictly from live Student Management (apiEndpoints.students.list / summary)
@@ -2034,7 +2053,7 @@ export default function DashboardPage() {
     const raw = examState.data?.items || examState.data?.examinations || (Array.isArray(examState.data) ? examState.data : []);
     if (!Array.isArray(raw)) return [];
     return raw.map((item, idx) => {
-      const name = item.examName || item.name || item.title || "Examination";
+      const name = formatExamDisplayName(item.examName || item.name || item.title || "Examination");
       const examCode = item.examCode || item.code || "";
       const groupName = item.groupName || item.academicLevelName || "";
       const dateText = item.formattedDate || item.dateRange || item.date || item.startDate || "";
@@ -2240,7 +2259,7 @@ export default function DashboardPage() {
                             tick={{ fontSize: 10, fontWeight: 700, fill: "var(--cms-text, #334155)", dy: 2 }}
                             interval={overviewChartData.length > 5 ? 0 : overviewXAxisInterval}
                             minTickGap={10}
-                            padding={{ left: 28, right: 20 }}
+                            padding={{ left: 44, right: 24 }}
                           />
                           <YAxis hide domain={[0, yMax]} ticks={yTicks} />
                           <Tooltip formatter={(val) => [formatNumber(val), "Students Admitted"]} />
@@ -2441,7 +2460,7 @@ export default function DashboardPage() {
                                 cx="50%"
                                 cy="50%"
                                 innerRadius={38}
-                                outerRadius={51}
+                                outerRadius={46}
                                 paddingAngle={studentAttData.chartData.filter((d) => d.value > 0).length > 1 ? 3 : 0}
                                 stroke="var(--cms-surface)"
                                 strokeWidth={2}
@@ -2528,60 +2547,60 @@ export default function DashboardPage() {
             >
               <CardHeader title="Staff Attendance Overview (Today)" />
 
-              {staffAttState.loading ? (
-                <LoadingState label="Updating staff attendance..." />
-              ) : (!hasStaffAttData || isAccessDenied(staffAttState.error)) ? (
-                <ZeroStateCard
-                  icon={UserCheck}
-                  title="No data available"
-                  subtitle="Add staff and mark attendance to see today's overview."
-                  actionLabel="+ Add Staff"
-                  actionTo="/admin-dashboard/staff/add"
-                />
-              ) : staffAttState.error ? (
-                <ErrorState message={staffAttState.error} onRetry={fetchStaffAttendance} />
-              ) : (
-                <div className="dashboard-card-body dashboard-attendance-body">
-                  {/* Donut Chart & Side Status Legend (Centered Together) */}
-                  <div className="dashboard-attendance-donut-row">
-                    <div className="dashboard-donut-chart-wrap">
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie
-                            data={
-                              staffAttData.chartData.some((d) => d.value > 0)
-                                ? staffAttData.chartData.filter((d) => d.value > 0)
-                                : [{ name: "Not marked today", value: 1, color: "#e2e8f0" }]
-                            }
-                            dataKey="value"
-                            nameKey="name"
-                            cx="50%"
-                            cy="50%"
-                            innerRadius={38}
-                            outerRadius={51}
-                            paddingAngle={staffAttData.chartData.filter((d) => d.value > 0).length > 1 ? 3 : 0}
-                            stroke="var(--cms-surface)"
-                            strokeWidth={2}
-                          >
-                            {(staffAttData.chartData.some((d) => d.value > 0)
+            {staffAttState.loading ? (
+              <LoadingState label="Updating staff attendance..." />
+            ) : (!hasStaffAttData || isAccessDenied(staffAttState.error)) ? (
+              <ZeroStateCard
+                icon={UserCheck}
+                title="No data available"
+                subtitle="Add staff and mark attendance to see today's overview."
+                actionLabel="+ Add Staff"
+                actionTo="/admin-dashboard/staff/add"
+              />
+            ) : staffAttState.error ? (
+              <ErrorState message={staffAttState.error} onRetry={fetchStaffAttendance} />
+            ) : (
+              <div className="dashboard-card-body dashboard-attendance-body">
+                {/* Donut Chart & Side Status Legend (Centered Together) */}
+                <div className="dashboard-attendance-donut-row">
+                  <div className="dashboard-donut-chart-wrap">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={
+                            staffAttData.chartData.some((d) => d.value > 0)
                               ? staffAttData.chartData.filter((d) => d.value > 0)
                               : [{ name: "Not marked today", value: 1, color: "#e2e8f0" }]
-                            ).map((entry) => (
-                              <Cell key={entry.name} fill={entry.color} />
-                            ))}
-                          </Pie>
-                          <Tooltip
-                            content={<CustomDonutTooltip />}
-                            wrapperStyle={{ pointerEvents: "none", zIndex: 100 }}
-                            allowEscapeViewBox={{ x: true, y: true }}
-                          />
-                        </PieChart>
-                      </ResponsiveContainer>
-                      <div className="dashboard-donut-center">
-                        <strong>{staffAttPercentageDisplay}</strong>
-                        <span>{staffAttData.hasMarkedRecords ? "Attendance" : "Not Marked"}</span>
-                      </div>
+                          }
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={38}
+                          outerRadius={46}
+                          paddingAngle={staffAttData.chartData.filter((d) => d.value > 0).length > 1 ? 3 : 0}
+                          stroke="var(--cms-surface)"
+                          strokeWidth={2}
+                        >
+                          {(staffAttData.chartData.some((d) => d.value > 0)
+                            ? staffAttData.chartData.filter((d) => d.value > 0)
+                            : [{ name: "Not marked today", value: 1, color: "#e2e8f0" }]
+                          ).map((entry) => (
+                            <Cell key={entry.name} fill={entry.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          content={<CustomDonutTooltip />}
+                          wrapperStyle={{ pointerEvents: "none", zIndex: 100 }}
+                          allowEscapeViewBox={{ x: true, y: true }}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="dashboard-donut-center">
+                      <strong>{staffAttPercentageDisplay}</strong>
+                      <span>{staffAttData.hasMarkedRecords ? "Attendance" : "Not Marked"}</span>
                     </div>
+                  </div>
 
                     <div className="dashboard-attendance-legend-vertical">
                       <div className="legend-item">
@@ -2728,18 +2747,7 @@ export default function DashboardPage() {
                         </span>
                         <div className="dashboard-info-content">
                           <div className="dashboard-exam-title-row">
-                            <strong>
-                              {String(item.name || "")
-                                .replace(/\b([a-zA-Z]+)\b/g, (word) => {
-                                  if (/^[A-Z0-9]{2,}$/.test(word) || /^(BiPC|BIPC|MBiPC|MBIPC)$/i.test(word)) return word;
-                                  const lower = word.toLowerCase();
-                                  const hasMixedWeirdCase = /[a-z][A-Z]/.test(word) && !/^(BiPC|MBiPC)$/.test(word);
-                                  if (hasMixedWeirdCase || word === lower) {
-                                    return lower.charAt(0).toUpperCase() + lower.slice(1);
-                                  }
-                                  return word;
-                                })}
-                            </strong>
+                            <strong>{item.name}</strong>
                             <span className={`exam-type-pill pill-${item.tone}`}>{item.typeTag}</span>
                           </div>
                           <small className="dashboard-exam-meta">
