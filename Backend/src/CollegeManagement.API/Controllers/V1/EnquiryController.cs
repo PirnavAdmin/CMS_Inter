@@ -33,6 +33,7 @@ namespace CollegeManagement.API.Controllers.V1
         /// </summary>
         [HttpPost]
         [AllowAnonymous]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("PublicEnquiryPolicy")]
         public async Task<IActionResult> SubmitEnquiry([FromBody] CreateEnquiryRequest request)
         {
             if (request != null && (!request.CampusId.HasValue || request.CampusId.Value <= 0))

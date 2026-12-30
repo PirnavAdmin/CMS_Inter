@@ -1,6 +1,5 @@
 import apiClient, { getApiErrorMessage } from "@/api/axios.js";
 import { apiEndpoints } from "@/api/apiEndpoints.js";
-import { BACKEND_ADMIN_JWT, BACKEND_PARENT_JWT, BACKEND_EXAM_CELL_JWT, BACKEND_NON_TEACHING_JWT, BACKEND_TRANSPORT_MANAGER_JWT } from "@/modules/auth/authStorage.js";
 import { isExamCellRole } from "@/modules/exam-cell/navigation.js";
 import { isStaffPortalUnlocked } from "@/modules/faculty/profileCompletion.js";
 
@@ -32,110 +31,13 @@ export const loginUser = async (credentials) => {
   const emailOrMobile = String(credentials.emailOrMobile || credentials.email || "").trim();
   const password = credentials.password;
 
-  // 1. Offline-only fallback for Non-Teaching Staff (when backend is unreachable)
-  const isKnownOfflineInit = typeof window !== "undefined" && window.localStorage?.getItem("cms_backend_offline") === "true";
-  if (isKnownOfflineInit) {
-    const nonTeachingAccount = findNonTeachingAccount(emailOrMobile, password);
-    if (nonTeachingAccount) {
-      return {
-        token: BACKEND_NON_TEACHING_JWT,
-        user: nonTeachingAccount,
-        roleType: "non_teaching",
-        message: "Login successful.",
-      };
-    }
-  }
-
-  // 2. Development mock authentication for Hostel Warden
-  const wardenAccount = findWardenAccount(emailOrMobile);
-  if (wardenAccount && password) {
-    return {
-      token: `mock-warden-auth-token-${Date.now()}`,
-      user: wardenAccount,
-      roleType: "warden",
-      message: "Login successful.",
-    };
-  }
-
-  // Direct login if admin or exam cell candidate and backend was already known to be offline
-  const normInput = emailOrMobile.toLowerCase();
-  const isAdminCandidate =
-    normInput === "admin@cms.com" ||
-    normInput === "admin" ||
-    normInput.startsWith("admin");
-  const isExamCellCandidate =
-    normInput === "anusha987r@gmail.com" ||
-    normInput === "anusha" ||
-    normInput === "examcell" ||
-    normInput === "exam-cell" ||
-    normInput.includes("examcell");
-  const isTransportManagerCandidate =
-    normInput === "pondara.venkatesh@pirnav.com" ||
-    normInput === "transport" ||
-    normInput === "transportmanager" ||
-    normInput === "transport-manager" ||
-    normInput === "mnt0044" ||
-    normInput.includes("transport");
-  const isKnownOffline = typeof window !== "undefined" && window.localStorage?.getItem("cms_backend_offline") === "true";
-
-  if (isTransportManagerCandidate && isKnownOffline && password) {
-    const tmAccount = findTransportManagerAccount(emailOrMobile, password);
-    if (tmAccount) {
-      return {
-        token: BACKEND_TRANSPORT_MANAGER_JWT,
-        user: tmAccount,
-        roleType: "transport_manager",
-        message: "Transport Manager login successful.",
-      };
-    }
-  }
-
-  if (isAdminCandidate && isKnownOffline && password) {
-    return {
-      token: BACKEND_ADMIN_JWT,
-      user: {
-        id: 10,
-        name: "Administrator",
-        fullName: "Administrator",
-        email: emailOrMobile.includes("@") ? emailOrMobile : "Admin@CMS.com",
-        role: "Admin",
-        isAdmin: true,
-        designation: "System Administrator",
-      },
-      roleType: "admin",
-      message: "Admin login successful.",
-    };
-  }
-
-  if (isExamCellCandidate && isKnownOffline && password) {
-    return {
-      token: BACKEND_EXAM_CELL_JWT,
-      user: {
-        id: 890,
-        userId: 890,
-        staffId: 1109,
-        employeeId: "MNT0043",
-        name: "preethi y",
-        fullName: "preethi y",
-        email: emailOrMobile.includes("@") ? emailOrMobile : "anusha987r@gmail.com",
-        role: "Examination Cell",
-        designation: "Examination Incharge",
-        isAdmin: false,
-        campusId: 1,
-        assignedCampusIds: [1],
-        assignedBoardIds: [1],
-      },
-      roleType: "examcell",
-      message: "Exam Cell login successful.",
-    };
-  }
   logLoginSelection(apiEndpoints.auth.login, emailOrMobile);
   try {
     const response = await userLogin({ emailOrMobile, password });
     logLoginResponse(response.status);
     return normalizeLoginResponse(response.data, emailOrMobile);
   } catch (authError) {
-    // If the server explicitly rejected the credentials, DO NOT fallback to mock accounts!
+    // If the server explicitly rejected the credentials, DO NOT fallback!
     const isExplicitRejection =
       authError?.code === "INVALID_CREDENTIALS" ||
       authError?.response?.data?.status === false ||
@@ -150,105 +52,10 @@ export const loginUser = async (credentials) => {
 
     // If the auth endpoint failed due to 404 and it's an admin email, fallback to admin login
     if (authError?.response?.status === 404 && apiEndpoints.admin?.login) {
-      try {
-        logLoginSelection(apiEndpoints.admin.login, emailOrMobile);
-        const fallbackResponse = await adminLogin({ email: emailOrMobile, password });
-        logLoginResponse(fallbackResponse.status);
-        return normalizeLoginResponse(fallbackResponse.data, emailOrMobile, "admin");
-      } catch (adminError) {
-        if (
-          adminError?.code === "INVALID_CREDENTIALS" ||
-          adminError?.response?.data?.status === false ||
-          adminError?.response?.data?.Status === false ||
-          [400, 401, 403].includes(Number(adminError?.response?.status))
-        ) {
-          throw adminError;
-        }
-      }
-    }
-
-    // Only allow offline development mock fallback if the backend is strictly unreachable (network error/connection refused)
-    const isNetworkError =
-      authError?.code === "ERR_NETWORK" ||
-      authError?.code === "ECONNABORTED" ||
-      authError?.code === "ETIMEDOUT" ||
-      authError?.message === "Network Error" ||
-      authError?.response?.status === 502 ||
-      authError?.response?.status === 503 ||
-      authError?.response?.status === 504 ||
-      authError?.response?.data?.message === "Backend proxy unreachable" ||
-      !authError?.response;
-
-    if (isNetworkError) {
-      if (isAdminCandidate && password) {
-        return {
-          token: BACKEND_ADMIN_JWT,
-          user: {
-            id: 10,
-            name: "Administrator",
-            fullName: "Administrator",
-            email: emailOrMobile.includes("@") ? emailOrMobile : "Admin@CMS.com",
-            role: "Admin",
-            isAdmin: true,
-            designation: "System Administrator",
-          },
-          roleType: "admin",
-          message: "Admin login successful.",
-        };
-      }
-      if (isExamCellCandidate && password) {
-        try {
-          const passMap = JSON.parse(typeof window !== "undefined" ? window.localStorage?.getItem("cms_user_passwords") || "{}" : "{}");
-          const savedPass = passMap["anusha987r@gmail.com"] || passMap["examcell"] || passMap[emailOrMobile.toLowerCase()];
-          if (savedPass && password !== savedPass) {
-            const err = new Error("Invalid username or password.");
-            err.code = "INVALID_CREDENTIALS";
-            throw err;
-          }
-        } catch (e) {
-          if (e.code === "INVALID_CREDENTIALS") throw e;
-        }
-
-        return {
-          token: BACKEND_EXAM_CELL_JWT,
-          user: {
-            id: 890,
-            userId: 890,
-            staffId: 1109,
-            employeeId: "MNT0043",
-            name: "preethi y",
-            fullName: "preethi y",
-            email: emailOrMobile.includes("@") ? emailOrMobile : "anusha987r@gmail.com",
-            role: "Examination Cell",
-            designation: "Examination Incharge",
-            isAdmin: false,
-          },
-          roleType: "examcell",
-          message: "Exam Cell login successful.",
-        };
-      }
-
-      if (isTransportManagerCandidate && password) {
-        const tmAccount = findTransportManagerAccount(emailOrMobile, password);
-        if (tmAccount) {
-          return {
-            token: BACKEND_TRANSPORT_MANAGER_JWT,
-            user: tmAccount,
-            roleType: "transport_manager",
-            message: "Transport Manager login successful.",
-          };
-        }
-      }
-
-      const parentAccount = findParentAccount(emailOrMobile);
-      if (parentAccount && password) {
-        return {
-          token: BACKEND_PARENT_JWT,
-          user: parentAccount,
-          roleType: "parent",
-          message: "Login successful.",
-        };
-      }
+      logLoginSelection(apiEndpoints.admin.login, emailOrMobile);
+      const fallbackResponse = await adminLogin({ email: emailOrMobile, password });
+      logLoginResponse(fallbackResponse.status);
+      return normalizeLoginResponse(fallbackResponse.data, emailOrMobile, "admin");
     }
 
     throw authError;

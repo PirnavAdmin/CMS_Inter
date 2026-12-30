@@ -72,7 +72,9 @@ namespace CollegeManagement.API.Helpers
             if (string.IsNullOrWhiteSpace(canonicalRoleName))
                 throw new ArgumentException("Canonical RoleName must be provided for JWT generation.", nameof(canonicalRoleName));
 
-            var keyStr = _configuration["JwtSettings:Key"] ?? "a_very_long_secure_secret_key_of_at_least_32_characters_long";
+            var keyStr = _configuration["JwtSettings:Key"];
+            if (string.IsNullOrWhiteSpace(keyStr) || Encoding.UTF8.GetByteCount(keyStr) < 32)
+                throw new InvalidOperationException("JwtSettings:Key must be configured and at least 32 bytes long.");
             var key = Encoding.UTF8.GetBytes(keyStr);
             var issuer = _configuration["JwtSettings:Issuer"] ?? "CollegeManagementAPI";
             var audience = _configuration["JwtSettings:Audience"] ?? "CollegeManagementApp";

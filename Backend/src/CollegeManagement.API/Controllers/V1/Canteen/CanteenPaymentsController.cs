@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Asp.Versioning;
 using CollegeManagement.API.Data;
 using CollegeManagement.API.DTOs.Canteen.Payments;
@@ -6,9 +8,9 @@ using CollegeManagement.API.Helpers.Canteen;
 using CollegeManagement.API.Models.Canteen;
 using CollegeManagement.API.Repositories.Interfaces.Canteen;
 using CollegeManagement.API.Services.Interfaces.Canteen;
-using CollegeManagement.API.Services.Interfaces.Canteen;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 
 namespace CollegeManagement.API.Controllers.V1.Canteen
 {
@@ -22,19 +24,22 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         private readonly ICanteenAuditService _auditService;
         private readonly AppDbContext _dbContext;
         private readonly ILogger<CanteenPaymentsController> _logger;
+        private readonly IConfiguration? _configuration;
 
         public CanteenPaymentsController(
             ICanteenSettingsService settingsService,
             ICanteenOrderRepository orderRepository,
             ICanteenAuditService auditService,
             AppDbContext dbContext,
-            ILogger<CanteenPaymentsController> logger)
+            ILogger<CanteenPaymentsController> logger,
+            IConfiguration? configuration = null)
         {
             _settingsService = settingsService;
             _orderRepository = orderRepository;
             _auditService = auditService;
             _dbContext = dbContext;
             _logger = logger;
+            _configuration = configuration;
         }
 
         /// <summary>
@@ -125,6 +130,12 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         {
             var campusId = User.Identity?.IsAuthenticated == true ? User.ResolveCampusId(Request) : 1;
             var order = await _orderRepository.GetByIdAsync(orderId, campusId);
+
+            if (order == null && User.IsInRole("Super Admin"))
+            {
+                // Super Admin fallback check across campuses
+                order = await _orderRepository.GetByIdAsync(orderId, 0);
+            }
 
             if (order == null)
             {
@@ -237,7 +248,8 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
         }
 
         /// <summary>
-        /// Webhook receiver for payment gateways (Razorpay, Cashfree, etc.).
+        /// Webhook receiver for payment gateways (Razorpay).
+        /// Secured via fail-closed HMAC-SHA256 signature verification.
         /// </summary>
         [AllowAnonymous]
         [HttpPost("webhook")]
@@ -247,16 +259,41 @@ namespace CollegeManagement.API.Controllers.V1.Canteen
             {
                 using var reader = new StreamReader(Request.Body);
                 var rawPayload = await reader.ReadToEndAsync();
+                var signature = Request.Headers["X-Razorpay-Signature"].FirstOrDefault() ?? string.Empty;
 
-                var hasSignature = Request.Headers.ContainsKey("X-Razorpay-Signature");
-                _logger.LogInformation("Received payment webhook (Bytes: {Length}, HasSignature: {HasSignature}).", rawPayload?.Length ?? 0, hasSignature);
+                if (string.IsNullOrWhiteSpace(rawPayload) || string.IsNullOrWhiteSpace(signature))
+                {
+                    _logger.LogWarning("Canteen payment webhook rejected: missing payload or signature header.");
+                    return Unauthorized(new { received = false, message = "Missing webhook signature." });
+                }
 
-                // Note: In production, verify HMAC signature from Request.Headers["X-Razorpay-Signature"]
+                var webhookSecret = _configuration?["Razorpay:WebhookSecret"]
+                                 ?? _configuration?["PaymentGateway:WebhookSecret"];
+                if (string.IsNullOrWhiteSpace(webhookSecret))
+                {
+                    _logger.LogWarning("Canteen payment webhook rejected: webhook secret is not configured.");
+                    return Unauthorized(new { received = false, message = "Webhook verification is not configured." });
+                }
+
+                using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(webhookSecret));
+                var computedHash = hmac.ComputeHash(Encoding.UTF8.GetBytes(rawPayload));
+                var expectedHex = Convert.ToHexString(computedHash).ToLowerInvariant();
+                var providedBytes = Encoding.UTF8.GetBytes(signature.Trim().ToLowerInvariant());
+                var expectedBytes = Encoding.UTF8.GetBytes(expectedHex);
+
+                if (providedBytes.Length != expectedBytes.Length ||
+                    !CryptographicOperations.FixedTimeEquals(providedBytes, expectedBytes))
+                {
+                    _logger.LogWarning("Canteen payment webhook rejected: invalid HMAC signature.");
+                    return Unauthorized(new { received = false, message = "Invalid webhook signature." });
+                }
+
+                _logger.LogInformation("Verified canteen payment webhook received.");
                 return Ok(new { received = true, timestamp = DateTime.UtcNow });
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error processing payment webhook.");
+                _logger.LogError(ex, "Error processing canteen payment webhook.");
                 return CanteenControllerResults.ServerError("Error processing payment webhook.");
             }
         }

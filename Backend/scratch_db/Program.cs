@@ -3,7 +3,8 @@ using System.Linq;
 using Dapper;
 using MySql.Data.MySqlClient;
 
-string connStr = "Server=collegemanagementdb-mysql-3069cc62-manikesandeep-1393.g.aivencloud.com;Port=19182;Database=CollegeManagement;User ID=avnadmin;Password=AVNS_jgPZED4pphZib4tvJID;SslMode=Required;Allow User Variables=True;";
+string connStr = Environment.GetEnvironmentVariable("CMS_DB_CONNECTION_STRING")
+    ?? throw new InvalidOperationException("Set CMS_DB_CONNECTION_STRING environment variable before running scratch_db.");
 using var conn = new MySqlConnection(connStr);
 await conn.OpenAsync();
 

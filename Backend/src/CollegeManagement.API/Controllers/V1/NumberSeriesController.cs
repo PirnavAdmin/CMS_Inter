@@ -139,7 +139,6 @@ namespace CollegeManagement.API.Controllers.V1
         /// Dynamic on-the-fly preview calculation for UI typing without persisting changes.
         /// </summary>
         [HttpGet("{seriesCode}/preview")]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(string), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetPreview(
             string seriesCode,

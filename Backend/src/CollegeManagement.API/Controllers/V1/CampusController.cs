@@ -100,7 +100,6 @@ namespace CollegeManagement.API.Controllers.V1
         /// Retrieves all campuses with search and filtering.
         /// </summary>
         [HttpGet]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(IEnumerable<CampusDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetCampuses(
             [FromQuery] string? search = null,
@@ -122,7 +121,6 @@ namespace CollegeManagement.API.Controllers.V1
         /// Retrieves lightweight active campuses for header branch selector dropdown.
         /// </summary>
         [HttpGet("active-header")]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(IEnumerable<CampusHeaderDropdownDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetActiveHeaderCampuses(CancellationToken cancellationToken = default)
         {
@@ -139,7 +137,6 @@ namespace CollegeManagement.API.Controllers.V1
         /// Retrieves statistics for the Campus Configuration screen cards.
         /// </summary>
         [HttpGet("stats")]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(CampusStatsDto), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetCampusStats(
             [FromQuery] int? selectedCampusId = null,
@@ -172,7 +169,6 @@ namespace CollegeManagement.API.Controllers.V1
         /// Retrieves single campus details by ID with affiliated boards.
         /// </summary>
         [HttpGet("{id:int}")]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(CampusDto), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetCampusById(int id, CancellationToken cancellationToken = default)
@@ -187,7 +183,6 @@ namespace CollegeManagement.API.Controllers.V1
         /// Retrieves boards affiliated with a specific campus branch.
         /// </summary>
         [HttpGet("{id:int}/boards")]
-        [AllowAnonymous]
         [ProducesResponseType(typeof(IEnumerable<AffiliatedBoardDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetCampusAffiliatedBoards(int id, CancellationToken cancellationToken = default)
         {

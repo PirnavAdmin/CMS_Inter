@@ -4,7 +4,9 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using CollegeManagement.API.Settings;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -20,17 +22,20 @@ public class AppUrlResolver
     private readonly PaymentGatewaySettings _settings;
     private readonly IConfiguration _configuration;
     private readonly ILogger<AppUrlResolver> _logger;
+    private readonly IWebHostEnvironment? _env;
     private static string? _cachedLocalIp;
     private static readonly object _syncLock = new();
 
     public AppUrlResolver(
         IOptions<PaymentGatewaySettings> settings,
         IConfiguration configuration,
-        ILogger<AppUrlResolver> logger)
+        ILogger<AppUrlResolver> logger,
+        IWebHostEnvironment? env = null)
     {
         _settings = settings.Value;
         _configuration = configuration;
         _logger = logger;
+        _env = env;
     }
 
     /// <summary>
@@ -100,12 +105,18 @@ public class AppUrlResolver
             return _settings.BaseAppUrl.TrimEnd('/');
         }
 
-        var configUrl = _configuration["FrontendUrl"] ?? _configuration["AppUrl"];
+        var configUrl = _configuration["App:ClientUrl"] ?? _configuration["FrontendUrl"] ?? _configuration["AppUrl"];
         if (!string.IsNullOrWhiteSpace(configUrl) &&
             !configUrl.Contains("localhost") &&
             Uri.TryCreate(configUrl, UriKind.Absolute, out _))
         {
             return configUrl.TrimEnd('/');
+        }
+
+        if (_env != null && !_env.IsDevelopment())
+        {
+            throw new InvalidOperationException(
+                "Frontend base URL is not configured for production. Set App:ClientUrl or PaymentGateway:BaseAppUrl.");
         }
 
         var ip = GetLocalIpAddress();

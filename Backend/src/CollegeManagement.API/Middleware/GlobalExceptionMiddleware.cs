@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using CollegeManagement.API.Exceptions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace CollegeManagement.API.Middleware
@@ -13,11 +14,13 @@ namespace CollegeManagement.API.Middleware
     {
         private readonly RequestDelegate _next;
         private readonly ILogger<GlobalExceptionMiddleware> _logger;
+        private readonly IHostEnvironment _env;
 
-        public GlobalExceptionMiddleware(RequestDelegate next, ILogger<GlobalExceptionMiddleware> logger)
+        public GlobalExceptionMiddleware(RequestDelegate next, ILogger<GlobalExceptionMiddleware> logger, IHostEnvironment env)
         {
             _next = next;
             _logger = logger;
+            _env = env;
         }
 
         public async Task InvokeAsync(HttpContext context)
@@ -40,7 +43,7 @@ namespace CollegeManagement.API.Middleware
             }
         }
 
-        private static Task HandleExceptionAsync(HttpContext context, Exception exception)
+        private Task HandleExceptionAsync(HttpContext context, Exception exception)
         {
             context.Response.ContentType = "application/json";
 
@@ -81,6 +84,11 @@ namespace CollegeManagement.API.Middleware
                 _ => null
             };
 
+            bool isDev = _env.IsDevelopment();
+            string? devDetails = isDev
+                ? (exception.InnerException != null ? $"{exception.Message} --> {exception.InnerException.Message}" : exception.Message)
+                : null;
+
             object response = fieldErrors != null
                 ? new
                 {
@@ -88,7 +96,7 @@ namespace CollegeManagement.API.Middleware
                     statusCode = context.Response.StatusCode,
                     message = message,
                     errors = fieldErrors,
-                    details = exception.InnerException != null ? $"{exception.Message} --> {exception.InnerException.Message}" : exception.Message,
+                    details = devDetails,
                     traceId = context.TraceIdentifier,
                     path = context.Request.Path.Value,
                     timestamp = DateTime.UtcNow
@@ -98,7 +106,7 @@ namespace CollegeManagement.API.Middleware
                     success = false,
                     statusCode = context.Response.StatusCode,
                     message = message,
-                    details = exception.InnerException != null ? $"{exception.Message} --> {exception.InnerException.Message}" : exception.Message,
+                    details = devDetails,
                     traceId = context.TraceIdentifier,
                     path = context.Request.Path.Value,
                     timestamp = DateTime.UtcNow

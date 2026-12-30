@@ -101,6 +101,11 @@ namespace CollegeManagement.API.Middleware
                         return;
                     }
                 }
+                else if (!catalog.AllowDefaultFallback)
+                {
+                    await WriteForbiddenAsync(context, "College tenant context is missing from authentication token.");
+                    return;
+                }
 
                 await _next(context);
                 return;
@@ -131,6 +136,11 @@ namespace CollegeManagement.API.Middleware
                 var byId = await catalog.GetTenantByCollegeIdAsync(explicitCollegeId.Value, context.RequestAborted);
                 if (byId != null)
                 {
+                    if (!byId.IsActive)
+                    {
+                        await WriteForbiddenAsync(context, "This college account is currently inactive.");
+                        return;
+                    }
                     tenantContext.SetTenant(byId.CollegeId, byId.CollegeCode, byId.DatabaseName, byId.ConnectionString);
                     await _next(context);
                     return;
@@ -157,7 +167,7 @@ namespace CollegeManagement.API.Middleware
         {
             return path.StartsWith("/swagger", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWith("/uploads", StringComparison.OrdinalIgnoreCase)
-                || path.Equals("/health", StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith("/health", StringComparison.OrdinalIgnoreCase)
                 || path.Equals("/", StringComparison.Ordinal);
         }
 

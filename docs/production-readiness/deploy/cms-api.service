@@ -1,0 +1,20 @@
+[Unit]
+Description=CMS Central ASP.NET Core 8 API Service
+After=network.target mysql.service
+
+[Service]
+WorkingDirectory=/opt/cms/api
+ExecStart=/usr/bin/dotnet /opt/cms/api/CollegeManagement.API.dll --urls http://127.0.0.1:5167
+Restart=always
+RestartSec=10
+KillSignal=SIGINT
+TimeoutStopSec=30
+SyslogIdentifier=cms-api
+User=www-data
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=DOTNET_CLI_TELEMETRY_OPTOUT=1
+# Inject secrets via EnvironmentFile (chmod 600 /etc/cms/cms-api.env)
+EnvironmentFile=/etc/cms/cms-api.env
+
+[Install]
+WantedBy=multi-user.target

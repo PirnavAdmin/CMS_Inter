@@ -7,7 +7,9 @@ namespace DBTest
 {
     public static class DeployRoleModules
     {
-        private const string ConnectionString = "Server=srv1061.hstgr.io;Port=3306;Database=u819242402_CLM_System;User=u819242402_CLM;Password=Clm@2026;SslMode=None;Allow User Variables=true;";
+        private static string ConnectionString =>
+            Environment.GetEnvironmentVariable("CMS_DB_CONNECTION_STRING")
+            ?? throw new InvalidOperationException("Set CMS_DB_CONNECTION_STRING environment variable before running DBTest.");
 
         public static async Task RunAsync()
         {
