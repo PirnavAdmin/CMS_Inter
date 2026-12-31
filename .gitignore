@@ -38,5 +38,3 @@ scratch/
 Logs/
 *.log
 
-# Local deployment secrets
-.env
