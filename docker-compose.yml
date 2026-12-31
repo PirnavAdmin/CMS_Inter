@@ -1,0 +1,43 @@
+﻿services:
+  backend:
+    build:
+      context: ./Backend/src/CollegeManagement.API
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: ${DB_CONNECTION}
+      ConnectionStrings__MasterConnection: ${MASTER_DB_CONNECTION}
+      JwtSettings__Key: ${JWT_KEY}
+      App__ClientUrl: ${PUBLIC_FRONTEND_URL}
+      InstitutionSettings__PortalUrl: ${PUBLIC_FRONTEND_URL}
+      StudentPortal__LoginUrl: ${PUBLIC_FRONTEND_URL}
+      PaymentGateway__BaseAppUrl: ${PUBLIC_FRONTEND_URL}
+      PaymentGateway__FrontendPort: 3000
+      Cors__AllowedOrigins__0: ${PUBLIC_FRONTEND_URL}
+      AllowedHosts: 13.233.170.28
+    ports:
+      - "5000:8080"
+    volumes:
+      - cms_uploads:/app/wwwroot/uploads
+      - cms_private_storage:/app/App_Data/PrivateStorage
+      - cms_logs:/app/Logs
+
+  frontend:
+    build:
+      context: ./Frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${PUBLIC_API_URL}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  cms_uploads:
+  cms_private_storage:
+  cms_logs:

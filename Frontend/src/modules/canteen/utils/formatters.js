@@ -336,7 +336,7 @@ export const getActiveBackendOrigin = () => {
     }
   }
 
-  return origin || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5000');
+  return origin || (typeof window !== 'undefined' ? window.location.origin : 'http://13.233.170.28:5000');
 };
 
 export const resolveImageUrl = (path, fallback = '') => {

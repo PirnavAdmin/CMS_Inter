@@ -103,7 +103,7 @@ export default function AdminProfilePage() {
       if (rawInitialPhoto.startsWith("http") || rawInitialPhoto.startsWith("data:") || rawInitialPhoto.startsWith("blob:")) {
         initialPhoto = rawInitialPhoto;
       } else {
-        const apiBase = (env?.apiBaseUrl || "http://localhost:5167").replace(/\/$/, "");
+        const apiBase = (env?.apiBaseUrl || "http://13.233.170.28:5000").replace(/\/$/, "");
         initialPhoto = `${apiBase}${rawInitialPhoto.startsWith("/") ? "" : "/"}${rawInitialPhoto}`;
       }
     }
@@ -592,4 +592,3 @@ export default function AdminProfilePage() {
     </DashboardLayout>
   );
 }
-

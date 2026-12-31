@@ -34,7 +34,7 @@ export const resolveStudentPhotoUrl = (photoPath) => {
   if (/^https?:\/\//i.test(clean) || clean.startsWith("data:") || clean.startsWith("blob:")) {
     return clean;
   }
-  const configuredBase = String(env.apiBaseUrl || "http://localhost:5167").trim();
+  const configuredBase = String(env.apiBaseUrl || "http://13.233.170.28:5000").trim();
   const origin = configuredBase.replace(/\/+$/, "");
   const normalized = clean.startsWith("/") ? clean : `/${clean}`;
   return `${origin}${normalized}`;

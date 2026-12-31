@@ -774,7 +774,7 @@ export default function DashboardLayout({
     if (env.useDevProxy && uploadPath.startsWith("/uploads/")) {
       return uploadPath;
     }
-    const apiBase = (env.apiBaseUrl || "http://localhost:5167").replace(/\/$/, "");
+    const apiBase = (env.apiBaseUrl || "http://13.233.170.28:5000").replace(/\/$/, "");
     return `${apiBase}${uploadPath}`;
   }, [user]);
 
