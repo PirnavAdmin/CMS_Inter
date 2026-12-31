@@ -1,10 +1,13 @@
-﻿services:
+﻿
+services:
   backend:
     build:
       context: ./Backend/src/CollegeManagement.API
       dockerfile: Dockerfile
     restart: unless-stopped
     env_file: .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8080
@@ -17,7 +20,7 @@
       PaymentGateway__BaseAppUrl: ${PUBLIC_FRONTEND_URL}
       PaymentGateway__FrontendPort: 3000
       Cors__AllowedOrigins__0: ${PUBLIC_FRONTEND_URL}
-      AllowedHosts: 13.233.170.28
+      AllowedHosts: "*"
     ports:
       - "5000:8080"
     volumes:
