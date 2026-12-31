@@ -270,7 +270,9 @@ namespace CollegeManagement.API.Repositories.Implementations.Canteen
             }
             catch
             {
-                return 0;
+                return await _dbContext.CanteenOrderItems
+                    .AsNoTracking()
+                    .CountAsync(oi => oi.MenuItemId == menuItemId);
             }
         }
 
