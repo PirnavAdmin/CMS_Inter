@@ -1772,9 +1772,7 @@ export default function HostelPage() {
       }
       if (feeConfigsRes?.status === "fulfilled" && feeConfigsRes.value?.data) {
         const rawFees = extractCollection(feeConfigsRes.value.data).filter(
-          (fc) =>
-            isAssignedBlockRecord(fc) &&
-            isCurrentTenantRecord(fc, scopedBlockIds, { strictBlockHostelId: Boolean(scopedBlockIds) })
+          (fc) => isCurrentTenantRecord(fc)
         );
         const uniqueFees = normalizeFeeConfigRecords(rawFees);
         feeConfigsRef.current = uniqueFees;
@@ -7209,7 +7207,7 @@ export default function HostelPage() {
     const paginatedRooms = filtered.slice(startIndex, endIndex);
 
     return (
-      <div className="cms-rooms-view" style={{ display: "flex", flexDirection: "column", gap: 16, width: "100%", maxWidth: "100%", minWidth: 0, boxSizing: "border-box" }}>
+      <div className="cms-rooms-view" style={{ display: "flex", flexDirection: "column", gap: 8, width: "100%", maxWidth: "100%", minWidth: 0, boxSizing: "border-box" }}>
         {/* Main Header with Primary Action Button: + Add New Room */}
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12, width: "100%", maxWidth: "100%", minWidth: 0, boxSizing: "border-box" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>

@@ -825,7 +825,7 @@ body {
   position: fixed;
   right: 20px;
   bottom: 20px;
-  z-index: 200;
+  z-index: 100000 !important;
   background: #0f2f1d;
   color: #fff;
   border-radius: 12px;

@@ -109,7 +109,11 @@ function HolidaysPage() {
   );
 }
 function ProfilePage() {
-  return <ExamCellProfile subtitle="View and update your Hostel Warden staff profile." />;
+  return (
+    <div className="warden-profile-theme">
+      <ExamCellProfile subtitle="View and update your Hostel Warden staff profile." />
+    </div>
+  );
 }
 
 function SettingsPage() {

@@ -80,3 +80,20 @@
 
 @media (max-width: 1100px) { .warden-summary-grid { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 720px) { .warden-workspace { padding: 16px; } .warden-summary-grid, .warden-form { grid-template-columns: 1fr; } .warden-heading h1 { font-size: 22px; } .warden-panel { padding: 14px; } .warden-actions { width: 100%; } .warden-actions button { flex: 1; justify-content: center; } .warden-dialog dl { grid-template-columns: 1fr; gap: 3px; } }
+
+/* Theme-based overrides for Warden Profile (scoped only to Warden module) */
+.warden-profile-theme .ec-profile-avatar-circle {
+  background: var(--cms-primary) !important;
+  color: #fff !important;
+}
+
+.warden-profile-theme .ec-profile-tab-btn.is-active {
+  background: var(--cms-primary) !important;
+  border-color: var(--cms-primary) !important;
+  color: #fff !important;
+}
+
+.warden-profile-theme .ec-profile-tab-btn:hover:not(.is-active) {
+  color: var(--cms-primary) !important;
+  border-color: color-mix(in srgb, var(--cms-primary) 35%, transparent) !important;
+}
