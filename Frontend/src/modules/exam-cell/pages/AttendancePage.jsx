@@ -287,7 +287,7 @@ function useStudentOptions(boardId, academicYearId, levelId, groupId, programId)
     let active = true;
     setOptions((value) => ({ ...value, levels: [], loadingLevels: true }));
     apiClient
-      .get(apiEndpoints.boards.academicLevels, { params: { boardId } })
+      .get(apiEndpoints.academicLevels.list, { params: { boardId } })
       .then(
         (response) =>
           active &&

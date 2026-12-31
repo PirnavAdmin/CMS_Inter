@@ -364,6 +364,12 @@
   font-size: 13px;
 }
 
+.cms-rooms-view > .cms-card,
+.cms-rooms-view > .cms-hostel-compact-card {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
 .cms-hostel-table thead th {
   background: var(--cms-table-header) !important;
   color: var(--cms-hostel-kpi-label-color, #334155) !important;
@@ -371,13 +377,13 @@
   font-weight: 750;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  padding: 10px 14px;
+  padding: 7px 10px;
   border-bottom: 1px solid var(--cms-border);
   white-space: nowrap;
 }
 
 .cms-hostel-table tbody td {
-  padding: 11px 14px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--cms-border);
   color: var(--cms-text);
   vertical-align: middle;

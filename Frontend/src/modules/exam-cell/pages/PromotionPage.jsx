@@ -316,7 +316,7 @@ export default function PromotionPage({ screen = "promotion" }) {
       const responses = await Promise.allSettled([
         apiClient.get(apiEndpoints.academicYears.getAll),
         apiClient.get(apiEndpoints.boards.list),
-        apiClient.get(apiEndpoints.boards.academicLevels),
+        apiClient.get(apiEndpoints.academicLevels.list),
         apiClient.get(apiEndpoints.groups.list),
         apiClient.get(apiEndpoints.sections.list),
       ]);
@@ -967,7 +967,7 @@ export default function PromotionPage({ screen = "promotion" }) {
     setHistoryLevelIds([]);
     if (!selectedBoardId || !historyYearId) return;
     setHistoryLevelsLoading(true);
-    apiClient.get(apiEndpoints.boards.academicLevels, { params: {
+    apiClient.get(apiEndpoints.academicLevels.list, { params: {
       BoardId: numericId(selectedBoardId), AcademicYearId: numericId(historyYearId), CampusId: numericId(activeCampusId),
     } }).then(({ data }) => {
       if (!active) return;
