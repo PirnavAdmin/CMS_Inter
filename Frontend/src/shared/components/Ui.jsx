@@ -25,13 +25,14 @@ export function Toast({ message, onClose, type = "success" }) {
   const normalizedType = ["success", "error", "warning", "info"].includes(type) ? type : "info";
   const isError = normalizedType === "error";
   const Icon = normalizedType === "success" ? CheckCircle2 : normalizedType === "info" ? Info : AlertTriangle;
-  return (
+  const toastNode = (
     <div className={`cms-toast cms-toast-${normalizedType}`} role={isError ? "alert" : "status"} aria-live={isError ? "assertive" : "polite"}>
       <Icon size={18} />
       <span className="cms-toast-message">{message}</span>
       <button type="button" className="cms-toast-close" onClick={onClose} aria-label="Dismiss notification"><X size={15} /></button>
     </div>
   );
+  return typeof document !== "undefined" ? createPortal(toastNode, document.body) : toastNode;
 }
 
 export function Modal({ title, children, footer, onClose, size, className = "", closeOnOverlay = true, closeDisabled = false }) {
