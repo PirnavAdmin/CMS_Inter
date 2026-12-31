@@ -1,4 +1,5 @@
 ﻿import React, { useState, useMemo, useEffect, useRef } from "react";
+import { useLiveModuleSync } from "@/hooks/useLiveModuleSync.js";
 import { useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import {
   FileText,
@@ -325,6 +326,11 @@ export default function OfferLetterConfigurationPage() {
       console.warn("Failed to load offer letter workflow config:", e);
     }
   };
+
+  useLiveModuleSync(["OfferLetters", "Staff", "Payroll"], () => {
+    loadWorkflowConfig();
+    loadRequests(true);
+  });
 
   const isRequestPending = (profileStatus) => {
     const s = String(profileStatus || "").trim().toLowerCase();

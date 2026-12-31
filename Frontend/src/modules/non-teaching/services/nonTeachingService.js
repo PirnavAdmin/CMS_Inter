@@ -33,46 +33,40 @@ function setStored(key, value) {
 
 export const getEmptyNtsUser = () => {
   const authUser = getAuthUser() || {};
-  let name = authUser.name || authUser.fullName || authUser.username || "Harish";
-  name = name.replace(/\b(Demo|Non-Teaching Staff|Non Teaching Staff)\b/gi, "").trim() || "Harish";
+  const name = String(authUser.name || authUser.fullName || authUser.username || "").trim();
   return {
-    id: authUser.staffId || authUser.id || "nts-001",
-    staffId: authUser.staffId || authUser.id || 901,
-    employeeId: authUser.employeeId || authUser.empId || "NTS001",
-    name: name,
+    id: authUser.staffId || authUser.id || "",
+    staffId: authUser.staffId || authUser.id || null,
+    employeeId: authUser.employeeId || authUser.empId || "",
+    name,
     fullName: name,
     displayName: name,
-    email: authUser.email || "nts001@cms.com",
-    role: authUser.role || "NON_TEACHING_STAFF",
-    department: authUser.department || authUser.departmentName || "Administration",
-    designation: authUser.designation || authUser.designationName || "Office Assistant",
-    departmentName: authUser.departmentName || authUser.department || "Administration",
-    designationName: authUser.designationName || authUser.designation || "Office Assistant",
-    staffType: authUser.staffType || "Non-Teaching",
-    mobile: authUser.mobile || authUser.phone || "+91 98765 43299",
-    phone: authUser.phone || authUser.mobile || "+91 98765 43299",
-    joiningDate: authUser.joiningDate || authUser.dateOfJoining || "2023-06-15",
-    campusName: authUser.campusName || "Main Campus (HQ)",
-    bloodGroup: authUser.bloodGroup || "O+",
-    gender: authUser.gender || "Male",
-    dob: authUser.dob || "1994-08-22",
-    address: authUser.address || "Plot 42, Green Valley Enclave, Campus Road, Visakhapatnam",
-    emergencyContact: authUser.emergencyContact || authUser.altMobile || "+91 98765 00112 (Spouse)",
-    qualification: authUser.qualification || "B.Com, PGDCA (Computer Applications)",
-    reportingManager: authUser.reportingManager || "Administrative Officer (AO)",
-    shift: authUser.shift || "Morning (09:00 AM - 05:30 PM)",
-    employmentType: authUser.employmentType || "Full-Time Regular",
-    status: authUser.status || "Active",
+    email: authUser.email || "",
+    role: authUser.role || "",
+    department: authUser.department || authUser.departmentName || "",
+    designation: authUser.designation || authUser.designationName || "",
+    departmentName: authUser.departmentName || authUser.department || "",
+    designationName: authUser.designationName || authUser.designation || "",
+    staffType: authUser.staffType || "",
+    mobile: authUser.mobile || authUser.phone || "",
+    phone: authUser.phone || authUser.mobile || "",
+    joiningDate: authUser.joiningDate || authUser.dateOfJoining || "",
+    campusName: authUser.campusName || "",
+    bloodGroup: authUser.bloodGroup || "",
+    gender: authUser.gender || "",
+    dob: authUser.dob || "",
+    address: authUser.address || "",
+    emergencyContact: authUser.emergencyContact || authUser.altMobile || "",
+    qualification: authUser.qualification || "",
+    reportingManager: authUser.reportingManager || "",
+    shift: authUser.shift || "",
+    employmentType: authUser.employmentType || "",
+    status: authUser.status || "",
   };
 };
 
 export const DEFAULT_NTS_USER = getEmptyNtsUser();
-export const DEFAULT_LEAVE_BALANCES = [
-  { code: "CL", categoryCode: "CL", type: "Casual Leave", categoryName: "Casual Leave", title: "Casual Leave", total: 12, remaining: 12, used: 0, tone: "blue" },
-  { code: "SL", categoryCode: "SL", type: "Sick Leave", categoryName: "Sick Leave", title: "Sick Leave", total: 10, remaining: 10, used: 0, tone: "green" },
-  { code: "EL", categoryCode: "EL", type: "Earned Leave", categoryName: "Earned Leave", title: "Earned Leave", total: 15, remaining: 15, used: 0, tone: "purple" },
-  { code: "CO", categoryCode: "CO", type: "Compensatory Off / OD", categoryName: "Compensatory Off / OD", title: "Compensatory Off / OD", total: 8, remaining: 8, used: 0, tone: "amber" },
-];
+export const DEFAULT_LEAVE_BALANCES = [];
 export const INITIAL_LEAVE_HISTORY = [];
 export const INITIAL_TASKS = [];
 export const INITIAL_ANNOUNCEMENTS = [];
@@ -109,7 +103,7 @@ export const nonTeachingService = {
           ecStr = d.alternateMobile;
         }
 
-        let addrStr = "Plot 42, Green Valley Enclave, Campus Road, Visakhapatnam";
+        let addrStr = "";
         if (d.currentAddress) {
           if (typeof d.currentAddress === "object") {
             const parts = [
@@ -128,7 +122,7 @@ export const nonTeachingService = {
           ...base,
           id: d.id || base.id,
           staffId: d.id || base.staffId,
-          employeeId: d.employeeId || base.employeeId || "NTS001",
+          employeeId: d.employeeId || base.employeeId || "",
           name: fullName,
           fullName: fullName,
           displayName: fullName,
@@ -167,9 +161,7 @@ export const nonTeachingService = {
       ...base,
       ...(stored || {}),
     };
-    const cleanName = (merged.displayName || merged.name || merged.fullName || "Harish")
-      .replace(/\b(Demo|Non-Teaching Staff|Non Teaching Staff)\b/gi, "")
-      .trim() || "Harish";
+    const cleanName = String(merged.displayName || merged.name || merged.fullName || "").trim();
     return {
       ...merged,
       name: cleanName,
@@ -214,43 +206,55 @@ export const nonTeachingService = {
         apiClient.get("/api/v1/leave-categories"),
       ]);
 
-      let balances = DEFAULT_LEAVE_BALANCES;
+      let balances = [];
       let history = [];
 
       if (histRes.status === "fulfilled") {
         const d = histRes.value?.data?.data || histRes.value?.data?.Data;
         if (d) {
           if (Array.isArray(d.history)) history = d.history;
-          if (d.balance) {
-            balances = [
-              { code: "CL", categoryCode: "CL", type: "Casual Leave", categoryName: "Casual Leave", title: "Casual Leave", total: 12, remaining: 12, used: 0, tone: "blue" },
-              { code: "SL", categoryCode: "SL", type: "Sick Leave", categoryName: "Sick Leave", title: "Sick Leave", total: 10, remaining: 10, used: 0, tone: "green" },
-              { code: "EL", categoryCode: "EL", type: "Earned Leave", categoryName: "Earned Leave", title: "Earned Leave", total: 15, remaining: 15, used: 0, tone: "purple" },
-              { code: "CO", categoryCode: "CO", type: "Compensatory Off / OD", categoryName: "Compensatory Off / OD", title: "Compensatory Off / OD", total: 8, remaining: 8, used: 0, tone: "amber" },
-            ];
+          if (Array.isArray(d.balances)) {
+            balances = d.balances;
+          } else if (d.balance && typeof d.balance === "object" && !Array.isArray(d.balance)) {
+            const b = d.balance;
+            const tones = ["blue", "green", "purple", "amber"];
+            if (Array.isArray(b.categories) && b.categories.length > 0) {
+              balances = b.categories.map((c, idx) => ({
+                code: c.categoryCode || c.code || "LEAVE",
+                categoryCode: c.categoryCode || c.code || "LEAVE",
+                type: c.categoryName || c.name || "Leave",
+                categoryName: c.categoryName || c.name || "Leave",
+                title: c.categoryName || c.name || "Leave",
+                total: Number(c.total ?? c.annualQuota ?? 0),
+                remaining: Number(c.remaining ?? c.balance ?? 0),
+                used: Number(c.used ?? 0),
+                tone: tones[idx % tones.length],
+              }));
+            }
           }
         }
       }
 
       if (catRes.status === "fulfilled") {
         const catList = catRes.value?.data?.data || catRes.value?.data?.Data || catRes.value?.data || [];
-        if (Array.isArray(catList) && catList.length > 0 && balances === DEFAULT_LEAVE_BALANCES) {
+        if (Array.isArray(catList) && catList.length > 0 && balances.length === 0) {
+          const tones = ["blue", "green", "purple", "amber"];
           balances = catList.map((c, idx) => ({
             code: c.categoryCode || c.code || "LEAVE",
             categoryCode: c.categoryCode || c.code || "LEAVE",
             type: c.categoryName || c.name || "Leave",
             categoryName: c.categoryName || c.name || "Leave",
             title: c.categoryName || c.name || "Leave",
-            total: Number(c.annualQuota) || 12,
-            remaining: Number(c.annualQuota) || 12,
-            used: 0,
-            tone: idx === 0 ? "blue" : idx === 1 ? "green" : idx === 2 ? "purple" : "amber",
+            total: Number(c.annualQuota) || 0,
+            remaining: Number(c.remaining ?? c.annualQuota) || 0,
+            used: Number(c.used) || 0,
+            tone: tones[idx % tones.length],
           }));
         }
       }
 
-      if (balances.length > 0) setStored("leave_balances", balances);
-      if (history.length > 0) setStored("leave_history", history);
+      setStored("leave_balances", balances);
+      setStored("leave_history", history);
 
       return { balances, history };
     } catch {
@@ -304,11 +308,7 @@ export const nonTeachingService = {
   },
 
   updateTaskStatus: async (taskId, newStatus) => {
-    try {
-      await apiClient.put(`/api/v1/staff-tasks/${taskId}/status`, { status: newStatus });
-    } catch {
-      /* fallback */
-    }
+    await apiClient.put(`/api/v1/staff-tasks/${taskId}/status`, { status: newStatus });
     const tasks = nonTeachingService.getTasks();
     const updated = tasks.map((t) => (t.id === taskId ? { ...t, status: newStatus } : t));
     setStored("tasks", updated);
@@ -316,24 +316,9 @@ export const nonTeachingService = {
   },
 
   addTask: async (task) => {
-    let createdTask = null;
-    try {
-      const res = await apiClient.post("/api/v1/staff-tasks", task);
-      createdTask = res?.data?.data;
-    } catch {
-      /* fallback */
-    }
-
-    if (!createdTask) {
-      createdTask = {
-        ...task,
-        id: `TSK-${Date.now().toString().slice(-4)}`,
-        assignedDate: new Date().toISOString().split("T")[0],
-        status: task.status || "Pending",
-        assignedBy: "Self / Personal Reminder",
-      };
-    }
-
+    const res = await apiClient.post("/api/v1/staff-tasks", task);
+    const createdTask = res?.data?.data ?? res?.data;
+    if (!createdTask) throw new Error("Failed to create task on server.");
     const tasks = nonTeachingService.getTasks();
     const updated = [createdTask, ...tasks.filter((t) => t.id !== createdTask.id)];
     setStored("tasks", updated);
@@ -376,24 +361,9 @@ export const nonTeachingService = {
   },
 
   createSupportTicket: async (ticket) => {
-    let created = null;
-    try {
-      const res = await apiClient.post("/api/v1/support-tickets", ticket);
-      created = res?.data?.data;
-    } catch {
-      /* fallback */
-    }
-
-    if (!created) {
-      created = {
-        ...ticket,
-        id: `TKT-${Date.now().toString().slice(-4)}`,
-        status: "Open",
-        createdAt: new Date().toISOString().split("T")[0],
-        response: null,
-      };
-    }
-
+    const res = await apiClient.post("/api/v1/support-tickets", ticket);
+    const created = res?.data?.data ?? res?.data;
+    if (!created) throw new Error("Failed to create support ticket on server.");
     const tickets = nonTeachingService.getSupportTickets();
     const updated = [created, ...tickets.filter((t) => t.id !== created.id)];
     setStored("support_tickets", updated);

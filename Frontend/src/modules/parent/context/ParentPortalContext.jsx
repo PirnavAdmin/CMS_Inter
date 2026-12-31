@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useLiveModuleSync } from "@/hooks/useLiveModuleSync.js";
 import { useLocation, useNavigate } from "react-router-dom";
 import { getAuthUser } from "@/modules/auth/authStorage.js";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
@@ -434,10 +435,10 @@ export const transformStudentData = (raw, feeData, attendanceData, currentAcadem
     guardianName: raw.guardianName || raw.fatherName || raw.motherName || "",
     guardianMobile: raw.guardianMobile || raw.fatherMobile || raw.motherMobile || "",
     parentGuardianEmail: raw.parentGuardianEmail || "",
-    mentor: "Dr. Anitha Rao",
-    mentorDesignation: "Professor & Class Teacher",
-    mentorMobile: "+91 98480 12345",
-    mentorEmail: "anitha.rao@college.edu",
+    mentor: raw.classTeacherName || raw.mentorName || raw.mentor || "",
+    mentorDesignation: raw.classTeacherDesignation || raw.mentorDesignation || "",
+    mentorMobile: raw.classTeacherMobile || raw.mentorMobile || "",
+    mentorEmail: raw.classTeacherEmail || raw.mentorEmail || "",
     avatar,
     attendance: {
       overall: attendanceRate,
@@ -844,6 +845,13 @@ export function ParentPortalProvider({ children }) {
       return fetchActiveChildData(activeChildId, { force: true });
     }
   }, [fetchActiveChildData, activeChildId]);
+
+  useLiveModuleSync(
+    ["Students", "Attendance", "Examinations", "Results", "Marks", "Fee", "Certificates", "Timetable"],
+    () => {
+      refreshActiveChild();
+    }
+  );
 
   useEffect(() => {
     if (typeof window !== "undefined") {

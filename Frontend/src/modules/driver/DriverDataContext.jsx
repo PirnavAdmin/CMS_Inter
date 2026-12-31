@@ -1,4 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useLiveModuleSync } from "@/hooks/useLiveModuleSync.js";
 import apiClient from "../../api/apiClient.js";
 import { getDashboard, getProfile, getRoute } from "../../api/transportDriverApi.js";
 import { HttpTransportType, HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
@@ -91,6 +92,10 @@ export function DriverDataProvider({ children }) {
     });
     return pending.current;
   }, [selectedAcademicYearId, selectedCampusId]);
+
+  useLiveModuleSync(["Transport", "StaffAttendance", "Leave"], () => {
+    refresh();
+  });
 
   const broadcastDriverSync = useCallback((type, extra = {}) => {
     if (typeof BroadcastChannel === "undefined") return;

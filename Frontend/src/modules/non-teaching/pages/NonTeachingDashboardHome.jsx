@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { useLiveModuleSync } from "@/hooks/useLiveModuleSync.js";
 import { Link } from "react-router-dom";
 import {
   Calendar,
@@ -148,6 +149,10 @@ export default function NonTeachingDashboardHome() {
       setRefreshing(false);
     }
   };
+
+  useLiveModuleSync(["Staff", "StaffAttendance", "Leave", "Tasks"], () => {
+    handleRefresh();
+  });
 
   const showToast = (text) => {
     setToastMessage(text);

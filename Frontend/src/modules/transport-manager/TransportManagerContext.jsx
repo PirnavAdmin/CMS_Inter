@@ -1,4 +1,5 @@
 import { useSearchParams } from "react-router-dom";
+import { useLiveModuleSync } from "@/hooks/useLiveModuleSync.js";
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { getAuthUser } from "@/modules/auth/authStorage.js";
 import { useCampusContext } from "@/context/CampusContext.jsx";
@@ -495,6 +496,8 @@ export function TransportManagerProvider({ children }) {
   const refreshAll = useCallback(() => {
     setRevision((prev) => prev + 1);
   }, []);
+
+  useLiveModuleSync(["Transport", "StaffAttendance", "Leave"], refreshAll);
 
   // Fetch transport entities strictly using user's profile campus, board & academic year
   useEffect(() => {

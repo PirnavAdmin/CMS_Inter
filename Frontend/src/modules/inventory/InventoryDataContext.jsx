@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
+import { useLiveModuleSync } from "@/hooks/useLiveModuleSync.js";
 import { getAuthUser } from "@/modules/auth/authStorage.js";
 import { getApiErrorMessage } from "@/api/apiClient.js";
 import {
@@ -89,17 +90,19 @@ export function InventoryDataProvider({ children }) {
       if (mounted.current) setLoading(false);
     }
   }, []);
+  useLiveModuleSync(["Inventory", "Leave", "Payroll"], () => {
+    refresh();
+  });
+
   useEffect(() => {
     mounted.current = true;
     refresh();
     const visible = () => {
       if (document.visibilityState === "visible") refresh();
     };
-    const timer = setInterval(visible, 120000);
     window.addEventListener("focus", visible);
     return () => {
       mounted.current = false;
-      clearInterval(timer);
       window.removeEventListener("focus", visible);
     };
   }, [refresh]);

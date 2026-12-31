@@ -58,9 +58,8 @@ export default function DriverPayslipsPage() {
     };
     refresh(true);
     const refreshVisible = () => { if (document.visibilityState === "visible") refresh(); };
-    const timer = setInterval(refreshVisible, 30000);
     window.addEventListener("focus", refreshVisible);
-    return () => { controller.abort(); clearInterval(timer); window.removeEventListener("focus", refreshVisible); };
+    return () => { controller.abort(); window.removeEventListener("focus", refreshVisible); };
   }, [revision, driverProfile.employeeId, notificationKey]);
   // Resolve only an owned record from the existing list before loading its detail.
   const sourceStaffId = sourceSlip?.staffId;

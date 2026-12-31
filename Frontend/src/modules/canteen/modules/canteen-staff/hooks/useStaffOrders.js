@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useLiveModuleSync } from '@/hooks/useLiveModuleSync.js';
+import notificationHubService from '@/services/notificationHubService.js';
 import {
   staffOrderService,
   cleanOutletId,
@@ -382,12 +384,12 @@ export const useStaffOrders = (outletOverride = null) => {
       (createdOrder) => applyIncomingOrder(createdOrder)
     );
 
-    const pollInterval = setInterval(() => {
+    const unsubscribeBackendOrders = notificationHubService.subscribeCanteenOrderUpdates(() => {
       loadOrders(false);
-    }, 4000);
+    });
 
     return () => {
-      clearInterval(pollInterval);
+      unsubscribeBackendOrders?.();
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
@@ -399,6 +401,10 @@ export const useStaffOrders = (outletOverride = null) => {
       unsubscribeSync();
     };
   }, [loadOrders, isOrderInCurrentOutlet]);
+
+  useLiveModuleSync('Canteen', () => {
+    loadOrders(false);
+  });
 
   const operatorName = user?.fullName || user?.username || user?.name || 'Staff';
 

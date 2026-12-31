@@ -24,6 +24,7 @@ export default function ParentDocumentsPage() {
     activeChildId,
     setActiveChildId,
     child,
+    loading,
   } = useParentPortal();
 
   const [docs, setDocs] = useState([]);
@@ -534,6 +535,22 @@ export default function ParentDocumentsPage() {
       setSelectedDocModal(doc);
     }
   };
+
+  if (loading && !child) {
+    return (
+      <ParentLayout
+        title="Documents & Certificates"
+        subtitle="Loading documents..."
+        breadcrumb={["Parent Portal", "Documents"]}
+      >
+        <div className="parent-dashboard-wrapper">
+          <div className="parent-card" style={{ padding: 48, textAlign: "center" }}>
+            <p style={{ color: "var(--cms-muted)", fontSize: 14 }}>Loading student documents...</p>
+          </div>
+        </div>
+      </ParentLayout>
+    );
+  }
 
   if (availableChildren.length === 0 || !child) {
     return (

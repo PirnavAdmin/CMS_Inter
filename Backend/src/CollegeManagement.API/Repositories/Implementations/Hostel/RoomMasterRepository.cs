@@ -3,6 +3,7 @@ using CollegeManagement.API.Models.Hostel;
 using CollegeManagement.API.Repositories.Interfaces.Hostel;
 using Dapper;
 using Microsoft.AspNetCore.Http;
+using MySqlConnector;
 
 namespace CollegeManagement.API.Repositories.Implementations.Hostel
 {
@@ -120,6 +121,107 @@ namespace CollegeManagement.API.Repositories.Implementations.Hostel
                 commandType: CommandType.StoredProcedure);
 
             return affectedRows > 0;
+        }
+
+        public async Task<(bool Deleted, string? BlockingReason)> DeleteWithChecksAsync(int roomId)
+        {
+            var collegeId = ResolveCollegeId();
+            if (_dbConnection.State != ConnectionState.Open)
+                _dbConnection.Open();
+
+            using var tx = _dbConnection.BeginTransaction();
+            try
+            {
+                var scopedRoomId = await _dbConnection.ExecuteScalarAsync<int?>(
+                    @"SELECT rm.RoomId
+                      FROM room_masters rm
+                      INNER JOIN hostel_blocks hb ON rm.HostelId = hb.HostelId
+                      WHERE rm.RoomId = @RoomId
+                        AND (@CollegeId IS NULL OR @CollegeId <= 0 OR hb.CollegeId = @CollegeId)
+                      LIMIT 1;",
+                    new { RoomId = roomId, CollegeId = collegeId },
+                    transaction: tx);
+
+                if (!scopedRoomId.HasValue)
+                {
+                    tx.Rollback();
+                    return (false, "Room not found.");
+                }
+
+                var allocationCount = await _dbConnection.ExecuteScalarAsync<int>(
+                    @"SELECT COUNT(*)
+                      FROM hostel_student_allocations
+                      WHERE RoomId = @RoomId
+                         OR BedId IN (SELECT BedId FROM hostel_beds WHERE RoomId = @RoomId);",
+                    new { RoomId = roomId },
+                    transaction: tx);
+
+                if (allocationCount > 0)
+                {
+                    tx.Rollback();
+                    return (false, "Cannot delete room because it has student allocation records. Remove allocations first or mark the room Inactive.");
+                }
+
+                var nonAvailableBeds = await _dbConnection.ExecuteScalarAsync<int>(
+                    @"SELECT COUNT(*)
+                      FROM hostel_beds
+                      WHERE RoomId = @RoomId
+                        AND COALESCE(BedStatus, 'Available') <> 'Available';",
+                    new { RoomId = roomId },
+                    transaction: tx);
+
+                if (nonAvailableBeds > 0)
+                {
+                    tx.Rollback();
+                    return (false, "Cannot delete room because one or more beds are occupied or reserved. Free the beds first or mark the room Inactive.");
+                }
+
+                var historyCount = await _dbConnection.ExecuteScalarAsync<int>(
+                    @"SELECT
+                        (SELECT COUNT(*) FROM hostel_attendance WHERE RoomId = @RoomId OR BedId IN (SELECT BedId FROM hostel_beds WHERE RoomId = @RoomId))
+                      + (SELECT COUNT(*) FROM hostel_outpass_leave WHERE RoomId = @RoomId)
+                      + (SELECT COUNT(*) FROM hostel_transfer_vacate WHERE FromRoomId = @RoomId OR ToRoomId = @RoomId);",
+                    new { RoomId = roomId },
+                    transaction: tx);
+
+                if (historyCount > 0)
+                {
+                    tx.Rollback();
+                    return (false, "Cannot delete room because it is referenced by hostel attendance, leave, or transfer history. Mark the room Inactive instead.");
+                }
+
+                await _dbConnection.ExecuteAsync(
+                    @"DELETE FROM hostel_beds
+                      WHERE RoomId = @RoomId
+                        AND (@CollegeId IS NULL OR @CollegeId <= 0 OR CollegeId = @CollegeId);",
+                    new { RoomId = roomId, CollegeId = collegeId },
+                    transaction: tx);
+
+                var affectedRows = await _dbConnection.ExecuteScalarAsync<int>(
+                    "sp_DeleteRoomMaster",
+                    new { p_RoomId = roomId, p_CollegeId = collegeId },
+                    transaction: tx,
+                    commandType: CommandType.StoredProcedure);
+
+                if (affectedRows <= 0)
+                {
+                    tx.Rollback();
+                    return (false, "Unable to delete room.");
+                }
+
+                tx.Commit();
+                return (true, null);
+            }
+            catch (MySqlException ex) when (ex.Number == 1451)
+            {
+                try { tx.Rollback(); } catch { }
+                return (false, "Cannot delete room because it is referenced by existing hostel records. Mark the room Inactive instead.");
+            }
+            catch
+            {
+                try { tx.Rollback(); } catch { }
+                throw;
+            }
         }
 
         public async Task<bool> ExistsAsync(int roomId)

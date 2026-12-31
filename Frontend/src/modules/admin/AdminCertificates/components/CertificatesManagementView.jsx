@@ -2121,13 +2121,8 @@ export default function CertificatesManagementView({ Layout = DashboardLayout, p
       // Fallback if BroadcastChannel unavailable
     }
 
-    const polling = setInterval(() => {
-      loadWorkflowStats();
-    }, 30000);
-
     return () => {
       if (channel) channel.close();
-      clearInterval(polling);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { useLiveModuleSync } from "@/hooks/useLiveModuleSync.js";
 import { useLocation, useNavigate } from "react-router-dom";
 // No mock data
 import { getAuthUser } from "@/modules/auth/authStorage.js";
@@ -359,6 +360,11 @@ export function FacultyProvider({ children }) {
         setIsLoadingProfile(false);
       });
   }, []);
+
+  useLiveModuleSync(
+    ["Staff", "StaffAttendance", "Leave", "Payroll", "Marks", "Examinations", "Timetable"],
+    fetchStaffProfileSafe
+  );
 
   useEffect(() => {
     fetchStaffProfileSafe();

@@ -58,6 +58,8 @@ namespace CollegeManagement.API.DTOs.Roles
             { "exam-cell-attendance", "Attendance" },
             { "promotion", "Promotion" },
             { "promotions", "Promotion" },
+            { "campus-transfers", "Promotion" },
+            { "campus_transfers", "Promotion" },
             { "exam-cell-promotions", "Promotion" },
 
             // Staff & HR
@@ -166,6 +168,10 @@ namespace CollegeManagement.API.DTOs.Roles
             { "driver-trip-reports", "Reports & Analytics" },
             { "accountant-financial-reports", "Reports & Analytics" },
             { "settings", "Settings" },
+            { "number-series", "Settings" },
+            { "number_series", "Settings" },
+            { "audit-logs", "Settings" },
+            { "audit_logs", "Settings" },
             { "parent-settings", "Settings" },
             { "driver-settings", "Settings" },
             { "accountant-settings", "Settings" },

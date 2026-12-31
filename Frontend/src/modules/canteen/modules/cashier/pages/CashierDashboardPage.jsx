@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useLiveModuleSync } from '@/hooks/useLiveModuleSync.js';
 import { Banknote, BellRing, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, CreditCard, ShoppingCart, RefreshCw, RotateCcw, AlertTriangle, UserRound, UtensilsCrossed, X } from 'lucide-react';
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip as ReTooltip } from 'recharts';
 import { useAcademicContext } from '@/context/AcademicContext.jsx';
@@ -187,17 +188,19 @@ export default function CashierDashboardPage() {
     }
   }, [todayKey, fetchDashboardData]);
 
+  useLiveModuleSync('Canteen', () => {
+    if (assignedOutlet) fetchDashboardData(true);
+  });
+
   useEffect(() => {
     fetchDashboardData();
     if (!assignedOutlet) return undefined;
-    const timer = window.setInterval(() => fetchDashboardData(true), 30000);
     const handleScopeChange = () => fetchDashboardData(true);
     const unsubscribe = subscribeToOrderSync(handleScopeChange, handleScopeChange);
     window.addEventListener('campus-changed', handleScopeChange);
     window.addEventListener('academic-year-changed', handleScopeChange);
     window.addEventListener('cms-auth-login', handleScopeChange);
     return () => {
-      window.clearInterval(timer);
       unsubscribe();
       window.removeEventListener('campus-changed', handleScopeChange);
       window.removeEventListener('academic-year-changed', handleScopeChange);

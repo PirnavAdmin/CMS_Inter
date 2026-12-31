@@ -17,7 +17,7 @@ namespace CollegeManagement.API.Controllers.V1
     [EnableCors("AllowFrontend")]
     [Produces("application/json")]
     [Authorize]
-    [CollegeManagement.API.Filters.RequirePermission("number-series")]
+    [CollegeManagement.API.Filters.RequirePermission("settings", screenCode: "number-series")]
     public class NumberSeriesController : ControllerBase
     {
         private readonly INumberSeriesService _numberSeriesService;

@@ -1,5 +1,6 @@
 import { SkeletonCard, SkeletonText } from "@/shared/components/Skeleton.jsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLiveModuleSync } from "@/hooks/useLiveModuleSync.js";
 import { Link, useSearchParams } from "react-router-dom";
 import { Activity, ArrowUpRight, Award, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, ClipboardCheck, FileBarChart, GraduationCap, Sparkles, UserCheck, UserPlus, Users, WalletCards, Plus, Megaphone } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -109,7 +110,13 @@ export default function PrincipalDashboard() {
   const [data, setData] = useState(EMPTY_DASHBOARD);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [liveRefreshKey, setLiveRefreshKey] = useState(0);
   const range = useMemo(todayRange, []);
+
+  useLiveModuleSync(
+    ["Admissions", "Students", "Staff", "Attendance", "StaffAttendance", "Fee", "Examinations", "Results", "Leave"],
+    () => setLiveRefreshKey((k) => k + 1)
+  );
 
   useEffect(() => {
     let active = true;
@@ -126,7 +133,7 @@ export default function PrincipalDashboard() {
       .catch((error) => { if (active) { setData(EMPTY_DASHBOARD); setLoadError(error?.message || "Unable to load the live principal dashboard data."); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [assignedCampusId, selectedBoardId, selectedAcademicYearId, range]);
+  }, [assignedCampusId, selectedBoardId, selectedAcademicYearId, range, liveRefreshKey]);
 
   const classFilters = useMemo(() => ["All classes", ...new Set(data.classOverview.map((item) => item.className.split(" ").slice(0, 3).join(" ")))], [data.classOverview]);
   const classFilter = classFilters.includes(requestedClass) ? requestedClass : "All classes";

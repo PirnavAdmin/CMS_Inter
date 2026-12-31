@@ -1,4 +1,5 @@
 import { useSearchParams } from "react-router-dom";
+import { useLiveModuleSync } from "@/hooks/useLiveModuleSync.js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import apiClient, { getApiErrorMessage } from "@/api/axios.js";
 import { getCurrentStudent, getCurrentStudentPhotoFile } from "../services/studentAcademicService.js";
@@ -171,6 +172,13 @@ export function StudentProfileProvider({ children }) {
   }, []);
 
   useEffect(() => { refreshProfile().catch(() => {}); }, [refreshProfile]);
+
+  useLiveModuleSync(
+    ["Students", "Attendance", "Examinations", "Results", "Marks", "Fee", "Certificates", "Timetable"],
+    () => {
+      refreshProfile().catch(() => {});
+    }
+  );
 
   useEffect(() => {
     let active = true;

@@ -485,12 +485,7 @@ export const useStaffOrderNotifications = () => {
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
-    const pollTimer = setInterval(() => {
-      checkForNewOrders();
-    }, POLL_INTERVAL_MS);
-
     return () => {
-      clearInterval(pollTimer);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       unsubscribeSync();
       unsubscribeBackendOrders?.();

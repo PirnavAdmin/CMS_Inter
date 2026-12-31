@@ -22,10 +22,6 @@ import {
 import ParentLayout from "./components/ParentLayout.jsx";
 import { useAcademicContext } from "@/context/AcademicContext.jsx";
 import { useParentPortal } from "./context/ParentPortalContext.jsx";
-import {
-  getStoredNotifications,
-  saveStoredNotifications,
-} from "./parentData.js";
 import { Modal, Toast } from "@/shared/components/Ui.jsx";
 import PdfBrandingHeader from "@/components/common/PdfBrandingHeader.jsx";
 import "./ParentDashboard.css";
@@ -50,7 +46,7 @@ export default function ParentDashboard() {
     refreshActiveChild,
   } = useParentPortal();
 
-  const [notifs, setNotifs] = useState(getStoredNotifications());
+  const [notifs, setNotifs] = useState([]);
 
   // Interactive Modals State
   const [studentModalOpen, setStudentModalOpen] = useState(false);
@@ -144,7 +140,6 @@ export default function ParentDashboard() {
   const handleOpenNotification = (notif) => {
     const updated = notifs.map((n) => (n.id === notif.id ? { ...n, read: true } : n));
     setNotifs(updated);
-    saveStoredNotifications(updated);
     setSelectedNotifModal(notif);
   };
 

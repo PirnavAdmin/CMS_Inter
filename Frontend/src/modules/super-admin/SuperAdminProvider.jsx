@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
+import { useLiveModuleSync } from "@/hooks/useLiveModuleSync.js";
 import superAdminApi, { getApiErrorMessage } from "@/api/superAdminApi.js";
-import { MODULES, createPreviewData, normalizeMockData } from "./superAdminPreview.js";
+import { MODULES } from "./superAdminPreview.js";
 
 const Context = createContext(null);
 const emptyState = () => ({
@@ -193,16 +194,6 @@ export default function SuperAdminProvider({ session, children }) {
     for (const [key, result] of entries) if (result.ok) sources[key] = { data: result.value, ok: true };
     const successful = entries.filter(([, result]) => result.ok).length;
     if (!successful) {
-      if (session?.preview) {
-        const preview = normalizeMockData(createPreviewData());
-        latest.current = preview;
-        setData(preview);
-        setLoading(false);
-        return true;
-      }
-      // Match the Admin notification bell behavior: background fetch failures
-      // should leave the page usable and the notification dropdown can show its
-      // normal empty state. Reserve the page banner for explicit user actions.
       setLoading(false);
       return false;
     }
@@ -212,6 +203,13 @@ export default function SuperAdminProvider({ session, children }) {
     setLoading(false);
     return true;
   }, [session?.preview]);
+
+  useLiveModuleSync(
+    ["Platform", "Colleges", "CollegeAdmins", "Subscriptions", "Plans", "Renewals", "LandingPage", "LandingConfig", "Modules", "SuperAdmin", "Enquiries"],
+    () => {
+      loadLivePlatformData();
+    }
+  );
 
   useEffect(() => { loadLivePlatformData(); }, [loadLivePlatformData]);
 

@@ -509,7 +509,7 @@ export default function ParentTimetablePage() {
               </div>
             </div>
             <p style={{ margin: 0, fontSize: 12, color: "var(--cms-muted)" }}>
-              Contact: {child.mentorMobile || "+91 98480 12345"}
+              Contact: {child.mentorMobile || "—"}
             </p>
           </div>
         </div>

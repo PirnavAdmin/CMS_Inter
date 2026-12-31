@@ -9,7 +9,6 @@ import PrincipalDashboard from "@/modules/principal/PrincipalDashboard.jsx";
 import PrincipalAcademicCalendarPage from "@/modules/principal/pages/PrincipalAcademicCalendarPage.jsx";
 import ListPage from "@/modules/admin/AdminCommon/ListPage.jsx";
 import FormPage from "@/modules/admin/AdminCommon/FormPage.jsx";
-import BoardManagementPage, { pageConfig as boardManagementConfig } from "@/modules/admin/AdminBoards/BoardManagementPage.jsx";
 import AcademicYearPage, { pageConfig as academicYearConfig } from "@/modules/admin/AdminAcademicYears/AcademicYearPage.jsx";
 import BoardAcademicYearManagementPage from "@/modules/admin/AdminBoards/BoardAcademicYearManagementPage.jsx";
 import CourseGroupPage, { CourseGroupFormRoute, pageConfig as courseGroupConfig } from "@/modules/admin/AdminCourses/CourseGroupPage.jsx";
@@ -692,9 +691,6 @@ export default function AppRoutes() {
       </Route>
       <Route path="/staff/onboarding/:id" element={<StaffManagementPage />} />
       <Route path="/staff/onboarding/:id/complete-profile" element={<StaffManagementPage />} />
-      <Route path="/mock-staff-portal/:id" element={<StaffManagementPage />} />
-      <Route path="/mock-staff-portal/:id/complete-profile" element={<StaffManagementPage />} />
-      <Route path="/mock-staff-portal/:id/review" element={<StaffManagementPage />} />
       <Route path="/staff-portal/:id" element={<StaffManagementPage />} />
       <Route path="/staff-portal/:id/complete-profile" element={<StaffManagementPage />} />
       <Route path="/staff-portal/:id/review" element={<StaffManagementPage />} />

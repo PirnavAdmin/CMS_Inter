@@ -3,7 +3,6 @@ import { env } from "../config/env.js";
 import { clearAuthSession, getAuthToken, updateAuthToken, getAuthUser } from "../modules/auth/authStorage.js";
 
 let activeApiRequests = 0;
-import { handleMockApiRequest } from "./mockApiAdapter.js";
 
 const apiLoadingListeners = new Set();
 
@@ -178,29 +177,6 @@ apiClient.interceptors.request.use(
       }
     }
 
-    // Only route through mock adapter if explicitly configured (mock session token or forced mock data)
-    // Real server requests will NEVER use mock data when the server is offline
-    const isExplicitMockToken = Boolean(
-      token &&
-      (token.startsWith("mock-") ||
-        token.startsWith("demo-") ||
-        token.startsWith("non-teaching-") ||
-        token.startsWith("warden-") ||
-        token.startsWith("parent-") ||
-        token.startsWith("exam-cell-"))
-    );
-    const isExplicitMockForced = import.meta.env.VITE_USE_MOCK_DATA === "true";
-    const isHostelRequest = /\/api\/v1\/hostel/i.test(config.url || "");
-
-    if (
-      !config.requireRealBackend && !isHostelRequest && !/\/api\/v1\/fees(?:\/|\?|$)/i.test(config.url || "") &&
-      (isExplicitMockToken || isExplicitMockForced) &&
-      !/\/api\/(Auth|Admin)\/login/i.test(config.url || "") &&
-      !/\/api\/v1\/(?:transport|inventory|departments|designations|examinations|marks|evaluations|student-analysis|results|student-results|attendance|staff-attendance|leave-categories|attendance-timing-config|certificates|promotions|campus-transfers|students|student-admissions|boards|academic-levels|academic-years|groups|programs|sections|holidays|staff|faculty)(?:\/|$)/i.test(config.url || "")
-    ) {
-      config.adapter = handleMockApiRequest;
-    }
-
     try {
       const u = getAuthUser();
       const suffix = u?.collegeId ? `_c${u.collegeId}` : "";
@@ -321,40 +297,6 @@ apiClient.interceptors.response.use(
       error?.response?.data?.message === "Backend proxy unreachable";
     const isNetworkError = error?.message === "Network Error" || error?.code === "ERR_NETWORK" || !error?.response;
     const isBackendUnavailable = isNgrokOffline || isProxyUnreachable || isNetworkError;
-
-    const token = getStoredAccessToken();
-    const isExplicitMockToken = Boolean(
-      token &&
-      (token.startsWith("mock-") ||
-        token.startsWith("demo-") ||
-        token.startsWith("non-teaching-") ||
-        token.startsWith("warden-") ||
-        token.startsWith("parent-") ||
-        token.startsWith("exam-cell-"))
-    );
-    const isExplicitMockForced = import.meta.env.VITE_USE_MOCK_DATA === "true";
-    const isHostelRequest = /\/api\/v1\/hostel/i.test(originalRequest?.url || "");
-
-    // Automatic fallback to mock adapter ONLY for explicit mock sessions or forced mock mode
-    // When real backend is offline, do NOT return mock data - let the request fail cleanly
-    if (
-      !originalRequest?.requireRealBackend && !isHostelRequest && !/\/api\/v1\/fees(?:\/|\?|$)/i.test(originalRequest?.url || "") &&
-      (isExplicitMockToken || isExplicitMockForced) &&
-      originalRequest &&
-      !/\/api\/(Auth|Admin)\/login\/?$/i.test(originalRequest.url || "") &&
-      !/\/api\/v1\/(?:transport|inventory|departments|designations|examinations|marks|evaluations|student-analysis|results|student-results|attendance|staff-attendance|attendance-timing-config|lop-configuration|notifications|certificates|promotions|campus-transfers|students|student-admissions|boards|academic-levels|academic-years|groups|programs|sections|holidays|staff|faculty)(?:\/|$)/i.test(originalRequest.url || "") &&
-      !originalRequest._isMockFallback
-    ) {
-      originalRequest._isMockFallback = true;
-      try {
-        const mockRes = await handleMockApiRequest(originalRequest);
-        if (mockRes) {
-          return mockRes;
-        }
-      } catch (_e) {
-        // ignore mock adapter fallback errors
-      }
-    }
 
     // Auto-retry transient 502 / 503 / 504 / proxy unreachable errors (ngrok socket drops or dev server proxy hiccups)
     // This ensures smooth navigation between modules without flashing 502 errors that would otherwise succeed on refresh.

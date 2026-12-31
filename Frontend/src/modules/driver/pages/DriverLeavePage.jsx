@@ -85,11 +85,9 @@ export default function DriverLeavePage() {
     const refreshVisible = () => {
       if (document.visibilityState === "visible") load();
     };
-    const timer = setInterval(refreshVisible, 30000);
     window.addEventListener("focus", refreshVisible);
     return () => {
       controller.abort();
-      clearInterval(timer);
       window.removeEventListener("focus", refreshVisible);
     };
   }, [revision]);

@@ -23,6 +23,8 @@ namespace CollegeManagement.API.Repositories.Interfaces.Hostel
 
         Task<bool> DeleteAsync(int roomId);
 
+        Task<(bool Deleted, string? BlockingReason)> DeleteWithChecksAsync(int roomId);
+
         Task<bool> ExistsAsync(int roomId);
 
         Task<bool> HostelExistsAsync(int hostelId);

@@ -275,7 +275,7 @@ export default function ParentChildrenPage() {
 
 export function ParentChildDetailsRoute() {
   const { id } = useParams();
-  const { availableChildren, activeChildId, currentAcademicYear, setActiveChildId, child: contextChild, getChildForYear: contextGetChildForYear } = useParentPortal();
+  const { availableChildren, activeChildId, currentAcademicYear, setActiveChildId, child: contextChild, getChildForYear: contextGetChildForYear, loading } = useParentPortal();
 
   const getChild = (base) => {
     if (!base) return null;
@@ -295,6 +295,22 @@ export function ParentChildDetailsRoute() {
       setActiveChildId(child.id);
     }
   }, [child?.id, activeChildId, setActiveChildId]);
+
+  if (loading && !child) {
+    return (
+      <ParentLayout
+        title="Student Profile"
+        subtitle="Loading child record..."
+        breadcrumb={["Parent Portal", "My Children"]}
+      >
+        <div className="parent-dashboard-wrapper">
+          <div className="parent-card" style={{ padding: 48, textAlign: "center" }}>
+            <p style={{ color: "var(--cms-muted)" }}>Loading student profile...</p>
+          </div>
+        </div>
+      </ParentLayout>
+    );
+  }
 
   if (!child) {
     return (

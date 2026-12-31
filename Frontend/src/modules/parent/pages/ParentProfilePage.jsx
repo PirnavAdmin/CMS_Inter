@@ -117,7 +117,7 @@ export default function ParentProfilePage() {
         <div className="parent-card">
           <div className="parent-card-header">
             <h3 className="parent-card-title">
-              <Users size={18} /> Linked Enrolled Children ({availableChildren.length})
+              <Users size={18} /> Linked Enrolled Children ({loading && availableChildren.length === 0 ? "…" : availableChildren.length})
             </h3>
           </div>
           <div className="parent-card-body">
@@ -132,7 +132,7 @@ export default function ParentProfilePage() {
                     </div>
                   </div>
                   <div style={{ fontSize: 12.5, color: "var(--cms-muted)" }}>Admission: <strong>{c.admissionNo}</strong></div>
-                  <div style={{ fontSize: 12.5, color: "var(--cms-muted)" }}>Mentor: <strong>{c.mentor}</strong></div>
+                  <div style={{ fontSize: 12.5, color: "var(--cms-muted)" }}>Mentor: <strong>{c.mentor || "—"}</strong></div>
                 </div>
               ))}
             </div>

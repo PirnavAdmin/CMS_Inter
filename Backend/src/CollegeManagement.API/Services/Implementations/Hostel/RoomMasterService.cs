@@ -212,25 +212,14 @@ namespace CollegeManagement.API.Services.Implementations.Hostel
         public async Task<(bool Success, string Message)>
             DeleteAsync(int roomId)
         {
-            var exists =
-                await _repository.ExistsAsync(roomId);
-
-            if (!exists)
-            {
-                return (
-                    false,
-                    "Room not found."
-                );
-            }
-
-            var deleted =
-                await _repository.DeleteAsync(roomId);
+            var (deleted, blockingReason) =
+                await _repository.DeleteWithChecksAsync(roomId);
 
             if (!deleted)
             {
                 return (
                     false,
-                    "Unable to delete room."
+                    blockingReason ?? "Unable to delete room."
                 );
             }
 

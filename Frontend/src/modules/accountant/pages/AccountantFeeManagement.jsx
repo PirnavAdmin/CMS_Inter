@@ -676,7 +676,6 @@ export default function AccountantFeeManagement() {
     const screenKey = kind ? setupScreens[kind] : screen === "overview" ? null : screen;
     const view = current.canView("fee-management", screenKey);
     if (!view) return false;
-    if (kind === "hostel" && import.meta.env.VITE_USE_MOCK_DATA === "true") return false;
     if (action === "view") return true;
     const actionKeys = { create: ACTIONS.CREATE, edit: ACTIONS.EDIT, delete: ACTIONS.DELETE };
     return Boolean(kind && actionKeys[action] && !(kind === "transport" && action === "delete")

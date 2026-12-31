@@ -26,11 +26,11 @@ function safeStringifyEmergency(val) {
 }
 
 function safeStringifyAddress(val) {
-  if (!val) return "Plot 42, Green Valley Enclave, Campus Road, Visakhapatnam";
+  if (!val) return "";
   if (typeof val === "string") return val;
   if (typeof val === "object") {
     const parts = [val.street || val.currentAddress, val.city, val.state, val.pincode].filter(Boolean);
-    return parts.length > 0 ? parts.join(", ") : "Plot 42, Green Valley Enclave, Campus Road, Visakhapatnam";
+    return parts.join(", ");
   }
   return String(val);
 }
@@ -67,7 +67,7 @@ export default function NonTeachingProfile() {
     });
   };
   const [formData, setFormData] = useState({
-    mobile: profile.mobile || "+91 98765 43299",
+    mobile: profile.mobile || "",
     emergencyContact: safeStringifyEmergency(profile.emergencyContact),
     address: safeStringifyAddress(profile.address),
   });
@@ -92,27 +92,27 @@ export default function NonTeachingProfile() {
           ...profile,
           id: d.id || profile.id,
           staffId: d.id || profile.staffId,
-          employeeId: d.employeeId || profile.employeeId || "NTS001",
-          name: fullName || "Non-Teaching Staff",
-          fullName: fullName || "Non-Teaching Staff",
-          displayName: fullName || "Non-Teaching Staff",
-          email: d.email || profile.email || "nts001@cms.com",
-          department: d.departmentName || d.department || profile.department || "Administration",
-          designation: d.designationName || d.designation || profile.designation || "Office Assistant",
-          departmentName: d.departmentName || d.department || profile.department || "Administration",
-          designationName: d.designationName || d.designation || profile.designation || "Office Assistant",
-          mobile: d.mobile || d.phone || profile.mobile || "+91 98765 43299",
+          employeeId: d.employeeId || profile.employeeId || "",
+          name: fullName || "",
+          fullName: fullName || "",
+          displayName: fullName || "",
+          email: d.email || profile.email || "",
+          department: d.departmentName || d.department || profile.department || "",
+          designation: d.designationName || d.designation || profile.designation || "",
+          departmentName: d.departmentName || d.department || profile.department || "",
+          designationName: d.designationName || d.designation || profile.designation || "",
+          mobile: d.mobile || d.phone || profile.mobile || "",
           emergencyContact: ec,
           address: addr,
-          bloodGroup: d.bloodGroup || profile.bloodGroup || "O+",
-          gender: d.gender || profile.gender || "Male",
-          dob: d.dob || d.dateOfBirth ? String(d.dob || d.dateOfBirth).split("T")[0] : profile.dob || "1994-08-22",
-          joiningDate: d.joiningDate || d.dateOfJoining ? String(d.joiningDate || d.dateOfJoining).split("T")[0] : profile.joiningDate || "2023-06-15",
-          qualification: d.highestQualification || d.qualification || profile.qualification || "B.Com, PGDCA (Computer Applications)",
-          reportingManager: d.reportingManager || profile.reportingManager || "Administrative Officer (AO)",
-          shift: d.shift || profile.shift || "Morning (09:00 AM - 05:30 PM)",
-          status: d.status || profile.status || "Active",
-          employmentType: d.employmentType || profile.employmentType || "Full-Time Regular",
+          bloodGroup: d.bloodGroup || profile.bloodGroup || "",
+          gender: d.gender || profile.gender || "",
+          dob: d.dob || d.dateOfBirth ? String(d.dob || d.dateOfBirth).split("T")[0] : profile.dob || "",
+          joiningDate: d.joiningDate || d.dateOfJoining ? String(d.joiningDate || d.dateOfJoining).split("T")[0] : profile.joiningDate || "",
+          qualification: d.highestQualification || d.qualification || profile.qualification || "",
+          reportingManager: d.reportingManager || profile.reportingManager || "",
+          shift: d.shift || profile.shift || "",
+          status: d.status || profile.status || "",
+          employmentType: d.employmentType || profile.employmentType || "",
           campusName: d.campusName || profile.campusName || "Main Campus (HQ)",
           photoUrl: d.photoUrl || d.photoPath || d.profilePhoto || profile.photoUrl || "",
           photoPath: d.photoPath || d.photoUrl || d.profilePhoto || profile.photoPath || "",
@@ -395,19 +395,19 @@ export default function NonTeachingProfile() {
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <div>
                 <span className="nts-kpi-label">Official Email</span>
-                <div style={{ fontWeight: 700, fontSize: 13.5 }}>{profile.email || "nts001@cms.com"}</div>
+                <div style={{ fontWeight: 700, fontSize: 13.5 }}>{profile.email || "—"}</div>
               </div>
               <div>
                 <span className="nts-kpi-label">Mobile Contact</span>
-                <div style={{ fontWeight: 700, fontSize: 13.5 }}>{profile.mobile || "+91 98765 43299"}</div>
+                <div style={{ fontWeight: 700, fontSize: 13.5 }}>{profile.mobile || "—"}</div>
               </div>
               <div>
                 <span className="nts-kpi-label">Date of Birth</span>
-                <div style={{ fontWeight: 700, fontSize: 13.5 }}>{profile.dob || "1994-08-22"}</div>
+                <div style={{ fontWeight: 700, fontSize: 13.5 }}>{profile.dob || "—"}</div>
               </div>
               <div>
                 <span className="nts-kpi-label">Blood Group</span>
-                <div style={{ fontWeight: 700, fontSize: 13.5 }}>{profile.bloodGroup || "O+"}</div>
+                <div style={{ fontWeight: 700, fontSize: 13.5 }}>{profile.bloodGroup || "—"}</div>
               </div>
               <div style={{ gridColumn: "1 / -1" }}>
                 <span className="nts-kpi-label">Emergency Contact</span>

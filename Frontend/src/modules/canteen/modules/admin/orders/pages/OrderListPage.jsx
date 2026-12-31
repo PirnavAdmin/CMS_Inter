@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { useLiveModuleSync } from '@/hooks/useLiveModuleSync.js';
 import { RefreshCw, UtensilsCrossed, Clock, Printer, ShoppingBag, History } from 'lucide-react';
 import { PageHeader } from '../../../../components/common/PageHeader';
 import { Button } from '../../../../components/common/Button';
@@ -157,11 +158,14 @@ export const OrderListPage = ({ cashierMode = false }) => {
     });
   }, [orders, activeQueueSet, istToday, cancelOrder]);
 
+  useLiveModuleSync(['Canteen', 'Orders'], () => {
+    refreshOrders();
+  });
+
   useEffect(() => {
     if (!cashierMode || (activeTab !== 'LIVE_QUEUE' && activeTab !== 'ORDER_HISTORY')) return undefined;
     const unsubscribe = subscribeToOrderSync(() => refreshOrders(), () => refreshOrders());
-    const timer = window.setInterval(() => refreshOrders(), 30000);
-    return () => { unsubscribe(); window.clearInterval(timer); };
+    return () => { unsubscribe(); };
   }, [cashierMode, activeTab, refreshOrders]);
 
   // Filtered orders

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { useLiveModuleSync } from '@/hooks/useLiveModuleSync.js';
 import { dashboardService } from '../services/dashboardService';
 import { orderService } from '../../orders/services/orderService';
 import { inventoryService } from '../../inventory/services/inventoryService';
@@ -951,12 +952,6 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
       setError('Something went wrong. Please check your internet connection and try again.');
     };
 
-    const timer = setInterval(() => {
-      if (typeof navigator === 'undefined' || navigator.onLine) {
-        fetchDashboardData();
-      }
-    }, 60000);
-
     const handleFeedbackUpdate = () => {
       fetchDashboardData();
     };
@@ -968,7 +963,6 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
     window.addEventListener('cms-auth-login', handleFeedbackUpdate);
 
     return () => {
-      clearInterval(timer);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('cms:feedback_created', handleFeedbackUpdate);
@@ -977,6 +971,12 @@ export const useDashboard = (selectedOutlet = 'ALL') => {
       window.removeEventListener('cms-auth-login', handleFeedbackUpdate);
     };
   }, [fetchDashboardData, clearDashboardState]);
+
+  useLiveModuleSync(['Canteen', 'Inventory', 'Feedback'], () => {
+    if (typeof navigator === 'undefined' || navigator.onLine) {
+      fetchDashboardData();
+    }
+  });
 
   return {
     loading,
