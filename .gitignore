@@ -16,10 +16,6 @@ Frontend/dist/
 dist/
 .expo/
 
-# Environment & Secrets
-.env
-Frontend/.env
-*.env.local
 
 # Archives
 *.zip
