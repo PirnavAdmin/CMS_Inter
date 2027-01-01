@@ -2154,12 +2154,12 @@ try
             await dbContext.Database.ExecuteSqlRawAsync(@"
                 CREATE TABLE IF NOT EXISTS `ExaminationSubjects` (
                     `Id` INT NOT NULL AUTO_INCREMENT,
-                    `ExaminationId` INT NOT NULL,
+                    `ExamId` INT NOT NULL,
                     `SubjectId` INT NOT NULL,
                     `CreatedAt` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     PRIMARY KEY (`Id`),
-                    UNIQUE KEY `UQ_Exam_Subject` (`ExaminationId`, `SubjectId`),
-                    KEY `IX_ExaminationSubjects_ExamId` (`ExaminationId`),
+                    UNIQUE KEY `UQ_Exam_Subject` (`ExamId`, `SubjectId`),
+                    KEY `IX_ExaminationSubjects_ExamId` (`ExamId`),
                     KEY `IX_ExaminationSubjects_SubjectId` (`SubjectId`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
             ");
